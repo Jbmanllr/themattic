@@ -1,4 +1,5 @@
 import { aliases } from "./aliases.mjs"
+import { custom } from "./custom.mjs"
 import { families, roundtrip, bindings } from "./families.mjs"
 import { base, modes } from "./base.mjs"
 import { chromium, webkit } from "playwright"
@@ -13,6 +14,7 @@ const journeys = {
   base,
   modes,
   aliases,
+  custom,
   families,
   roundtrip,
   bindings,
