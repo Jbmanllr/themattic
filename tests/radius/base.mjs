@@ -72,6 +72,21 @@ export async function base(page) {
   )
   assert.equal(tokens["tracking-normal"], "0.025em")
   assert.equal(tokens.spacing, "0.34rem")
+
+  await page.getByRole("tab", { name: "Typography" }).click()
+  await tracking.fill("0.0000001")
+  await tracking.press("Enter")
+  await page.getByRole("tab", { name: "Other" }).click()
+  await button(page, "Shadow").click()
+  await page.getByRole("textbox", { name: "Offset X" }).fill("-0.0000002")
+  await page.getByRole("textbox", { name: "Opacity" }).fill("0.0000003")
+  await page.reload()
+  const precise = await page.evaluate(
+    () => JSON.parse(localStorage.getItem("themattic.draft")).source.light
+  )
+  assert.equal(precise["tracking-normal"], "0.0000001em")
+  assert.equal(precise["shadow-x"], "-0.0000002px")
+  assert.equal(precise["shadow-opacity"], "0.0000003")
 }
 
 export async function modes(page) {

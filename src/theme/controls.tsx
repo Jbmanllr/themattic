@@ -8,6 +8,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
+import { decimal } from "./radius"
 
 export function Section({
   title,
@@ -103,7 +104,7 @@ export function Scale({
       <div className="flex w-[5.25rem] shrink-0 items-center gap-1">
         <Input
           id={id}
-          value={draft ?? String(value)}
+          value={draft ?? decimal(value)}
           className="px-1 text-center font-mono text-xs md:text-xs"
           aria-invalid={!valid}
           inputMode="decimal"

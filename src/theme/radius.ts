@@ -85,7 +85,8 @@ const radiusKeys = Object.keys(radiusDefaults)
 
 // CSS numbers from the editor must survive the same decimal-only parser on reload.
 // Number.toString uses exponential notation for very small and very large values.
-export function decimal(value: number) {
+export function decimal(value: number): string {
+  if (value < 0) return "-" + decimal(-value)
   const [mantissa, exponent] = String(value).split("e")
   if (!exponent) return mantissa
   const digits = mantissa.replace(".", "")

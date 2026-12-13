@@ -59,7 +59,7 @@ function tokenValue(name: string, value: string) {
   if (!amount || match[2] === unit) return value
   if (match[2] === "px" && unit !== "px") {
     if ((amount / 16) * 16 !== amount) return
-    return (amount < 0 ? "-" : "") + decimal(Math.abs(amount) / 16) + unit
+    return decimal(amount / 16) + unit
   }
 }
 

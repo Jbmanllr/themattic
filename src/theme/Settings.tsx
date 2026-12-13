@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { defaults } from "./defaults"
+import { decimal } from "./radius"
 import { fontKeys, initialHsl, type Adjustments } from "./model"
 import { Scale, Section } from "./controls"
 import { ColorField } from "./ColorField"
@@ -111,7 +112,7 @@ export function Typography({ editor }: EditorProps) {
           max={0.5}
           step={0.005}
           unit="em"
-          onChange={(v) => editor.edit("tracking-normal", v + "em")}
+          onChange={(v) => editor.edit("tracking-normal", decimal(v) + "em")}
         />
       </Section>
       <div
@@ -232,7 +233,7 @@ export function Other({ editor }: EditorProps) {
           max={0.35}
           step={0.01}
           value={parseFloat(tokens.spacing)}
-          onChange={(v) => edit("spacing", v + "rem")}
+          onChange={(v) => edit("spacing", decimal(v) + "rem")}
         />
       </Section>
       <Section title="Shadow">
@@ -248,7 +249,7 @@ export function Other({ editor }: EditorProps) {
               max={max}
               step={step}
               value={parseFloat(tokens[name])}
-              onChange={(v) => edit(name, v + unit)}
+              onChange={(v) => edit(name, decimal(v) + unit)}
             />
           )
         })}
