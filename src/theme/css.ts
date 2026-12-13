@@ -83,7 +83,7 @@ export function importCss(
   const updates: Theme = { light: {}, dark: {} }
   let count = 0
   for (const [, selector, body] of cleaned.matchAll(
-    /(?:^|(?<=[;}]))\s*(:root|\.dark)\s*\{([^{}]*)\}/g
+    /(?:^|(?<=[;{}]))\s*(:root|\.dark)\s*\{([^{}]*)\}/g
   )) {
     const mode: Mode = selector === ":root" ? "light" : "dark"
     for (const declaration of body.split(";")) {

@@ -87,7 +87,10 @@ export async function modes(page) {
   assert.equal(await field.inputValue(), "96")
   assert.equal(await radius(card), 100)
   assert(await page.getByText(/imported.*80 px/i).isVisible())
-  await importCss(page, ":root { --radius: 3px } .dark { --radius: 8px }")
+  await importCss(
+    page,
+    "@layer base { :root { --radius: 3px } .dark { --radius: 8px } }"
+  )
   assert.equal(await field.inputValue(), "3")
   const link = button(page, "Link modes for Base")
   await link.waitFor()
