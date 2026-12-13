@@ -37,6 +37,20 @@ Open **Radius** in theme controls. The Base slider moves in 0.5 px steps. Type a
 
 Base normally changes both color modes. If an import gives them different radii, **Independent** marks the active mode. Choose **Link modes** to use that mode’s value in both. At Base 8 px, standard buttons and fields have 8 px corners, compact buttons have 6 px corners and XL cards have 12 px corners. XL cards keep 4 px corners at Base zero.
 
+### Buttons and inputs
+
+Choose **Auto**, **Custom** or **Pill** for each family. Tab enters a group on the selected option and the arrow keys change it. The override count shows how many families differ from their defaults in the current mode.
+
+- **Auto** uses each component’s native scale. Buttons include icon actions and buttons that open menus or popovers. Inputs include select controls and the outer frame of single-line input groups.
+- **Custom** pins a length, including zero, independently of Base. Its slider starts at 0–24 px and grows to fit larger entries. The first value follows the miniature, capped at half its height. Switching away and back recalls the last Custom value for this family and mode during the editing session.
+- **Pill** fully rounds the ends. Try it on Buttons with Base at zero. In **Share this document**, Copy Link becomes a pill, the document field stays square and the card keeps 4 px corners.
+
+### Install the CSS
+
+Use the complete **Code** download or clipboard contents as the Tailwind CSS v4 theme stylesheet in your Base Nova project. Keep the radius aliases and the final `@layer themattic` after Tailwind’s utilities. The rules bind `--radius-button` and `--radius-input` to stock components in both modes. Keep the generated `group/button` class even on composed triggers, the `input`, `input-group` and `select-trigger` slots, and the stock rounding utilities. A single-line group needs a direct input child.
+
+Calendar buttons, button groups, embedded actions, multiline fields and deliberate corner utilities retain their native or local shapes. Set a family variable locally for a different length, for example `className="[--radius-button:13px]"`. Add `data-radius="local"` on a component or wrapper to skip the family rules there. Base still controls the native scale.
+
 ## Keep your work
 
 The current draft and named themes live in browser storage for this origin. Use **Save** for a named copy. **Code** copies or downloads both modes as Tailwind CSS. **Import** reads supported custom properties in `:root` and `.dark` blocks. Keep a CSS copy if you change browsers, ports or file locations.

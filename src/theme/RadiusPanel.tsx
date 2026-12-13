@@ -3,7 +3,15 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
-import { decimal, pixels, rem } from "./radius"
+import {
+  auto,
+  decimal,
+  pill,
+  pixels,
+  radiusChoice,
+  radiusFamilies,
+  rem,
+} from "./radius"
 import type { EditorProps } from "./useThemeEditor"
 
 const limit = 80
@@ -38,7 +46,10 @@ export function RadiusLength({
   return (
     <div>
       <div className="flex items-center gap-3">
-        <Label htmlFor={id} className="w-12 shrink-0 text-xs">
+        <Label
+          htmlFor={id}
+          className={name === "radius" ? "w-12 shrink-0 text-xs" : "sr-only"}
+        >
           {label}
         </Label>
         <span className="sr-only" id={id + "-slider"}>
@@ -126,11 +137,103 @@ export function ModeLink({
   )
 }
 
+function Family({
+  editor,
+  family,
+}: EditorProps & { family: (typeof radiusFamilies)[number] }) {
+  const { name, label, max } = family
+  const group = useId()
+  const token = editor.tokens[name]
+  const choice = radiusChoice(token)
+  const base = editor.tokens.radius
+  const sample = choice === "Auto" ? base : token
+  const description =
+    choice === "Auto"
+      ? `Base · ${decimal(pixels(base))} px`
+      : choice === "Pill"
+        ? choice
+        : `${decimal(pixels(token))} px`
+  const miniature = useRef<HTMLSpanElement>(null)
+  function select(option: string) {
+    if (option === "Auto") return editor.edit(name, auto)
+    if (option === "Pill") return editor.edit(name, pill)
+    const previous = editor.custom?.[name]
+    if (previous !== undefined) return editor.edit(name, previous)
+    const cap = miniature.current!.offsetHeight / 2
+    editor.edit(
+      name,
+      rem(sample === pill ? cap : Math.min(pixels(sample), cap))
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2 border-t py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            ref={miniature}
+            aria-hidden="true"
+            style={{ borderRadius: sample }}
+            className={
+              name === "radius-button"
+                ? "grid h-7 w-14 shrink-0 place-items-center bg-primary text-xs text-primary-foreground"
+                : "flex h-7 w-14 shrink-0 items-center border border-input px-2 text-xs text-muted-foreground"
+            }
+          >
+            {name === "radius-button" ? "Save" : "Aa"}
+          </span>
+          <div className="min-w-0">
+            <div className="text-sm font-medium">{label}</div>
+            <div className="text-xs wrap-anywhere text-muted-foreground">
+              {description}
+            </div>
+          </div>
+        </div>
+        <div
+          role="radiogroup"
+          aria-label={label + " radius"}
+          className="grid w-full grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5 @[350px]/theme-panel:w-44"
+        >
+          {["Auto", "Custom", "Pill"].map((option) => (
+            <label key={option} className="relative">
+              <input
+                type="radio"
+                name={group}
+                value={option}
+                checked={choice === option}
+                className="peer absolute inset-0 size-full cursor-pointer opacity-0"
+                onChange={() => select(option)}
+              />
+              <span className="grid h-10 place-items-center rounded-md text-xs font-medium text-muted-foreground peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-foreground peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background">
+                {option}
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+      <ModeLink editor={editor} name={name} label={label} />
+      {choice === "Custom" && (
+        <RadiusLength editor={editor} name={name} label={label} max={max} />
+      )}
+    </div>
+  )
+}
+
 export function Radius({ editor }: EditorProps) {
+  const count = radiusFamilies.filter(
+    (family) => editor.tokens[family.name] !== family.default
+  ).length
   return (
     <div className="px-4 pb-20">
+      <div className="mb-1 text-right text-xs text-muted-foreground">
+        {count} {count === 1 ? "override" : "overrides"}
+      </div>
       <ModeLink editor={editor} name="radius" label="Base" />
       <RadiusLength editor={editor} name="radius" label="Base" max={32} />
+      <div className="mt-3">
+        {radiusFamilies.map((family) => (
+          <Family key={family.name} editor={editor} family={family} />
+        ))}
+      </div>
     </div>
   )
 }

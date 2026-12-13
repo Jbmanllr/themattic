@@ -1,5 +1,11 @@
 import radiusScale from "./radius-scale.css?raw"
-import { decimal, radiusLength } from "./radius"
+import {
+  decimal,
+  radiusChoice,
+  radiusDefaults,
+  radiusRules,
+  radiusTokens,
+} from "./radius"
 import { defaults } from "./defaults"
 import {
   colorKeys,
@@ -20,17 +26,19 @@ function tokenValue(name: string, value: string) {
       (typeof CSS === "undefined" || CSS.supports("font-family", value))
       ? value
       : undefined
+  const radius = Object.hasOwn(radiusDefaults, name)
+  if (radius && name !== "radius" && radiusChoice(value) !== "Custom")
+    return value
   const match = value.match(/^(-?(?:\d*\.)?\d+)(rem|em|px)?$/)
   if (!match) return
   const amount = Number(match[1])
   if (!Number.isFinite(amount) || (amount === 0 && /[1-9]/.test(match[1])))
     return
-  if (name === "radius" && match[2] === "rem" && !Number.isFinite(amount * 16))
-    return
+  if (radius && match[2] === "rem" && !Number.isFinite(amount * 16)) return
   if (name === "shadow-opacity")
     return !match[2] && amount >= 0 && amount <= 1 ? value : undefined
   if (
-    ((name === "radius" || name === "shadow-blur") && amount < 0) ||
+    ((radius || name === "shadow-blur") && amount < 0) ||
     (name === "spacing" && amount <= 0)
   )
     return
@@ -102,7 +110,7 @@ function declarations(values: Tokens) {
 
 export function themeCss(theme: Theme, format: Format) {
   function block(tokens: Tokens) {
-    const values: Tokens = { ...tokens, radius: radiusLength(tokens.radius) }
+    const values: Tokens = { ...tokens, ...radiusTokens(tokens) }
     for (const key of [...colorKeys, "shadow-color"])
       values[key] = formatColor(tokens[key], format)
     return declarations({ ...values, ...shadowTokens(values) })
@@ -142,5 +150,7 @@ ${declarations(shadows)}
     letter-spacing: var(--tracking-normal);
   }
 }
+
+${radiusRules()}
 `
 }

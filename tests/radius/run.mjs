@@ -1,11 +1,23 @@
 import { aliases } from "./aliases.mjs"
+import { families, roundtrip, bindings } from "./families.mjs"
 import { base, modes } from "./base.mjs"
 import { chromium, webkit } from "playwright"
 import { createServer } from "vite"
-import { recovery, unreadable } from "./recovery.mjs"
+import { partial, recovery, unreadable } from "./recovery.mjs"
 import { workspace } from "./workspace.mjs"
 
-const journeys = { recovery, unreadable, base, modes, aliases, workspace }
+const journeys = {
+  partial,
+  recovery,
+  unreadable,
+  base,
+  modes,
+  aliases,
+  families,
+  roundtrip,
+  bindings,
+  workspace,
+}
 const browsers = { chromium, webkit }
 const [scenario = "all", engine = "all"] = process.argv.slice(2)
 function selected(options, key) {

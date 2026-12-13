@@ -1,4 +1,4 @@
-export const radiusDefaults = { radius: "0.625rem" }
+import { radiusDefaults } from "./radius"
 
 const light = {
   background: "oklch(1 0 0)",

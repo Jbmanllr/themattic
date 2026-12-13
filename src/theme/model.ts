@@ -14,7 +14,7 @@ import {
 } from "culori"
 import tailwind from "tailwindcss/colors"
 import { defaults, neutral } from "./defaults"
-import { radiusLength } from "./radius"
+import { radiusTokens } from "./radius"
 import { defaultPresets } from "./presets"
 
 export type Mode = "light" | "dark"
@@ -169,7 +169,7 @@ export function previewTokens(theme: Theme, mode: Mode) {
   const tokens: Tokens = {
     ...values,
     ...shadowTokens(values),
-    radius: radiusLength(values.radius),
+    ...radiusTokens(values),
   }
   // Compact buttons use var(--radius-md) directly, so resolve it again
   // inside the preview instead of inheriting the editor's computed value.

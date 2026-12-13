@@ -1,7 +1,6 @@
 import { z } from "zod"
-import { independentRadii } from "./radius"
+import { independentRadii, radiusDefaults } from "./radius"
 import { validTokens } from "./css"
-import { radiusDefaults } from "./defaults"
 import type { Mode, Preset, Tokens } from "./model"
 
 const tokensSchema = z

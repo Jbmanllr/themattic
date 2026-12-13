@@ -41,6 +41,18 @@ export async function downloadCss(page) {
   return css
 }
 
+export async function darkMode(page, stock) {
+  await button(page, "Dark mode").click()
+  await stock.evaluate(() => document.documentElement.classList.add("dark"))
+  // Other transitions may be cancelled as the mode changes in WebKit.
+  await stock.waitForFunction(
+    () =>
+      !document
+        .getAnimations()
+        .some((animation) => animation.transitionProperty?.endsWith("radius"))
+  )
+}
+
 // Use the real Vite/Tailwind compiler on a separate origin with no editor CSS.
 export async function withStock(page, css, check) {
   const id = resolve("tests/radius/theme.css")

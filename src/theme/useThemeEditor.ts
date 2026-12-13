@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { independentRadii } from "./radius"
-import { radiusDefaults } from "./defaults"
-import { loadThemes, type Revision } from "./storage"
+import {
+  independentRadii,
+  radiusChoice,
+  radiusDefaults,
+  radiusFamilies,
+} from "./radius"
+import { loadThemes, type Revision as StoredRevision } from "./storage"
 import {
   adjustedTheme,
   initialHsl,
@@ -15,6 +19,20 @@ import {
   type Theme,
   type Tokens,
 } from "./model"
+
+// Keep previous Custom lengths in undo history, outside the stored theme.
+type Revision = StoredRevision & { custom?: Partial<Theme> }
+
+function rememberCustom({ source, custom }: Revision) {
+  const values = { light: { ...custom?.light }, dark: { ...custom?.dark } }
+  for (const { name } of radiusFamilies) {
+    for (const mode of ["light", "dark"] as const) {
+      const current = source[mode][name]
+      if (radiusChoice(current) === "Custom") values[mode][name] = current
+    }
+  }
+  return values
+}
 
 type History = {
   past: Revision[]
@@ -174,9 +192,14 @@ export function useThemeEditor() {
   function edit(name: string, value: string, gesture?: symbol) {
     if (theme[mode][name] === value) return
     if (!isColor(name)) {
+      const radius = Object.hasOwn(radiusDefaults, name)
       record(
         {
           ...present,
+          custom:
+            radius && radiusChoice(value) !== "Custom"
+              ? rememberCustom(present)
+              : present.custom,
           source: independent.includes(name)
             ? { ...source, [mode]: { ...source[mode], [name]: value } }
             : {
@@ -184,7 +207,7 @@ export function useThemeEditor() {
                 dark: { ...source.dark, [name]: value },
               },
         },
-        Object.hasOwn(radiusDefaults, name) ? gesture : name
+        radius ? gesture : name
       )
       return
     }
@@ -203,8 +226,11 @@ export function useThemeEditor() {
   }
   function linkRadius(name: string) {
     const other = mode === "light" ? "dark" : "light"
+    const custom = rememberCustom(present)
+    custom[other][name] = custom[mode][name]
     record({
       ...present,
+      custom,
       independent: independent.filter((key) => key !== name),
       source: {
         ...source,
@@ -242,6 +268,7 @@ export function useThemeEditor() {
     mode,
     toggleMode: () => setMode((m) => (m === "light" ? "dark" : "light")),
     tokens,
+    custom: present.custom?.[mode],
     theme,
     label: preset.label,
     changed,
@@ -262,6 +289,7 @@ export function useThemeEditor() {
     importTheme: (styles: Theme) =>
       record({
         ...revision(preset),
+        custom: rememberCustom(present),
         source: styles,
         independent: independentRadii(styles, independent),
       }),

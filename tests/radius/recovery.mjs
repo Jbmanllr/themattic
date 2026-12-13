@@ -108,3 +108,60 @@ export async function unreadable(page) {
   await button(page, "Theme preset · Default").click()
   await page.getByRole("option", { name: "Fallback", exact: true }).waitFor()
 }
+
+export async function partial(page) {
+  const snapshot = structuredClone(legacy)
+  snapshot.light["radius-input"] = "0"
+  const source = structuredClone(legacy)
+  source.dark["radius-button"] = "0rem"
+  const preset = { label: "Partial", styles: snapshot }
+  await open(
+    page,
+    JSON.stringify({
+      preset,
+      source,
+      synced: false,
+      adjustments: { hue: 0, saturation: 1, lightness: 1 },
+    }),
+    JSON.stringify([preset, { label: "Legacy", styles: legacy }])
+  )
+  await page.reload()
+  const draft = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("themattic.draft"))
+  )
+  for (const mode of ["light", "dark"]) {
+    assert.equal(draft.source[mode]["radius-input"], "initial")
+    assert.equal(
+      draft.source[mode]["radius-button"],
+      mode === "dark" ? "0rem" : "initial"
+    )
+    assert.equal(
+      draft.preset.styles[mode]["radius-input"],
+      mode === "dark" ? "initial" : "0"
+    )
+    assert.equal(draft.preset.styles[mode]["radius-button"], "initial")
+  }
+  await button(page, "Reset to preset").click()
+  assert.equal(await button(page, "Reset to preset").isDisabled(), true)
+  await button(page, "Theme preset · Partial").click()
+  await page.getByRole("option", { name: "Legacy", exact: true }).click()
+  await button(page, "Save").click()
+  await page.getByLabel("Theme name").fill("Copy")
+  await button(page, "Save theme").click()
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("themattic.saved"))
+  )
+  assert.deepEqual(
+    saved.map(({ label }) => label),
+    ["Copy", "Partial", "Legacy"]
+  )
+  for (const { label, styles } of saved) {
+    for (const mode of ["light", "dark"]) {
+      assert.equal(styles[mode]["radius-button"], "initial")
+      assert.equal(
+        styles[mode]["radius-input"],
+        label === "Partial" && mode === "light" ? "0" : "initial"
+      )
+    }
+  }
+}
