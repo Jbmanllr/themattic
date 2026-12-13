@@ -106,6 +106,19 @@ export async function roundtrip(page) {
   )
   await linked.waitFor()
   assert.equal(await input.inputValue(), "3")
+  await enter(page, "Buttons", 8)
+  const equal = await downloadCss(page)
+  const fresh = await page.context().browser().newPage()
+  try {
+    await fresh.goto(page.url())
+    await importCss(fresh, equal)
+    await panel(fresh).click()
+    await enter(fresh, "Buttons", 5)
+    await button(fresh, "Dark mode").click()
+    assert.equal(await field(fresh, "Buttons").inputValue(), "8")
+  } finally {
+    await fresh.close()
+  }
   await enter(page, "Buttons", 4)
   await importCss(page, ":root { --primary: #123456 }")
   await button(page, "Save").click()
@@ -115,6 +128,7 @@ export async function roundtrip(page) {
   await panel(page).click()
   const css = await downloadCss(page)
   await importCss(page, original)
+  assert.equal(await linked.isVisible(), false)
   for (const label of ["Buttons", "Inputs"])
     assert(await choice(page, label, "Auto").isChecked())
   await importCss(page, css)

@@ -2,6 +2,7 @@ import radiusScale from "./radius-scale.css?raw"
 import {
   decimal,
   followBase,
+  independentRadii,
   native,
   pill,
   radiusFamilies,
@@ -73,14 +74,17 @@ export function validTokens(tokens: Tokens) {
   )
 }
 
+const modeSetting = "themattic-independent-radii"
+
 // Accept only supported shadcn values. Never inject the input stylesheet.
 export function importCss(
   input: string,
   current: Theme,
   independent: string[] = []
-): Theme {
+) {
   const cleaned = input.replace(/\/\*[\s\S]*?\*\//g, "")
   const updates: Theme = { light: {}, dark: {} }
+  let exported: string[] | undefined
   let count = 0
   for (const [, selector, body] of cleaned.matchAll(
     /(?:^|(?<=[;{}]))\s*(:root|\.dark)\s*\{([^{}]*)\}/g
@@ -88,8 +92,15 @@ export function importCss(
     const mode: Mode = selector === ":root" ? "light" : "dark"
     for (const declaration of body.split(";")) {
       const pair = declaration.trim().match(/^--([\w-]+)\s*:\s*([\s\S]*)$/)
-      if (!pair || !Object.hasOwn(defaults.light, pair[1])) continue
+      if (!pair) continue
       const [, key, value] = pair
+      if (mode === "light" && key === modeSetting) {
+        const keys = value === "none" ? [] : value.split(/\s+/)
+        if (keys.every((name) => Object.hasOwn(radiusDefaults, name)))
+          exported = keys
+        continue
+      }
+      if (!Object.hasOwn(defaults.light, key)) continue
       const parsed = tokenValue(key, value.trim())
       if (!parsed) throw new Error(`Invalid value for --${key} in ${selector}.`)
       updates[mode][key] = parsed
@@ -103,9 +114,20 @@ export function importCss(
       ([key]) => !isColor(key) && !independent.includes(key)
     )
   )
-  return {
+  const source = {
     light: { ...current.light, ...updates.light },
     dark: { ...current.dark, ...shared, ...updates.dark },
+  }
+  // Apply the export's link choices only with a complete radius configuration.
+  const complete = Object.keys(radiusDefaults).every(
+    (name) => updates.light[name] && updates.dark[name]
+  )
+  return {
+    source,
+    independent: independentRadii(
+      source,
+      complete && exported ? exported : independent
+    ),
   }
 }
 
@@ -115,7 +137,7 @@ function declarations(values: Tokens) {
     .join("\n")
 }
 
-export function themeCss(theme: Theme, format: Format) {
+export function themeCss(theme: Theme, format: Format, independent: string[]) {
   function block(tokens: Tokens) {
     const values: Tokens = { ...tokens, ...radiusTokens(tokens) }
     for (const key of [...colorKeys, "shadow-color"])
@@ -133,6 +155,7 @@ export function themeCss(theme: Theme, format: Format) {
 
 :root {
 ${block(theme.light)}
+  --${modeSetting}: ${independent.join(" ") || "none"};
 }
 
 .dark {

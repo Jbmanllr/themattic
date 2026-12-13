@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
+import { importCss } from "./css"
 import {
   independentRadii,
   radiusChoice,
@@ -286,12 +287,11 @@ export function useThemeEditor() {
     adjustments,
     adjust: (next: Adjustments, key?: string) =>
       record({ ...present, adjustments: next }, key),
-    importTheme: (styles: Theme) =>
+    importTheme: (css: string) =>
       record({
         ...revision(preset),
         custom: rememberCustom(present),
-        source: styles,
-        independent: independentRadii(styles, independent),
+        ...importCss(css, theme, independent),
       }),
     focusColor,
     claimFocus,

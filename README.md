@@ -63,7 +63,7 @@ Calendar buttons, button groups, embedded actions, multiline fields and delibera
 
 ## Keep your work
 
-The current draft and named themes live in browser storage for this origin. Use **Save** for a named copy. **Code** copies or downloads both modes as Tailwind CSS. **Import** reads supported custom properties in `:root` and `.dark` blocks. Keep a CSS copy if you change browsers, ports or file locations.
+The current draft and named themes live in browser storage for this origin. Use **Save** for a named copy. **Code** copies or downloads both modes as Tailwind CSS. **Import** reads supported custom properties in `:root` and `.dark` blocks. Keep a full CSS copy if you change browsers, ports or file locations. It restores the link choices for both modes even when the radii match. Fragments keep omitted settings.
 
 If a draft is unreadable, autosave pauses. Use **Save** or download CSS to keep new edits. Valid themes stay available if another saved theme is damaged. Follow the [storage recovery steps](docs/release-notes.md#storage-and-recovery) before editing browser storage.
 

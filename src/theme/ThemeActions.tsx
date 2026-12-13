@@ -41,7 +41,7 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
 import { formats, presets, type Format } from "./model"
-import { importCss, themeCss } from "./css"
+import { themeCss } from "./css"
 import { ThemeInstallation } from "./ThemeInstallation"
 import { copyText } from "./clipboard"
 import type { EditorProps } from "./useThemeEditor"
@@ -148,7 +148,7 @@ function Import({ editor, close }: FormProps) {
         className="flex min-w-0 flex-col gap-5"
         onSubmit={form.handleSubmit(({ css }) => {
           try {
-            editor.importTheme(importCss(css, editor.theme, editor.independent))
+            editor.importTheme(css)
             toast.success("Theme imported")
             close()
           } catch (error) {
@@ -219,7 +219,7 @@ function Import({ editor, close }: FormProps) {
 
 function Code({ editor }: EditorProps) {
   const [format, setFormat] = useState<Format>("OKLCH")
-  const css = themeCss(editor.theme, format)
+  const css = themeCss(editor.theme, format, editor.independent)
   function download() {
     const link = document.createElement("a")
     link.href = URL.createObjectURL(new Blob([css], { type: "text/css" }))
