@@ -25,7 +25,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs } from "@base-ui/react/tabs"
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toggle } from "@/components/ui/toggle"
 import {
   Tooltip,
@@ -160,12 +161,13 @@ export function Preview({
   }, [inspecting])
 
   return (
-    <Tabs
+    // The generated root styles all descendant tabs, including tabs in demos.
+    <Tabs.Root
       orientation={vertical ? "vertical" : "horizontal"}
       value={page}
       onValueChange={changePage}
       className={cn(
-        "@container/shell min-h-0 min-w-0 flex-1 gap-0 bg-background",
+        "@container/shell flex min-h-0 min-w-0 flex-1 bg-background data-horizontal:flex-col",
         full ? "fixed inset-0 z-20" : "h-full"
       )}
     >
@@ -209,7 +211,7 @@ export function Preview({
                 <TabsList
                   aria-label="Previews"
                   variant="line"
-                  className="preview-tabs p-0"
+                  className="preview-tabs h-8 p-0"
                 >
                   {pages
                     .filter((item, index) => index < 5 || item.id === page)
@@ -305,6 +307,6 @@ export function Preview({
           ))}
         </TokenInspector>
       </div>
-    </Tabs>
+    </Tabs.Root>
   )
 }

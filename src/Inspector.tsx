@@ -12,10 +12,11 @@ import { useMediaQuery } from "@base-ui/react/unstable-use-media-query"
 import type { Workspace } from "./App"
 import { Header } from "./Header"
 import { Preview } from "./Preview"
+import { useControlsPanel } from "./useControlsPanel"
 
 export function Inspector(workspace: Workspace) {
   const mobile = useMediaQuery("(width < 768px)", { noSsr: true })
-  const [open, setOpen] = useState(true)
+  const { open, setOpen, opener, panelProps } = useControlsPanel(true)
   const [sheet, setSheet] = useState(false)
   const toggle = mobile ? setSheet : setOpen
   const panel = <ThemePanel editor={workspace.editor} />
@@ -29,6 +30,7 @@ export function Inspector(workspace: Workspace) {
           rail={!mobile}
           controls={
             <Toggle
+              ref={opener}
               pressed={mobile ? sheet : open}
               onPressedChange={toggle}
               aria-label="Show controls"
@@ -40,7 +42,10 @@ export function Inspector(workspace: Workspace) {
         />
         {mobile ? (
           <Sheet open={sheet} onOpenChange={setSheet}>
-            <SheetContent className="data-[side=right]:w-[min(94vw,360px)]">
+            <SheetContent
+              finalFocus={opener}
+              className="data-[side=right]:w-[min(94vw,360px)]"
+            >
               <SheetHeader>
                 <SheetTitle>Theme controls</SheetTitle>
               </SheetHeader>
@@ -50,6 +55,7 @@ export function Inspector(workspace: Workspace) {
         ) : (
           open && (
             <aside
+              {...panelProps}
               className="w-[300px] shrink-0 border-l"
               aria-label="Theme controls"
             >

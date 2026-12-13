@@ -13,17 +13,21 @@ Open the URL Vite prints. For a portable copy, run `pnpm build` and open `dist/i
 
 ## Try a theme
 
-- **Studio** puts resizable controls on the left. On a phone, use Controls and Preview to switch panes.
+- **Studio** puts resizable controls on the left. On a phone, switching between **Controls** and **Preview** keeps the demo’s selections and scroll position.
 - **Inspector** puts compact controls on the right, with a shortcut for each preview down the left.
-- **Focus** gives the preview the full width. Open Controls to reveal a floating panel and move it to either side.
+- **Focus** gives the preview the full width. Open Controls to reveal a floating panel. On wide screens, use **Move controls** to switch sides.
 
-Switch layouts with the bottom picker, number keys 1–3 or the left and right arrows. Press R to remount the layout. The URL remembers the layout and preview, for example `?v=1&p=dashboard`. Switching layouts preserves theme edits and resets interactions inside the example.
+In Inspector and Focus, opening the controls moves focus into the panel. Escape closes an open menu first, then closes the panel and returns focus to the button that opened it.
+
+Switch layouts with the bottom picker, number keys 1–3 or the left and right arrows. Press R to remount the layout. The URL remembers the layout and preview, for example `?v=1&p=dashboard`. Switching or remounting layouts resets interactions inside the example and keeps your theme edits.
 
 Start with **Default** for the supplied blue charts or **Neutral** for the grayscale palette. Edit light and dark colors separately. Use **Inspect colors** to pick a token from a preview. The editor also supports typography, radius, spacing, shadows and palette adjustments. Use Cmd/Ctrl+Z to undo and Cmd/Ctrl+Shift+Z to redo.
 
 Search for **Linear** to try its standard light and dark palettes. The [Linear notes](docs/linear.md) cover the measurements, contrast limits and component styles that need additional CSS or JSX.
 
 Find Cards, Dashboard, Application, Marketing and Custom in the preview toolbar. **More previews** adds Components, Mail, Typography and Color Palette. Narrow layouts use a single preview menu. Full screen hides the editor until you press Escape or choose Exit full screen.
+
+In **Cards**, try **Share this document**. Open an avatar to view a profile, change individual access in **People**, or choose permissions and downloads in **Link settings**. Turning off **Public link** restricts the sample link while keeping individual access available. **Copy Link** copies an example URL. All sharing changes are local to the demo.
 
 In **Dashboard**, use **Sidebar style** in the header to compare **Inset** (the default), **Sidebar** and **Floating**. The first frames the main content, the second docks the sidebar against the edge and the third floats the sidebar inside the frame. Below 768 px of dashboard width, all three use a drawer. The monitor menu lets you choose which style appears when you widen the preview. Switching styles keeps your filters and menu state.
 
