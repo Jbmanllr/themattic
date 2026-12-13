@@ -59,7 +59,7 @@ Try Base at 4 px with Buttons and Badges on Pill, Inputs on Auto and Avatars at 
 
 Use the complete **Code** download or clipboard contents as the Tailwind CSS v4 theme stylesheet in your Base Nova project. Keep the radius aliases and the final `@layer themattic` after Tailwind’s utilities. The rules rely on the stock rounding utilities, `data-slot` attributes, tab list variant, and `group/button`, `group/avatar` and `group/badge` classes. Keep the trigger slot when composing a dropdown menu or popover with a Button. A single-line group needs a direct input child.
 
-Calendar buttons, button groups, embedded actions, multiline fields and deliberate corner utilities retain their native or local shapes. Set a family variable locally for a different length, for example `className="[--radius-button:13px]"`. Add `data-radius="local"` on a component or wrapper to skip the family rules there. Base still controls the native scale.
+Calendar buttons, button groups, embedded actions, multiline fields and deliberate corner utilities retain their native or local shapes. Responsive rounding such as `md:rounded-none`, dark-mode rounding and common interactive variants (hover, focus, focus-visible, active and disabled) leave the entire component’s corners to Tailwind across states. For other custom variants, use the local opt-out. Set a family variable locally for a different length, for example `className="[--radius-button:13px]"`. Add `data-radius="local"` on a component or wrapper to skip the family rules there. Base still controls the native scale.
 
 ## Keep your work
 

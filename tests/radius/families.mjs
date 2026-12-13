@@ -166,6 +166,8 @@ export async function bindings(page) {
       if (dark) await darkMode(page, stock)
       const buttons = dark ? 9999 : 3
       const inputs = dark ? 0 : 8
+      assert.equal(await radius(button(stock, "Responsive")), 0)
+      if (dark) assert((await radius(button(stock, "Variant compact"))) > 100)
       assert((await radius(button(stock, "Round"))) > 100)
       assert((await radius(button(page, "Decrease"))) > 100)
       for (const label of [

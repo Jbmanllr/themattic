@@ -140,9 +140,24 @@ const edges = [
   "es",
   "ee",
 ]
-const localCorners = edges
-  .map((edge) => `.rounded-${edge}, [class*="rounded-${edge}-"]`)
-  .join(", ")
+// Do not match every ":rounded" fragment. Base Nova itself uses size, group,
+// line-tab and ::after variants for its native shapes.
+const variants = [
+  "sm",
+  "md",
+  "lg",
+  "xl",
+  "dark",
+  "hover",
+  "focus",
+  "focus-visible",
+  "active",
+  "disabled",
+]
+const localCorners = [
+  ...edges.map((edge) => `.rounded-${edge}, [class*="rounded-${edge}-"]`),
+  ...variants.map((variant) => `[class*="${variant}:rounded"]`),
+].join(", ")
 
 export function radiusRules(scope = "") {
   const within = scope ? `:where(${scope}) ` : ""

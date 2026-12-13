@@ -104,6 +104,10 @@ createRoot(document.getElementById("root")!).render(
       <InputGroupTextarea aria-label="Message" />
     </InputGroup>
     <Textarea aria-label="Text" />
+    <Button className="md:rounded-none">Responsive</Button>
+    <Button size="sm" className="dark:rounded-full">
+      Variant compact
+    </Button>
     <Button className="rounded-full">Round</Button>
     <Button size="sm" className="rounded-none">
       Square
