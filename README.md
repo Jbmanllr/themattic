@@ -37,17 +37,27 @@ Open **Radius** in theme controls. The Base slider moves in 0.5 px steps. Type a
 
 Base normally changes both color modes. If an import gives them different radii, **Independent** marks the active mode. Choose **Link modes** to use that mode’s value in both. At Base 8 px, standard buttons and fields have 8 px corners, compact buttons have 6 px corners and XL cards have 12 px corners. XL cards keep 4 px corners at Base zero.
 
-### Buttons and inputs
+### Component shapes
 
-Choose **Auto**, **Custom** or **Pill** for each family. Tab enters a group on the selected option and the arrow keys change it. The override count shows how many families differ from their defaults in the current mode.
+Tab enters each radio group on the selected option. Use the arrow keys to change it. The override count shows how many families differ from their defaults in the current mode. **More shapes** reveals the last three rows and shows how many of them you edited.
 
-- **Auto** uses each component’s native scale. Buttons include icon actions and buttons that open menus or popovers. Inputs include select controls and the outer frame of single-line input groups.
-- **Custom** pins a length, including zero, independently of Base. Its slider starts at 0–24 px and grows to fit larger entries. The first value follows the miniature, capped at half its height. Switching away and back recalls the last Custom value for this family and mode during the editing session.
-- **Pill** fully rounds the ends. Try it on Buttons with Base at zero. In **Share this document**, Copy Link becomes a pill, the document field stays square and the card keeps 4 px corners.
+**Auto** keeps each component’s native styling. **Base** follows the exact Base length. **Pill** and **Circle** round the ends fully. **Custom** pins a length, including zero, independently of Base. It starts at the miniature’s radius, capped at half its height. Switching away and back recalls the last Custom value for this family and mode during the editing session. Each slider grows to fit larger entries.
+
+| Family | CSS variable | Default | Initial slider | Behavior |
+| --- | --- | --- | --- | --- |
+| Buttons | `--radius-button` | Auto | 0–24 px | Includes compact and icon actions. A tooltip keeps the host’s shape. |
+| Inputs | `--radius-input` | Auto | 0–24 px | Covers single-line fields and the outer frame of single-line input groups. |
+| Badges | `--radius-badge` | Auto | 0–10 px | Uses 4XL in Auto, or 2.6 × Base before visual clamping. |
+| Avatars | `--radius-avatar` | Circle | 0–24 px | Base or Custom shapes the photo, initials, outline and group count. Presence dots stay round. |
+| Tabs | `--radius-tab` | Auto | 0–16 px | On standard strips, overrides subtract 3 px for the inner tabs, down to zero. Line tabs keep their own style. |
+| Switches | `--radius-switch` | Pill | 0–10 px | Base or Custom sets the track. Both thumb sizes subtract 2 px, down to zero. |
+| Menus & selects | `--radius-trigger` | Auto | 0–24 px | Menu and popover buttons (M) follow Buttons. Selects (S) follow Inputs. Custom starts from M and then applies to both. Clickable avatars keep their own shape. |
+
+Try Base at 4 px with Buttons and Badges on Pill, Inputs on Auto and Avatars at 6 px. In **Share this document**, compare the menu in **Link settings** with a select in **People**. Setting **Menus & selects** to 6 px aligns them while Copy Link stays a pill and the document field keeps its 4 px corners.
 
 ### Install the CSS
 
-Use the complete **Code** download or clipboard contents as the Tailwind CSS v4 theme stylesheet in your Base Nova project. Keep the radius aliases and the final `@layer themattic` after Tailwind’s utilities. The rules bind `--radius-button` and `--radius-input` to stock components in both modes. Keep the generated `group/button` class even on composed triggers, the `input`, `input-group` and `select-trigger` slots, and the stock rounding utilities. A single-line group needs a direct input child.
+Use the complete **Code** download or clipboard contents as the Tailwind CSS v4 theme stylesheet in your Base Nova project. Keep the radius aliases and the final `@layer themattic` after Tailwind’s utilities. The rules rely on the stock rounding utilities, `data-slot` attributes, tab list variant, and `group/button`, `group/avatar` and `group/badge` classes. Keep the trigger slot when composing a dropdown menu or popover with a Button. A single-line group needs a direct input child.
 
 Calendar buttons, button groups, embedded actions, multiline fields and deliberate corner utilities retain their native or local shapes. Set a family variable locally for a different length, for example `className="[--radius-button:13px]"`. Add `data-radius="local"` on a component or wrapper to skip the family rules there. Base still controls the native scale.
 

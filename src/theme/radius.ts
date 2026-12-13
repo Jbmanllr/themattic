@@ -1,10 +1,12 @@
 import type { Theme, Tokens } from "./model"
 
-export const auto = "initial"
+export const native = "initial"
+export const followBase = "var(--radius)"
 export const pill = "9999px"
 
 export function radiusChoice(value: string) {
-  if (value === auto) return "Auto"
+  if (value === native) return "Native"
+  if (value === followBase) return "Base"
   return value === pill ? "Pill" : "Custom"
 }
 
@@ -12,7 +14,9 @@ export const radiusFamilies = [
   {
     name: "radius-button",
     label: "Buttons",
-    default: auto,
+    trigger:
+      ':is([data-slot="dropdown-menu-trigger"], [data-slot="popover-trigger"])',
+    default: "Auto",
     max: 24,
     selector:
       '[class~="group/button"]:is(.rounded-lg, [class~="rounded-[min(var(--radius-md),10px)]"], [class~="rounded-[min(var(--radius-md),12px)]"])',
@@ -20,18 +24,61 @@ export const radiusFamilies = [
   {
     name: "radius-input",
     label: "Inputs",
-    default: auto,
+    trigger: '[data-slot="select-trigger"]',
+    default: "Auto",
     max: 24,
     selector:
       ':is(input[data-slot="input"], [data-slot="select-trigger"], [data-slot="input-group"]:has(> input):not(:has(textarea))).rounded-lg',
   },
-]
+  {
+    name: "radius-badge",
+    label: "Badges",
+    default: "Auto",
+    max: 10,
+    selector: '[class~="group/badge"].rounded-4xl',
+  },
+  {
+    name: "radius-avatar",
+    label: "Avatars",
+    default: "Circle",
+    max: 24,
+    selector:
+      ':is([class~="group/avatar"], [data-slot="avatar-group-count"]).rounded-full',
+  },
+  {
+    name: "radius-tab",
+    label: "Tabs",
+    default: "Auto",
+    max: 16,
+    selector: '[data-slot="tabs-list"][data-variant="default"].rounded-lg',
+    inner: '[data-slot="tabs-trigger"].rounded-md',
+    inset: 3,
+  },
+  {
+    name: "radius-switch",
+    label: "Switches",
+    default: "Pill",
+    max: 10,
+    selector: '[data-slot="switch"].rounded-full',
+    inner: '[data-slot="switch-thumb"].rounded-full',
+    inset: 2,
+  },
+  {
+    name: "radius-trigger",
+    label: "Menus & selects",
+    default: "Auto",
+    max: 24,
+  },
+] as const
+
+export type RadiusFamily = (typeof radiusFamilies)[number]
+export function innerRadius(value: string, inset: number) {
+  return `max(0px, ${value} - ${inset}px)`
+}
 
 export const radiusDefaults = {
   radius: "0.625rem",
-  ...Object.fromEntries(
-    radiusFamilies.map((family) => [family.name, family.default])
-  ),
+  ...Object.fromEntries(radiusFamilies.map((family) => [family.name, native])),
 }
 
 const radiusKeys = Object.keys(radiusDefaults)
@@ -99,12 +146,34 @@ const localCorners = edges
 export function radiusRules(scope = "") {
   const within = scope ? `:where(${scope}) ` : ""
   const local = `:not([data-radius="local"], [data-radius="local"] *, [data-slot="button-group"] *, [data-slot="calendar"] *, [data-slot="input-group"] *, ${localCorners})`
-  // Auto makes the variable invalid, so revert-layer exposes the native utility.
-  const rules = radiusFamilies.map(
-    ({ name, selector }) => `  ${within}:where(${selector}${local}) {
-    border-radius: var(--${name}, revert-layer);
+  // A native choice makes the variable invalid, so revert-layer exposes the native utility.
+  const rules = radiusFamilies.map((family) => {
+    // Menu and select overrides belong to their button and field hosts.
+    if (!("selector" in family)) return ""
+    const { name, selector } = family
+    const value = `var(--${name}, revert-layer)`
+    let parts = ""
+    if ("trigger" in family)
+      parts = `
+    &${family.trigger} {
+      border-radius: var(--radius-trigger, ${value});
+    }`
+    if (name === "radius-avatar")
+      parts = `
+    &.after\\:rounded-full::after,
+    & > :where(:is([data-slot="avatar-image"], [data-slot="avatar-fallback"]).rounded-full${local}) {
+      border-radius: ${value};
+    }`
+    if ("inner" in family)
+      parts = `
+    & > :where(${family.inner}${local}) {
+      --themattic-inner: ${innerRadius(`var(--${name})`, family.inset)};
+      border-radius: var(--themattic-inner, revert-layer);
+    }`
+    return `  ${within}:where(${selector}${local}) {
+    border-radius: ${value};${parts}
   }`
-  )
+  })
   return `@layer themattic {
 ${rules.join("\n")}
 }`

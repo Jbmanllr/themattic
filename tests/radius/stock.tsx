@@ -1,4 +1,15 @@
 import { createRoot } from "react-dom/client"
+import {
+  Avatar,
+  AvatarBadge,
+  AvatarFallback,
+  AvatarGroup,
+  AvatarGroupCount,
+  AvatarImage,
+} from "@/components/ui/avatar"
+import photo from "@/demos/assets/avatars/person-3.webp"
+import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -42,6 +53,7 @@ createRoot(document.getElementById("root")!).render(
       <PopoverTrigger render={<Button />}>Open</PopoverTrigger>
       <PopoverContent>
         <Button>Inside</Button>
+        <Badge>Owner</Badge>
       </PopoverContent>
     </Popover>
     <Tooltip>
@@ -52,6 +64,38 @@ createRoot(document.getElementById("root")!).render(
         Access
       </SelectTrigger>
     </Select>
+    <AvatarGroup>
+      <Avatar aria-label="Profile">
+        <AvatarImage src={photo} alt="Photo" />
+        <AvatarBadge aria-label="Online" />
+      </Avatar>
+      <Avatar>
+        <AvatarFallback>OM</AvatarFallback>
+      </Avatar>
+      <AvatarGroupCount>+2</AvatarGroupCount>
+    </AvatarGroup>
+    <Avatar aria-label="Square avatar" className="rounded-none">
+      <AvatarFallback className="rounded-none">ET</AvatarFallback>
+    </Avatar>
+    <Avatar className="[--radius-avatar:5px]">
+      <AvatarFallback>IN</AvatarFallback>
+    </Avatar>
+    <Switch aria-label="Sharing" defaultChecked />
+    <Switch aria-label="Downloads" size="sm" disabled />
+    <Tabs defaultValue="members">
+      <TabsList aria-label="Sharing options">
+        <TabsTrigger value="members">Members</TabsTrigger>
+        <TabsTrigger value="links">Links</TabsTrigger>
+      </TabsList>
+    </Tabs>
+    <Tabs defaultValue="line">
+      <TabsList variant="line" aria-label="Navigation">
+        <TabsTrigger value="line">Line</TabsTrigger>
+      </TabsList>
+    </Tabs>
+    <div data-radius="local">
+      <Badge>Opted out</Badge>
+    </div>
     <InputGroup aria-label="Single line">
       <InputGroupInput aria-label="Inner" />
       <InputGroupButton size="sm">Embedded</InputGroupButton>

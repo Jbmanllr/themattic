@@ -1,10 +1,14 @@
-import { useId, useRef, useState } from "react"
+import { ChevronDown } from "lucide-react"
+import { type Ref, type CSSProperties, useId, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import {
-  auto,
+  followBase,
+  native,
+  innerRadius,
+  type RadiusFamily,
   decimal,
   pill,
   pixels,
@@ -137,49 +141,173 @@ export function ModeLink({
   )
 }
 
-function Family({
-  editor,
+function Miniature({
   family,
-}: EditorProps & { family: (typeof radiusFamilies)[number] }) {
+  sample,
+  select,
+  ref,
+}: {
+  family: RadiusFamily
+  select?: string
+  sample?: string
+  ref: Ref<HTMLSpanElement>
+}) {
+  const shape = { ref, style: { borderRadius: sample } }
+  const inner =
+    sample && "inset" in family ? innerRadius(sample, family.inset) : undefined
+  switch (family.name) {
+    case "radius-button":
+      return (
+        <span
+          {...shape}
+          className="grid h-7 w-full place-items-center bg-primary text-primary-foreground"
+        >
+          Save
+        </span>
+      )
+    case "radius-input":
+      return (
+        <span
+          {...shape}
+          className="flex h-7 w-full items-center border border-input px-2 text-muted-foreground"
+        >
+          Aa
+        </span>
+      )
+    case "radius-badge":
+      return (
+        <span
+          {...shape}
+          className="grid h-5 place-items-center rounded-4xl bg-secondary px-2 text-secondary-foreground"
+        >
+          New
+        </span>
+      )
+    case "radius-avatar":
+      return (
+        <span
+          {...shape}
+          className="grid size-7 place-items-center rounded-full bg-secondary text-secondary-foreground"
+        >
+          OM
+        </span>
+      )
+    case "radius-tab":
+      return (
+        <span
+          {...shape}
+          className="grid h-7 w-full grid-cols-2 items-center rounded-lg bg-muted p-[3px] text-center text-muted-foreground"
+        >
+          <span
+            style={{ borderRadius: inner }}
+            className="rounded-md bg-background py-0.5 text-foreground shadow-sm"
+          >
+            A
+          </span>
+          B
+        </span>
+      )
+    case "radius-trigger":
+      return (
+        <span className="flex gap-1">
+          <span
+            {...shape}
+            className="grid size-6 place-items-center rounded-[min(var(--radius-md),12px)] border border-input"
+          >
+            M
+          </span>
+          <span
+            style={{ borderRadius: select }}
+            className="grid size-6 place-items-center rounded-lg bg-secondary text-secondary-foreground"
+          >
+            S
+          </span>
+        </span>
+      )
+    case "radius-switch":
+      return (
+        <span
+          {...shape}
+          className="flex h-[18px] w-8 justify-end rounded-full bg-primary p-0.5"
+        >
+          <span
+            style={{ borderRadius: inner }}
+            className="size-3.5 rounded-full bg-background"
+          />
+        </span>
+      )
+  }
+}
+
+function Family({ editor, family }: EditorProps & { family: RadiusFamily }) {
   const { name, label, max } = family
   const group = useId()
   const token = editor.tokens[name]
-  const choice = radiusChoice(token)
+  const choice = token === native ? family.default : radiusChoice(token)
   const base = editor.tokens.radius
-  const sample = choice === "Auto" ? base : token
-  const description =
-    choice === "Auto"
-      ? `Base · ${decimal(pixels(base))} px`
-      : choice === "Pill"
-        ? choice
-        : `${decimal(pixels(token))} px`
+  const options =
+    family.default === "Auto"
+      ? ["Auto", "Custom", "Pill"]
+      : ["Base", "Custom", family.default]
+  const menu = name === "radius-trigger" && choice === "Auto"
+  const host = (key: string) => {
+    const value = editor.tokens[key]
+    if (value === followBase) return base
+    if (value !== native) return value
+    if (key === name && (name === "radius-input" || name === "radius-button"))
+      return base
+  }
+  const sample = host(menu ? "radius-button" : name)
+  const selectSample = menu ? host("radius-input") : sample
+  let description: string = choice
+  if (choice === "Custom") description = `${decimal(pixels(token))} px`
+  if (choice === "Base" || choice === "Auto") {
+    description = `Base · ${decimal(pixels(base))} px`
+    if (name === "radius-badge") description = "Base · 4XL"
+    if (menu) description = "Buttons / Inputs"
+  }
   const miniature = useRef<HTMLSpanElement>(null)
   function select(option: string) {
-    if (option === "Auto") return editor.edit(name, auto)
+    if (option === family.default) return editor.edit(name, native)
+    if (option === "Base") return editor.edit(name, followBase)
     if (option === "Pill") return editor.edit(name, pill)
     const previous = editor.custom?.[name]
     if (previous !== undefined) return editor.edit(name, previous)
-    const cap = miniature.current!.offsetHeight / 2
-    editor.edit(
-      name,
-      rem(sample === pill ? cap : Math.min(pixels(sample), cap))
-    )
+    const element = miniature.current!
+    const cap = element.offsetHeight / 2
+    // Read the native Tailwind scale only on first entry. WebKit exposes float noise.
+    const reference =
+      sample === undefined
+        ? Number(
+            parseFloat(
+              getComputedStyle(element).borderTopLeftRadius
+            ).toPrecision(6)
+          )
+        : sample === pill
+          ? cap
+          : pixels(sample)
+    editor.edit(name, rem(Math.min(reference, cap)))
   }
   return (
     <div className="flex flex-col gap-2 border-t py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="grid items-center gap-2 @[385px]/theme-panel:grid-cols-[minmax(0,1fr)_10.5rem]">
+        <div className="flex min-w-0 items-center gap-2">
           <span
-            ref={miniature}
             aria-hidden="true"
-            style={{ borderRadius: sample }}
-            className={
-              name === "radius-button"
-                ? "grid h-7 w-14 shrink-0 place-items-center bg-primary text-xs text-primary-foreground"
-                : "flex h-7 w-14 shrink-0 items-center border border-input px-2 text-xs text-muted-foreground"
+            style={
+              {
+                "--radius": base,
+                "--radius-md": editor.tokens["radius-md"],
+              } as CSSProperties
             }
+            className="grid w-14 shrink-0 place-items-center text-xs"
           >
-            {name === "radius-button" ? "Save" : "Aa"}
+            <Miniature
+              ref={miniature}
+              family={family}
+              sample={sample}
+              select={selectSample}
+            />
           </span>
           <div className="min-w-0">
             <div className="text-sm font-medium">{label}</div>
@@ -191,9 +319,9 @@ function Family({
         <div
           role="radiogroup"
           aria-label={label + " radius"}
-          className="grid w-full grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5 @[350px]/theme-panel:w-44"
+          className="grid w-full grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5"
         >
-          {["Auto", "Custom", "Pill"].map((option) => (
+          {options.map((option) => (
             <label key={option} className="relative">
               <input
                 type="radio"
@@ -212,28 +340,57 @@ function Family({
       </div>
       <ModeLink editor={editor} name={name} label={label} />
       {choice === "Custom" && (
-        <RadiusLength editor={editor} name={name} label={label} max={max} />
+        <RadiusLength
+          key={editor.mode}
+          editor={editor}
+          name={name}
+          label={label}
+          max={max}
+        />
       )}
     </div>
   )
 }
 
 export function Radius({ editor }: EditorProps) {
-  const count = radiusFamilies.filter(
-    (family) => editor.tokens[family.name] !== family.default
-  ).length
+  const [expanded, setExpanded] = useState(false)
+  const more = radiusFamilies.slice(4)
+  const edited = (family: RadiusFamily) => editor.tokens[family.name] !== native
+  const count = radiusFamilies.filter(edited).length
+  const hidden = more.filter(edited).length
+  const row = (family: RadiusFamily) => (
+    <Family key={family.name} editor={editor} family={family} />
+  )
   return (
     <div className="px-4 pb-20">
       <div className="mb-1 text-right text-xs text-muted-foreground">
         {count} {count === 1 ? "override" : "overrides"}
       </div>
       <ModeLink editor={editor} name="radius" label="Base" />
-      <RadiusLength editor={editor} name="radius" label="Base" max={32} />
-      <div className="mt-3">
-        {radiusFamilies.map((family) => (
-          <Family key={family.name} editor={editor} family={family} />
-        ))}
-      </div>
+      <RadiusLength
+        key={editor.mode}
+        editor={editor}
+        name="radius"
+        label="Base"
+        max={32}
+      />
+      <div className="mt-3">{radiusFamilies.slice(0, 4).map(row)}</div>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+        className="flex min-h-12 w-full flex-wrap items-center justify-between gap-1 border-t py-2 text-sm font-medium focus-visible:outline-ring"
+      >
+        <span className="inline-flex items-center gap-1">
+          <ChevronDown className={expanded ? "size-4" : "size-4 -rotate-90"} />
+          More shapes
+        </span>
+        <span className="text-xs font-normal text-muted-foreground">
+          Tabs, switches, menus &amp; selects
+          {hidden > 0 && ` · ${hidden} edited`}
+        </span>
+      </button>
+      {expanded && more.map(row)}
     </div>
   )
 }

@@ -189,7 +189,7 @@ export function ThemePanel({ editor }: EditorProps) {
       </TabsContent>
       <TabsContent value="radius" className="min-h-0">
         <ScrollArea className="h-full">
-          <Radius key={editor.mode} editor={editor} />
+          <Radius editor={editor} />
         </ScrollArea>
       </TabsContent>
       <TabsContent value="other" className="min-h-0">

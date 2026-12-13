@@ -1,5 +1,9 @@
 import assert from "node:assert/strict"
 import {
+  panel,
+  choice,
+  field,
+  enter,
   button,
   darkMode,
   radius,
@@ -7,19 +11,6 @@ import {
   downloadCss,
   withStock,
 } from "./helpers.mjs"
-
-const panel = (page) => page.getByRole("tab", { name: "Radius", exact: true })
-const choice = (page, label, name) =>
-  page
-    .getByRole("radiogroup", { name: label + " radius" })
-    .getByRole("radio", { name, exact: true })
-const field = (page, label) =>
-  page.getByRole("textbox", { name: label + " radius (px)" })
-async function enter(page, label, value) {
-  const box = field(page, label)
-  await box.fill(String(value))
-  await box.press("Enter")
-}
 
 export async function families(page) {
   await panel(page).click()

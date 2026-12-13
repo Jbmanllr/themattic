@@ -110,6 +110,10 @@ export async function unreadable(page) {
 }
 
 export async function partial(page) {
+  function checkNativeShapes(tokens) {
+    for (const key of ["badge", "avatar", "tab", "switch", "trigger"])
+      assert.equal(tokens["radius-" + key], "initial", key)
+  }
   const snapshot = structuredClone(legacy)
   snapshot.light["radius-input"] = "0"
   const source = structuredClone(legacy)
@@ -130,6 +134,8 @@ export async function partial(page) {
     JSON.parse(localStorage.getItem("themattic.draft"))
   )
   for (const mode of ["light", "dark"]) {
+    checkNativeShapes(draft.source[mode])
+    checkNativeShapes(draft.preset.styles[mode])
     assert.equal(draft.source[mode]["radius-input"], "initial")
     assert.equal(
       draft.source[mode]["radius-button"],
@@ -157,6 +163,7 @@ export async function partial(page) {
   )
   for (const { label, styles } of saved) {
     for (const mode of ["light", "dark"]) {
+      checkNativeShapes(styles[mode])
       assert.equal(styles[mode]["radius-button"], "initial")
       assert.equal(
         styles[mode]["radius-input"],

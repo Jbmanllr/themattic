@@ -88,3 +88,17 @@ export async function withStock(page, css, check) {
     await server.close()
   }
 }
+
+export const panel = (page) =>
+  page.getByRole("tab", { name: "Radius", exact: true })
+export const choice = (page, label, name) =>
+  page
+    .getByRole("radiogroup", { name: label + " radius" })
+    .getByRole("radio", { name, exact: true })
+export const field = (page, label) =>
+  page.getByRole("textbox", { name: label + " radius (px)" })
+export async function enter(page, label, value) {
+  const box = field(page, label)
+  await box.fill(String(value))
+  await box.press("Enter")
+}

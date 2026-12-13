@@ -1,7 +1,10 @@
 import radiusScale from "./radius-scale.css?raw"
 import {
   decimal,
-  radiusChoice,
+  followBase,
+  native,
+  pill,
+  radiusFamilies,
   radiusDefaults,
   radiusRules,
   radiusTokens,
@@ -27,8 +30,12 @@ function tokenValue(name: string, value: string) {
       ? value
       : undefined
   const radius = Object.hasOwn(radiusDefaults, name)
-  if (radius && name !== "radius" && radiusChoice(value) !== "Custom")
-    return value
+  if (radius && name !== "radius") {
+    const family = radiusFamilies.find((item) => item.name === name)!
+    if (value === native) return native
+    if (value === pill) return family.default === "Auto" ? pill : native
+    if (value === followBase && family.default !== "Auto") return followBase
+  }
   const match = value.match(/^(-?(?:\d*\.)?\d+)(rem|em|px)?$/)
   if (!match) return
   const amount = Number(match[1])

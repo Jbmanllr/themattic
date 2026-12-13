@@ -10,13 +10,13 @@ The editor uses 16 px per rem. Imported lengths above 80 px keep their original 
 
 Compact buttons now follow Base in the preview. Downloaded Tailwind CSS includes the 2XL, 3XL and 4XL radius scale used by the editor. Unitless zero works in radius calculations, so an XL card keeps its 4 px offset at Base zero.
 
-**Buttons** and **Inputs** can now follow their native scale, use a fixed Custom radius or become pills. Each family follows both modes until an import supplies different values. The [installation instructions](../README.md#install-the-css) explain how the exported Tailwind CSS styles stock Base Nova components and how to opt out locally.
+**Buttons** and **Inputs** can now follow their native scale, use a fixed Custom radius or become pills. **Badges** and **Avatars** have their own controls. Open **More shapes** to edit **Tabs**, **Switches** and **Menus & selects**. The count includes edits in the collapsed section. Each family follows both modes until an import supplies different values. The [installation instructions](../README.md#install-the-css) explain how the exported Tailwind CSS styles stock Base Nova components and how to opt out locally.
 
 ### Storage and recovery
 
 Drafts, named themes and the active mode still use `themattic.draft`, `themattic.saved` and `themattic.mode`. Missing radius properties receive native defaults in each palette, including the draft’s preset snapshot. Explicit zero survives. Drafts and presets can include an `independent` list of radius property names to track unlinked values.
 
-Older themes with neither new key open with Auto for both families. The editor fills only missing `radius-button` and `radius-input` values before validation. A saved value of `initial` means Auto, `9999px` means Pill and a rem length represents Custom. Imported CSS fragments leave omitted properties unchanged. A full export includes both defaults so that reimporting it clears previous overrides. Keep a copy of the original browser data before opening updated drafts in an older editor that rejects unfamiliar keys.
+Themes without any family keys retain native shapes. The editor fills only missing `radius-button`, `radius-input`, `radius-badge`, `radius-avatar`, `radius-tab`, `radius-switch` and `radius-trigger` entries before validation. A saved value of `initial` means the component’s native choice (Circle for avatars, Pill for switches, Auto elsewhere). Avatars and switches can follow Base with `var(--radius)`. The other families use `9999px` for Pill. Custom lengths use rem. Imported CSS fragments leave omitted properties unchanged. A full export includes all seven choices in both modes so reimporting it clears previous overrides. Keep a copy of the original browser data before opening updated drafts in an older editor that rejects unfamiliar keys.
 
 If a recovery message appears, keep this browser profile and origin until you’ve recovered your work.
 

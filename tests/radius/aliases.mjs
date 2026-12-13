@@ -48,6 +48,25 @@ export async function aliases(page) {
         share.getByText("Public", { exact: true }),
       ]
       await checkRadii(preview, expected.slice(0, 5))
+      for (const sample of [
+        stock.getByLabel("Profile"),
+        button(share, "Profile of Olivia Martin"),
+        stock.getByRole("switch", { name: "Sharing" }),
+        share.getByRole("switch", { name: "Public link" }),
+      ])
+        assert((await radius(sample)) > 100)
+      assert.equal(await radius(stock.getByLabel("Square avatar")), 0)
+      await checkRadii(
+        [
+          stock.getByRole("tablist", { name: "Sharing options" }),
+          stock.getByRole("tab", { name: "Members" }),
+          share.getByRole("tablist"),
+          share.getByRole("tab", { name: "People" }),
+          button(stock, "Menu"),
+          stock.getByLabel("Access"),
+        ],
+        dark ? [0, 0, 0, 0, 0, 0] : [8, 6, 8, 6, 8, 6]
+      )
     }
   })
 }

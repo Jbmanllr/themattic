@@ -4,6 +4,7 @@ import { base, modes } from "./base.mjs"
 import { chromium, webkit } from "playwright"
 import { createServer } from "vite"
 import { partial, recovery, unreadable } from "./recovery.mjs"
+import { shapes, mobileShapes, stockShapes } from "./shapes.mjs"
 import { workspace } from "./workspace.mjs"
 
 const journeys = {
@@ -16,6 +17,9 @@ const journeys = {
   families,
   roundtrip,
   bindings,
+  shapes,
+  mobileShapes,
+  stockShapes,
   workspace,
 }
 const browsers = { chromium, webkit }
