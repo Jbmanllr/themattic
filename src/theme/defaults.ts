@@ -1,3 +1,5 @@
+export const radiusDefaults = { radius: "0.625rem" }
+
 const light = {
   background: "oklch(1 0 0)",
   foreground: "oklch(0.1450 0 0)",
@@ -36,7 +38,7 @@ const light = {
   "font-serif": 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
   "font-mono":
     'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-  radius: "0.625rem",
+  ...radiusDefaults,
   "shadow-x": "0",
   "shadow-y": "1px",
   "shadow-blur": "3px",

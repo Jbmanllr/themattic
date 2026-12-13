@@ -68,6 +68,14 @@ export function App() {
   return (
     <>
       <main className="flex h-dvh flex-col overflow-hidden">
+        {editor.recovery && (
+          <p
+            role="alert"
+            className="shrink-0 border-b bg-muted px-4 py-2 text-sm"
+          >
+            {editor.recovery}
+          </p>
+        )}
         <Layout
           key={revision}
           editor={editor}

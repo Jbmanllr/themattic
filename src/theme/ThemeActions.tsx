@@ -147,7 +147,7 @@ function Import({ editor, close }: FormProps) {
         className="flex min-w-0 flex-col gap-5"
         onSubmit={form.handleSubmit(({ css }) => {
           try {
-            editor.importTheme(importCss(css, editor.theme))
+            editor.importTheme(importCss(css, editor.theme, editor.independent))
             toast.success("Theme imported")
             close()
           } catch (error) {

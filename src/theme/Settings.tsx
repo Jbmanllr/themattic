@@ -160,7 +160,6 @@ export function Other({ editor }: EditorProps) {
       multiple
       defaultValue={[
         "HSL Adjustments",
-        "Radius",
         ...(editor.target?.name === "shadow-color" ? ["Shadow"] : []),
       ]}
     >
@@ -223,17 +222,6 @@ export function Other({ editor }: EditorProps) {
           onChange={(lightness) =>
             adjust({ ...adjustments, lightness }, "lightness")
           }
-        />
-      </Section>
-      <Section title="Radius">
-        <Scale
-          label="Radius"
-          unit="rem"
-          min={0}
-          max={5}
-          step={0.025}
-          value={parseFloat(tokens.radius)}
-          onChange={(v) => edit("radius", v + "rem")}
         />
       </Section>
       <Section title="Spacing">

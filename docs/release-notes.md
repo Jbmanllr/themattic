@@ -1,0 +1,21 @@
+# Release notes
+
+## Unreleased
+
+### Radius
+
+Open **Radius** in the theme controls to edit Base. The slider starts at 0–32 px in half-pixel steps. Type a finer value from 0 to 80 px, including a decimal point or comma. Press Enter or leave the field to commit. Escape cancels the entry. Invalid entries leave the preview and draft unchanged. Undo reverses a whole drag.
+
+The editor uses 16 px per rem. Imported lengths above 80 px keep their original value and show a notice. Different light and dark radii stay independent through edits and saves, even when both happen to match. **Link modes** copies the current mode’s value to the other mode and resumes shared edits.
+
+Compact buttons now follow Base in the preview. Downloaded Tailwind CSS includes the 2XL, 3XL and 4XL radius scale used by the editor. Unitless zero works in radius calculations, so an XL card keeps its 4 px offset at Base zero.
+
+### Storage and recovery
+
+Drafts, named themes and the active mode still use `themattic.draft`, `themattic.saved` and `themattic.mode`. Missing radius properties receive native defaults in each palette, including the draft’s preset snapshot. Explicit zero survives. Drafts and presets can include an `independent` list of radius property names to track unlinked values.
+
+If a recovery message appears, keep this browser profile and origin until you’ve recovered your work.
+
+1. Save current edits under a new name or download CSS. An unreadable draft stays in place with autosave paused. Valid named themes remain usable. Before replacing a damaged list on Save, the editor preserves its exact text under `themattic.recovery.saved.1` or the next available number. If that copy fails, Save leaves the list untouched.
+2. Open browser developer tools and find Local Storage for the editor’s origin. Copy the original affected value and any recovery entries to files before editing anything. Keep the current named list too if you’ve saved more themes.
+3. Repair a copy of the JSON. Restore the corrected draft or merge recovered named entries into the current list under its original key. To start fresh after backing up an unreadable draft, remove only `themattic.draft`. Reload and check both modes before discarding any backups.

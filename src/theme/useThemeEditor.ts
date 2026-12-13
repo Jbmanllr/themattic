@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { z } from "zod"
-import { validTokens } from "./css"
+import { independentRadii } from "./radius"
+import { radiusDefaults } from "./defaults"
+import { loadThemes, type Revision } from "./storage"
 import {
   adjustedTheme,
   initialHsl,
@@ -15,28 +16,11 @@ import {
   type Tokens,
 } from "./model"
 
-const tokensSchema = z.record(z.string(), z.string()).refine(validTokens)
-const stylesSchema = z.object({ light: tokensSchema, dark: tokensSchema })
-const presetSchema = z.object({
-  label: z.string().min(1),
-  styles: stylesSchema,
-})
-const draftSchema = z.object({
-  preset: presetSchema,
-  source: stylesSchema,
-  adjustments: z.object({
-    hue: z.number(),
-    saturation: z.number(),
-    lightness: z.number(),
-  }),
-  synced: z.boolean(),
-})
-type Revision = z.infer<typeof draftSchema>
 type History = {
   past: Revision[]
   present: Revision
   future: Revision[]
-  editKey?: string
+  editKey?: string | symbol
   time?: number
 }
 
@@ -46,21 +30,8 @@ function revision(preset: Preset): Revision {
     source: preset.styles,
     adjustments: initialHsl,
     synced: false,
+    independent: independentRadii(preset.styles, preset.independent),
   }
-}
-
-function load<T>(key: string, schema: z.ZodType<T>, fallback: T): T {
-  try {
-    const raw = localStorage.getItem("themattic." + key)
-    return raw === null ? fallback : schema.parse(JSON.parse(raw))
-  } catch (error) {
-    console.warn("Could not load " + key + " from this browser.", error)
-    return fallback
-  }
-}
-
-function persist(key: string, value: unknown) {
-  localStorage.setItem("themattic." + key, JSON.stringify(value))
 }
 
 const sidebarMap: Tokens = {
@@ -82,17 +53,14 @@ function syncSidebar(tokens: Tokens) {
 }
 
 export function useThemeEditor() {
-  const [mode, setMode] = useState<Mode>(() =>
-    load("mode", z.enum(["light", "dark"]), "light")
-  )
-  const [saved, setSaved] = useState(() =>
-    load("saved", z.array(presetSchema), [])
-  )
-  const [history, setHistory] = useState<History>(() => ({
+  const [storage] = useState(() => loadThemes(revision(presets[0])))
+  const [mode, setMode] = useState<Mode>(storage.mode)
+  const [saved, setSaved] = useState<Preset[]>(storage.saved)
+  const [history, setHistory] = useState<History>({
     past: [],
     future: [],
-    present: load("draft", draftSchema, revision(presets[0])),
-  }))
+    present: storage.draft,
+  })
   const [target, setTarget] = useState<{ name: string; id: number } | null>(
     null
   )
@@ -106,19 +74,25 @@ export function useThemeEditor() {
   const [tab, setTab] = useState("colors")
   const [search, setSearch] = useState("")
   const { past, present, future } = history
-  const { source, preset, adjustments, synced } = present
+  const { source, preset, adjustments, synced, independent } = present
   const theme = useMemo(
     () => adjustedTheme(source, adjustments),
     [source, adjustments]
   )
   const tokens = useMemo(() => previewTokens(theme, mode), [theme, mode])
-  const changed = JSON.stringify(theme) !== JSON.stringify(preset.styles)
+  const changed =
+    independent.join() !==
+      independentRadii(preset.styles, preset.independent).join() ||
+    (["light", "dark"] as const).some((m) =>
+      Object.keys(theme[m]).some(
+        (key) => theme[m][key] !== preset.styles[m][key]
+      )
+    )
 
   useEffect(() => {
     function storeDraft() {
       try {
-        persist("draft", present)
-        persist("mode", mode)
+        storage.storeDraft(present, mode)
       } catch (error) {
         console.warn("Could not persist theme draft.", error)
         toast.error(
@@ -133,13 +107,15 @@ export function useThemeEditor() {
       clearTimeout(timer)
       window.removeEventListener("pagehide", storeDraft)
     }
-  }, [mode, present])
+  }, [mode, present, storage])
 
-  function record(next: Revision, editKey?: string) {
+  function record(next: Revision, editKey?: string | symbol) {
     const time = Date.now()
     setHistory((h) => {
       const grouped =
-        editKey && h.editKey === editKey && time - (h.time ?? 0) < 500
+        editKey &&
+        h.editKey === editKey &&
+        (typeof editKey === "symbol" || time - (h.time ?? 0) < 500)
       return {
         past: grouped ? h.past : [...h.past.slice(-79), h.present],
         present: next,
@@ -195,18 +171,20 @@ export function useThemeEditor() {
     return () => window.removeEventListener("keydown", shortcut)
   }, [undo, redo])
 
-  function edit(name: string, value: string) {
+  function edit(name: string, value: string, gesture?: symbol) {
     if (theme[mode][name] === value) return
     if (!isColor(name)) {
       record(
         {
           ...present,
-          source: {
-            light: { ...source.light, [name]: value },
-            dark: { ...source.dark, [name]: value },
-          },
+          source: independent.includes(name)
+            ? { ...source, [mode]: { ...source[mode], [name]: value } }
+            : {
+                light: { ...source.light, [name]: value },
+                dark: { ...source.dark, [name]: value },
+              },
         },
-        name
+        Object.hasOwn(radiusDefaults, name) ? gesture : name
       )
       return
     }
@@ -223,6 +201,17 @@ export function useThemeEditor() {
       mode + name
     )
   }
+  function linkRadius(name: string) {
+    const other = mode === "light" ? "dark" : "light"
+    record({
+      ...present,
+      independent: independent.filter((key) => key !== name),
+      source: {
+        ...source,
+        [other]: { ...source[other], [name]: source[mode][name] },
+      },
+    })
+  }
   function toggleSync(active: boolean) {
     record({
       ...present,
@@ -236,9 +225,9 @@ export function useThemeEditor() {
     record(revision(next))
   }
   function save(label: string) {
-    const next = { label, styles: theme }
+    const next = { label, styles: theme, independent }
     const list = [next, ...saved.filter((p) => p.label !== label)]
-    persist("saved", list)
+    storage.storeSaved(list)
     setSaved(list)
     pick(next)
   }
@@ -249,6 +238,7 @@ export function useThemeEditor() {
     setTarget((previous) => ({ name, id: (previous?.id ?? 0) + 1 }))
   }
   return {
+    recovery: storage.recovery,
     mode,
     toggleMode: () => setMode((m) => (m === "light" ? "dark" : "light")),
     tokens,
@@ -264,11 +254,17 @@ export function useThemeEditor() {
     redo,
     reset: () => pick(preset),
     edit,
+    independent,
+    linkRadius,
     adjustments,
     adjust: (next: Adjustments, key?: string) =>
       record({ ...present, adjustments: next }, key),
     importTheme: (styles: Theme) =>
-      record({ ...revision(preset), source: styles }),
+      record({
+        ...revision(preset),
+        source: styles,
+        independent: independentRadii(styles, independent),
+      }),
     focusColor,
     claimFocus,
     target,

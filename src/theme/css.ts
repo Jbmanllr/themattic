@@ -1,3 +1,5 @@
+import radiusScale from "./radius-scale.css?raw"
+import { decimal, radiusLength } from "./radius"
 import { defaults } from "./defaults"
 import {
   colorKeys,
@@ -21,7 +23,10 @@ function tokenValue(name: string, value: string) {
   const match = value.match(/^(-?(?:\d*\.)?\d+)(rem|em|px)?$/)
   if (!match) return
   const amount = Number(match[1])
-  if (!Number.isFinite(amount)) return
+  if (!Number.isFinite(amount) || (amount === 0 && /[1-9]/.test(match[1])))
+    return
+  if (name === "radius" && match[2] === "rem" && !Number.isFinite(amount * 16))
+    return
   if (name === "shadow-opacity")
     return !match[2] && amount >= 0 && amount <= 1 ? value : undefined
   if (
@@ -36,7 +41,10 @@ function tokenValue(name: string, value: string) {
         ? "px"
         : "rem"
   if (!amount || match[2] === unit) return value
-  if (match[2] === "px" && unit !== "px") return amount / 16 + unit
+  if (match[2] === "px" && unit !== "px") {
+    if ((amount / 16) * 16 !== amount) return
+    return (amount < 0 ? "-" : "") + decimal(Math.abs(amount) / 16) + unit
+  }
 }
 
 export function validTokens(tokens: Tokens) {
@@ -51,12 +59,16 @@ export function validTokens(tokens: Tokens) {
 }
 
 // Accept only supported shadcn values. Never inject the input stylesheet.
-export function importCss(input: string, current: Theme): Theme {
+export function importCss(
+  input: string,
+  current: Theme,
+  independent: string[] = []
+): Theme {
   const cleaned = input.replace(/\/\*[\s\S]*?\*\//g, "")
   const updates: Theme = { light: {}, dark: {} }
   let count = 0
   for (const [, selector, body] of cleaned.matchAll(
-    /(:root|\.dark)\s*\{([^{}]*)\}/g
+    /(?:^|(?<=[;}]))\s*(:root|\.dark)\s*\{([^{}]*)\}/g
   )) {
     const mode: Mode = selector === ":root" ? "light" : "dark"
     for (const declaration of body.split(";")) {
@@ -72,7 +84,9 @@ export function importCss(input: string, current: Theme): Theme {
   if (!count)
     throw new Error("Paste a :root or .dark block with shadcn theme variables.")
   const shared = Object.fromEntries(
-    Object.entries(updates.light).filter(([key]) => !isColor(key))
+    Object.entries(updates.light).filter(
+      ([key]) => !isColor(key) && !independent.includes(key)
+    )
   )
   return {
     light: { ...current.light, ...updates.light },
@@ -88,17 +102,13 @@ function declarations(values: Tokens) {
 
 export function themeCss(theme: Theme, format: Format) {
   function block(tokens: Tokens) {
-    const values = { ...tokens }
+    const values: Tokens = { ...tokens, radius: radiusLength(tokens.radius) }
     for (const key of [...colorKeys, "shadow-color"])
       values[key] = formatColor(tokens[key], format)
     return declarations({ ...values, ...shadowTokens(values) })
   }
   const aliases: Tokens = {}
   for (const key of colorKeys) aliases["color-" + key] = `var(--${key})`
-  aliases["radius-sm"] = "calc(var(--radius) - 4px)"
-  aliases["radius-md"] = "calc(var(--radius) - 2px)"
-  aliases["radius-lg"] = "var(--radius)"
-  aliases["radius-xl"] = "calc(var(--radius) + 4px)"
   const shadows: Tokens = {}
   for (const key of Object.keys(shadowTokens(theme.light)))
     shadows[key] = `var(--${key})`
@@ -118,6 +128,7 @@ ${block(theme.dark)}
 ${declarations(aliases)}
 }
 
+${radiusScale}
 @theme inline reference {
 ${declarations(shadows)}
 }

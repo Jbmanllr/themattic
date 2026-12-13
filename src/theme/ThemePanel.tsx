@@ -17,6 +17,7 @@ import type { EditorProps } from "./useThemeEditor"
 import { ColorField } from "./ColorField"
 import { Section } from "./controls"
 import { Other, Typography } from "./Settings"
+import { Radius } from "./RadiusPanel"
 import { Contrast } from "./Contrast"
 
 const groups = [
@@ -167,11 +168,11 @@ export function ThemePanel({ editor }: EditorProps) {
           variant="line"
           className="preview-tabs p-0"
         >
-          {["colors", "typography", "other"].map((tab) => (
+          {["colors", "typography", "radius", "other"].map((tab) => (
             <TabsTrigger
               key={tab}
               value={tab}
-              className="flex-none rounded-full px-3 after:hidden"
+              className="flex-none rounded-full px-1.5 text-xs after:hidden @[340px]/theme-panel:px-2 @[340px]/theme-panel:text-sm"
             >
               {titleOf(tab)}
             </TabsTrigger>
@@ -184,6 +185,11 @@ export function ThemePanel({ editor }: EditorProps) {
       <TabsContent value="typography" className="min-h-0">
         <ScrollArea className="h-full">
           <Typography editor={editor} />
+        </ScrollArea>
+      </TabsContent>
+      <TabsContent value="radius" className="min-h-0">
+        <ScrollArea className="h-full">
+          <Radius key={editor.mode} editor={editor} />
         </ScrollArea>
       </TabsContent>
       <TabsContent value="other" className="min-h-0">

@@ -14,12 +14,13 @@ import {
 } from "culori"
 import tailwind from "tailwindcss/colors"
 import { defaults, neutral } from "./defaults"
+import { radiusLength } from "./radius"
 import { defaultPresets } from "./presets"
 
 export type Mode = "light" | "dark"
 export type Tokens = Record<string, string>
 export type Theme = Record<Mode, Tokens>
-export type Preset = { label: string; styles: Theme }
+export type Preset = { label: string; styles: Theme; independent?: string[] }
 
 export const presets: Preset[] = [
   { label: "Default", styles: defaults },
@@ -165,7 +166,14 @@ export function shadowTokens(tokens: Tokens) {
 export const fontKeys = ["font-sans", "font-serif", "font-mono"] as const
 export function previewTokens(theme: Theme, mode: Mode) {
   const values = theme[mode]
-  const tokens: Tokens = { ...values, ...shadowTokens(values) }
+  const tokens: Tokens = {
+    ...values,
+    ...shadowTokens(values),
+    radius: radiusLength(values.radius),
+  }
+  // Compact buttons use var(--radius-md) directly, so resolve it again
+  // inside the preview instead of inheriting the editor's computed value.
+  tokens["radius-md"] = "calc(var(--radius) - 2px)"
   for (const key of fontKeys) {
     tokens[key] = tokens[key].replace(
       /^"?(Geist|Inter|Source Serif 4|JetBrains Mono)"?,/,
