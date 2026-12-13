@@ -8,7 +8,7 @@ import {
   radiusFamilies,
   radiusDefaults,
   radiusRules,
-  radiusTokens,
+  radiusLengths,
 } from "./radius"
 import { defaults } from "./defaults"
 import {
@@ -139,7 +139,7 @@ function declarations(values: Tokens) {
 
 export function themeCss(theme: Theme, format: Format, independent: string[]) {
   function block(tokens: Tokens) {
-    const values: Tokens = { ...tokens, ...radiusTokens(tokens) }
+    const values: Tokens = { ...tokens, ...radiusLengths(tokens) }
     for (const key of [...colorKeys, "shadow-color"])
       values[key] = formatColor(tokens[key], format)
     return declarations({ ...values, ...shadowTokens(values) })

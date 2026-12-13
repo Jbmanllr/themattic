@@ -99,12 +99,12 @@ export function decimal(value: number): string {
 export const pixels = (length: string) => parseFloat(length) * 16
 export const rem = (px: number) => decimal(px / 16) + "rem"
 
-export function radiusTokens(tokens: Tokens) {
-  // A unitless zero is valid on its own, but not inside calc(0 + 4px).
+export function radiusLengths(tokens: Tokens) {
+  // Only unitless zero ends in a digit after validation (including .0 and -0).
+  // Give it a unit for calc() without changing the saved spelling.
   const values: Tokens = {}
   for (const key of radiusKeys) {
-    const value = tokens[key]
-    values[key] = parseFloat(value) === 0 ? "0rem" : value
+    if (tokens[key].endsWith("0")) values[key] = "0rem"
   }
   return values
 }

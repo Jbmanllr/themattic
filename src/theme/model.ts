@@ -14,7 +14,8 @@ import {
 } from "culori"
 import tailwind from "tailwindcss/colors"
 import { defaults, neutral } from "./defaults"
-import { radiusTokens } from "./radius"
+import radiusScale from "./radius-scale.css?raw"
+import { radiusLengths } from "./radius"
 import { defaultPresets } from "./presets"
 
 export type Mode = "light" | "dark"
@@ -164,16 +165,18 @@ export function shadowTokens(tokens: Tokens) {
 }
 
 export const fontKeys = ["font-sans", "font-serif", "font-mono"] as const
+// Read the shared Tailwind alias once. Compact buttons need it resolved again
+// inside preview surfaces and portals instead of inheriting the editor's size.
+const compactRadius = radiusScale.match(/--radius-md:\s*([^;]+);/)![1]
+
 export function previewTokens(theme: Theme, mode: Mode) {
   const values = theme[mode]
   const tokens: Tokens = {
     ...values,
     ...shadowTokens(values),
-    ...radiusTokens(values),
+    ...radiusLengths(values),
   }
-  // Compact buttons use var(--radius-md) directly, so resolve it again
-  // inside the preview instead of inheriting the editor's computed value.
-  tokens["radius-md"] = "calc(var(--radius) - 2px)"
+  tokens["radius-md"] = compactRadius
   for (const key of fontKeys) {
     tokens[key] = tokens[key].replace(
       /^"?(Geist|Inter|Source Serif 4|JetBrains Mono)"?,/,
