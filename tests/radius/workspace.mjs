@@ -66,6 +66,18 @@ export async function workspace(page) {
     await tab("Colors").waitFor()
     assert.equal(await sharing.count(), 0)
     assert.equal(await role("tabpanel", "Preview").count(), 0)
+    assert.ok(
+      await page
+        .locator('[data-slot="chart"]')
+        .evaluateAll(
+          (charts) =>
+            charts.length > 0 &&
+            charts.every(
+              (chart) => chart.clientWidth > 0 && chart.clientHeight > 0
+            )
+        ),
+      "Hidden preview charts retain positive dimensions"
+    )
     await tab("Other").click()
     await button("Shadow").click()
     const offset = role("textbox", "Offset Y")

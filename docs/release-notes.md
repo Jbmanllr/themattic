@@ -19,3 +19,9 @@ If a recovery message appears, keep this browser profile and origin until you’
 1. Save current edits under a new name or download CSS. An unreadable draft stays in place with autosave paused. Valid named themes remain usable. Before replacing a damaged list on Save, the editor preserves its exact text under `themattic.recovery.saved.1` or the next available number. If that copy fails, Save leaves the list untouched.
 2. Open browser developer tools and find Local Storage for the editor’s origin. Copy the original affected value and any recovery entries to files before editing anything. Keep the current named list too if you’ve saved more themes.
 3. Repair a copy of the JSON. Restore the corrected draft or merge recovered named entries into the current list under its original key. To start fresh after backing up an unreadable draft, remove only `themattic.draft`. Reload and check both modes before discarding any backups.
+
+### Workspace
+
+Cards starts with **Share this document**. Try the permission menus, profile popovers and switches using local sample data. Switching between Controls and Preview on a phone preserves the demo’s state and scroll position. Changing the workspace layout resets the demo while keeping theme edits.
+
+Inspector and Focus now move focus into the controls when opened. Escape dismisses nested menus first and returns focus to the opener when the panel closes. **Move controls** is available in wide Focus. Import notifications appear below the header so actions remain accessible.

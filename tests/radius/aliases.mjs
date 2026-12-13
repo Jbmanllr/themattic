@@ -7,6 +7,17 @@ import {
   withStock,
 } from "./helpers.mjs"
 
+async function checkRadii(samples, expected) {
+  const values = await Promise.all(samples.map(radius))
+  for (const [i, value] of values.entries()) {
+    // WebKit reports a 20.8px badge as 20.799999px.
+    assert(
+      Math.abs(value - expected[i]) < 0.00001,
+      `${samples[i]}: ${value}px, expected ${expected[i]}px`
+    )
+  }
+}
+
 export async function aliases(page) {
   await importCss(page, ":root { --radius: 8px } .dark { --radius: 0 }")
   const css = await downloadCss(page)
@@ -36,12 +47,16 @@ export async function aliases(page) {
         stock.getByText("2XL"),
         stock.getByText("3XL"),
       ]
-      assert.deepEqual(await Promise.all(samples.map(radius)), expected)
-      assert.equal(await radius(button(page, "Copy Link")), expected[1])
-      assert.equal(
-        await radius(page.locator("[data-slot=card]").first()),
-        expected[3]
-      )
+      await checkRadii(samples, expected)
+      const share = page.getByRole("region", { name: "Share this document" })
+      const preview = [
+        button(page, "GitHub"),
+        button(page, "Copy Link"),
+        share.getByRole("textbox", { name: "Document link" }),
+        share,
+        share.getByText("Public", { exact: true }),
+      ]
+      await checkRadii(preview, expected.slice(0, 5))
     }
   })
 }

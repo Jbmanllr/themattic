@@ -3,8 +3,9 @@ import { base, modes } from "./base.mjs"
 import { chromium, webkit } from "playwright"
 import { createServer } from "vite"
 import { recovery, unreadable } from "./recovery.mjs"
+import { workspace } from "./workspace.mjs"
 
-const journeys = { recovery, unreadable, base, modes, aliases }
+const journeys = { recovery, unreadable, base, modes, aliases, workspace }
 const browsers = { chromium, webkit }
 const [scenario = "all", engine = "all"] = process.argv.slice(2)
 function selected(options, key) {
