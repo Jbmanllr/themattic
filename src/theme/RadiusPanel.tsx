@@ -362,7 +362,7 @@ export function Radius({ editor }: EditorProps) {
     <Family key={family.name} editor={editor} family={family} />
   )
   return (
-    <div className="px-4 pb-20">
+    <div className="px-4 pb-3 md:pb-20">
       <div className="mb-1 text-right text-xs text-muted-foreground">
         {count} {count === 1 ? "override" : "overrides"}
       </div>

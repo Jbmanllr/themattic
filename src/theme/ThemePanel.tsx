@@ -187,7 +187,10 @@ export function ThemePanel({ editor }: EditorProps) {
           <Typography editor={editor} />
         </ScrollArea>
       </TabsContent>
-      <TabsContent value="radius" className="min-h-0">
+      <TabsContent
+        value="radius"
+        className="min-h-0 max-md:in-[#controls-pane]:mb-18"
+      >
         <ScrollArea className="h-full">
           <Radius editor={editor} />
         </ScrollArea>

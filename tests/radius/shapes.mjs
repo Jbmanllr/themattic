@@ -275,6 +275,16 @@ export async function mobileShapes(page) {
           box.right <= width
       )
     }
+    const area = await page
+      .getByRole("tabpanel", { name: "Radius", exact: true })
+      .boundingBox()
+    const picker = await page
+      .getByRole("navigation", { name: "Prototype variants" })
+      .boundingBox()
+    assert(
+      area.y + area.height <= picker.y,
+      "Picker clears the scrollable controls"
+    )
     const last = field(page, menus)
     await last.focus()
     const box = await last.boundingBox()
