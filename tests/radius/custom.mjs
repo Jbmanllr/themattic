@@ -89,10 +89,29 @@ export async function custom(page) {
     })
 
     // Import live so the downloaded stylesheet cannot supply the new overrides.
-    await importCss(page, ":root { --radius-button: 11px }")
+    await importCss(
+      page,
+      `:root { --radius-button: 11px; --radius-badge: 5px;
+        --radius-avatar: 6px; --radius-tab: 10px; --radius-switch: 4px;
+        --radius-trigger: 7px }`
+    )
     await received(site, "0.6875rem")
     assert.equal(await radius(button(site, "Standard")), 11)
     assert.equal(await radius(button(site, "Local")), 13)
+    const sharing = site.getByRole("switch", { name: "Sharing" })
+    assert.equal(await radius(sharing), 4)
+    assert.equal(
+      await radius(site.getByRole("switch", { name: "Downloads" })),
+      4
+    )
+    assert.equal(await radius(site.getByText("Badge", { exact: true })), 5)
+    assert.equal(await radius(site.getByLabel("Profile")), 6)
+    assert.equal(
+      await radius(site.getByRole("tablist", { name: "Sharing options" })),
+      10
+    )
+    assert.equal(await radius(button(site, "Menu")), 7)
+    assert.equal(await radius(site.getByLabel("Access")), 7)
 
     await page.getByRole("tab", { name: "Radius", exact: true }).click()
     const buttons = page.getByRole("radiogroup", { name: "Buttons radius" })
@@ -114,6 +133,10 @@ export async function custom(page) {
     await received(site, "")
     assert.equal(await radius(button(site, "Standard")), 10)
     assert.equal(await radius(site.getByLabel("Field", { exact: true })), 10)
+    assert.equal(await radius(button(site, "Menu")), 10)
+    assert.equal(await radius(site.getByLabel("Access")), 8)
+    assert((await radius(sharing)) > 100)
+    assert((await radius(site.getByLabel("Profile"))) > 100)
     await button(page, "Close preview").click()
   })
 }
