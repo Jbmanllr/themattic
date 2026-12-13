@@ -31,7 +31,9 @@ export async function shapes(page) {
   assert.equal(await field(page, "Badges").inputValue(), "4.5")
 
   const photo = profile.locator("img")
-  const initials = button(share, "Profile of Ethan Thompson").getByText("ET")
+  const initials = button(share, "ET · Profile of Ethan Thompson").getByText(
+    "ET"
+  )
   const presence = profile.getByRole("img", { name: "Online" })
   const outline = () =>
     profile.evaluate((el) =>
@@ -92,7 +94,7 @@ export async function shapes(page) {
   assert.equal(await radius(panel(page)), toolbar)
 
   const menus = "Menus & selects"
-  const permission = button(share, "Link permission")
+  const permission = button(share, "Link permission · Can view")
   const access = share.getByLabel("Access for Isabella Nguyen")
   await choice(page, "Buttons", "Custom").click()
   await enter(page, "Buttons", 3)
@@ -301,6 +303,6 @@ export async function mobileShapes(page) {
       "true"
     )
     assert.equal(await sharing.isChecked(), false)
-    assert.equal(await radius(button(page, "Link permission")), 9.5)
+    assert.equal(await radius(button(page, "Link permission · Can view")), 9.5)
   }
 }

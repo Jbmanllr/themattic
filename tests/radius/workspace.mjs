@@ -8,7 +8,6 @@ export async function workspace(page) {
   const sharing = role("switch", "Public link")
   const downloads = role("switch", "Allow downloads")
   const access = role("combobox", "Access for Isabella Nguyen")
-  const permission = button("Link permission")
   const link = role("textbox", "Document link")
   const copy = button("Copy Link")
 
@@ -25,8 +24,9 @@ export async function workspace(page) {
   assert.equal(new URL(await link.inputValue()).hostname, "example.com")
   await tab("People").press("ArrowRight")
   await page.keyboard.press("Enter")
-  await permission.click()
+  await button("Link permission · Can view").click()
   await role("menuitemradio", "Can edit").click()
+  const permission = button("Link permission · Can edit")
   await downloads.click()
   await sharing.press("Space")
   await page.getByText("Restricted", { exact: true }).waitFor()

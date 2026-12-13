@@ -73,10 +73,15 @@ const link = "https://example.com/doc"
 const permissions = ["Can view", "Can edit"]
 
 function Profile({ person }: { person: (typeof people)[number] }) {
+  const profile = "Profile of " + person.name
+  const initials = person.name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={"Profile of " + person.name}
+        aria-label={person.avatar ? profile : `${initials} · ${profile}`}
         render={
           <Avatar
             render={<button type="button" />}
@@ -85,11 +90,8 @@ function Profile({ person }: { person: (typeof people)[number] }) {
         }
       >
         {person.avatar && <AvatarImage src={person.avatar} alt="" />}
-        <AvatarFallback>
-          {person.name
-            .split(" ")
-            .map((part) => part[0])
-            .join("")}
+        <AvatarFallback className="text-foreground/80">
+          {initials}
         </AvatarFallback>
         {person.access === "Owner" && (
           <AvatarBadge
@@ -160,8 +162,7 @@ function LinkSettings({ shared }: { shared: boolean }) {
         <span className="font-medium">Anyone with the link</span>
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label="Link permission"
-            aria-description={permission}
+            aria-label={`Link permission · ${permission}`}
             disabled={!shared}
             render={<Button size="sm" variant="outline" />}
           >

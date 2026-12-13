@@ -194,7 +194,10 @@ export async function bindings(page) {
       )
       assert.equal(await radius(button(share, "Copy Link")), buttons)
       await share.getByRole("tab", { name: "Link settings" }).click()
-      assert.equal(await radius(button(share, "Link permission")), buttons)
+      assert.equal(
+        await radius(button(share, "Link permission · Can view")),
+        buttons
+      )
       await share.getByRole("tab", { name: "People" }).click()
       await button(stock, "Open").click()
       assert.equal(await radius(button(stock, "Inside")), buttons)

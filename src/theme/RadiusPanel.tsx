@@ -196,7 +196,7 @@ function Miniature({
       return (
         <span
           {...shape}
-          className="grid h-7 w-full grid-cols-2 items-center rounded-lg bg-muted p-[3px] text-center text-muted-foreground"
+          className="grid h-7 w-full grid-cols-2 items-center rounded-lg bg-muted p-[3px] text-center text-foreground/80"
         >
           <span
             style={{ borderRadius: inner }}
@@ -331,7 +331,7 @@ function Family({ editor, family }: EditorProps & { family: RadiusFamily }) {
                 className="peer absolute inset-0 size-full cursor-pointer opacity-0"
                 onChange={() => select(option)}
               />
-              <span className="grid h-10 place-items-center rounded-md text-xs font-medium text-muted-foreground peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-foreground peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background">
+              <span className="grid h-10 place-items-center rounded-md text-xs font-medium text-foreground/80 peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-foreground peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background">
                 {option}
               </span>
             </label>
