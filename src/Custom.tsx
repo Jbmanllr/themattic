@@ -64,17 +64,18 @@ const snippet = `<script>
       for (const [name, value] of Object.entries(styles[currentMode])) {
         root.style.setProperty("--" + name, value)
       }
-      source.postMessage({ type: "TWEAKCN_THEME_APPLIED" }, origin)
+      source.postMessage({ type: "TWEAKCN_THEME_APPLIED", updateId: data.updateId }, origin)
     }
   })
 </script>`
 
 function LiveSite({ url, editor }: { url: URL; editor: Editor }) {
   const iframe = useRef<HTMLIFrameElement>(null)
-  const [status, setStatus] = useState<"waiting" | "ready" | "received">(
-    "waiting"
-  )
-  const connected = status !== "waiting"
+  const [connected, setConnected] = useState(false)
+  const [receipt, setReceipt] = useState<Editor["tokens"]>()
+  const received = receipt === editor.tokens
+  const latest = useRef({ updateId: 0, tokens: editor.tokens })
+  const legacyReceipts = useRef(0)
   const origin = url.origin
   useEffect(() => {
     if (!canConnect) return
@@ -84,18 +85,27 @@ function LiveSite({ url, editor }: { url: URL; editor: Editor }) {
         event.source !== iframe.current?.contentWindow
       )
         return
-      if (event.data?.type === "TWEAKCN_PONG") setStatus("ready")
-      if (event.data?.type === "TWEAKCN_THEME_APPLIED")
-        setStatus((current) => (current === "ready" ? "received" : current))
+      if (event.data?.type === "TWEAKCN_PONG") setConnected(true)
+      if (
+        event.data?.type === "TWEAKCN_THEME_APPLIED" &&
+        latest.current.updateId
+      ) {
+        // Older setup scripts acknowledge each update in order without an ID.
+        const id = event.data.updateId ?? ++legacyReceipts.current
+        if (id === latest.current.updateId) setReceipt(latest.current.tokens)
+      }
     }
     window.addEventListener("message", receive)
     return () => window.removeEventListener("message", receive)
   }, [origin])
   useEffect(() => {
     if (!canConnect || !connected) return
+    const updateId = latest.current.updateId + 1
+    latest.current = { updateId, tokens: editor.tokens }
     iframe.current?.contentWindow?.postMessage(
       {
         type: "TWEAKCN_THEME_UPDATE",
+        updateId,
         payload: {
           themeState: {
             currentMode: editor.mode,
@@ -112,10 +122,10 @@ function LiveSite({ url, editor }: { url: URL; editor: Editor }) {
         className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground"
         aria-live="polite"
       >
-        <Badge variant={status === "received" ? "default" : "secondary"}>
-          {status === "received"
+        <Badge variant={received ? "default" : "secondary"}>
+          {received
             ? "Variables received"
-            : status === "ready"
+            : connected
               ? "Connected"
               : "Preview only"}
         </Badge>
@@ -123,7 +133,7 @@ function LiveSite({ url, editor }: { url: URL; editor: Editor }) {
         {canConnect &&
           !connected &&
           "Allow embedding and add the setup script to enable live updates."}
-        {status === "received" &&
+        {received &&
           "Styling is unverified. Check the component corners on your site."}
       </div>
       <iframe
@@ -134,7 +144,10 @@ function LiveSite({ url, editor }: { url: URL; editor: Editor }) {
         sandbox="allow-scripts allow-same-origin allow-forms"
         referrerPolicy="no-referrer"
         onLoad={() => {
-          setStatus("waiting")
+          setConnected(false)
+          setReceipt(undefined)
+          latest.current.updateId = 0
+          legacyReceipts.current = 0
           if (canConnect)
             iframe.current?.contentWindow?.postMessage(
               { type: "TWEAKCN_PING" },

@@ -32,4 +32,4 @@ Inspector and Focus now move focus into the controls when opened. Escape dismiss
 
 ### Custom preview
 
-**Code** and **Custom** now explain how to install the Base Nova radius rules. The setup script sends an acknowledgement shown as **Variables received**. Verify the styling on your development site. Live editing requires HTTP or HTTPS and a separate origin. Portable files support viewing only. See [Custom setup and removal](../README.md#preview-a-development-site-in-custom).
+**Code** and **Custom** now explain how to install the Base Nova radius rules. The setup script echoes an optional `updateId` so **Variables received** confirms the latest theme update. Older scripts still work with ordered acknowledgements. If one goes missing, reload the preview or install the current script. Verify the styling on your development site. Live editing requires HTTP or HTTPS and a separate origin. Portable files support viewing only. See [Custom setup and removal](../README.md#preview-a-development-site-in-custom).

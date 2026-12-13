@@ -7,7 +7,7 @@ import {
   withStock,
 } from "./helpers.mjs"
 
-async function connect(page, url) {
+async function connect(page, url, before = "") {
   assert.notEqual(new URL(page.url()).origin, new URL(url).origin)
   const script = await page.getByLabel("Setup script code").textContent()
   await page.route(url, async (route) => {
@@ -15,7 +15,7 @@ async function connect(page, url) {
     const html = await response.text()
     await route.fulfill({
       response,
-      body: html.replace("<head>", "<head>" + script),
+      body: html.replace("<head>", "<head>" + before + script),
     })
   })
   await page.getByLabel("Website URL").fill(url)
@@ -66,9 +66,28 @@ export async function custom(page) {
   const native =
     '@import "tailwindcss"; @theme inline { --radius-lg: var(--radius); }'
   await withStock(page, native, async (_, url) => {
-    const site = await connect(page, url)
+    // Simulate a child that ignores dark-mode updates after the initial receipt.
+    const site = await connect(
+      page,
+      url,
+      `<script>
+      window.addEventListener("message", event => {
+        if (event.data?.type !== "TWEAKCN_THEME_UPDATE") return
+        if (event.data.payload.themeState.currentMode === "dark") {
+          event.stopImmediatePropagation()
+          document.title = "Update withheld"
+        }
+      })
+    </script>`
+    )
     await received(site, "0.5rem")
     assert.equal(await radius(button(site, "Standard")), 4)
+    await button(page, "Dark mode").click()
+    await site.waitForFunction(() => document.title === "Update withheld")
+    const receipt = page.getByText("Variables received", { exact: true })
+    assert.equal(await receipt.isVisible(), false)
+    await button(page, "Dark mode").click()
+    await receipt.waitFor()
     await button(page, "Close preview").click()
   })
 
