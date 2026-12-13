@@ -67,7 +67,14 @@ The current draft and named themes live in browser storage for this origin. Use 
 
 If a draft is unreadable, autosave pauses. Use **Save** or download CSS to keep new edits. Valid themes stay available if another saved theme is damaged. Follow the [storage recovery steps](docs/release-notes.md#storage-and-recovery) before editing browser storage.
 
-Custom can display a site that allows embedding. To preview live edits, run the editor over HTTP or HTTPS and add the setup script shown in Custom to a development site on a separate origin. The script accepts messages from the displayed editor origin. Remove it when finished. Local files support viewing only for this feature.
+## Preview a development site in Custom
+
+A portable HTML file can display an embeddable site in **Preview only** mode. For live editing, run `pnpm dev` and open Themattic over HTTP or HTTPS.
+
+1. Serve your Base Nova site on another origin, such as a different localhost port. [Install the CSS](#install-the-css) once using the complete **Code** export. The final `@layer themattic` connects the variables to stock components, even if you exported a theme with all native choices.
+2. Open **Custom**. Copy its setup script into the development page’s `<head>` and allow embedding from the displayed editor origin. The script accepts updates only from that parent origin. Copy it again if you change the editor’s origin.
+3. Enter the development page’s URL and choose **Load preview**. **Variables received** means the site acknowledged the variables for the current color mode. Check the rendered result yourself. With Base at 4 px and Buttons at 8 px, a standard button should measure 8 px. With just the script and the native scale, it stays at 4 px. Choose Auto to restore the native radius without reloading.
+4. Remove the script and restore the site’s embedding restrictions when finished. Reload the development page to clear the live overrides. To keep the final theme, install a fresh **Code** export.
 
 ## Scope and checks
 

@@ -42,6 +42,7 @@ import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
 import { formats, presets, type Format } from "./model"
 import { importCss, themeCss } from "./css"
+import { ThemeInstallation } from "./ThemeInstallation"
 import { copyText } from "./clipboard"
 import type { EditorProps } from "./useThemeEditor"
 
@@ -231,7 +232,7 @@ function Code({ editor }: EditorProps) {
       <DialogHeader className="pe-8">
         <DialogTitle>Theme code</DialogTitle>
         <DialogDescription>
-          Tailwind CSS v4 · Light and dark modes
+          <ThemeInstallation />
         </DialogDescription>
       </DialogHeader>
       <Select
@@ -255,7 +256,7 @@ function Code({ editor }: EditorProps) {
         </SelectContent>
       </Select>
       <Textarea
-        className="max-h-[50dvh] resize-none font-mono text-xs leading-relaxed md:text-xs"
+        className="max-h-[30dvh] resize-none font-mono text-xs leading-relaxed sm:max-h-[50dvh] md:text-xs"
         aria-label="Generated CSS"
         value={css}
         spellCheck={false}

@@ -26,9 +26,14 @@ import {
 } from "@/components/ui/input-group"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { ThemeInstallation } from "@/theme/ThemeInstallation"
 import { copyText } from "@/theme/clipboard"
 import { cn } from "@/lib/utils"
 import type { Editor } from "./App"
+
+// A portable file can report "file://" as its origin.
+const canConnect =
+  ["http:", "https:"].includes(location.protocol) && location.origin !== "null"
 
 const formSchema = z.object({
   url: z
@@ -66,10 +71,13 @@ const snippet = `<script>
 
 function LiveSite({ url, editor }: { url: URL; editor: Editor }) {
   const iframe = useRef<HTMLIFrameElement>(null)
-  const [status, setStatus] = useState<"waiting" | "ready" | "live">("waiting")
+  const [status, setStatus] = useState<"waiting" | "ready" | "received">(
+    "waiting"
+  )
   const connected = status !== "waiting"
   const origin = url.origin
   useEffect(() => {
+    if (!canConnect) return
     function receive(event: MessageEvent) {
       if (
         event.origin !== origin ||
@@ -78,13 +86,13 @@ function LiveSite({ url, editor }: { url: URL; editor: Editor }) {
         return
       if (event.data?.type === "TWEAKCN_PONG") setStatus("ready")
       if (event.data?.type === "TWEAKCN_THEME_APPLIED")
-        setStatus((current) => (current === "ready" ? "live" : current))
+        setStatus((current) => (current === "ready" ? "received" : current))
     }
     window.addEventListener("message", receive)
     return () => window.removeEventListener("message", receive)
   }, [origin])
   useEffect(() => {
-    if (!connected) return
+    if (!canConnect || !connected) return
     iframe.current?.contentWindow?.postMessage(
       {
         type: "TWEAKCN_THEME_UPDATE",
@@ -104,15 +112,19 @@ function LiveSite({ url, editor }: { url: URL; editor: Editor }) {
         className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground"
         aria-live="polite"
       >
-        <Badge variant={status === "live" ? "default" : "secondary"}>
-          {status === "live"
-            ? "Theme applied"
+        <Badge variant={status === "received" ? "default" : "secondary"}>
+          {status === "received"
+            ? "Variables received"
             : status === "ready"
               ? "Connected"
               : "Preview only"}
         </Badge>
-        {!connected &&
+        {!canConnect && "Open Themattic over HTTP or HTTPS for live updates."}
+        {canConnect &&
+          !connected &&
           "Allow embedding and add the setup script to enable live updates."}
+        {status === "received" &&
+          "Styling is unverified. Check the component corners on your site."}
       </div>
       <iframe
         ref={iframe}
@@ -123,7 +135,7 @@ function LiveSite({ url, editor }: { url: URL; editor: Editor }) {
         referrerPolicy="no-referrer"
         onLoad={() => {
           setStatus("waiting")
-          if (location.origin !== "null")
+          if (canConnect)
             iframe.current?.contentWindow?.postMessage(
               { type: "TWEAKCN_PING" },
               origin
@@ -220,7 +232,7 @@ export function Custom({ editor }: { editor: Editor }) {
           <h2 className="text-center text-xl font-semibold tracking-tight">
             Preview your website in Themattic
           </h2>
-          {location.origin === "null" ? (
+          {!canConnect ? (
             <p className="text-muted-foreground">
               Enter an embeddable website above. For live theme updates, run{" "}
               <code>pnpm dev</code> and open the local editor to get your setup
@@ -230,12 +242,22 @@ export function Custom({ editor }: { editor: Editor }) {
             <>
               <ol className="ml-5 flex list-decimal flex-col gap-2 text-muted-foreground marker:font-semibold marker:text-foreground">
                 <li>
-                  Add this script inside the <code>&lt;head&gt;</code> of your
-                  development site.
+                  <ThemeInstallation />
                 </li>
                 <li>
-                  Allow embedding from <code>{location.origin}</code> and enter
-                  your site’s URL above to preview your theme.
+                  Add the script below to your development site’s{" "}
+                  <code>&lt;head&gt;</code>. It receives variables for the
+                  current mode. Check the styling on your site.
+                </li>
+                <li>
+                  Allow embedding from{" "}
+                  <code className="break-all">{location.origin}</code>. Enter
+                  your site’s URL above. Use a different origin, such as another
+                  port.
+                </li>
+                <li>
+                  When finished, remove the script and restore your embedding
+                  restrictions.
                 </li>
               </ol>
               <Card className="shadow-sm">

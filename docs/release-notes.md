@@ -29,3 +29,7 @@ If a recovery message appears, keep this browser profile and origin until you’
 Cards starts with **Share this document**. Try the permission menus, profile popovers and switches using local sample data. Switching between Controls and Preview on a phone preserves the demo’s state and scroll position. Changing the workspace layout resets the demo while keeping theme edits.
 
 Inspector and Focus now move focus into the controls when opened. Escape dismisses nested menus first and returns focus to the opener when the panel closes. **Move controls** is available in wide Focus. Import notifications appear below the header so actions remain accessible.
+
+### Custom preview
+
+**Code** and **Custom** now explain how to install the Base Nova radius rules. The setup script sends an acknowledgement shown as **Variables received**. Verify the styling on your development site. Live editing requires HTTP or HTTPS and a separate origin. Portable files support viewing only. See [Custom setup and removal](../README.md#preview-a-development-site-in-custom).
