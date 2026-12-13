@@ -1,0 +1,135 @@
+import { defaults } from "./defaults"
+import {
+  colorKeys,
+  formatColor,
+  isColor,
+  readColor,
+  shadowTokens,
+  type Format,
+  type Mode,
+  type Theme,
+  type Tokens,
+} from "./model"
+
+function tokenValue(name: string, value: string) {
+  if (isColor(name)) return readColor(value)
+  if (name.startsWith("font-"))
+    return /^[\w\s"',.-]+$/.test(value) &&
+      (typeof CSS === "undefined" || CSS.supports("font-family", value))
+      ? value
+      : undefined
+  const match = value.match(/^(-?(?:\d*\.)?\d+)(rem|em|px)?$/)
+  if (!match) return
+  const amount = Number(match[1])
+  if (!Number.isFinite(amount)) return
+  if (name === "shadow-opacity")
+    return !match[2] && amount >= 0 && amount <= 1 ? value : undefined
+  if (
+    ((name === "radius" || name === "shadow-blur") && amount < 0) ||
+    (name === "spacing" && amount <= 0)
+  )
+    return
+  const unit =
+    name === "tracking-normal"
+      ? "em"
+      : name.startsWith("shadow-")
+        ? "px"
+        : "rem"
+  if (!amount || match[2] === unit) return value
+  if (match[2] === "px" && unit !== "px") return amount / 16 + unit
+}
+
+export function validTokens(tokens: Tokens) {
+  return (
+    Object.keys(tokens).length === Object.keys(defaults.light).length &&
+    Object.keys(defaults.light).every(
+      (key) =>
+        typeof tokens[key] === "string" &&
+        tokenValue(key, tokens[key]) === tokens[key]
+    )
+  )
+}
+
+// Accept only supported shadcn values. Never inject the input stylesheet.
+export function importCss(input: string, current: Theme): Theme {
+  const cleaned = input.replace(/\/\*[\s\S]*?\*\//g, "")
+  const updates: Theme = { light: {}, dark: {} }
+  let count = 0
+  for (const [, selector, body] of cleaned.matchAll(
+    /(:root|\.dark)\s*\{([^{}]*)\}/g
+  )) {
+    const mode: Mode = selector === ":root" ? "light" : "dark"
+    for (const declaration of body.split(";")) {
+      const pair = declaration.trim().match(/^--([\w-]+)\s*:\s*([\s\S]*)$/)
+      if (!pair || !Object.hasOwn(defaults.light, pair[1])) continue
+      const [, key, value] = pair
+      const parsed = tokenValue(key, value.trim())
+      if (!parsed) throw new Error(`Invalid value for --${key} in ${selector}.`)
+      updates[mode][key] = parsed
+      count++
+    }
+  }
+  if (!count)
+    throw new Error("Paste a :root or .dark block with shadcn theme variables.")
+  const shared = Object.fromEntries(
+    Object.entries(updates.light).filter(([key]) => !isColor(key))
+  )
+  return {
+    light: { ...current.light, ...updates.light },
+    dark: { ...current.dark, ...shared, ...updates.dark },
+  }
+}
+
+function declarations(values: Tokens) {
+  return Object.entries(values)
+    .map(([key, value]) => `  --${key}: ${value};`)
+    .join("\n")
+}
+
+export function themeCss(theme: Theme, format: Format) {
+  function block(tokens: Tokens) {
+    const values = { ...tokens }
+    for (const key of [...colorKeys, "shadow-color"])
+      values[key] = formatColor(tokens[key], format)
+    return declarations({ ...values, ...shadowTokens(values) })
+  }
+  const aliases: Tokens = {}
+  for (const key of colorKeys) aliases["color-" + key] = `var(--${key})`
+  aliases["radius-sm"] = "calc(var(--radius) - 4px)"
+  aliases["radius-md"] = "calc(var(--radius) - 2px)"
+  aliases["radius-lg"] = "var(--radius)"
+  aliases["radius-xl"] = "calc(var(--radius) + 4px)"
+  const shadows: Tokens = {}
+  for (const key of Object.keys(shadowTokens(theme.light)))
+    shadows[key] = `var(--${key})`
+  return `@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+${block(theme.light)}
+}
+
+.dark {
+${block(theme.dark)}
+}
+
+@theme inline {
+${declarations(aliases)}
+}
+
+@theme inline reference {
+${declarations(shadows)}
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    letter-spacing: var(--tracking-normal);
+  }
+}
+`
+}

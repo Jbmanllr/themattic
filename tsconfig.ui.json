@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.ui.tsbuildinfo",
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.tmp/ui",
+    // The Base Nova ScrollArea template ships an unused React import.
+    "noUnusedLocals": false
+  },
+  "include": ["src/components/ui", "src/hooks/use-mobile.ts"],
+  "exclude": []
+}

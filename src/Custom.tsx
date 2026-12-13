@@ -1,0 +1,269 @@
+// Adapted from tweakcn's DynamicWebsitePreview and live-preview.js protocol.
+// Only a matching child that acknowledges the handshake receives tokens.
+import { useEffect, useId, useRef, useState } from "react"
+import { Controller, useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
+import {
+  ArrowRight,
+  Copy,
+  ExternalLink,
+  Globe,
+  RefreshCw,
+  X,
+} from "lucide-react"
+import { Button, buttonVariants } from "@/components/ui/button"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { copyText } from "@/theme/clipboard"
+import { cn } from "@/lib/utils"
+import type { Editor } from "./App"
+
+const formSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .refine((value) => {
+      if (!URL.canParse(value)) return false
+      const target = new URL(value)
+      return (
+        ["https:", "http:"].includes(target.protocol) &&
+        !target.username &&
+        !target.password &&
+        target.origin !== location.origin
+      )
+    }, "Enter an HTTP or HTTPS address on a different origin from Themattic."),
+})
+
+const snippet = `<script>
+  window.addEventListener("message", ({ source, origin, data }) => {
+    if (source !== window.parent || origin !== ${JSON.stringify(location.origin)}) return
+    if (data?.type === "TWEAKCN_PING") {
+      source.postMessage({ type: "TWEAKCN_PONG" }, origin)
+    }
+    if (data?.type === "TWEAKCN_THEME_UPDATE") {
+      const { styles, currentMode } = data.payload.themeState
+      const root = document.documentElement
+      root.classList.toggle("dark", currentMode === "dark")
+      for (const [name, value] of Object.entries(styles[currentMode])) {
+        root.style.setProperty("--" + name, value)
+      }
+      source.postMessage({ type: "TWEAKCN_THEME_APPLIED" }, origin)
+    }
+  })
+</script>`
+
+function LiveSite({ url, editor }: { url: URL; editor: Editor }) {
+  const iframe = useRef<HTMLIFrameElement>(null)
+  const [status, setStatus] = useState<"waiting" | "ready" | "live">("waiting")
+  const connected = status !== "waiting"
+  const origin = url.origin
+  useEffect(() => {
+    function receive(event: MessageEvent) {
+      if (
+        event.origin !== origin ||
+        event.source !== iframe.current?.contentWindow
+      )
+        return
+      if (event.data?.type === "TWEAKCN_PONG") setStatus("ready")
+      if (event.data?.type === "TWEAKCN_THEME_APPLIED")
+        setStatus((current) => (current === "ready" ? "live" : current))
+    }
+    window.addEventListener("message", receive)
+    return () => window.removeEventListener("message", receive)
+  }, [origin])
+  useEffect(() => {
+    if (!connected) return
+    iframe.current?.contentWindow?.postMessage(
+      {
+        type: "TWEAKCN_THEME_UPDATE",
+        payload: {
+          themeState: {
+            currentMode: editor.mode,
+            styles: { [editor.mode]: editor.tokens },
+          },
+        },
+      },
+      origin
+    )
+  }, [connected, editor.mode, editor.tokens, origin])
+  return (
+    <div className="flex min-h-[360px] flex-1 flex-col">
+      <div
+        className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground"
+        aria-live="polite"
+      >
+        <Badge variant={status === "live" ? "default" : "secondary"}>
+          {status === "live"
+            ? "Theme applied"
+            : status === "ready"
+              ? "Connected"
+              : "Preview only"}
+        </Badge>
+        {!connected &&
+          "Allow embedding and add the setup script to enable live updates."}
+      </div>
+      <iframe
+        ref={iframe}
+        className="w-full flex-1"
+        title="Custom website"
+        src={url.href}
+        sandbox="allow-scripts allow-same-origin allow-forms"
+        referrerPolicy="no-referrer"
+        onLoad={() => {
+          setStatus("waiting")
+          if (location.origin !== "null")
+            iframe.current?.contentWindow?.postMessage(
+              { type: "TWEAKCN_PING" },
+              origin
+            )
+        }}
+      />
+    </div>
+  )
+}
+
+export function Custom({ editor }: { editor: Editor }) {
+  const [site, load] = useState<URL | null>(null)
+  const [revision, reload] = useState(0)
+  const id = useId()
+  const form = useForm({
+    resolver: zodResolver(formSchema),
+    defaultValues: { url: "" },
+  })
+
+  return (
+    <div className="flex min-h-full flex-col pb-[72px]">
+      <form
+        className="flex items-start gap-1 border-b bg-muted p-2"
+        onSubmit={form.handleSubmit(({ url }) => {
+          load(new URL(url))
+          reload((n) => n + 1)
+        })}
+      >
+        <FieldGroup className="max-w-xl min-w-0 flex-1">
+          <Controller
+            name="url"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor={id} className="sr-only">
+                  Website URL
+                </FieldLabel>
+                <InputGroup>
+                  <InputGroupInput
+                    id={id}
+                    inputMode="url"
+                    placeholder="Enter website URL (e.g. http://localhost:3000)"
+                    aria-invalid={fieldState.invalid}
+                    {...field}
+                  />
+                  <InputGroupAddon>
+                    <Globe />
+                  </InputGroupAddon>
+                </InputGroup>
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
+        </FieldGroup>
+        <Button
+          type="submit"
+          size="icon"
+          aria-label={site ? "Reload preview" : "Load preview"}
+        >
+          {site ? <RefreshCw /> : <ArrowRight />}
+        </Button>
+        {site && (
+          <>
+            <a
+              className={cn(
+                buttonVariants({ variant: "outline", size: "icon" })
+              )}
+              aria-label="Open website in a new tab"
+              href={site.href}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <ExternalLink />
+            </a>
+            <Button
+              size="icon"
+              variant="ghost"
+              type="button"
+              onClick={() => load(null)}
+              aria-label="Close preview"
+            >
+              <X />
+            </Button>
+          </>
+        )}
+      </form>
+      {site ? (
+        <LiveSite key={revision} url={site} editor={editor} />
+      ) : (
+        <div className="mx-auto my-auto flex w-full max-w-[632px] flex-col gap-5 p-4 @lg:p-7">
+          <div className="mx-auto grid size-14 place-items-center rounded-full bg-muted">
+            <Globe className="size-6" />
+          </div>
+          <h2 className="text-center text-xl font-semibold tracking-tight">
+            Preview your website in Themattic
+          </h2>
+          {location.origin === "null" ? (
+            <p className="text-muted-foreground">
+              Enter an embeddable website above. For live theme updates, run{" "}
+              <code>pnpm dev</code> and open the local editor to get your setup
+              script.
+            </p>
+          ) : (
+            <>
+              <ol className="ml-5 flex list-decimal flex-col gap-2 text-muted-foreground marker:font-semibold marker:text-foreground">
+                <li>
+                  Add this script inside the <code>&lt;head&gt;</code> of your
+                  development site.
+                </li>
+                <li>
+                  Allow embedding from <code>{location.origin}</code> and enter
+                  your site’s URL above to preview your theme.
+                </li>
+              </ol>
+              <Card className="shadow-sm">
+                <CardHeader>
+                  <CardTitle>Setup script</CardTitle>
+                  <Button
+                    size="sm"
+                    className="col-start-2 row-start-1 ml-auto"
+                    variant="outline"
+                    onClick={() => copyText(snippet)}
+                  >
+                    <Copy data-icon="inline-start" /> Copy
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  <pre
+                    tabIndex={0}
+                    aria-label="Setup script code"
+                    className="max-h-48 overflow-auto rounded-lg bg-muted p-3 text-xs leading-relaxed"
+                  >
+                    <code>{snippet}</code>
+                  </pre>
+                </CardContent>
+              </Card>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
