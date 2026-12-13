@@ -84,7 +84,12 @@ export function App() {
         />
       </main>
       <Picker active={active} select={select} />
-      <Toaster theme={editor.mode} position="top-right" />
+      <Toaster
+        theme={editor.mode}
+        position="bottom-right"
+        offset={{ bottom: 76 }}
+        mobileOffset={{ bottom: 76 }}
+      />
     </>
   )
 }

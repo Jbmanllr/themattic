@@ -7,9 +7,10 @@ import { cn } from "@/lib/utils"
 import type { Workspace } from "./App"
 import { Header } from "./Header"
 import { Preview } from "./Preview"
+import { useControlsPanel } from "./useControlsPanel"
 
 export function Focus(workspace: Workspace) {
-  const [open, setOpen] = useState(false)
+  const { open, setOpen, opener, panelProps } = useControlsPanel(false)
   const [right, setRight] = useState(false)
   return (
     <>
@@ -21,6 +22,7 @@ export function Focus(workspace: Workspace) {
           floating
           controls={
             <Toggle
+              ref={opener}
               pressed={open}
               onPressedChange={setOpen}
               aria-label="Theme controls"
@@ -32,6 +34,7 @@ export function Focus(workspace: Workspace) {
         />
         {open && (
           <aside
+            {...panelProps}
             aria-label="Theme controls"
             className={cn(
               "absolute top-16 bottom-4 flex max-h-[720px] w-[min(340px,calc(100%-24px))] flex-col overflow-hidden rounded-xl border bg-background shadow-xl max-md:bottom-[72px]",
@@ -43,7 +46,7 @@ export function Focus(workspace: Workspace) {
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="hidden @min-[880px]/shell:inline-flex"
+                className="hidden min-[880px]:inline-flex"
                 aria-label="Move controls"
                 title="Move controls"
                 onClick={() => setRight(!right)}
