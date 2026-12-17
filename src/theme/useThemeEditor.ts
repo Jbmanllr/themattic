@@ -2,12 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { importCss } from "./css"
 import {
+  changeSpacing,
+  overrides,
+  spacingLinks,
+  type SpacingGroup,
+} from "./scale"
+import {
   independentRadii,
   radiusChoice,
   radiusDefaults,
   radiusFamilies,
 } from "./radius"
-import { loadThemes, type Revision as StoredRevision } from "./storage"
+import {
+  loadThemes,
+  type InterfaceSettings,
+  type Revision as StoredRevision,
+} from "./storage"
 import {
   adjustedTheme,
   initialHsl,
@@ -47,6 +57,7 @@ function revision(preset: Preset): Revision {
   return {
     preset,
     source: preset.styles,
+    ...spacingLinks(preset.styles, preset),
     adjustments: initialHsl,
     synced: false,
     independent: independentRadii(preset.styles, preset.independent),
@@ -74,6 +85,7 @@ function syncSidebar(tokens: Tokens) {
 export function useThemeEditor() {
   const [storage] = useState(() => loadThemes(revision(presets[0])))
   const [mode, setMode] = useState<Mode>(storage.mode)
+  const [settings, setSettings] = useState(storage.settings)
   const [saved, setSaved] = useState<Preset[]>(storage.saved)
   const [history, setHistory] = useState<History>({
     past: [],
@@ -93,13 +105,27 @@ export function useThemeEditor() {
   const [tab, setTab] = useState("colors")
   const [search, setSearch] = useState("")
   const { past, present, future } = history
-  const { source, preset, adjustments, synced, independent } = present
+  const {
+    source,
+    preset,
+    adjustments,
+    synced,
+    independent,
+    spacingLinked,
+    paddingLinked,
+    gapLinked,
+  } = present
+  const links = { spacingLinked, paddingLinked, gapLinked }
   const theme = useMemo(
     () => adjustedTheme(source, adjustments),
     [source, adjustments]
   )
   const tokens = useMemo(() => previewTokens(theme, mode), [theme, mode])
+  const original = spacingLinks(preset.styles, preset)
   const changed =
+    spacingLinked !== original.spacingLinked ||
+    paddingLinked !== original.paddingLinked ||
+    gapLinked !== original.gapLinked ||
     independent.join() !==
       independentRadii(preset.styles, preset.independent).join() ||
     (["light", "dark"] as const).some((m) =>
@@ -127,6 +153,21 @@ export function useThemeEditor() {
       window.removeEventListener("pagehide", storeDraft)
     }
   }, [mode, present, storage])
+
+  function updateSettings(next: InterfaceSettings) {
+    setSettings(next)
+    try {
+      storage.storeSettings(next)
+    } catch (error) {
+      console.warn("Could not save interface settings.", error)
+      toast.error(
+        "Interface settings will only apply to this tab until reload.",
+        {
+          id: "settings",
+        }
+      )
+    }
+  }
 
   function record(next: Revision, editKey?: string | symbol) {
     const time = Date.now()
@@ -225,6 +266,23 @@ export function useThemeEditor() {
       mode + name
     )
   }
+  function editSpacing(group: SpacingGroup, axis: "x" | "y", value: number) {
+    const linked = links[`${group}Linked`]
+    const light = changeSpacing(source.light, group, axis, value, linked)
+    const dark = changeSpacing(source.dark, group, axis, value, linked)
+    if (light === source.light && dark === source.dark) return
+    record({ ...present, source: { light, dark } }, group + "-" + axis)
+  }
+  function resetSpacing(group: keyof typeof overrides) {
+    const patch = overrides[group]
+    record({
+      ...present,
+      source: {
+        light: { ...source.light, ...patch },
+        dark: { ...source.dark, ...patch },
+      },
+    })
+  }
   function linkRadius(name: string) {
     const other = mode === "light" ? "dark" : "light"
     const custom = rememberCustom(present)
@@ -252,7 +310,7 @@ export function useThemeEditor() {
     record(revision(next))
   }
   function save(label: string) {
-    const next = { label, styles: theme, independent }
+    const next = { label, styles: theme, independent, ...links }
     const list = [next, ...saved.filter((p) => p.label !== label)]
     storage.storeSaved(list)
     setSaved(list)
@@ -266,6 +324,8 @@ export function useThemeEditor() {
   }
   return {
     recovery: storage.recovery,
+    settings,
+    updateSettings,
     mode,
     toggleMode: () => setMode((m) => (m === "light" ? "dark" : "light")),
     tokens,
@@ -282,6 +342,11 @@ export function useThemeEditor() {
     redo,
     reset: () => pick(preset),
     edit,
+    links,
+    linkSpacing: (group: SpacingGroup, linked: boolean) =>
+      record({ ...present, [`${group}Linked`]: linked }),
+    resetSpacing,
+    editSpacing,
     independent,
     linkRadius,
     adjustments,
@@ -291,7 +356,7 @@ export function useThemeEditor() {
       record({
         ...revision(preset),
         custom: rememberCustom(present),
-        ...importCss(css, theme, independent),
+        ...importCss(css, theme, independent, links),
       }),
     focusColor,
     claimFocus,

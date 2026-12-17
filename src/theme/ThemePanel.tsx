@@ -196,6 +196,7 @@ export function ThemePanel({ editor }: EditorProps) {
         </ScrollArea>
       </TabsContent>
       <TabsContent value="other" className="min-h-0">
+        <h2 className="sr-only">Layout and effects</h2>
         <ScrollArea className="h-full">
           <Other editor={editor} key={editor.target?.id} />
         </ScrollArea>

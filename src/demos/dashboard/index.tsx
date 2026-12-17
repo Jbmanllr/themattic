@@ -200,7 +200,11 @@ export default function Dashboard() {
       ref={dashboard}
       open={expanded}
       onOpenChange={setExpanded}
-      style={{ "--sidebar-width": "14rem" } as CSSProperties}
+      style={
+        {
+          "--sidebar-width": "calc(14rem * var(--preview-scale, 1))",
+        } as CSSProperties
+      }
       className="relative h-full min-h-0 overflow-hidden rounded-lg border border-sidebar-border bg-background"
     >
       {wide && (
@@ -271,7 +275,7 @@ export default function Dashboard() {
               value={variant}
               onValueChange={chooseStyle}
             >
-              <SelectTrigger size="sm" aria-label="Sidebar style">
+              <SelectTrigger aria-label="Sidebar style">
                 <Monitor />
                 <SelectValue />
               </SelectTrigger>

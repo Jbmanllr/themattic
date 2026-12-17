@@ -1,8 +1,10 @@
 // Adapted from tweakcn typography, HSL and shadow controls (Apache-2.0).
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
+import { Link2, Unlink2 } from "lucide-react"
 import { Accordion } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { Toggle } from "@/components/ui/toggle"
 import {
   Select,
   SelectContent,
@@ -12,6 +14,16 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { defaults } from "./defaults"
+import {
+  controlSize,
+  followSpacing,
+  overrides,
+  type SpacingGroup,
+  scale,
+  spacing,
+  spacingMovement,
+  spacingValues,
+} from "./scale"
 import { decimal } from "./radius"
 import { fontKeys, initialHsl, type Adjustments } from "./model"
 import { Scale, Section } from "./controls"
@@ -64,7 +76,7 @@ function FontPicker({
     <div className="flex items-center gap-2">
       <Label
         htmlFor={id}
-        className="w-16 shrink-0 text-xs text-muted-foreground"
+        className="w-[4.5rem] shrink-0 text-xs whitespace-nowrap text-muted-foreground"
       >
         {labels[name]}
       </Label>
@@ -153,6 +165,148 @@ const shadows: [string, string, number, number, number][] = [
   ["shadow-y", "Offset Y", -50, 50, 0.5],
 ]
 
+const labelsByGroup = {
+  spacing: "Spacing",
+  padding: "Padding",
+  gap: "Gap",
+  control: "Control size",
+}
+
+function SpacingPair({
+  editor,
+  group,
+  labelAction,
+}: EditorProps & { group: SpacingGroup; labelAction?: ReactNode }) {
+  const values = spacingValues(editor.tokens, group)
+  const movement = spacingMovement(values.x, values.y)
+  const linked = editor.links[`${group}Linked`]
+  const Link = linked ? Link2 : Unlink2
+  const label = labelsByGroup[group]
+  const blocked = linked && movement.min >= movement.max
+  return (
+    <>
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        <div className="flex w-12 shrink-0 flex-col items-start">
+          <span className="text-xs font-medium text-muted-foreground">
+            {label}
+          </span>
+          {labelAction}
+        </div>
+        <div className="relative flex w-8 shrink-0 items-center self-stretch">
+          <span
+            aria-hidden="true"
+            data-linked={linked}
+            className="absolute inset-y-1/4 right-0 left-3.5 border-y border-input data-[linked=true]:rounded-l-sm data-[linked=true]:border-l"
+          />
+          <Toggle
+            size="sm"
+            className="relative px-0"
+            pressed={linked}
+            onPressedChange={(next) => editor.linkSpacing(group, next)}
+            aria-label={
+              group === "spacing" ? "Link X and Y" : `Link ${group} X and Y`
+            }
+            title={
+              linked
+                ? "Unlink X and Y"
+                : "Link X and Y, preserving the difference"
+            }
+          >
+            <Link className="-rotate-90" />
+          </Toggle>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
+          {(["x", "y"] as const).map((axis) => (
+            <Scale
+              key={axis}
+              label={label}
+              axis={axis}
+              unit="rem"
+              {...spacing}
+              value={values[axis]}
+              onChange={(v) => editor.editSpacing(group, axis, v)}
+            />
+          ))}
+        </div>
+      </div>
+
+      {(blocked || group === "spacing") && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {blocked
+            ? "Unlink X and Y to adjust them. Their difference spans the full range."
+            : "X sets horizontal spacing. Y sets vertical spacing and control height. Linking keeps the difference."}
+        </p>
+      )}
+    </>
+  )
+}
+
+function SpacingOverrides({ editor }: EditorProps) {
+  const { tokens, theme } = editor
+  const groups = (["control", "padding", "gap"] as const).map((group) => ({
+    group,
+    active: Object.keys(overrides[group]).some(
+      (key) =>
+        theme.light[key] !== followSpacing || theme.dark[key] !== followSpacing
+    ),
+  }))
+  const count = groups.filter(({ active }) => active).length
+  return (
+    <Section
+      title="Spacing overrides"
+      action={
+        <span className="ml-auto text-[11px] text-muted-foreground">
+          {count ? `${count} active` : "All global"}
+        </span>
+      }
+    >
+      {groups.map(({ group, active }) => {
+        const label = labelsByGroup[group]
+        const reset = active ? (
+          <Button
+            size="xs"
+            variant="link"
+            className="px-0 text-[11px]"
+            aria-label={`Reset ${label.toLowerCase()}`}
+            title="Follow global spacing"
+            onClick={() => editor.resetSpacing(group)}
+          >
+            Reset
+          </Button>
+        ) : (
+          <span className="flex h-6 items-center text-[11px] text-muted-foreground">
+            Global
+          </span>
+        )
+        return (
+          <div key={group} className="border-b py-1">
+            {group === "control" ? (
+              <Scale
+                label={label}
+                labelAction={reset}
+                unit="rem"
+                {...spacing}
+                value={parseFloat(
+                  tokens[controlSize] === followSpacing
+                    ? tokens.spacing
+                    : tokens[controlSize]
+                )}
+                onChange={(v) => editor.edit(controlSize, decimal(v) + "rem")}
+              />
+            ) : (
+              <SpacingPair group={group} editor={editor} labelAction={reset} />
+            )}
+          </div>
+        )
+      })}
+      <p className="mt-1 text-xs text-muted-foreground">
+        Values follow Spacing until edited. Control size sets height and keeps
+        icon buttons square.
+      </p>
+    </Section>
+  )
+}
+
 export function Other({ editor }: EditorProps) {
   const { tokens, adjustments, adjust, edit } = editor
   return (
@@ -160,10 +314,24 @@ export function Other({ editor }: EditorProps) {
       className="px-4 pb-20 md:pb-5"
       multiple
       defaultValue={[
+        "Scale & spacing",
         "HSL Adjustments",
         ...(editor.target?.name === "shadow-color" ? ["Shadow"] : []),
       ]}
     >
+      <Section title="Scale & spacing">
+        <Scale
+          label="Scale"
+          unit="%"
+          min={scale.min}
+          max={scale.max}
+          step={0.5}
+          value={parseFloat(tokens[scale.key])}
+          onChange={(v) => edit(scale.key, decimal(v) + "%")}
+        />
+        <SpacingPair group="spacing" editor={editor} />
+      </Section>
+      <SpacingOverrides editor={editor} />
       <Section title="HSL Adjustments">
         <div className="mb-1 flex items-center gap-2">
           <Select
@@ -223,17 +391,6 @@ export function Other({ editor }: EditorProps) {
           onChange={(lightness) =>
             adjust({ ...adjustments, lightness }, "lightness")
           }
-        />
-      </Section>
-      <Section title="Spacing">
-        <Scale
-          label="Spacing"
-          unit="rem"
-          min={0.15}
-          max={0.35}
-          step={0.01}
-          value={parseFloat(tokens.spacing)}
-          onChange={(v) => edit("spacing", decimal(v) + "rem")}
         />
       </Section>
       <Section title="Shadow">

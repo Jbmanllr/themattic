@@ -219,7 +219,7 @@ function Import({ editor, close }: FormProps) {
 
 function Code({ editor }: EditorProps) {
   const [format, setFormat] = useState<Format>("OKLCH")
-  const css = themeCss(editor.theme, format, editor.independent)
+  const css = themeCss(editor.theme, format, editor.independent, editor.links)
   function download() {
     const link = document.createElement("a")
     link.href = URL.createObjectURL(new Blob([css], { type: "text/css" }))

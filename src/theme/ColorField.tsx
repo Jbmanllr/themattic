@@ -1,6 +1,6 @@
 // Adapted from jnsahaj/tweakcn color-picker (Apache-2.0) with Base UI,
 // editable OKLCH channels, opacity and the installed Tailwind palette.
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { Search, Waves } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -110,7 +110,7 @@ function TailwindPicker({ name, edit }: Omit<PickerProps, "value">) {
       <PopoverTrigger
         render={
           <Button
-            size="icon-sm"
+            size="icon"
             variant="outline"
             aria-label={"Tailwind colors for " + name}
             title="Tailwind colors"
@@ -138,7 +138,7 @@ function TailwindPicker({ name, edit }: Omit<PickerProps, "value">) {
           />
         </InputGroup>
         <ScrollArea className="h-[min(19rem,44dvh)]">
-          <div className="grid grid-cols-11 gap-0.5 p-1">
+          <div className="grid grid-cols-11 gap-0.5 p-1 [--spacing:0.25rem]">
             {filtered.map((c) => (
               <Button
                 key={c.name}
@@ -170,6 +170,13 @@ function TailwindPicker({ name, edit }: Omit<PickerProps, "value">) {
   )
 }
 
+// Keep the original color space and units. Only shorten the idle field.
+function compactColor(value: string) {
+  return value.replace(/\d*\.\d+(?:e[+-]?\d+)?/gi, (part) =>
+    String(Math.round(Number(part) * 10000) / 10000)
+  )
+}
+
 export function ColorField({
   editor,
   name,
@@ -180,47 +187,51 @@ export function ColorField({
   const id = useId()
   const value = editor.tokens[name]
   const { target, claimFocus } = editor
+  const editing = draft !== undefined
+  useLayoutEffect(() => {
+    // Select after React swaps the compact text for the full value.
+    if (editing) ref.current?.select()
+  }, [editing])
   useEffect(() => {
     if (target?.name !== name) return
     const frame = requestAnimationFrame(() => {
       if (!claimFocus(target.id)) return
       ref.current?.focus({ preventScroll: true })
-      ref.current?.select()
       ref.current?.scrollIntoView({ block: "center" })
     })
     return () => cancelAnimationFrame(frame)
   }, [name, target, claimFocus])
   const edit = (color: string) => editor.edit(name, color)
   return (
-    <div className="flex min-w-0 items-center gap-2 rounded-md hover:bg-muted/50 @max-[356px]/theme-panel:grid @max-[356px]/theme-panel:grid-cols-[auto_1fr] @max-[356px]/theme-panel:gap-y-1 @max-[356px]/theme-panel:py-1">
+    <div className="-mx-[4px] -my-[2px] flex min-w-0 items-center gap-2 rounded-xl p-[4px] hover:bg-muted/50 compact:-my-[4px]">
       <Popover>
         <PopoverTrigger
           render={
             <Button
               aria-label={"Pick " + name + " color"}
-              size="icon-sm"
+              size="icon"
               variant="outline"
-              className="row-span-2 shadow-xs"
               style={{ backgroundColor: value }}
             />
           }
         />
         <Channels name={name} value={value} edit={edit} />
       </Popover>
-      <Label htmlFor={id} className="shrink-0 text-[13px]">
+      <Label htmlFor={id} className="w-[5rem] shrink-0 compact:text-[13px]">
         {label}
       </Label>
-      <div className="flex min-w-0 flex-1 items-center gap-1">
+      <div className="flex min-w-0 flex-1 items-center gap-[4px]">
         <Input
           id={id}
           ref={ref}
+          className="font-mono tracking-tighter md:text-xs"
           aria-label={name}
           aria-invalid={draft !== undefined && !readColor(draft)}
           title={"--" + name + " · " + value}
-          value={draft ?? value}
+          value={draft ?? compactColor(value)}
           spellCheck={false}
-          className="rounded-md px-2 font-mono text-xs md:text-xs"
           placeholder="HEX or Tailwind"
+          onFocus={() => setDraft(value)}
           onBlur={() => setDraft(undefined)}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur()

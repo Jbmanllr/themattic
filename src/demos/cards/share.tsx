@@ -114,7 +114,7 @@ function Profile({ person }: { person: (typeof people)[number] }) {
 
 function People() {
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {people.map((person) => (
         <div
           key={person.email}
@@ -233,7 +233,6 @@ export function CardsShare() {
             disabled={!shared}
           />
           <Button
-            size="sm"
             variant="outline"
             disabled={!shared}
             onClick={() => copyText(link)}

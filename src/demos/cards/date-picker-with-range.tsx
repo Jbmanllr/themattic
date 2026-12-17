@@ -48,10 +48,10 @@ export function DatePickerWithRange({
             <CalendarIcon data-icon="inline-start" />
             {date?.from ? (
               date.to ? (
-                <>
+                <span className="truncate">
                   {format(date.from, "LLL dd, y")} -{" "}
                   {format(date.to, "LLL dd, y")}
-                </>
+                </span>
               ) : (
                 format(date.from, "LLL dd, y")
               )

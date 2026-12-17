@@ -1,4 +1,111 @@
 import assert from "node:assert/strict"
+import { button, radius } from "./helpers.mjs"
+
+export async function interfaceSettings(page) {
+  const field = page.getByRole("textbox", { name: "primary", exact: true })
+  const preview = page.getByRole("textbox", { name: "Document link" })
+  const settings = button(page, "Interface settings")
+  const follow = page.getByRole("switch", { name: "Follow selected theme" })
+  const background = (el) => getComputedStyle(el).backgroundColor
+  const editor = page.locator("body")
+  const original = await editor.evaluate(background)
+  const corners = await radius(field)
+  await button(page, "Theme preset · Default").click()
+  await page.getByRole("option", { name: "Linear", exact: true }).click()
+  assert.equal(await editor.evaluate(background), original)
+  assert.equal(await radius(field), corners)
+  assert.equal(await radius(preview), 9999)
+  await settings.click()
+  assert.equal(await follow.isChecked(), false)
+  await follow.click()
+  assert.notEqual(await editor.evaluate(background), original)
+  assert.equal(await radius(field), 9999)
+  assert.equal((await field.boundingBox()).height, 28)
+  await page.keyboard.press("Escape")
+  await button(page, "Undo").click()
+  await button(page, "Theme preset · Default").waitFor()
+  await button(page, "Redo").click()
+  await button(page, "Theme preset · Linear").waitFor()
+  await page.reload()
+  await button(page, "Theme preset · Linear").waitFor()
+  assert.equal(await radius(field), 9999)
+  await page.setViewportSize({ width: 375, height: 812 })
+  const brand = await page
+    .getByRole("heading", { name: "Themattic" })
+    .boundingBox()
+  const gear = await settings.boundingBox()
+  assert.ok(gear.y < brand.y + brand.height, "Settings stay alongside the logo")
+  await settings.click()
+  assert.equal(await follow.isChecked(), true)
+  await follow.click()
+  await page.setViewportSize({ width: 1440, height: 960 })
+  assert.equal(await editor.evaluate(background), original)
+  assert.equal(await radius(field), corners)
+  assert.equal(await radius(preview), 9999)
+  await page.reload()
+  await settings.click()
+  assert.equal(await follow.isChecked(), false)
+  assert.equal(await radius(preview), 9999)
+}
+
+export async function colorValues(page) {
+  const field = page.getByRole("textbox", { name: "primary", exact: true })
+  const precise = "oklch(0.56738 0.15853 275.2053 / 0.94567)"
+  await field.fill(precise)
+  await field.press("Enter")
+  assert.equal(
+    await field.inputValue(),
+    "oklch(0.5674 0.1585 275.2053 / 0.9457)"
+  )
+  assert.match(
+    await field.evaluate((el) => getComputedStyle(el).fontFamily),
+    /mono/i
+  )
+  await field.focus()
+  assert.equal(await field.inputValue(), precise)
+  await field.blur()
+  await button(page, "Code").click()
+  const css = await page.getByLabel("Generated CSS").inputValue()
+  assert.ok(css.includes("--primary: " + precise + ";"))
+}
+
+async function assertAligned(first, ...others) {
+  const row = await first.boundingBox()
+  for (const control of others) {
+    const box = await control.boundingBox()
+    assert.equal(box.height, row.height, String(control))
+    assert.equal(box.y, row.y, String(control))
+  }
+}
+
+export async function demoControls(page) {
+  const control = (name) => page.getByRole("button", { name, exact: true })
+  const select = (name) => page.getByRole("combobox", { name, exact: true })
+  async function preview(name) {
+    await control("Choose preview").click()
+    await page.getByRole("menuitem", { name, exact: true }).click()
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await preview("Dashboard")
+  await assertAligned(control("Toggle dashboard menu"), select("Sidebar style"))
+  await assertAligned(
+    control("Cover page"),
+    control("Move Cover page"),
+    control("Section actions").first()
+  )
+
+  await preview("Mail")
+  await control("Mail folders").click()
+  await assertAligned(select("Mail account"), control("Back to messages"))
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await control("Reply").waitFor()
+  await assertAligned(
+    select("Mail account"),
+    control("All mail"),
+    control("Reply")
+  )
+}
 
 export async function workspace(page) {
   const role = (type, name) => page.getByRole(type, { name, exact: true })
@@ -10,6 +117,31 @@ export async function workspace(page) {
   const access = role("combobox", "Access for Isabella Nguyen")
   const link = role("textbox", "Document link")
   const copy = button("Copy Link")
+
+  const color = role("textbox", "primary")
+  const swatch = button("Pick primary color")
+  const palette = button("Tailwind colors for primary")
+  async function colorColumnWidth(height, gap) {
+    await assertAligned(color, swatch, palette)
+    const background = await color.boundingBox()
+    const foreground = await role("textbox", "primary-foreground").boundingBox()
+    assert.equal(background.height, height)
+    assert.equal(foreground.y - background.y - background.height, gap)
+    assert.equal(foreground.x, background.x, "Color inputs share a left edge")
+    assert.equal(
+      foreground.width,
+      background.width,
+      "Color inputs have equal widths"
+    )
+    return background.width
+  }
+  let colorWidth = await colorColumnWidth(28, 4)
+  await assertAligned(link, copy)
+  assert.equal(
+    (await link.boundingBox()).height,
+    32,
+    "Preview keeps theme spacing"
+  )
 
   assert.ok(
     await card.evaluate(
@@ -52,6 +184,7 @@ export async function workspace(page) {
     await page.setViewportSize({ width, height: 700 })
     await tab("Preview").waitFor()
     if (width === 320) await button("Dark mode").click()
+    await assertAligned(link, copy)
     assert.ok(
       await link.evaluate((el) => el.clientWidth >= el.scrollWidth),
       "Document link fits"
@@ -64,6 +197,14 @@ export async function workspace(page) {
     const y = (await card.boundingBox()).y
     await tab("Controls").click()
     await tab("Colors").waitFor()
+    const previousWidth = colorWidth
+    colorWidth = await colorColumnWidth(32, 8)
+    assert.ok(
+      colorWidth < previousWidth,
+      "The color field shrinks with the panel"
+    )
+    const end = await palette.boundingBox()
+    assert.ok(end.x + end.width <= width, "The palette button stays visible")
     assert.equal(await sharing.count(), 0)
     assert.equal(await role("tabpanel", "Preview").count(), 0)
     assert.ok(

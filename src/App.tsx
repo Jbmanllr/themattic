@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { Toaster } from "sonner"
 import { radiusRules } from "@/theme/radius"
+import { fixedTrackRule, scale, spacingDefaults } from "@/theme/scale"
 import { useThemeEditor } from "@/theme"
 import { Picker, variants } from "./Picker"
 import { initialPage, type Page } from "./Preview"
@@ -17,6 +18,7 @@ export type Workspace = {
 
 const previewScope =
   ".demo-surface, body > [data-base-ui-portal]:has([data-demo])"
+const themeScope = `${previewScope}, :root[data-follow-theme]`
 
 const layouts = [Studio, Inspector, Focus]
 
@@ -47,16 +49,26 @@ export function App() {
   }, [active, page])
 
   useLayoutEffect(() => {
-    document.documentElement.classList.toggle("dark", editor.mode === "dark")
-  }, [editor.mode])
+    const root = document.documentElement
+    root.classList.toggle("dark", editor.mode === "dark")
+    root.toggleAttribute("data-follow-theme", editor.settings.followTheme)
+  }, [editor.mode, editor.settings.followTheme])
 
-  // Base UI moves menus and dialogs outside the preview. Target only the
-  // portals marked by demos. Use CSSOM so values can't create new rules.
-  const preview = useRef<CSSStyleDeclaration | null>(null)
+  // Base UI portals live outside the preview. Keep demo portals themed even
+  // when the editor uses its own defaults. CSSOM keeps values out of selectors.
+  const styles = useRef<{
+    theme: CSSStyleDeclaration
+    preview: CSSStyleDeclaration
+  } | null>(null)
   useLayoutEffect(() => {
     const sheet = new CSSStyleSheet()
-    sheet.replaceSync(`${previewScope} {}\n${radiusRules(previewScope)}`)
-    preview.current = (sheet.cssRules[0] as CSSStyleRule).style
+    sheet.replaceSync(
+      `${themeScope} {}\n${previewScope} {}\n${radiusRules(themeScope)}\n${fixedTrackRule(previewScope)}`
+    )
+    styles.current = {
+      theme: (sheet.cssRules[0] as CSSStyleRule).style,
+      preview: (sheet.cssRules[1] as CSSStyleRule).style,
+    }
     document.adoptedStyleSheets.push(sheet)
     return () => {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
@@ -66,10 +78,26 @@ export function App() {
   }, [])
 
   useLayoutEffect(() => {
+    const { theme, preview } = styles.current!
+    // Custom applies the original token inside the embedded document.
+    const factor =
+      page === "custom" ? 1 : parseFloat(editor.tokens[scale.key]) / 100
+    preview.setProperty("--preview-scale", String(factor))
     for (const [name, value] of Object.entries(editor.tokens)) {
-      preview.current!.setProperty("--" + name, value)
+      if (name === scale.key) continue
+      // Keep editor controls stable and color values monospaced while editing.
+      const local =
+        name === "spacing" ||
+        Object.hasOwn(spacingDefaults, name) ||
+        name === "font-mono"
+      if (!local) theme.setProperty("--" + name, value)
+      if (local || name.startsWith("radius"))
+        preview.setProperty(
+          "--" + name,
+          /\drem$/.test(value) ? `calc(${value} * var(--preview-scale))` : value
+        )
     }
-  }, [editor.tokens])
+  }, [editor.tokens, page])
 
   return (
     <>

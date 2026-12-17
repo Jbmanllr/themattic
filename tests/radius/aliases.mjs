@@ -42,12 +42,13 @@ export async function aliases(page) {
       const share = page.getByRole("region", { name: "Share this document" })
       const preview = [
         button(page, "GitHub"),
-        button(page, "Copy Link"),
+        button(page, "Upgrade Plan"),
         share.getByRole("textbox", { name: "Document link" }),
         share,
         share.getByText("Public", { exact: true }),
       ]
       await checkRadii(preview, expected.slice(0, 5))
+      assert.equal(await radius(button(share, "Copy Link")), expected[0])
       for (const sample of [
         stock.getByLabel("Profile"),
         button(share, "Profile of Olivia Martin"),

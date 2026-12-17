@@ -2,11 +2,11 @@
 
 Dans **Theme preset**, chercher **Linear**. Ouvrir **Dashboard → Inset** pour voir la navigation, puis **Customize Columns** pour le menu et **Settings** pour l’interrupteur. Le bouton soleil/lune change de mode. **Code** exporte ensemble `:root` et `.dark`.
 
-Le [préréglage Linear](../src/theme/presets.ts) utilise les 32 rôles de couleur de Themattic pour chaque mode. **Les couleurs de base se conservent à l’export.** La forme d’un bouton, la composition d’un menu et le comportement au survol dépendent aussi du composant qui utilise ces couleurs.
+Le [préréglage Linear](../src/theme/presets.ts) utilise les 32 rôles de couleur de Themattic pour chaque mode. Le CSS exporté conserve les couleurs et les rayons des contrôles sur les composants Base Nova.
 
 ## Périmètre du relevé
 
-Mesures dans Chrome le 13 décembre 2026 à 1 360 × 717 px, taille de texte par défaut, modes **Light** et **Dark** de Linear. Les valeurs hexadécimales ci-dessous correspondent au rendu sRGB sur 8 bits. Le préréglage conserve les valeurs CSS LCH relevées quand la conversion des quatre formats d’export préserve le rendu.
+Mesures dans Chrome le 13 décembre 2026 à 1 360 × 717 px, taille de texte par défaut, modes **Light** et **Dark** de Linear. Le préréglage enregistre toutes les couleurs en OKLCH, le format par défaut de Themattic. Les valeurs hexadécimales ci-dessous correspondent au rendu sRGB sur 8 bits.
 
 - **Inbox et navigation** — boîte vide, volet de détail vide, navigation au repos, survolée et active, actions des notifications, filtres, affichage, recherche et info-bulle.
 - **Menus** — espace de travail, raccourcis supplémentaires, équipe, aide, vues Issues et Projects, préférences et apparence.
@@ -34,6 +34,19 @@ Mesures dans Chrome le 13 décembre 2026 à 1 360 × 717 px, taille de texte par
 
 **Densité.** Avec une racine à 16 px, `--spacing: 0.21875rem` donne un pas de 3,5 px. Les lignes `h-8` et les icônes `size-4` du Dashboard atteignent ainsi les 28 et 14 px mesurés. `--radius: 0.5rem` donne 8 px pour `rounded-lg` et 12 px pour `rounded-xl`. L’éditeur utilise Inter Variable embarqué. Le CSS exporté référence les familles, le site qui l’importe doit fournir leurs fichiers. Berkeley Mono et Linear Thai dépendent des polices installées. La famille serif reste celle de Themattic.
 
+## Rayons du préréglage
+
+Dans **Cards → Share this document**, ouvrir **Radius**. Les deux modes utilisent une base de 8 px et quatre réglages indépendants de cette base.
+
+| Réglage         | Token              | Rendu                                                                                      |
+| --------------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| Buttons         | `--radius-button`  | Boutons en pilule, y compris les actions compactes.                                        |
+| Inputs          | `--radius-input`   | La pilule de la recherche s’applique à tous les champs et groupes de saisie sur une ligne. |
+| Tabs            | `--radius-tab`     | Barre et onglets standard en pilule. Les onglets soulignés conservent leur style.          |
+| Menus & selects | `--radius-trigger` | Rayon fixe de 8 px sur les sélecteurs et les boutons qui ouvrent un menu ou un popover.    |
+
+**More shapes** donne accès aux deux derniers réglages. Les badges, avatars et interrupteurs conservent leur forme native. Pour retrouver ces réglages dans un ancien brouillon, sauvegarder les variantes à conserver puis sélectionner à nouveau **Linear** dans **Theme preset**.
+
 ## Détails qui demandent du CSS par composant
 
 Les états ci-dessous existent déjà sur les composants Base Nova. Des classes au point d’utilisation ou une feuille de styles ciblée suffiraient pour ces écarts. Changer les valeurs des seuls tokens actuels modifierait simultanément d’autres états.
@@ -45,12 +58,12 @@ Les états ci-dessous existent déjà sur les composants Base Nova. Des classes 
 | Niveaux de surface           | En sombre, formulaire `#1a1a1b`, carte `#212123`, menu `#212122`, sélecteur sur une carte `#2a2b2d`.                                                                  | Les dialogues et les menus partagent `popover`. Distinguer les surfaces selon leur profondeur, y compris les menus imbriqués.                                                                                       |
 | Texte et icônes              | Texte secondaire `#2f2f31` / `#e3e4e6`, texte tertiaire `#5c5c5e` / `#959597`, quatrième niveau `#9c9d9f` / `#565759`.                                                | Un seul `muted-foreground` général ne couvre pas les icônes, indications, raccourcis, placeholders et états désactivés. Chaque rôle demande sa propre règle.                                                        |
 | Typographie                  | Inter Variable. Raccourcis 11 px, boutons 12/500, navigation 13/500, menus 13/450, description 15/450, titre de création 18/600.                                      | Les tokens règlent la famille et l’espacement des lettres. Tailles, graisses, hauteurs de ligne et troncature sont définies dans chaque composant. Le bouton et le lien actif du Dashboard restent à 14/500.        |
-| Formes                       | Rayon de 4 px sur les touches, 8 px sur la navigation, 10 px sur une carte des préférences, 12 px sur un menu, 21 px sur le formulaire. Boutons et onglets en pilule. | La même échelle donne une navigation à 6 px, un menu à 8 px et une carte à 12 px dans la démo. Appliquer le rayon par type de contrôle.                                                                             |
+| Rayons des surfaces          | Rayon de 4 px sur les raccourcis, 8 px sur la navigation, 10 px sur une carte des préférences, 12 px sur le panneau d’un menu et 21 px sur le formulaire de création. | Dans la démo, la navigation reste à 6 px, le panneau du menu à 8 px et la carte à 12 px. Le réglage Menus & selects agit uniquement sur le déclencheur.                                                             |
 | Dimensions et retraits       | Lien 186 × 28 px dans une barre de 210 px. Menu de filtre avec lignes de 32 px et recherche de 36 px. En-tête de 44 px, marge extérieure de 8 px.                     | Dans le Dashboard, le lien mesure 196 × 28 px, l’option environ 27 px de haut et l’en-tête 39,5 px. Le pas global ne peut pas régler indépendamment retraits, hauteurs et espaces.                                  |
 | Bordures et séparateurs      | Traits de 0,5 px. En sombre, cadre `#212224`, carte `#303135`, menu `#3c3d40`.                                                                                        | `border` fixe une couleur. Les cartes et menus de Base Nova utilisent aussi un anneau de 1 px à 10 % du texte. Régler trait, opacité et séparateurs par surface.                                                    |
 | Focus et pression            | Contour global de 1 px. Les boutons changent de fond, de bordure, de texte et d’opacité en 150 ms.                                                                    | Le bouton stock utilise un anneau de 3 px à 50 % et une translation de 1 px à la pression. Définir les styles de focus clavier et de pression localement.                                                           |
 | Interrupteurs                | 22 × 14 px dans Display, 30 × 20 px dans Preferences. Piste inactive `#cdcdcd` / `#727374` dans Display.                                                              | [Switch](../src/components/ui/switch.tsx) utilise `input` pour la piste inactive et une taille par variante. Distinguer la piste, la poignée et sa course de la bordure des champs.                                 |
-| Champs et onglets            | Recherche en pilule de 28 px. Sélecteur de 30 px avec rayon de 8 px. Onglet sélectionné dans Display `#f2f2f2` / `#38393b`.                                           | La recherche standard reste arrondie à 8 px. Le fond d’un champ sombre dépend de `input/30`. Prévoir des styles distincts pour recherche, saisie, sélecteur et groupe segmenté.                                     |
+| Champs et onglets            | Recherche de 28 px de haut, sélecteur de 30 px. Onglet sélectionné dans Display `#f2f2f2` / `#38393b`.                                                                | Les hauteurs et le fond de l’onglet actif dépendent du composant. Le fond d’un champ sombre utilise `input/30`. Pour distinguer la saisie de la recherche, redéfinir `--radius-input` localement.                   |
 | Ombres                       | Superpositions différentes pour le panneau, le menu et le dialogue.                                                                                                   | [Themattic](../src/theme/model.ts) dérive une échelle d’une seule géométrie par mode avec au plus deux couches. Les ombres du préréglage privilégient le panneau. Ajouter des recettes propres aux autres surfaces. |
 | Mouvement                    | Transition de fond de la barre en 150 ms, redimensionnement de la fiche en 220 ms avec `cubic-bezier(0.43, 0.07, 0.59, 0.94)`.                                        | Durée, délai, origine, courbe, mouvement de sortie et réduction des animations appartiennent au CSS ou à l’animation du composant.                                                                                  |
 | Graphiques et cartes de démo | Les cinq couleurs sont disponibles dans la palette.                                                                                                                   | [Les indicateurs](../src/demos/dashboard/section-cards.tsx) ajoutent un dégradé depuis `primary/5`. Les tracés, dégradés, grilles et infobulles des graphiques dépendent aussi de leur configuration.               |
@@ -81,8 +94,8 @@ Chaque groupe donne le décalage horizontal, le décalage vertical, le flou, l�
 
 ## Fidélité et lisibilité
 
-Les 32 couleurs de chaque mode ont conservé les mêmes triplets sRGB après export OKLCH, HEX, HSL et RGB dans Chromium. Cela vérifie la conversion de la palette. Les superpositions et les dimensions restent celles de chaque démo.
+Dans Chromium et WebKit, les 32 couleurs de chaque mode ont conservé les mêmes triplets sRGB sur 8 bits après conversion en OKLCH et après export en OKLCH, HEX, HSL et RGB. Les superpositions et les dimensions restent celles de chaque démo.
 
 L’audit du Dashboard a relevé trois cas sous le seuil de 4,5 pour du petit texte. **Quick Create** atteint 3,93 en clair. **Documents**, titre du groupe latéral à 70 % d’opacité, atteint 3,16 en clair et 3,62 en sombre. Le préréglage conserve les teintes relevées. Pour améliorer la lisibilité d’une interface finale, utiliser un indigo plus sombre sur les petits boutons clairs et afficher le titre du groupe à pleine opacité.
 
-Pour obtenir les changements visuels les plus perceptibles, commencer par séparer le survol de la sélection, puis régler les rayons, graisses et espacements des contrôles. Les interactions métier peuvent ensuite être composées à partir de Base Nova, sans modifier les fichiers générés.
+Pour obtenir les changements visuels les plus perceptibles, commencer par séparer le survol de la sélection, puis régler les rayons des surfaces, les graisses et les espacements. Les interactions métier peuvent ensuite être composées à partir de Base Nova, sans modifier les fichiers générés.

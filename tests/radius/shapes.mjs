@@ -12,6 +12,51 @@ import {
   radius,
 } from "./helpers.mjs"
 
+export async function linear(page) {
+  await button(page, "Theme preset · Default").click()
+  await page.getByRole("option", { name: "Linear", exact: true }).click()
+  const share = page.getByRole("region", { name: "Share this document" })
+  const shadow = (el) => getComputedStyle(el).boxShadow
+  await withStock(page, await downloadCss(page), async (stock) => {
+    for (const dark of [false, true]) {
+      if (dark) await darkMode(page, stock)
+      assert.equal(
+        await button(page, "Create account").evaluate(shadow),
+        await button(stock, "Standard").evaluate(shadow),
+        "The account action uses the same shadow as a stock primary button"
+      )
+      for (const name of ["primary", "primary-foreground"]) {
+        const color = page.getByRole("textbox", { name, exact: true })
+        assert.match(await color.inputValue(), /^oklch\(/, name)
+        assert.ok(
+          await color.evaluate((el) => el.scrollWidth <= el.clientWidth),
+          `${name} fits the default desktop panel`
+        )
+      }
+      for (const sample of [
+        button(share, "Copy Link"),
+        share.getByLabel("Document link"),
+        share.getByRole("tablist"),
+        button(stock, "Standard"),
+        stock.getByLabel("Field"),
+        stock.getByLabel("Sharing options"),
+      ])
+        assert.equal(await radius(sample), 9999, String(sample))
+      for (const sample of [
+        share.getByLabel("Access for Isabella Nguyen"),
+        stock.getByLabel("Access"),
+        button(stock, "Menu"),
+      ])
+        assert.equal(await radius(sample), 8, String(sample))
+    }
+  })
+  await panel(page).click()
+  assert.equal(await field(page, "Base").inputValue(), "8")
+  await enter(page, "Base", 0)
+  assert.equal(await radius(button(share, "Copy Link")), 9999)
+  assert.equal(await radius(share.getByLabel("Access for Isabella Nguyen")), 8)
+}
+
 export async function shapes(page) {
   const share = page.getByRole("region", { name: "Share this document" })
   const profile = button(share, "Profile of Olivia Martin")

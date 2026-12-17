@@ -96,7 +96,7 @@ export function CardsCreateAccount() {
             </FieldGroup>
           </CardContent>
           <CardFooter className={cardStyle.footer}>
-            <Button size="lg" type="submit" className="w-full shadow-sm">
+            <Button size="lg" type="submit" className="w-full">
               Create account
             </Button>
           </CardFooter>

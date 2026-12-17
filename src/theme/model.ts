@@ -16,12 +16,17 @@ import tailwind from "tailwindcss/colors"
 import { defaults, neutral } from "./defaults"
 import radiusScale from "./radius-scale.css?raw"
 import { radiusLengths } from "./radius"
+import type { SpacingLinks } from "./scale"
 import { defaultPresets } from "./presets"
 
 export type Mode = "light" | "dark"
 export type Tokens = Record<string, string>
 export type Theme = Record<Mode, Tokens>
-export type Preset = { label: string; styles: Theme; independent?: string[] }
+export type Preset = Partial<SpacingLinks> & {
+  label: string
+  styles: Theme
+  independent?: string[]
+}
 
 export const presets: Preset[] = [
   { label: "Default", styles: defaults },

@@ -1,6 +1,21 @@
-import { Moon, Sun } from "lucide-react"
+import { useId } from "react"
+import { Moon, Settings, Sun } from "lucide-react"
 import { ThemeActions, ThemePresets } from "@/theme"
+import { Button } from "@/components/ui/button"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+} from "@/components/ui/field"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
+import { Switch } from "@/components/ui/switch"
 import { Toggle } from "@/components/ui/toggle"
 import {
   Tooltip,
@@ -9,6 +24,45 @@ import {
 } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import type { Editor } from "./App"
+
+function InterfaceSettings({ editor }: { editor: Editor }) {
+  const id = useId()
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Interface settings"
+            title="Interface settings"
+          />
+        }
+      >
+        <Settings />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[min(20rem,calc(100vw-2rem))]">
+        <PopoverTitle>Interface settings</PopoverTitle>
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor={id}>Follow selected theme</FieldLabel>
+            <FieldDescription id={id + "-description"}>
+              Use the theme’s colors, font, shadows and corners in Themattic.
+            </FieldDescription>
+          </FieldContent>
+          <Switch
+            id={id}
+            aria-describedby={id + "-description"}
+            checked={editor.settings.followTheme}
+            onCheckedChange={(followTheme) =>
+              editor.updateSettings({ ...editor.settings, followTheme })
+            }
+          />
+        </Field>
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 export function ModeToggle({ editor }: { editor: Editor }) {
   const isDark = editor.mode === "dark"
@@ -54,7 +108,7 @@ export function Header({
         >
           <path d="M2 4h13l-2 4H0zM17 4h6l-2 4h-6zM9 10h6L9 22H3z" />
         </svg>
-        <span className="max-[360px]:sr-only">Themattic</span>
+        <span className="max-[400px]:sr-only">Themattic</span>
       </h1>
       <Separator
         orientation="vertical"
@@ -65,6 +119,7 @@ export function Header({
       </div>
       <div className="ml-auto flex items-center gap-1 md:gap-2">
         <ModeToggle editor={editor} />
+        <InterfaceSettings editor={editor} />
         <Separator
           orientation="vertical"
           className="hidden md:block data-vertical:h-6 data-vertical:self-center"

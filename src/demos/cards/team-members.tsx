@@ -80,22 +80,24 @@ export function CardsTeamMembers() {
           Invite your team members to collaborate.
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-6">
+      <CardContent className="grid grid-cols-1 gap-6">
         {members.map((member) => (
           <div
             key={member.name}
             className="flex items-center justify-between gap-2"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Avatar className="border">
                 <AvatarImage src={member.avatar} alt="Image" />
                 <AvatarFallback>{member.name.charAt(0)}</AvatarFallback>
               </Avatar>
-              <div className="flex flex-col gap-0.5">
-                <p className="text-sm leading-none font-medium">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="truncate text-sm leading-none font-medium">
                   {member.name}
                 </p>
-                <p className="text-xs text-muted-foreground">{member.email}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {member.email}
+                </p>
               </div>
             </div>
             <Popover

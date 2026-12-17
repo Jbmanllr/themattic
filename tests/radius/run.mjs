@@ -1,3 +1,6 @@
+import { overrides, overridesCss } from "./overrides.mjs"
+import { spacing, spacingCss } from "./spacing.mjs"
+import { scale, scaleCss, scaleTheme } from "./scale.mjs"
 import { aliases } from "./aliases.mjs"
 import { custom } from "./custom.mjs"
 import { families, roundtrip, bindings } from "./families.mjs"
@@ -5,10 +8,22 @@ import { base, modes } from "./base.mjs"
 import { chromium, webkit } from "playwright"
 import { createServer } from "vite"
 import { partial, recovery, unreadable } from "./recovery.mjs"
-import { shapes, mobileShapes, stockShapes } from "./shapes.mjs"
-import { workspace } from "./workspace.mjs"
+import { shapes, mobileShapes, stockShapes, linear } from "./shapes.mjs"
+import {
+  colorValues,
+  demoControls,
+  interfaceSettings,
+  workspace,
+} from "./workspace.mjs"
 
 const journeys = {
+  overrides,
+  overridesCss,
+  spacing,
+  spacingCss,
+  scale,
+  scaleCss,
+  scaleTheme,
   partial,
   recovery,
   unreadable,
@@ -22,6 +37,10 @@ const journeys = {
   shapes,
   mobileShapes,
   stockShapes,
+  linear,
+  colorValues,
+  interfaceSettings,
+  demoControls,
   workspace,
 }
 const browsers = { chromium, webkit }

@@ -8,6 +8,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
+import { cn } from "@/lib/utils"
 import { decimal } from "./radius"
 
 export function Section({
@@ -28,7 +29,7 @@ export function Section({
         </AccordionTrigger>
         {action}
       </div>
-      <AccordionContent className="flex flex-col gap-1 px-1 pt-1 pb-2">
+      <AccordionContent className="flex flex-col gap-[4px] px-[4px] pt-[4px] pb-2">
         {children}
       </AccordionContent>
     </AccordionItem>
@@ -37,10 +38,13 @@ export function Section({
 
 type ScaleProps = {
   label: string
+  labelAction?: ReactNode
+  axis?: "x" | "y"
   value: number
   onChange: (value: number) => void
   min: number
   max: number
+  sliderValue?: (current: number, next: number, nudge: boolean) => number
   step: number
   unit?: string
   gradient?: string
@@ -48,28 +52,48 @@ type ScaleProps = {
 
 export function Scale({
   label,
+  labelAction,
+  axis,
   value,
   onChange,
   min,
   max,
   step,
+  sliderValue,
   unit,
   gradient,
 }: ScaleProps) {
   const [draft, setDraft] = useState<string>()
   const id = useId()
-  const valid =
-    draft === undefined ||
-    (draft.trim() !== "" && Number(draft) >= min && Number(draft) <= max)
+  function read(text: string) {
+    const number = Number(text.trim().replace(",", "."))
+    if (text.trim() && number >= min && number <= max) return number
+  }
+  const valid = draft === undefined || read(draft) !== undefined
   return (
     <div className="flex items-center gap-2">
-      <Label
-        id={id + "-label"}
-        htmlFor={id}
-        className="w-16 shrink-0 text-xs text-muted-foreground"
+      <div
+        className={cn(
+          "flex shrink-0 flex-col items-start",
+          axis ? "w-2.5" : "w-[4.5rem]"
+        )}
       >
-        {label}
-      </Label>
+        <Label
+          id={id + "-label"}
+          htmlFor={id}
+          className="text-xs whitespace-nowrap text-muted-foreground"
+        >
+          {axis ? (
+            <>
+              <span className="sr-only">{label} </span>
+              {axis.toUpperCase()}
+            </>
+          ) : (
+            label
+          )}
+        </Label>
+        {labelAction}
+      </div>
       <div
         className="min-w-0 flex-1"
         style={
@@ -86,7 +110,11 @@ export function Scale({
         <Slider
           aria-labelledby={id + "-label"}
           value={[value]}
-          onValueChange={(v) => onChange(typeof v === "number" ? v : v[0])}
+          onValueChange={(v, { reason }) => {
+            const next = typeof v === "number" ? v : v[0]
+            const nudge = reason === "keyboard" || reason === "input-change"
+            onChange(sliderValue ? sliderValue(value, next, nudge) : next)
+          }}
           min={min}
           max={max}
           step={step}
@@ -101,7 +129,7 @@ export function Scale({
           }
         />
       </div>
-      <div className="flex w-[5.25rem] shrink-0 items-center gap-1">
+      <div className="flex w-24 shrink-0 items-center gap-1">
         <Input
           id={id}
           value={draft ?? decimal(value)}
@@ -111,8 +139,8 @@ export function Scale({
           onChange={(event) => {
             const text = event.target.value
             setDraft(text)
-            const next = Number(text)
-            if (text.trim() && next >= min && next <= max) onChange(next)
+            const next = read(text)
+            if (next !== undefined) onChange(next)
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur()
@@ -120,7 +148,9 @@ export function Scale({
           onBlur={() => setDraft(undefined)}
         />
         {unit && (
-          <span className="text-[11px] text-muted-foreground">{unit}</span>
+          <span className="w-5 shrink-0 text-[11px] text-muted-foreground">
+            {unit}
+          </span>
         )}
       </div>
     </div>

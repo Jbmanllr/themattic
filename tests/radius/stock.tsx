@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
+import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Calendar } from "@/components/ui/calendar"
 import {
@@ -38,6 +38,24 @@ import "./theme.css"
 createRoot(document.getElementById("root")!).render(
   <Card>
     <Button>Standard</Button>
+    <CardContent className="md:pr-[7px]">
+      <div
+        role="group"
+        aria-label="Spacing sample"
+        className="m-2 grid gap-2 p-3 md:pr-1.5"
+      >
+        <div className="-mx-1 flex gap-x-3 py-1 ps-4">
+          <div className="size-4" />
+          <div className="px-[9px]" />
+        </div>
+      </div>
+    </CardContent>
+    <CardFooter className="md:p-[11px]">Local inset</CardFooter>
+    <div aria-label="Stack" className="space-y-2">
+      <div />
+      <div />
+    </div>
+    <Button className="h-[35px] gap-[11px] p-[7px]">Literal</Button>
     <Button size="sm">Compact</Button>
     <Input aria-label="Field" />
     <Badge>Badge</Badge>

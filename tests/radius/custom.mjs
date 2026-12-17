@@ -107,6 +107,74 @@ export async function custom(page) {
       corner: 0,
     })
 
+    // The scale installed at 100% must remain live without resizing its frame.
+    const frame = page.getByTitle("Custom website")
+    const size = await frame.boundingBox()
+    await page.getByRole("tab", { name: "Other", exact: true }).click()
+    const scale = page.getByRole("textbox", { name: "Scale", exact: true })
+    const standard = await button(site, "Standard").elementHandle()
+    for (const [percent, height, text] of [
+      [125, 40, 17.5],
+      [100, 32, 14],
+    ]) {
+      await scale.fill(String(percent))
+      await scale.press("Enter")
+      await site.waitForFunction(
+        ({ el, height, text }) =>
+          el.offsetHeight === height &&
+          parseFloat(getComputedStyle(el).fontSize) === text,
+        { el: standard, height, text }
+      )
+      assert.deepEqual(await frame.boundingBox(), size)
+    }
+
+    const link = button(page, "Link X and Y")
+    await link.click()
+    const horizontal = page.getByRole("textbox", { name: "Spacing X" })
+    await horizontal.fill("0.3")
+    await horizontal.press("Enter")
+    const expectSize = (height, padding) =>
+      site.waitForFunction(
+        ({ el, height, padding }) =>
+          el.offsetHeight === height &&
+          getComputedStyle(el).paddingLeft === padding,
+        { el: standard, height, padding }
+      )
+    await expectSize(32, "12px")
+    await link.click()
+    const vertical = page.getByRole("textbox", { name: "Spacing Y" })
+    await vertical.fill("0.2")
+    await vertical.press("Enter")
+    await expectSize(26, "10px")
+    await link.click()
+    await vertical.fill("0.25")
+    await vertical.press("Enter")
+    await expectSize(32, "10px")
+    await link.click()
+
+    await button(page, "Spacing overrides").click()
+    for (const [name, value] of [
+      ["Control size", "0.21875"],
+      ["Padding X", "0.3"],
+      ["Gap Y", "0.1875"],
+    ]) {
+      const field = page.getByRole("textbox", { name, exact: true })
+      await field.fill(value)
+      await field.press("Enter")
+    }
+    await expectSize(28, "12px")
+    const expectGap = (gap) =>
+      site.waitForFunction(
+        ({ el, gap }) => getComputedStyle(el).columnGap === gap,
+        { el: standard, gap }
+      )
+    await expectGap("4.5px")
+    for (const name of ["control size", "padding", "gap"])
+      await button(page, "Reset " + name).click()
+    await expectSize(32, "10px")
+    await expectGap("6px")
+    assert.deepEqual(await frame.boundingBox(), size)
+
     // Import live so the downloaded stylesheet cannot supply the new overrides.
     await importCss(
       page,

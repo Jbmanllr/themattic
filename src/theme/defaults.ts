@@ -1,4 +1,5 @@
 import { radiusDefaults } from "./radius"
+import { scale, spacingDefaults } from "./scale"
 
 const light = {
   background: "oklch(1 0 0)",
@@ -46,7 +47,9 @@ const light = {
   "shadow-opacity": "0.1",
   "shadow-color": "oklch(0 0 0)",
   "tracking-normal": "0em",
+  [scale.key]: "100%",
   spacing: "0.25rem",
+  ...spacingDefaults,
 }
 const dark = {
   ...light,

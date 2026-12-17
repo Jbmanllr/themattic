@@ -64,12 +64,43 @@ export async function recovery(page) {
   }
   assert.deepEqual(restored.adjustments, draft.adjustments)
   assert.equal(restored.synced, true)
+  await page.getByRole("tab", { name: "Other", exact: true }).click()
+  const scale = page.getByRole("textbox", { name: "Scale", exact: true })
+  assert.equal(await scale.inputValue(), "100")
+  assert.equal(
+    await button(page, "Link X and Y").getAttribute("aria-pressed"),
+    "true"
+  )
+  assert.equal(
+    await page
+      .getByRole("textbox", { name: "Spacing Y", exact: true })
+      .inputValue(),
+    "0.25"
+  )
+  await button(page, "Spacing overrides").click()
+  for (const name of [
+    "Control size",
+    "Padding X",
+    "Padding Y",
+    "Gap X",
+    "Gap Y",
+  ]) {
+    assert.equal(
+      await page.getByRole("textbox", { name, exact: true }).inputValue(),
+      "0.25"
+    )
+  }
+  assert.equal(
+    await page.getByText("All global", { exact: true }).isVisible(),
+    true
+  )
   await button(page, "Reset to preset").click()
   assert.equal(await button(page, "Reset to preset").isDisabled(), true)
   assert.equal(await radius(page.locator("[data-slot=card]").first()), 14)
   await preset.click()
   await page.getByRole("option", { name: "Old", exact: true }).waitFor()
   await page.getByRole("option", { name: "Square", exact: true }).click()
+  assert.equal(await scale.inputValue(), "100")
   await button(page, "Save").click()
   await page.getByLabel("Theme name").fill("Another")
   await button(page, "Save theme").click()

@@ -296,6 +296,8 @@ function Family({ editor, family }: EditorProps & { family: RadiusFamily }) {
             aria-hidden="true"
             style={
               {
+                // Custom uses the miniature's height, independent of editor density.
+                "--spacing": "0.25rem",
                 "--radius": base,
                 "--radius-md": editor.tokens["radius-md"],
               } as CSSProperties

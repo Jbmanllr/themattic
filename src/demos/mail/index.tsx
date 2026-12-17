@@ -133,7 +133,7 @@ export default function Mail() {
         {!wide && (
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             aria-label="Back to messages"
             onClick={() => setPane("list")}
           >
@@ -200,7 +200,7 @@ export default function Mail() {
         {!wide && (
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             aria-label="Mail folders"
             onClick={() => setPane("nav")}
           >
@@ -211,7 +211,6 @@ export default function Mail() {
         <ToggleGroup
           variant="outline"
           aria-label="Message filter"
-          size="sm"
           spacing={0}
           value={[unread ? "unread" : "all"]}
           onValueChange={([next]) => {
@@ -329,7 +328,7 @@ export default function Mail() {
   return (
     <div
       ref={root}
-      className="h-full min-h-[26rem] overflow-hidden rounded-lg border"
+      className="h-full min-h-[calc(26rem*var(--preview-scale,1))] overflow-hidden rounded-lg border"
     >
       {wide ? (
         <ResizablePanelGroup orientation="horizontal">

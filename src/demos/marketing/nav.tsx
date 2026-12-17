@@ -21,10 +21,10 @@ export function Nav() {
           variant="ghost"
           size="sm"
           onClick={() => showSection("home")}
-          className="flex shrink-0 items-center gap-1"
+          className="flex min-w-0 shrink items-center gap-1"
         >
           <ZapIcon data-icon="inline-start" />
-          <span className="text-sm font-medium whitespace-nowrap text-primary">
+          <span className="truncate text-sm font-medium text-primary @max-[360px]:sr-only">
             Acme Inc.
           </span>
         </Button>

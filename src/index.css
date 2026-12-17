@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./theme/radius-scale.css";
+@import "./theme/spacing.css";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
@@ -12,6 +13,11 @@
 }
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant compact {
+  @media (width >= 48rem) and (pointer: fine) {
+    @slot;
+  }
+}
 
 @theme inline {
   --font-heading: var(--font-sans);
@@ -61,6 +67,11 @@
 }
 
 :root {
+  /* The preview and its portals supply their own theme spacing. */
+  @variant compact {
+    --spacing: 0.21875rem;
+  }
+
   --shadow-2xs: 0 1px rgb(0 0 0 / 0.05);
   --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
@@ -168,6 +179,39 @@
 
   .demo-surface,
   body > [data-base-ui-portal]:has([data-demo]) {
+    /* A preview shares html with the editor. Resolve Tailwind's rem sizes
+       at build time so only the demo and its portals follow Scale. */
+    --text-xs: calc(--theme(--text-xs inline) * var(--preview-scale));
+    --text-sm: calc(--theme(--text-sm inline) * var(--preview-scale));
+    --text-base: calc(--theme(--text-base inline) * var(--preview-scale));
+    --text-lg: calc(--theme(--text-lg inline) * var(--preview-scale));
+    --text-xl: calc(--theme(--text-xl inline) * var(--preview-scale));
+    --text-2xl: calc(--theme(--text-2xl inline) * var(--preview-scale));
+    --text-3xl: calc(--theme(--text-3xl inline) * var(--preview-scale));
+    --text-4xl: calc(--theme(--text-4xl inline) * var(--preview-scale));
+    --text-5xl: calc(--theme(--text-5xl inline) * var(--preview-scale));
+    --text-6xl: calc(--theme(--text-6xl inline) * var(--preview-scale));
+    --container-xs: calc(--theme(--container-xs inline) * var(--preview-scale));
+    --container-sm: calc(--theme(--container-sm inline) * var(--preview-scale));
+    --container-md: calc(--theme(--container-md inline) * var(--preview-scale));
+    --container-lg: calc(--theme(--container-lg inline) * var(--preview-scale));
+    --container-xl: calc(--theme(--container-xl inline) * var(--preview-scale));
+    --container-2xl: calc(
+      --theme(--container-2xl inline) * var(--preview-scale)
+    );
+    --container-3xl: calc(
+      --theme(--container-3xl inline) * var(--preview-scale)
+    );
+    --container-4xl: calc(
+      --theme(--container-4xl inline) * var(--preview-scale)
+    );
+    --container-5xl: calc(
+      --theme(--container-5xl inline) * var(--preview-scale)
+    );
+    --container-7xl: calc(
+      --theme(--container-7xl inline) * var(--preview-scale)
+    );
+    font-size: var(--text-base);
     font-family: var(--font-sans);
     letter-spacing: var(--tracking-normal);
     color: var(--foreground);
@@ -176,6 +220,12 @@
   .demo-surface {
     background-color: var(--background);
   }
+}
+
+/* Base Nova compact actions and calendar labels use a literal length. */
+:where(.demo-surface, body > [data-base-ui-portal]:has([data-demo]))
+  [class~="text-[0.8rem]"] {
+  font-size: calc(0.8rem * var(--preview-scale));
 }
 
 .preview-tabs [role="tab"]::after {

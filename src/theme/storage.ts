@@ -1,25 +1,41 @@
 import { z } from "zod"
 import { independentRadii, radiusDefaults } from "./radius"
 import { validTokens } from "./css"
+import { defaults } from "./defaults"
+import { scale, spacingLinks, spacingDefaults } from "./scale"
 import type { Mode, Preset, Tokens } from "./model"
 
 const tokensSchema = z
   .record(z.string(), z.string())
-  .transform((tokens): Tokens => ({ ...radiusDefaults, ...tokens }))
+  .transform((tokens): Tokens => ({
+    ...radiusDefaults,
+    [scale.key]: defaults.light[scale.key],
+    ...spacingDefaults,
+    ...tokens,
+  }))
   .refine(validTokens)
-const stylesSchema = z.object({ light: tokensSchema, dark: tokensSchema })
+const stylesSchema = z
+  .object({ light: tokensSchema, dark: tokensSchema })
+  .refine(({ light, dark }) => light[scale.key] === dark[scale.key])
 const independent = z
   .array(z.string().refine((key) => Object.hasOwn(radiusDefaults, key)))
   .optional()
+const links = {
+  spacingLinked: z.boolean().optional(),
+  paddingLinked: z.boolean().optional(),
+  gapLinked: z.boolean().optional(),
+}
 const presetSchema = z.object({
   label: z.string().min(1),
   styles: stylesSchema,
+  ...links,
   independent,
 })
 const draftSchema = z
   .object({
     preset: presetSchema,
     source: stylesSchema,
+    ...links,
     adjustments: z.object({
       hue: z.number(),
       saturation: z.number(),
@@ -30,9 +46,13 @@ const draftSchema = z
   })
   .transform((draft) => ({
     ...draft,
+    ...spacingLinks(draft.source, draft),
     independent: independentRadii(draft.source, draft.independent),
   }))
 export type Revision = z.infer<typeof draftSchema>
+
+const settingsSchema = z.object({ followTheme: z.boolean() })
+export type InterfaceSettings = z.infer<typeof settingsSchema>
 
 function read<T>(key: string, schema: z.ZodType<T>, fallback: T) {
   let raw: string | null = null
@@ -52,6 +72,7 @@ function read<T>(key: string, schema: z.ZodType<T>, fallback: T) {
 export function loadThemes(fallback: Revision) {
   const draft = read("draft", draftSchema, fallback)
   const mode = read("mode", z.enum(["light", "dark"]), "light")
+  const settings = read("settings", settingsSchema, { followTheme: false })
   const list = read("saved", z.array(z.unknown()), [])
   const saved = list.value.flatMap((item) => {
     const entry = presetSchema.safeParse(item)
@@ -72,8 +93,15 @@ export function loadThemes(fallback: Revision) {
   return {
     draft: draft.value,
     mode: mode.value,
+    settings: settings.value,
     saved,
     recovery,
+    storeSettings(next: InterfaceSettings) {
+      localStorage.setItem(
+        "themattic.settings",
+        JSON.stringify(settingsSchema.parse(next))
+      )
+    },
     storeDraft(next: Revision, current: Mode) {
       if (!draft.damaged)
         localStorage.setItem(

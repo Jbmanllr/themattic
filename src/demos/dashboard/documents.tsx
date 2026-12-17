@@ -329,7 +329,7 @@ export function Documents({
                     <DropdownMenuTrigger
                       render={
                         <Button
-                          size="icon-xs"
+                          size="icon-sm"
                           variant="ghost"
                           aria-label={"Move " + row.header}
                           draggable

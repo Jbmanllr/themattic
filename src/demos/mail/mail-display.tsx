@@ -64,7 +64,7 @@ export function MailDisplay({ mail, back, update, move, send }: DisplayProps) {
       <div className="flex min-h-13 flex-wrap items-center gap-1 border-b px-2">
         {back && (
           <Button
-            size="icon-sm"
+            size="icon"
             variant="ghost"
             onClick={back}
             aria-label="Back to list"
@@ -76,7 +76,7 @@ export function MailDisplay({ mail, back, update, move, send }: DisplayProps) {
           folder === mail.folder ? (
             <Button
               key={folder}
-              size="icon-sm"
+              size="icon"
               variant="ghost"
               onClick={() => move("Inbox")}
               title="Move to inbox"
@@ -87,7 +87,7 @@ export function MailDisplay({ mail, back, update, move, send }: DisplayProps) {
           ) : (
             <Button
               key={folder}
-              size="icon-sm"
+              size="icon"
               variant="ghost"
               onClick={() => move(folder)}
               title={label}
@@ -98,7 +98,7 @@ export function MailDisplay({ mail, back, update, move, send }: DisplayProps) {
           )
         )}
         <Button
-          size="icon-sm"
+          size="icon"
           className="ml-auto"
           variant="ghost"
           aria-label="Reply"
@@ -109,11 +109,7 @@ export function MailDisplay({ mail, back, update, move, send }: DisplayProps) {
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="Thread actions"
-              />
+              <Button size="icon" variant="ghost" aria-label="Thread actions" />
             }
           >
             <EllipsisVertical />

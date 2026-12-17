@@ -1,4 +1,5 @@
 import radiusScale from "./radius-scale.css?raw"
+import spacingRules from "./spacing.css?raw"
 import {
   decimal,
   followBase,
@@ -12,6 +13,15 @@ import {
 } from "./radius"
 import { defaults } from "./defaults"
 import {
+  fixedTrackRule,
+  followSpacing,
+  scale,
+  spacingLink,
+  spacingX,
+  spacingDefaults,
+  type SpacingLinks,
+} from "./scale"
+import {
   colorKeys,
   formatColor,
   isColor,
@@ -24,6 +34,18 @@ import {
 } from "./model"
 
 function tokenValue(name: string, value: string) {
+  const optionalStep = Object.hasOwn(spacingDefaults, name)
+  if (optionalStep && value === followSpacing) return value
+  if (name === scale.key) {
+    const percent = parseFloat(value)
+    if (
+      /^\d+(?:\.\d+)?%$/.test(value) &&
+      percent >= scale.min &&
+      percent <= scale.max
+    )
+      return decimal(percent) + "%"
+    return
+  }
   if (isColor(name)) return readColor(value)
   if (name.startsWith("font-"))
     return /^[\w\s"',.-]+$/.test(value) &&
@@ -47,7 +69,7 @@ function tokenValue(name: string, value: string) {
     return !match[2] && amount >= 0 && amount <= 1 ? value : undefined
   if (
     ((radius || name === "shadow-blur") && amount < 0) ||
-    (name === "spacing" && amount <= 0)
+    ((name === "spacing" || optionalStep) && amount <= 0)
   )
     return
   const unit =
@@ -75,16 +97,23 @@ export function validTokens(tokens: Tokens) {
 }
 
 const modeSetting = "themattic-independent-radii"
+const linkSettings = new Map<string, keyof SpacingLinks>([
+  ["themattic-spacing-linked", "spacingLinked"],
+  ["themattic-padding-linked", "paddingLinked"],
+  ["themattic-gap-linked", "gapLinked"],
+])
 
 // Accept only supported shadcn values. Never inject the input stylesheet.
 export function importCss(
   input: string,
   current: Theme,
-  independent: string[] = []
+  independent: string[],
+  links: SpacingLinks
 ) {
   const cleaned = input.replace(/\/\*[\s\S]*?\*\//g, "")
   const updates: Theme = { light: {}, dark: {} }
   let exported: string[] | undefined
+  const linked: Partial<SpacingLinks> = {}
   let count = 0
   for (const [, selector, body] of cleaned.matchAll(
     /(?:^|(?<=[;{}]))\s*(:root|\.dark)\s*\{([^{}]*)\}/g
@@ -94,6 +123,13 @@ export function importCss(
       const pair = declaration.trim().match(/^--([\w-]+)\s*:\s*([\s\S]*)$/)
       if (!pair) continue
       const [, key, value] = pair
+      const link = linkSettings.get(key)
+      if (mode === "light" && link) {
+        if (value !== "true" && value !== "false")
+          throw new Error(`Invalid value for --${key} in :root.`)
+        linked[link] = value === "true"
+        continue
+      }
       if (mode === "light" && key === modeSetting) {
         const keys = value === "none" ? [] : value.split(/\s+/)
         if (keys.every((name) => Object.hasOwn(radiusDefaults, name)))
@@ -118,12 +154,23 @@ export function importCss(
     light: { ...current.light, ...updates.light },
     dark: { ...current.dark, ...shared, ...updates.dark },
   }
+  if (source.light[scale.key] !== source.dark[scale.key])
+    throw new Error(
+      `Invalid value for --${scale.key} in .dark. Set one scale in :root for both modes.`
+    )
   // Apply the export's link choices only with a complete radius configuration.
   const complete = Object.keys(radiusDefaults).every(
     (name) => updates.light[name] && updates.dark[name]
   )
   return {
     source,
+    ...links,
+    ...linked,
+    spacingLinked:
+      linked.spacingLinked ??
+      (updates.light[spacingX] || updates.dark[spacingX]
+        ? spacingLink(source)
+        : links.spacingLinked),
     independent: independentRadii(
       source,
       complete && exported ? exported : independent
@@ -137,9 +184,16 @@ function declarations(values: Tokens) {
     .join("\n")
 }
 
-export function themeCss(theme: Theme, format: Format, independent: string[]) {
-  function block(tokens: Tokens) {
+export function themeCss(
+  theme: Theme,
+  format: Format,
+  independent: string[],
+  links: SpacingLinks
+) {
+  function block(mode: Mode) {
+    const tokens = theme[mode]
     const values: Tokens = { ...tokens, ...radiusLengths(tokens) }
+    if (mode === "dark") delete values[scale.key]
     for (const key of [...colorKeys, "shadow-color"])
       values[key] = formatColor(tokens[key], format)
     return declarations({ ...values, ...shadowTokens(values) })
@@ -152,14 +206,17 @@ export function themeCss(theme: Theme, format: Format, independent: string[]) {
   return `@import "tailwindcss";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
 
 :root {
-${block(theme.light)}
+${block("light")}
+${Array.from(linkSettings, ([name, key]) => `  --${name}: ${links[key]};`).join("\n")}
   --${modeSetting}: ${independent.join(" ") || "none"};
 }
 
 .dark {
-${block(theme.dark)}
+${block("dark")}
 }
 
 @theme inline {
@@ -167,11 +224,15 @@ ${declarations(aliases)}
 }
 
 ${radiusScale}
+${spacingRules}
 @theme inline reference {
 ${declarations(shadows)}
 }
 
 @layer base {
+  html {
+    font-size: var(--${scale.key});
+  }
   * {
     @apply border-border outline-ring/50;
   }
@@ -182,5 +243,7 @@ ${declarations(shadows)}
 }
 
 ${radiusRules()}
+
+${fixedTrackRule()}
 `
 }
