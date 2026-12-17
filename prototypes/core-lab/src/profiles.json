@@ -1,0 +1,102 @@
+{
+  "Linear": {
+    "light": {
+      "control": [
+        2.057,
+        0
+      ],
+      "hover": [
+        -4.114,
+        -0.343
+      ],
+      "ink": [
+        19.588,
+        0.75
+      ],
+      "muted": [
+        39.176,
+        0.75
+      ],
+      "border": [
+        -8.1,
+        -0.5
+      ],
+      "actionHover": [
+        -6,
+        -2
+      ],
+      "field": [
+        2.06,
+        -0.5
+      ],
+      "fieldEdge": [
+        -11.44,
+        -0.5
+      ],
+      "fieldHover": [
+        -8,
+        0
+      ],
+      "active": [
+        -2.054,
+        -0.5
+      ]
+    },
+    "dark": {
+      "control": [
+        4.629,
+        0.289
+      ],
+      "hover": [
+        4.628,
+        0.386
+      ],
+      "ink": [
+        90.451,
+        0.8
+      ],
+      "muted": [
+        61.803,
+        0.8
+      ],
+      "border": [
+        7.56,
+        1.08
+      ],
+      "actionHover": [
+        4.5,
+        1.8
+      ],
+      "field": [
+        7.425,
+        0.9
+      ],
+      "fieldEdge": [
+        29.025,
+        1.98
+      ],
+      "fieldHover": [
+        -2.8,
+        5
+      ],
+      "active": [
+        15.3,
+        0.9
+      ]
+    }
+  },
+  "Clay": "palette",
+  "Relief": "palette",
+  "Studio": "palette",
+  "Glass": "palette",
+  "Liquid": "palette",
+  "Blockprint": "palette",
+  "Velocity": "palette",
+  "Folio": "palette",
+  "Raster": "palette",
+  "Relay": "palette",
+  "Mochi": "palette",
+  "Écrin": "palette",
+  "Prisme": "palette",
+  "Bitmap": "palette"
+}

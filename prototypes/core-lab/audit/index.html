@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Linear · Comparatif Themattic</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #fafafa;
+        color: #202126;
+        font:
+          15px/1.53 -apple-system,
+          BlinkMacSystemFont,
+          system-ui,
+          sans-serif;
+      }
+      main {
+        width: min(920px, 91vw);
+        margin: 38px auto 80px;
+      }
+      nav,
+      section,
+      fieldset {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      nav {
+        justify-content: space-between;
+        font-size: 13px;
+        font-weight: 550;
+        color: #595b69;
+      }
+      a {
+        color: #4a50ac;
+        text-underline-offset: 3px;
+      }
+      h1,
+      h2 {
+        line-height: 1.13;
+        letter-spacing: -0.04em;
+      }
+      h1 {
+        font-size: clamp(34px, 5vw, 50px);
+        margin: 28px 0 12px;
+      }
+      h2 {
+        font-size: 25px;
+        margin: 36px 0 14px;
+      }
+      p {
+        max-width: 83ch;
+      }
+      p,
+      ul {
+        margin: 8px 0 14px;
+      }
+      fieldset {
+        border: 0;
+        padding: 0;
+        margin: 20px 0 12px;
+        gap: 5px;
+      }
+      label {
+        position: relative;
+        padding: 6px 12px;
+        border-radius: 20px;
+        cursor: pointer;
+        font-size: 13px;
+        background: #ececf0;
+        color: #494a55;
+      }
+      input {
+        position: absolute;
+        opacity: 0;
+      }
+      label:has(:checked) {
+        background: #262731;
+        color: white;
+      }
+      label:has(:focus-visible) {
+        outline: 2px solid #676ce5;
+        outline-offset: 3px;
+      }
+      figure {
+        margin: 0;
+        flex: 1 1 400px;
+        min-width: 0;
+        border: 1px solid #dedfe4;
+        border-radius: 12px;
+        overflow: hidden;
+        background: #fafafa;
+      }
+      figure + figure {
+        background: #121213;
+        color: #eee;
+        border-color: #1d1d23;
+      }
+      figcaption {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 13px;
+        padding: 12px 18px 0;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        margin: auto;
+      }
+      figure img {
+        max-width: 404px;
+      }
+      small {
+        font-size: 13px;
+        color: #626375;
+        display: block;
+        margin: 10px 0;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      td,
+      th {
+        padding: 10px 10px 10px 0;
+        vertical-align: top;
+        text-align: left;
+        border-bottom: 1px solid #dddde5;
+      }
+      th {
+        font-weight: 550;
+      }
+      td:first-child {
+        width: 23%;
+        font-weight: 550;
+      }
+      td:nth-child(2) {
+        width: 37%;
+      }
+      li {
+        margin: 9px 0;
+      }
+      ul,
+      ol {
+        padding-left: 22px;
+      }
+      summary {
+        cursor: pointer;
+        padding: 12px 0;
+        font-weight: 550;
+      }
+      details {
+        border-bottom: 1px solid #dedfe4;
+      }
+      code {
+        font-size: 0.9em;
+      }
+      footer {
+        margin-top: 30px;
+        font-size: 13px;
+        color: #555764;
+      }
+      @media (max-width: 600px) {
+        table,
+        tbody,
+        tr,
+        td {
+          display: block;
+        }
+        thead {
+          display: none;
+        }
+        tr {
+          border-bottom: 1px solid #dedfe4;
+          padding: 12px 0;
+        }
+        td,
+        td:first-child,
+        td:nth-child(2) {
+          width: 100%;
+          padding: 2px 0;
+          border: none;
+        }
+        td:last-child {
+          color: #636472;
+        }
+        main {
+          margin-top: 18px;
+        }
+        label {
+          padding: 6px 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav>
+        <span>Themattic / Core Lab · 16 décembre 2026</span
+        ><a href="http://127.0.0.1:5200/#Primitives">Ouvrir les primitives ↗</a>
+      </nav>
+      <h1>Linear en clair et en sombre</h1>
+      <p>
+        Le survol assombrit le bouton principal en clair et l’éclaircit en
+        sombre. Sur le secondaire, le contour de 0,5 px change aussi d’opacité.
+        On le dessine avec les ombres sur une couche distincte pour garder la
+        même géométrie.
+      </p>
+      <fieldset aria-label="État des boutons">
+        <label
+          ><input type="radio" name="state" value="rest" checked />Repos</label
+        ><label
+          ><input type="radio" name="state" value="primary" />Survol de Create
+          project</label
+        ><label
+          ><input type="radio" name="state" value="secondary" />Survol de
+          Documentation</label
+        >
+      </fieldset>
+      <section aria-live="polite">
+        <figure>
+          <figcaption><b>Clair</b><span>1 pixel différent</span></figcaption>
+          <img
+            src="light-rest.png"
+            alt="Clair, au repos. Relevé CSS à gauche et composants Themattic à droite."
+          />
+        </figure>
+        <figure>
+          <figcaption><b>Sombre</b><span>0 pixel différent</span></figcaption>
+          <img
+            src="dark-rest.png"
+            alt="Sombre, au repos. Relevé CSS à gauche et composants Themattic à droite."
+          />
+        </figure>
+      </section>
+      <small
+        >À gauche dans chaque image, les styles mesurés dans Linear puis
+        reconstruits en CSS. À droite, les boutons shadcn du prototype avec les
+        mêmes libellés. Les deux colonnes partagent la police et le fond. Save
+        reste au repos.</small
+      >
+      <p>
+        <strong>4 pixels sur 544 320</strong> diffèrent d’un niveau sur 255 au
+        maximum par canal RVB. Ce décompte inclut le fond des zones comparées et
+        les états répétés. Le test utilise Chromium à densité 2×, après
+        transition. Il ne compare pas directement deux captures des
+        applications.
+      </p>
+      <details>
+        <summary>Voir les primitives du prototype en clair</summary>
+        <a href="light.png"
+          ><img src="light.png" alt="Catalogue du prototype en mode clair"
+        /></a>
+      </details>
+      <details>
+        <summary>Voir les primitives du prototype en sombre</summary>
+        <a href="dark.png"
+          ><img src="dark.png" alt="Catalogue du prototype en mode sombre"
+        /></a>
+      </details>
+      <h2>Ce qui a changé</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Élément</th>
+            <th>Valeurs du thème</th>
+            <th>Référence et limites</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Boutons</td>
+            <td>
+              Hauteurs 24, 28 et 32 px. Marges internes horizontales 8, 10 et 12
+              px. Texte 12, 12 et 13 px à 500.
+            </td>
+            <td>
+              Largeurs 102,55 px pour Create project, 108,51 pour Documentation
+              et 55,44 pour Save. Taille large reprise du dialogue sombre et
+              extrapolée en clair. XS reste à 21 px faute d’équivalent confirmé.
+            </td>
+          </tr>
+          <tr>
+            <td>Survol et pression</td>
+            <td>
+              Transition de 150 ms, sans déplacement à la pression. Contour
+              secondaire noir 9 → 15 % en clair et blanc 13,7 → 22,9 % en
+              sombre.
+            </td>
+            <td>
+              Secondary et Outline reprennent tous deux Documentation. Ghost
+              reprend New project. Les surcharges locales de même portée restent
+              prioritaires.
+            </td>
+          </tr>
+          <tr>
+            <td>Champ de saisie</td>
+            <td>
+              32 px au lieu de 28. Rayon 8 px, retraits 12 × 6 px, Inter 13 à
+              400. Contour de focus de 1 px à l’intérieur.
+            </td>
+            <td>
+              Champ des préférences. Le bouton garde son contour de focus décalé
+              de 2 px vers l’extérieur.
+            </td>
+          </tr>
+          <tr>
+            <td>Select</td>
+            <td>
+              24 px en compact, 30 px en standard. Texte de 12 ou 13 px. Rayon 8
+              px.
+            </td>
+            <td>
+              Options d’affichage et préférences. La flèche shadcn occupe de la
+              place dans le flux. Linear la positionne au bord droit.
+            </td>
+          </tr>
+          <tr>
+            <td>Switch et case</td>
+            <td>
+              22 × 14 et 30 × 20 px, curseur de 10 et 14 px. Case de 14 px avec
+              rayon de 3 px.
+            </td>
+            <td>
+              Positions de repos et déplacement de 8 ou 10 px vérifiés. La
+              déformation transitoire du curseur reste différente.
+            </td>
+          </tr>
+          <tr>
+            <td>Surfaces</td>
+            <td>
+              Carte de rayon 10 px avec retrait 16 px. Menu et dialogue de rayon
+              12 px. Voile noir à 25 ou 40 %. Infobulle de rayon 8 px.
+            </td>
+            <td>
+              Référence de dialogue issue de la confirmation. Les éditeurs de
+              projet et de ticket ont un rayon de 21 px et un agencement propre.
+            </td>
+          </tr>
+          <tr>
+            <td>Navigation</td>
+            <td>
+              Onglets de 28 px, couleurs actives et inactives, survol de la
+              barre latérale. Recherche de commande de 40 px et entrées de 46
+              px.
+            </td>
+            <td>
+              Dimensions et couleurs ciblées. Les icônes, raccourcis et états
+              métier dépendent de chaque écran.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <h2>Ce que les tokens actuels ne peuvent pas décider seuls</h2>
+      <ol>
+        <li>
+          <b>Le niveau de la surface.</b> En sombre, un contrôle sur la page,
+          dans un dialogue ou sur une carte reçoit trois fonds différents. Leurs
+          luminosités LCH relevées sont 10,149, 13,861 et 17,574. Il faut donner
+          au contrôle le contexte de sa surface, y compris si le menu est rendu
+          ailleurs dans le document.
+        </li>
+        <li>
+          <b>La densité du menu ouvert.</b> Linear passe de lignes de 32 px à 24
+          px dans les menus compacts. Le sélecteur compact du prototype conserve
+          des options de 32 px. Le menu doit recevoir la taille du déclencheur à
+          travers le portail.
+        </li>
+        <li>
+          <b>Le rôle d’un dialogue.</b> Confirmation, création de projet et
+          création de ticket nécessitent des variantes distinctes. Les deux
+          éditeurs mesurés font 920 et 750 px de large, avec des titres de 24 et
+          18 px. Un rayon global unique ne suffit pas.
+        </li>
+        <li>
+          <b>La composition.</b> Les lignes de tickets de 44 px, groupes de 36
+          px teintés selon le statut, boutons joints, raccourcis, pastilles,
+          colonnes et jours de calendrier de 26 px demandent des emplacements et
+          des états explicites. Le thème ne crée pas ces éléments.
+        </li>
+        <li>
+          <b>Les icônes et leur alignement.</b> Les tokens règlent taille et
+          couleur. Les tracés SVG, les symboles de statut, le retrait optique de
+          certaines icônes et la position absolue du chevron dépendent du
+          composant.
+        </li>
+        <li>
+          <b>Les interactions.</b> La navigation clavier, le filtrage, le
+          glisser-déposer, le délai et la position des infobulles, le décalage
+          entre les deux bords du curseur et son étirement temporaire relèvent
+          du comportement ou d’une animation spécifique.
+        </li>
+        <li>
+          <b>Le rendu final dans une application.</b> Police effectivement
+          chargée, lissage, densité d’écran, zoom et surcharges locales
+          influencent les pixels. Une règle locale plus spécifique conserve sa
+          priorité, y compris pour un état comme <code>dark:hover</code>.
+        </li>
+      </ol>
+      <p>
+        <b>Priorité proposée</b> — transmettre d’abord le niveau de surface et
+        la densité aux menus, puis distinguer confirmation et création. Les
+        valeurs de ces variantes pourront rester dans le thème.
+      </p>
+      <h2>Portée de la vérification</h2>
+      <p>
+        Dans Linear, inspection visuelle et relevés des styles calculés en clair
+        et sombre sur les projets, filtres, options d’affichage, recherche,
+        commandes, préférences, liste de tickets et formulaires. Essais de
+        survol, pression, focus clavier, ouverture et fermeture, choix de statut
+        et d’étiquette dans un brouillon, calendrier et repli de groupe. Le
+        brouillon a été abandonné et le mode sombre rétabli. Aucun envoi ni
+        changement permanent de données métier.
+      </p>
+      <p>
+        Dans le prototype, 176 comparaisons de propriétés Linear sur chacun des
+        deux moteurs, Chromium et WebKit. La matrice de 1 584 mesures par moteur
+        contrôle les neuf thèmes, les deux modes et les dimensions et styles
+        typographiques. Elle vérifie les valeurs attendues du laboratoire. Seuls
+        les trois boutons ci-dessus ont fait l’objet du test pixel par pixel.
+      </p>
+      <p>
+        Restent sans validation exhaustive les états désactivé, erreur,
+        chargement et destructif, les graphiques, tableaux, radios, curseurs,
+        champs multilignes, notifications et écrans non parcourus. Ces lacunes
+        ne prouvent pas une limite des tokens.
+      </p>
+      <footer>
+        Sources et tests dans
+        <a href="../themattic-core-lab.zip">l’archive du laboratoire</a> ·
+        <a href="pixels.log">Mesures des pixels</a> ·
+        <a href="verified-chromium.log">Chromium</a> ·
+        <a href="verified-webkit.log">WebKit</a>
+      </footer>
+    </main>
+    <script>
+      document
+        .querySelector("fieldset")
+        .addEventListener("change", ({ target }) => {
+          const state = target.value;
+          document.querySelectorAll("figure").forEach((fig, i) => {
+            const img = fig.querySelector("img");
+            img.src = (i ? "dark" : "light") + "-" + state + ".png";
+            img.alt =
+              (i ? "Sombre" : "Clair") +
+              ", " +
+              target.parentElement.textContent.trim() +
+              ". Relevé CSS à gauche et composants Themattic à droite.";
+            fig.querySelector("span").textContent =
+              (!i || state === "secondary" ? 1 : 0) + " pixel différent";
+          });
+        });
+    </script>
+  </body>
+</html>

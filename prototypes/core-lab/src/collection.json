@@ -1,0 +1,58 @@
+{
+  "Clay": {
+    "style": "Claymorphism",
+    "intent": "Whipped lavender, grape keys and a soft mint centre"
+  },
+  "Relief": {
+    "style": "Neumorphism",
+    "intent": "Powder-blue porcelain, recessed tracks and tangerine keys"
+  },
+  "Studio": {
+    "style": "Skeuomorphism",
+    "intent": "Satin aluminium, warm meter scales and a lacquered rocker"
+  },
+  "Glass": {
+    "style": "Glassmorphism",
+    "intent": "Frosted panels over folds of rose, apricot and plum"
+  },
+  "Liquid": {
+    "style": "Liquid Glass",
+    "intent": "Sunlit swells, clear lenses and electric blue controls"
+  },
+  "Blockprint": {
+    "style": "Neo-brutalism",
+    "intent": "Flat inks, bold keylines and a screenprint offset"
+  },
+  "Velocity": {
+    "style": "Athletic performance",
+    "intent": "Race bib headlines and the rhythm of split times"
+  },
+  "Folio": {
+    "style": "Literary editorial",
+    "intent": "A mulberry spine, open margins and a serif title"
+  },
+  "Raster": {
+    "style": "Swiss typography",
+    "intent": "Heavy type, square ink frames and cobalt actions"
+  },
+  "Relay": {
+    "style": "Industrial terminal",
+    "intent": "Mint readouts, amber indicators and short-travel keys"
+  },
+  "Mochi": {
+    "style": "Soft and tactile",
+    "intent": "Berry buttons, mint controls and pillowy panels"
+  },
+  "Écrin": {
+    "style": "Art Deco",
+    "intent": "Lacquered keys, brass rules and faceted corners"
+  },
+  "Prisme": {
+    "style": "Optical glass",
+    "intent": "A cobalt arc behind floating controls and crisp data"
+  },
+  "Bitmap": {
+    "style": "1-bit desktop",
+    "intent": "Pixel titles, ruled windows and inverted keys"
+  }
+}

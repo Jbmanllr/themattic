@@ -1,0 +1,57 @@
+PASS webkit nine gallery themes, fonts, in-place text and range state, sizes, hover color and geometry, dialogs in both modes
+PASS webkit secondary button follows local surface, hover and type in Colors for all nine themes
+PASS webkit reduced motion, Colors return, gallery and overview at 320, 390 and 768 px
+PASS 18 packaged themes, CSS and rendering in both modes
+PASS webkit 4 illustrations × 3 themes × 2 modes, counts, menus, mirror, reset and mobile layout
+PASS webkit Finish, grouped shadows, rules independent of dimensions and shadows, undo, redo, reset, no leakage
+PASS webkit 216 measured label backgrounds across 4 illustrations and 3 positions
+PASS webkit light simulated hover matches real hover on six buttons and keeps dimensions
+PASS webkit dark simulated hover matches real hover on six buttons and keeps dimensions
+PASS webkit dialog-only override, undo/redo, original, separate modes and reload
+PASS webkit 105 interactive tokens, independent local and global rules, relative color, cycle rejection
+PASS webkit pinned light/dark comparison, searchable matrix and selective transfer with undo
+PASS webkit DTCG and flattened CSS downloads, editable project round-trip, bad files rejected atomically
+PASS webkit preview navigation, palette activation and per-palette recovery
+PASS webkit contrast correction preview and undo, optional adaptation to custom backdrop
+PASS webkit 390 and 320 px preview and inspector, no page errors
+PASS webkit light contextual surfaces, portal, fields, local precedence
+PASS webkit dark contextual surfaces, portal, fields, local precedence
+PASS webkit 176 Linear property comparisons across light and dark
+PASS family, component, grouped control
+PASS surface, portal and focus with shadow
+PASS hover, color modes, stock class used locally
+PASS export, reimport, reload
+PASS size selection, backdrop reversal
+PASS mobile + standalone
+PASS 18 packaged themes, CSS and rendering in both modes
+PASS 2880 palette values and unchanged geometry
+PASS CSS validation, rem and calc, dark-only height and reset
+PASS focus outline after raw shadow edit and import
+PASS immediate edit, global scales, lg radius, Select sm and button typography
+PASS initial font, missing font and corrupt stored draft
+PASS global radius and reset across 18 presets × 12 specimens
+PASS Linear global radius, zero, scoped override, reset and CSS roundtrip
+PASS webkit 18 themes, control and icon sizes, fields and switch tracks
+PASS webkit rem, controls, size, axis inheritance, layout, local utilities, export, reload, consumer and TweakCN tokens
+PASS webkit 21 Tailwind utility combinations
+PASS webkit 1440 nested menus, keyboard, backdrop colors, typography, palette reset and class selection
+PASS webkit 390 nested menus, keyboard, backdrop colors, typography, palette reset and class selection
+PASS webkit 320 nested menus, keyboard, backdrop colors, typography, palette reset and class selection
+PASS webkit field inheritance, bottom edge, separators, zero radius, invalid state, focus on selected controls, preview and export isolation
+PASS webkit live color and geometry, reorder, limit, modes, restore, reset, CSS roundtrip, ring, mobile
+PASS webkit outer edges, search, input, textarea, suffix, button, gap, modes, fallback, zero, Nova
+PASS Écrin light 58 components 17 portals 355 contrast samples 0 low 0 overflows
+PASS Écrin dark 58 components 17 portals 355 contrast samples 0 low 0 overflows
+PASS Prisme light 58 components 17 portals 355 contrast samples 0 low 0 overflows
+PASS Prisme dark 58 components 17 portals 355 contrast samples 0 low 0 overflows
+PASS Bitmap light 58 components 17 portals 355 contrast samples 0 low 0 overflows
+PASS Bitmap dark 58 components 17 portals 355 contrast samples 0 low 0 overflows
+webkit Prisme light 36 labels, minimum contrast 7.26
+webkit Prisme dark 36 labels, minimum contrast 8.39
+webkit Écrin light 36 labels, minimum contrast 8.52
+webkit Écrin dark 36 labels, minimum contrast 9.20
+webkit Bitmap light 36 labels, minimum contrast 17.01
+webkit Bitmap dark 36 labels, minimum contrast 17.01
+PASS 1260 authored contrast pairs and scoped overrides
+PASS chroma · 18 presets × 2 modes × 7 surfaces × 15 roles, LCH, aliases, cycles, resets, alpha, contrast, CSS, DTCG with sRGB gamut mapping
+PASS 1584 metrics across 9 presets and both modes, numeric tolerance 0.05

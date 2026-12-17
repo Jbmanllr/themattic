@@ -8,6 +8,8 @@
 @import "@fontsource-variable/jetbrains-mono";
 @import "@fontsource-variable/source-serif-4";
 
+@source not "../prototypes/core-lab";
+
 @theme {
   --font-sans: "Geist Variable", sans-serif;
 }

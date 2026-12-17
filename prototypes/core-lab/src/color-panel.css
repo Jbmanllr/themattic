@@ -1,0 +1,186 @@
+.color-panel,
+.color-panel .cp-settings {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  font-size: 12px;
+}
+.color-panel {
+  padding-block: 4px 12px;
+  border-bottom: var(--studio-divider);
+}
+.color-panel .cp-row,
+.color-panel .cp-seed {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  justify-content: space-between;
+}
+.color-panel .cp-seed {
+  flex: 1;
+  width: 100%;
+  justify-content: start;
+  padding-inline: 5px;
+  font-size: 12px;
+}
+.color-panel .cp-seed code {
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+}
+.color-panel .cp-seed[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.cp-swatch {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: var(--studio-stroke) solid var(--studio-swatch-border);
+  border-radius: var(--radius-md);
+}
+.color-panel > .cp-settings {
+  border-top: var(--studio-divider);
+  padding-block: 9px 3px;
+  scroll-margin-block: 12px;
+}
+.color-panel [data-slot="collapsible-content"] .cp-settings {
+  padding-block: 8px;
+}
+.color-panel .cp-setting,
+.color-panel .cp-measure,
+.color-panel .cp-css,
+.color-panel .cp-pair {
+  display: grid;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.color-panel .cp-setting {
+  grid-template-columns: 63px minmax(0, 1fr);
+}
+.color-panel .cp-setting > span,
+.color-panel .cp-measure label,
+.color-panel .cp-css label {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 450;
+}
+.color-panel [data-slot="select-trigger"] {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  font-size: 12px;
+  justify-content: space-between;
+}
+.color-panel .cp-measure {
+  grid-template-columns: 28px minmax(32px, 1fr) 90px;
+}
+.color-panel .cp-contrast .cp-measure {
+  grid-template-columns: 71px minmax(32px, 1fr) 50px;
+}
+.color-panel .cp-css {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+}
+.color-panel .cp-css input,
+.color-panel .cp-measure input {
+  min-width: 0;
+  padding-inline: 5px;
+  font:
+    11px/1.5 "JetBrains Mono Variable",
+    monospace;
+  text-overflow: ellipsis;
+}
+.color-panel .cp-measure input {
+  text-align: right;
+}
+.color-panel .cp-result {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.color-panel .cp-result .cp-swatch {
+  width: 36px;
+  height: 42px;
+}
+.color-panel .cp-result code:first-child {
+  color: var(--foreground);
+}
+.color-panel .cp-result code:not(:first-child) {
+  display: block;
+  line-height: 1.4;
+}
+.color-panel [data-slot="field-error"],
+.color-panel .cp-warning,
+.color-panel .cp-pair [data-low="true"] {
+  grid-column: 1/-1;
+  font-size: 11px;
+  color: var(--destructive);
+  overflow-wrap: anywhere;
+}
+.color-panel .cp-pair,
+.color-panel .cp-trace {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.color-panel .cp-trace code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.color-panel .cp-pair {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.color-panel .cp-pair [data-low="true"] {
+  grid-column: auto;
+}
+.color-panel .cp-list {
+  padding: 3px 4px 6px;
+  min-width: 0;
+}
+.color-panel .cp-chips {
+  margin-inline-start: auto;
+  display: inline-flex;
+  gap: 2px;
+}
+.color-panel .cp-chips .cp-swatch {
+  width: 13px;
+  height: 13px;
+}
+.color-panel .cp-window {
+  display: grid;
+  max-height: 170px;
+  overflow: auto;
+  padding: 5px 8px;
+  border: var(--studio-divider);
+  border-radius: var(--radius);
+  background: var(--background);
+  scrollbar-width: thin;
+  font-size: 11px;
+}
+.color-panel .cp-transfer,
+.color-panel .cp-samples {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+}
+.color-panel .cp-transfer {
+  padding: 4px;
+  cursor: pointer;
+}
+.color-panel .cp-transfer code {
+  display: block;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.color-panel .cp-diff .cp-window {
+  gap: 6px;
+  margin-top: 5px;
+}

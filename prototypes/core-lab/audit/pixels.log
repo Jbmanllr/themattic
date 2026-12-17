@@ -1,0 +1,31 @@
+light rest [
+  { diff: 1, large: 0, max: 1 },
+  { diff: 0, large: 0, max: 0 },
+  { diff: 0, large: 0, max: 0 }
+]
+light primary [
+  { diff: 1, large: 0, max: 1 },
+  { diff: 0, large: 0, max: 0 },
+  { diff: 0, large: 0, max: 0 }
+]
+light secondary [
+  { diff: 1, large: 0, max: 1 },
+  { diff: 0, large: 0, max: 0 },
+  { diff: 0, large: 0, max: 0 }
+]
+dark rest [
+  { diff: 0, large: 0, max: 0 },
+  { diff: 0, large: 0, max: 0 },
+  { diff: 0, large: 0, max: 0 }
+]
+dark primary [
+  { diff: 0, large: 0, max: 0 },
+  { diff: 0, large: 0, max: 0 },
+  { diff: 0, large: 0, max: 0 }
+]
+dark secondary [
+  { diff: 0, large: 0, max: 0 },
+  { diff: 1, large: 0, max: 1 },
+  { diff: 0, large: 0, max: 0 }
+]
+PASS Linear measured CSS vs shadcn, two modes and three states, maximum deviation 1/255 per RGB channel

@@ -1,0 +1,196 @@
+.rove {
+  --gutter: clamp(16px, 4vw, 60px);
+  --rv-round: var(--tm-card-radius, var(--radius-xl));
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.rove[data-page="Rentals"] {
+  height: 100%;
+}
+.rove-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--gutter);
+  gap: 1rem;
+  min-height: 68px;
+  border-bottom: 1px solid var(--border);
+}
+.rv-row,
+.rv-between,
+.rv-wrap,
+.rv-logo,
+.rove-top nav,
+.rove-top nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.rv-between {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.rv-wrap {
+  flex-wrap: wrap;
+}
+.rv-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+}
+.rv-logo {
+  font-size: 1.7rem;
+  font-weight: 720;
+  letter-spacing: -0.07em;
+  gap: 0.35rem;
+}
+.rv-logo svg {
+  color: var(--primary);
+}
+.rove-top nav {
+  gap: clamp(0.65rem, 2.4vw, 2.6rem);
+}
+.rove-top nav a {
+  position: relative;
+  font-weight: 500;
+  gap: 0.42rem;
+  color: var(--muted-foreground);
+  height: 66px;
+}
+.rove-top nav a:hover,
+.rove-top nav a[aria-current],
+.rv-link:hover {
+  color: var(--foreground);
+}
+.rove-top nav a[aria-current]:after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--primary);
+}
+.rv-face {
+  width: 2.1rem;
+  height: 2.1rem;
+  object-fit: cover;
+  flex: none;
+  border-radius: 50%;
+}
+.rv-bell {
+  position: relative;
+  padding: 0.45rem;
+}
+.rv-bell i {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  border: 1px solid var(--background);
+  border-radius: 50%;
+  background: var(--primary);
+  width: 9px;
+  height: 9px;
+}
+.rove-content {
+  width: 100%;
+  max-width: 79rem;
+  margin-inline: auto;
+  padding: clamp(20px, 3.8vw, 52px) var(--gutter) 5rem;
+}
+.rove h1,
+.rove h2,
+.rove h3 {
+  font-family: var(--font-heading, var(--font-sans));
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+  text-wrap: pretty;
+}
+.rove h1 {
+  font-size: clamp(1.7rem, 3vw, 2.5rem);
+}
+.rove h2 {
+  font-size: 1.36rem;
+}
+.rove h3 {
+  font-size: 1.075rem;
+}
+.rove small,
+.rv-small {
+  font-size: var(--text-xs);
+}
+.rv-muted,
+.rove small,
+.rv-link {
+  color: var(--muted-foreground);
+}
+.rv-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rv-divider {
+  border-top: 1px solid var(--border);
+  padding-top: 1.3rem;
+}
+.rv-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rove a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.rv-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 33%);
+  align-items: start;
+  gap: clamp(20px, 5vw, 68px);
+}
+@media (max-width: 780px) {
+  .rv-columns {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (max-width: 690px) {
+  .rove-top {
+    padding: 0 12px;
+    gap: 6px;
+    min-height: 54px;
+  }
+  .rove-top nav a span {
+    display: none;
+  }
+  .rove-top nav a {
+    height: 52px;
+    padding-inline: 5px;
+  }
+  .rove-top nav {
+    gap: clamp(2px, 2vw, 14px);
+  }
+  .rove-top > .rv-row {
+    gap: 1px;
+  }
+  .rv-logo {
+    font-size: 1.3rem;
+    gap: 3px;
+  }
+  .rv-logo svg {
+    width: 24px;
+  }
+  .rv-face {
+    width: 1.8rem;
+    height: 1.8rem;
+  }
+}
+@media (max-width: 360px) {
+  .rv-logo svg {
+    display: none;
+  }
+}

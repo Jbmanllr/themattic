@@ -1,0 +1,27 @@
+@layer base {
+  :root {
+    --tm-slider-thumb-width: calc(var(--spacing) * 3);
+    --tm-slider-thumb-height: calc(var(--spacing) * 3);
+  }
+}
+/* Vertical tab metrics belong to the closest list. A nested horizontal list
+   resets these private variables instead of inheriting its outer layout. */
+@layer components {
+  [data-slot="tabs-list"] {
+    --_tm-tabs-corner: initial;
+    --_tm-tabs-inset: initial;
+    --_tm-tab-corner: initial;
+    --_tm-tab-x: initial;
+    --_tm-tab-y: initial;
+  }
+  [data-slot="tabs-list"][data-orientation="vertical"] {
+    --_tm-tabs-corner: var(
+      --tm-tabs-vertical-radius,
+      var(--tm-tab-vertical-radius)
+    );
+    --_tm-tabs-inset: var(--tm-tabs-vertical-padding);
+    --_tm-tab-corner: var(--tm-tab-vertical-radius);
+    --_tm-tab-x: var(--tm-tab-vertical-padding);
+    --_tm-tab-y: var(--tm-tab-vertical-inset);
+  }
+}

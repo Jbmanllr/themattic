@@ -1,0 +1,95 @@
+.folio {
+  max-width: 76rem;
+  margin: auto;
+  padding: clamp(0.875rem, 3.8vw, 3rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.55rem;
+  font-variant-numeric: tabular-nums;
+}
+.folio-grid {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.folio .folio-bars {
+  width: 100%;
+  height: 13rem;
+  display: flex;
+  align-items: end;
+  gap: 1.6%;
+  padding: 1rem 0 2rem;
+  background: linear-gradient(to bottom, var(--border) 1px, transparent 1px) 0
+    1rem/100% 2.5rem;
+}
+.folio-bars button {
+  display: flex;
+  align-items: end;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  height: 100%;
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+.folio-bars button span {
+  width: 100%;
+  min-height: 3px;
+  background: var(--chart-1);
+  border-radius: min(var(--radius-sm), 0.4rem) min(var(--radius-sm), 0.4rem) 0 0;
+}
+.folio-bars button:is(:hover, [aria-pressed="true"]) span {
+  background: var(--chart-2);
+}
+.folio-bars:has([aria-pressed="true"])
+  button[aria-pressed="false"]:not(:hover) {
+  opacity: 0.52;
+}
+.folio-bars small {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.folio-status {
+  display: grid;
+  place-items: center;
+}
+.folio-status > * {
+  grid-area: 1/1;
+}
+.folio-status svg {
+  width: 7.5rem;
+  transform: rotate(-90deg);
+}
+.folio .folio-line {
+  display: grid;
+  width: 100%;
+  cursor: pointer;
+  align-items: center;
+  text-align: left;
+  gap: 0.45rem;
+  grid-template-columns: minmax(0, 1fr) max-content max-content 1rem;
+  padding: 0.9rem 0;
+  height: auto;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+@media (min-width: 40rem) {
+  .folio .folio-line {
+    grid-template-columns: 6rem minmax(0, 1fr) 6rem 6rem 6rem 1rem;
+    gap: 1rem;
+    padding-inline: 0.5rem;
+  }
+}
+@media (min-width: 49rem) {
+  .folio-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr);
+  }
+}
+@media (max-width: 27rem) {
+  .folio-bars button:nth-child(even) small {
+    display: none;
+  }
+}

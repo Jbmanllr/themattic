@@ -1,0 +1,109 @@
+.rv-journal h1,
+.rv-hero h2,
+.rv-post h1,
+.rv-story h3,
+.rv-post section h2 {
+  font-family: var(--font-serif, "Source Serif 4", serif);
+  font-weight: 500;
+  line-height: 1.04;
+  letter-spacing: -0.043em;
+}
+.rv-journal h1,
+.rv-post h1 {
+  font-size: clamp(2.6rem, 6.3vw, 5.25rem);
+}
+.rv-journal nav {
+  gap: 1.5rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1rem;
+}
+.rv-journal nav a {
+  padding: 0.5rem 0 0.85rem;
+  color: var(--muted-foreground);
+}
+.rv-journal nav a[aria-current],
+.rv-journal nav a:hover {
+  color: var(--foreground);
+  box-shadow: inset 0 -2px var(--primary);
+}
+.rv-hero {
+  display: grid;
+  grid-template-columns: 56% minmax(0, 1fr);
+  align-items: center;
+  gap: 4%;
+}
+.rv-hero h2 {
+  font-size: clamp(2.1rem, 4.2vw, 4.2rem);
+}
+.rv-hero p,
+.rv-post header p {
+  font-size: clamp(1rem, 1.58vw, 1.35rem);
+  color: var(--muted-foreground);
+}
+.rv-hero > a {
+  height: clamp(345px, 34vw, 485px);
+  overflow: hidden;
+  border-radius: var(--rv-round);
+}
+.rv-story-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 2rem 1.4rem;
+}
+.rv-story img,
+.rv-cover {
+  width: 100%;
+  aspect-ratio: 1.52;
+  object-fit: cover;
+  border-radius: var(--rv-round);
+}
+.rv-story h3 {
+  font-size: clamp(1.6rem, 2.4vw, 2.35rem);
+  margin-bottom: 0.75rem;
+}
+.rv-journal a:hover,
+.rv-post a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+}
+.rv-post header,
+.rv-post section {
+  max-width: 42rem;
+  margin: 2.5rem auto;
+}
+.rv-post section {
+  font-size: 1.19rem;
+  line-height: 1.8;
+  font-family: var(--font-serif, serif);
+}
+.rv-post section h2 {
+  font-size: 2rem;
+}
+.rv-post section p {
+  margin-block: 1.2rem;
+}
+.rv-cover {
+  aspect-ratio: 2.15;
+}
+@media (max-width: 740px) {
+  .rv-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    align-items: stretch;
+  }
+  .rv-hero > a {
+    height: clamp(200px, 56vw, 350px);
+  }
+  .rv-journal nav {
+    gap: 1.2rem;
+    margin-bottom: 0.3rem;
+  }
+  .rv-cover {
+    aspect-ratio: 1.4;
+  }
+  .rv-post header,
+  .rv-post section {
+    margin: 1rem auto 1.6rem;
+  }
+}

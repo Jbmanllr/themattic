@@ -1,0 +1,25 @@
+{
+  "name": "@themattic/core",
+  "version": "0.1.0-proto.1",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "themattic": "./sync.mjs"
+  },
+  "style": "./core.css",
+  "exports": {
+    ".": "./core.css",
+    "./themes/*.css": "./themes/*.css"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.5"
+  },
+  "files": [
+    "*.mjs",
+    "core.css",
+    "rules.json",
+    "themes",
+    "NOTICE",
+    "notices"
+  ]
+}

@@ -1,0 +1,501 @@
+/* Finishes are optional. Utilities and local classes stay above this layer. */
+@layer components {
+  /* Keep the canvas separate from the small, repeating page pattern. */
+  body {
+    --_tm-page-layers: var(--tm-page-image), var(--tm-canvas-image);
+    background-image: var(
+      --_tm-page-layers,
+      var(--tm-page-image, var(--tm-canvas-image, none))
+    );
+    background-size:
+      var(--tm-page-period, auto) var(--tm-page-period, auto),
+      cover;
+    background-attachment: fixed;
+  }
+  :where(
+      [data-slot="button-group"]:not([data-tm-segmented="false"]),
+      [data-tm-segmented="true"]
+    )
+    > [aria-pressed="false"] {
+    background-image: none;
+  }
+  [data-slot="tabs-list"][data-variant="line"] {
+    --_tm-line-ink: var(--tm-tab-line-foreground);
+  }
+  .tm-action:active:not(:disabled, [aria-disabled="true"]) {
+    --_tm-press-depth: var(--tm-pressed-shadow);
+  }
+
+  /* Each mix resolves against the local surface. Without an alpha token,
+     use the original opaque color without converting it to a new gamut. */
+  @supports (backdrop-filter: blur(1px)) {
+    :where(.tm-card, .tm-dialog) {
+      backdrop-filter: var(--_tm-local-filter, var(--tm-surface-filter, none));
+      --_tm-frost-panel: color-mix(
+        in srgb,
+        var(--_tm-base-panel)
+          var(--_tm-local-opacity, var(--tm-surface-opacity)),
+        transparent
+      );
+    }
+    .tm-card {
+      --_tm-base-panel: var(
+        --tm-card-fill,
+        var(--_tm-zone-surface, var(--card))
+      );
+    }
+    .tm-dialog {
+      --_tm-base-panel: var(
+        --tm-dialog-fill,
+        var(--_tm-zone-surface, var(--popover))
+      );
+    }
+    :where(.tm-secondary, .tm-outline):not([aria-pressed]),
+    :where(.tm-field, .tm-select):not([data-slot="input-group-control"]) {
+      backdrop-filter: var(--_tm-local-filter, var(--tm-control-filter, none));
+    }
+    :where(.tm-secondary, .tm-outline):not([aria-pressed]) {
+      --_tm-frost-control: color-mix(
+        in srgb,
+        var(--_tm-zone-control, var(--secondary))
+          var(--_tm-local-opacity, var(--tm-control-opacity)),
+        transparent
+      );
+    }
+    :where(.tm-field, .tm-select):not([data-slot="input-group-control"]) {
+      --_tm-frost-field: color-mix(
+        in srgb,
+        var(--_tm-select-base, var(--_tm-field-base))
+          var(--_tm-local-opacity, var(--tm-control-opacity)),
+        transparent
+      );
+    }
+  }
+  @media (prefers-reduced-transparency: reduce),
+    (prefers-contrast: more),
+    (forced-colors: active) {
+    :where(
+      .tm-card,
+      .tm-dialog,
+      .tm-secondary,
+      .tm-outline,
+      .tm-field,
+      .tm-select
+    ):not([data-slot="input-group-control"]) {
+      backdrop-filter: none;
+      --_tm-frost-panel: initial;
+      --_tm-frost-control: initial;
+      --_tm-frost-field: initial;
+    }
+    body {
+      background-image: none;
+    }
+  }
+  @media (forced-colors: active) {
+    :is(
+      .tm-card,
+      .tm-dialog,
+      .tm-menu,
+      .tm-action,
+      .tm-select,
+      .tm-field,
+      .tm-switch,
+      [data-slot]
+    ) {
+      background-image: none;
+    }
+  }
+  :where([data-slot="card"]) {
+    position: relative;
+    --_tm-panel-radius: var(
+      --tm-card-radius,
+      var(--radius-xl, var(--radius, 0px))
+    );
+    --_tm-rule: var(--tm-card-rule, 0px);
+    --_tm-frame: var(--tm-card-frame, var(--tm-finish-frame, none));
+  }
+  :where([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+    --_tm-panel-radius: var(
+      --tm-dialog-radius,
+      var(--radius-xl, var(--radius, 0px))
+    );
+    --_tm-rule: var(--tm-dialog-rule, 0px);
+    --_tm-frame: var(--tm-dialog-frame, var(--tm-finish-frame, none));
+  }
+  /* A painted edge never changes the box or consumes a shadow layer. */
+  :where(
+    [data-slot="card"],
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"]
+  )::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 0;
+    border-radius: inherit;
+    border: solid var(--tm-finish-color, var(--primary));
+    border-width: var(--_tm-rule);
+  }
+
+  /* Inset frames have their own box. Only the host supplies the radius. */
+  :where(
+    [data-slot="card"],
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"]
+  )::after {
+    content: "";
+    display: var(--_tm-frame);
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    --_tm-inset: var(--tm-finish-inset, 6px);
+    --_tm-stroke: var(--tm-finish-width, 1px);
+    --_tm-ink: var(--tm-frame-color, var(--tm-finish-color, var(--primary)));
+    inset: var(--_tm-inset);
+    border: var(--_tm-stroke) var(--tm-frame-style, solid) var(--_tm-ink);
+    border-radius: max(0px, calc(var(--_tm-panel-radius) - var(--_tm-inset)));
+    opacity: var(--tm-frame-opacity, 100%);
+  }
+  @container style(--tm-frame-shape: square) {
+    :where(
+      [data-slot="card"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"]
+    )::after {
+      border-radius: 0;
+    }
+  }
+  @container style(--tm-frame-shape: rounded) {
+    :where(
+      [data-slot="card"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"]
+    )::after {
+      border-radius: var(--tm-frame-radius, var(--radius, 0px));
+    }
+  }
+  /* A gradient is a continuous stroke. Cut out the centre, including when
+     the underlying panel is translucent or has its own background image. */
+  @container style(--tm-frame-image) and (not style(--tm-frame-image: none)) {
+    :where(
+      [data-slot="card"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"]
+    )::after {
+      border: 0;
+      padding: var(--_tm-stroke);
+      --_tm-frame-gradient: var(--tm-frame-image);
+      background: var(--_tm-frame-gradient);
+      mask:
+        linear-gradient(black 0 0) content-box exclude,
+        linear-gradient(black 0 0);
+    }
+  }
+  /* A bare cut length remains meaningful in previously exported CSS. */
+  @container style(--tm-frame-shape: cut) or (style(--tm-finish-cut) and (not style(--tm-frame-shape))) {
+    :where(
+      [data-slot="card"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"]
+    )::after {
+      --c: min(var(--tm-finish-cut, var(--_tm-inset)), 45%);
+      border-radius: var(--c);
+      corner-shape: bevel;
+    }
+
+    @container (not style(--tm-frame-style)) or style(--tm-frame-style: solid) or (style(--tm-frame-image) and (not style(--tm-frame-image: none))) {
+      :where(
+        [data-slot="card"],
+        [data-slot="dialog-content"],
+        [data-slot="alert-dialog-content"]
+      )::after {
+        --w: var(--_tm-stroke);
+        border: 0;
+        border-radius: 0;
+        mask: none;
+        background: var(--_tm-frame-gradient, var(--_tm-ink));
+        --x: calc(100% - var(--c));
+        --i: calc(var(--c) + 0.414214 * var(--w));
+        --j: calc(100% - var(--i));
+        --e: calc(100% - var(--w));
+        clip-path: polygon(
+          evenodd,
+          var(--c) 0,
+          var(--x) 0,
+          100% var(--c),
+          100% var(--x),
+          var(--x) 100%,
+          var(--c) 100%,
+          0 var(--x),
+          0 var(--c),
+          var(--c) 0,
+          var(--i) var(--w),
+          var(--j) var(--w),
+          var(--e) var(--i),
+          var(--e) var(--j),
+          var(--j) var(--e),
+          var(--i) var(--e),
+          var(--w) var(--j),
+          var(--w) var(--i),
+          var(--i) var(--w)
+        );
+      }
+    }
+  }
+
+  :where([data-slot="card-title"], [data-slot="dialog-title"]):not(:has(*)) {
+    display: flex;
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  :where([data-slot="card-title"], [data-slot="dialog-title"]):not(
+      :has(*)
+    )::after {
+    content: "";
+    flex: 1;
+    margin-inline: min(3%, var(--tm-title-rule-height, 0px));
+    height: var(--tm-title-rule-height, 0px);
+    background: var(--tm-title-rule-image, currentColor);
+  }
+
+  /* Decorate the action area only. Never paint behind a heading or body copy. */
+  :where(
+    [data-slot="card-action"]:has(
+      > [data-slot="button-group"]:not([data-tm-segmented]) > [aria-pressed],
+      > [data-tm-segmented="true"]
+    )
+  ) {
+    position: relative;
+    isolation: isolate;
+  }
+  :where(
+    [data-slot="card-action"]:has(
+      > [data-slot="button-group"]:not([data-tm-segmented]) > [aria-pressed],
+      > [data-tm-segmented="true"]
+    )
+  )::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--card-spacing)) calc(-1 * var(--card-inline)) auto 0;
+    height: var(--tm-action-height, 100%);
+    background: var(--tm-action-image, none);
+    mask-image: var(--tm-action-mask-image, none);
+  }
+  /* Segmentation is opt-in for tabs and toggles. Button groups with a
+     persistent choice retain their original implicit opt-in. */
+  :where(
+    [data-slot="button-group"]:not([data-tm-segmented]):has(> [aria-pressed]),
+    [data-tm-segmented="true"]
+  ) {
+    --_tm-segment-border: var(--tm-segment-border);
+    --_tm-segment-rest: var(--tm-segment-rest-fill);
+    --_tm-join: var(--tm-segment-radius, 0px);
+    --_tm-seam: var(--tm-segment-seam, 0px);
+    --_tm-segment-gap: var(--tm-segment-gap, 0px);
+    --_tm-group-glass: color-mix(
+      in srgb,
+      var(--tm-segment-fill, transparent) var(--_tm-glass-alpha),
+      transparent
+    );
+    --_tm-segment-bg: var(
+      --_tm-group-glass,
+      var(--tm-segment-fill, transparent)
+    );
+    --_tm-selected: var(
+      --_tm-local-fill,
+      var(
+        --tm-segment-active-fill,
+        var(--tm-button-secondary-pressed-fill, var(--primary))
+      )
+    );
+    --_tm-selected-text: var(
+      --_tm-local-ink,
+      var(
+        --tm-segment-active-foreground,
+        var(--tm-button-secondary-pressed-foreground, var(--primary-foreground))
+      )
+    );
+    --_tm-selected-hover: var(
+      --tm-segment-active-hover,
+      color-mix(in srgb, var(--_tm-selected) 88%, var(--_tm-selected-text))
+    );
+    gap: var(--_tm-segment-gap);
+    padding: var(--tm-segment-padding, 0px);
+    border-radius: var(--tm-segment-radius, 0px);
+    box-shadow: var(--tm-segment-shadow, none);
+    background-color: var(--_tm-segment-bg);
+  }
+
+  /* A joined ButtonGroup normally drops the interior edges. The common
+     presentation gives each option a full contour, like a toggle or tab. */
+  [data-tm-segmented="true"] {
+    --_tm-seam: var(--tm-segment-seam, var(--tm-control-edge, 1px));
+    --_tm-join: var(--tm-segment-radius, var(--tm-control-radius));
+    --_tm-segment-gap: var(--tm-segment-gap, 2px);
+    border-radius: var(--_tm-join);
+  }
+  [data-slot="button-group"] {
+    --_tm-local-fill: var(--tm-segment-button-active-fill);
+    --_tm-local-ink: var(--tm-segment-button-active-foreground);
+  }
+  [data-slot="button-group"]:not([data-tm-segmented="false"]):has(
+      > [aria-pressed]
+    )
+    > .tm-outline {
+    --_tm-depth: var(
+      --tm-segment-rest-shadow,
+      var(
+        --tm-button-outline-shadow,
+        var(--tm-control-shadow, var(--tm-action-outline-shadow, 0 0 #0000))
+      )
+    );
+  }
+  [data-slot="button-group"]:not([data-tm-segmented])
+    > .tm-secondary[aria-pressed="true"] {
+    --_tm-pressed-fill: var(
+      --tm-segment-button-active-fill,
+      var(--tm-segment-active-fill, var(--tm-button-secondary-pressed-fill))
+    );
+    --_tm-pressed-ink: var(
+      --tm-segment-button-active-foreground,
+      var(
+        --tm-segment-active-foreground,
+        var(--tm-button-secondary-pressed-foreground)
+      )
+    );
+  }
+  [data-tm-segmented="true"][data-slot="button-group"]
+    > .tm-secondary[aria-pressed="true"] {
+    --tm-button-secondary-fill: var(--_tm-selected);
+    --tm-button-secondary-foreground: var(--_tm-selected-text);
+    --tm-button-secondary-hover: var(--_tm-selected-hover);
+    --tm-button-secondary-hover-foreground: var(--_tm-selected-text);
+  }
+  [data-tm-segmented="true"][data-slot="toggle-group"] {
+    --_tm-local-fill: var(--tm-segment-toggle-active-fill);
+    --_tm-local-ink: var(--tm-segment-toggle-active-foreground);
+    --tm-toggle-active-fill: var(--_tm-selected);
+    --tm-toggle-active-foreground: var(--_tm-selected-text);
+    --tm-toggle-fill: var(--tm-segment-rest-fill, transparent);
+    --tm-toggle-radius-sm: var(--_tm-join);
+    --tm-toggle-edge: var(--tm-control-edge, 1px);
+    --tm-toggle-border: var(--tm-segment-border, var(--input));
+    --tm-toggle-shadow: var(--tm-segment-rest-shadow, 0 0 #0000);
+    --tm-toggle-active-shadow: var(--tm-control-shadow, 0 0 #0000);
+  }
+  [data-tm-segmented="true"]
+    > [data-slot="toggle-group-item"][aria-pressed="true"]:hover {
+    --tm-toggle-active-fill: var(--_tm-selected-hover);
+    --tm-toggle-hover: var(--_tm-selected-hover);
+    --tm-toggle-hover-foreground: var(--_tm-selected-text);
+  }
+  [data-tm-segmented="true"][data-slot="tabs-list"] {
+    --_tm-local-fill: var(--tm-segment-tab-active-fill);
+    --_tm-local-ink: var(--tm-segment-tab-active-foreground);
+    --tm-tabs-fill: var(--_tm-segment-bg);
+    --tm-tabs-padding: var(--tm-segment-padding, 0px);
+    --tm-tabs-height: auto;
+    --tm-tab-height: var(--tm-control-height-sm);
+    --tm-tab-list-gap: var(--_tm-segment-gap);
+    --tm-tab-radius: var(--_tm-join);
+    --tm-tab-trigger-radius: var(--tm-tab-radius);
+    --tm-tab-size: var(--tm-action-size-sm, var(--text-sm));
+    --tm-tab-padding: var(--tm-action-padding-sm, var(--tm-action-padding));
+    --tm-tab-rest-fill: var(--tm-segment-rest-fill, transparent);
+    --tm-tab-rest-border: var(--tm-segment-border, var(--input));
+    --tm-tab-rest-shadow: var(--tm-segment-rest-shadow, 0 0 #0000);
+    --tm-tab-active-fill: var(--_tm-selected);
+    --tm-tab-active-foreground: var(--_tm-selected-text);
+    --tm-tab-active-border: var(--tm-segment-border, transparent);
+    --tm-tab-shadow: var(--tm-control-shadow, 0 0 #0000);
+  }
+  [data-tm-segmented="true"] > [data-slot="tabs-trigger"][data-active]:hover {
+    --tm-tab-active-fill: var(--_tm-selected-hover);
+    --tm-tabs-hover-foreground: var(--_tm-selected-text);
+  }
+  :where(
+      [data-slot="button-group"]:not([data-tm-segmented="false"]),
+      [data-tm-segmented="true"]
+    )
+    > :is([aria-pressed="true"], [aria-selected="true"]) {
+    position: relative;
+  }
+  /* Clip only the paint. The focus outline and target keep their full size. */
+  :where(
+      [data-slot="button-group"]:not([data-tm-segmented="false"]),
+      [data-tm-segmented="true"]
+    )
+    > :is([aria-pressed="true"], [aria-selected="true"])::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: -1px;
+    --_tm-corner:
+      var(--_tm-zone-surface, var(--card)) 0 var(--tm-segment-cut, 0px),
+      transparent 0;
+    background:
+      linear-gradient(135deg, var(--_tm-corner)) top left,
+      linear-gradient(225deg, var(--_tm-corner)) top right,
+      linear-gradient(315deg, var(--_tm-corner)) bottom right,
+      linear-gradient(45deg, var(--_tm-corner)) bottom left;
+    background-repeat: no-repeat;
+    background-size: 51% 51%;
+  }
+
+  /* Segments nested in a card or menu have their own backdrop. */
+  :where([data-slot="button-group"], [data-tm-segmented="true"]) {
+    --_tm-local-filter: initial;
+    --_tm-local-opacity: initial;
+  }
+  /* No opacity token means no mix, preserving the native colour space. */
+  :where(
+    .tm-menu,
+    [data-slot="button-group"]:not([data-tm-segmented]):has(> [aria-pressed]),
+    [data-tm-segmented="true"]
+  ) {
+    @supports (backdrop-filter: blur(1px)) {
+      backdrop-filter: var(--_tm-local-filter, var(--tm-finish-filter, none));
+      --_tm-glass-alpha: var(--_tm-local-opacity, var(--tm-finish-opacity));
+    }
+    @media (prefers-reduced-transparency: reduce),
+      (prefers-contrast: more),
+      (forced-colors: active) {
+      backdrop-filter: none;
+      --_tm-glass-alpha: initial;
+    }
+  }
+  .tm-menu {
+    --_tm-glass: color-mix(
+      in srgb,
+      var(--_tm-zone-surface, var(--popover)) var(--_tm-glass-alpha),
+      transparent
+    );
+  }
+  @media (forced-colors: active) {
+    body {
+      background-image: none;
+    }
+    .tm-menu {
+      --_tm-glass: Canvas;
+    }
+    :where(
+      [data-slot="card"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"],
+      [data-slot="card-title"],
+      [data-slot="dialog-title"]
+    )::after,
+    :where(
+      [data-slot="card-action"],
+      :where(
+          [data-slot="button-group"]:not([data-tm-segmented="false"]),
+          [data-tm-segmented="true"]
+        )
+        > :is([aria-pressed="true"], [aria-selected="true"])
+    )::before {
+      display: none;
+    }
+  }
+}

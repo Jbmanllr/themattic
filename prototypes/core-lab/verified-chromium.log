@@ -1,0 +1,67 @@
+PASS chromium nine gallery themes, fonts, in-place text and range state, sizes, hover color and geometry, dialogs in both modes
+PASS chromium secondary button follows local surface, hover and type in Colors for all nine themes
+PASS chromium reduced motion, Colors return, gallery and overview at 320, 390 and 768 px
+PASS 18 packaged themes, CSS and rendering in both modes
+PASS chromium 4 illustrations × 3 themes × 2 modes, counts, menus, mirror, reset and mobile layout
+PASS chromium Finish, grouped shadows, rules independent of dimensions and shadows, undo, redo, reset, no leakage
+PASS chromium 216 measured label backgrounds across 4 illustrations and 3 positions
+PASS chromium light simulated hover matches real hover on six buttons and keeps dimensions
+PASS chromium dark simulated hover matches real hover on six buttons and keeps dimensions
+PASS chromium dialog-only override, undo/redo, original, separate modes and reload
+PASS chromium 105 interactive tokens, independent local and global rules, relative color, cycle rejection
+PASS chromium pinned light/dark comparison, searchable matrix and selective transfer with undo
+PASS chromium DTCG and flattened CSS downloads, editable project round-trip, bad files rejected atomically
+PASS chromium preview navigation, palette activation and per-palette recovery
+PASS chromium contrast correction preview and undo, optional adaptation to custom backdrop
+PASS chromium 390 and 320 px preview and inspector, no page errors
+PASS chromium light contextual surfaces, portal, fields, local precedence
+PASS chromium dark contextual surfaces, portal, fields, local precedence
+PASS chromium 176 Linear property comparisons across light and dark
+PASS family, component, grouped control
+PASS surface, portal and focus with shadow
+PASS hover, color modes, stock class used locally
+PASS export, reimport, reload
+PASS size selection, backdrop reversal
+PASS mobile + standalone
+PASS 18 packaged themes, CSS and rendering in both modes
+PASS 2880 palette values and unchanged geometry
+PASS CSS validation, rem and calc, dark-only height and reset
+PASS focus outline after raw shadow edit and import
+PASS immediate edit, global scales, lg radius, Select sm and button typography
+PASS initial font, missing font and corrupt stored draft
+PASS global radius and reset across 18 presets × 12 specimens
+PASS Linear global radius, zero, scoped override, reset and CSS roundtrip
+PASS chromium 18 themes, control and icon sizes, fields and switch tracks
+PASS chromium rem, controls, size, axis inheritance, layout, local utilities, export, reload, consumer and TweakCN tokens
+PASS chromium 21 Tailwind utility combinations
+PASS chromium 1440 nested menus, keyboard, backdrop colors, typography, palette reset and class selection
+PASS chromium 390 nested menus, keyboard, backdrop colors, typography, palette reset and class selection
+PASS chromium 320 nested menus, keyboard, backdrop colors, typography, palette reset and class selection
+PASS chromium field inheritance, bottom edge, separators, zero radius, invalid state, focus on selected controls, preview and export isolation
+PASS chromium live color and geometry, reorder, limit, modes, restore, reset, CSS roundtrip, ring, mobile
+PASS chromium outer edges, search, input, textarea, suffix, button, gap, modes, fallback, zero, Nova
+PASS Écrin light 58 components 17 portals 355 contrast samples 0 low 0 overflows
+PASS Écrin dark 58 components 17 portals 355 contrast samples 0 low 0 overflows
+PASS Prisme light 58 components 17 portals 355 contrast samples 0 low 0 overflows
+PASS Prisme dark 58 components 17 portals 355 contrast samples 0 low 0 overflows
+PASS Bitmap light 58 components 17 portals 355 contrast samples 0 low 0 overflows
+PASS Bitmap dark 58 components 17 portals 355 contrast samples 0 low 0 overflows
+chromium Prisme light 36 labels, minimum contrast 7.26
+chromium Prisme dark 36 labels, minimum contrast 11.05
+chromium Écrin light 36 labels, minimum contrast 8.52
+chromium Écrin dark 36 labels, minimum contrast 9.20
+chromium Bitmap light 36 labels, minimum contrast 17.01
+chromium Bitmap dark 36 labels, minimum contrast 17.01
+PASS 1260 authored contrast pairs and scoped overrides
+PASS chroma · 18 presets × 2 modes × 7 surfaces × 15 roles, LCH, aliases, cycles, resets, alpha, contrast, CSS, DTCG with sRGB gamut mapping
+PASS 1584 metrics across 9 presets and both modes, numeric tolerance 0.05
+PASS independent palette [ 'rgb(251, 226, 167)', '24px' ] [ 'rgb(245, 158, 11)', '24px' ]
+PASS Linear measured CSS vs shadcn, two modes and three states, maximum deviation 1/255 per RGB channel
+PASS CLI: dry run, exact class lists, unknown files, local JSX, unchanged input, idempotency, drift, protected output
+PASS Cards 18 of 18 modes without page overflow
+PASS Typography 18 of 18 modes without page overflow
+PASS Application 18 of 18 modes without page overflow
+PASS Dashboard 18 of 18 modes without page overflow
+PASS Mail 18 of 18 modes without page overflow
+PASS Marketing 18 of 18 modes without page overflow
+PASS Primitives 18 of 18 modes without page overflow

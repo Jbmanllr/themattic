@@ -1,0 +1,171 @@
+.motifs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tm-region-gap, 20px);
+  max-width: 1060px;
+  margin: auto;
+  padding: clamp(16px, 3.8vw, 52px);
+}
+
+.motifs > header,
+.segment-examples > header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.motifs > header h2,
+.segment-examples > header h2 {
+  font-family: var(--tm-heading-font, inherit);
+  font-size: var(--tm-heading-size, 1.55rem);
+  font-weight: var(--tm-heading-weight, 600);
+  letter-spacing: var(--tm-heading-tracking, -0.04em);
+  line-height: 1.35;
+}
+
+.motifs [data-slot="card-header"] {
+  align-items: center;
+}
+
+.motif-art {
+  --spark: var(--tm-glint-color, var(--chart-2));
+  --gleam: oklch(from var(--spark) 98% calc(c * 0.15) h);
+  /* Give transparent outline buttons a reading surface over the artwork. */
+  --print-surface: var(--tm-segment-fill, var(--card));
+  position: relative;
+  display: grid;
+  place-items: end;
+  aspect-ratio: 460 / 200;
+  padding: clamp(10px, 1.5vw, 16px);
+  border-radius: var(--tm-control-radius, var(--radius));
+  background-color: color-mix(in srgb, var(--spark) 14%, var(--card));
+}
+
+.motifs[data-position="start"] .motif-art {
+  place-items: start;
+}
+
+.motifs[data-position="center"] .motif-art {
+  place-items: center;
+}
+
+.motif-art > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.motif-art [data-slot="button-group"] {
+  --tm-segment-fill: var(--print-surface);
+  position: relative;
+  border-radius: var(
+    --tm-segment-radius,
+    var(--tm-action-radius-sm, var(--tm-control-radius))
+  );
+}
+
+.motif-art button {
+  min-width: var(--tm-control-height-sm, 32px);
+  font-variant-numeric: tabular-nums;
+}
+
+.motif-menu {
+  width: max-content;
+  max-width: calc(100vw - 20px);
+}
+
+@media (max-width: 735px) {
+  .motifs {
+    grid-template-columns: 1fr;
+    max-width: 540px;
+  }
+}
+
+.segment-examples {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.segment-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tm-region-gap, 20px);
+}
+.segment-cards > *,
+.segment-cards [data-slot="card"] {
+  min-width: 0;
+}
+.segment-cards [data-slot="card"] {
+  flex: 1;
+  justify-content: space-between;
+}
+.segment-cards [data-slot="card-header"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.segment-cards h2 {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  z-index: 1;
+}
+.segment-cards [data-slot="card-action"] {
+  margin-inline-start: auto;
+}
+.segment-cards [data-tm-segmented] {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+.period-summary {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+}
+.period-summary strong {
+  display: block;
+  font-family: var(--tm-heading-font, inherit);
+  font-size: calc(var(--tm-figure-size, 2rem) * 0.82);
+  line-height: 1.1;
+  font-weight: var(--tm-heading-weight, 600);
+  letter-spacing: var(--tm-heading-tracking, -0.04em);
+  font-variant-numeric: tabular-nums;
+  color: var(--tm-figure-color, inherit);
+}
+.period-summary span {
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+.period-summary .volume {
+  height: 44px;
+  gap: 3%;
+  margin: 0;
+}
+@media (max-width: 865px) {
+  .segment-cards {
+    grid-template-columns: 1fr;
+  }
+  .segment-cards [data-slot="card"] {
+    gap: 10px;
+  }
+  .segment-cards .period-summary .volume {
+    height: 32px;
+    max-width: 180px;
+    justify-self: end;
+    width: 100%;
+  }
+  .segment-examples > header h2,
+  .motifs > header h2 {
+    font-size: 1.3rem;
+  }
+}

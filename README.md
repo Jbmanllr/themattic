@@ -11,6 +11,10 @@ pnpm dev
 
 Open the URL Vite prints. For a portable copy, run `pnpm build` and open `dist/index.html` directly. The HTML embeds the application, example images, font files and license notices.
 
+## Core Lab
+
+[Core Lab](prototypes/core-lab/README.md) is a standalone prototype for component tokens, themes and responsive application demos. Run its install and build commands from that folder. The site uses its own theme engine.
+
 ## Try a theme
 
 - **Studio** puts resizable controls on the left. On a phone, switching between **Controls** and **Preview** keeps the demo’s selections and scroll position.

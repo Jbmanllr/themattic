@@ -1,0 +1,150 @@
+.alva-help {
+  min-height: 100%;
+  font-size: var(--text-sm);
+}
+.alva-help header {
+  display: flex;
+  align-items: center;
+  padding: 1.35rem 4%;
+  gap: 1.2rem;
+  border-bottom: 1px solid var(--border);
+}
+.alva-help header strong {
+  font-size: 2rem;
+  font-weight: 650;
+  letter-spacing: -0.08em;
+}
+.alva-help sup {
+  font-size: 0.67rem;
+  letter-spacing: 0;
+  vertical-align: top;
+  margin-inline-start: 0.2em;
+  top: 0.7rem;
+}
+.alva-help header span {
+  color: var(--muted-foreground);
+}
+.alva-help header button:last-child {
+  margin-inline-start: auto;
+}
+.help-wrap {
+  width: min(92%, 900px);
+  margin: auto;
+}
+.help-title {
+  display: grid;
+  justify-items: center;
+  gap: 1.65rem;
+  padding: clamp(2rem, 6vw, 5rem) 0;
+}
+.help-title h1 {
+  font-size: clamp(2rem, 5.6vw, 3.8rem);
+  font-weight: 550;
+  letter-spacing: -0.065em;
+  line-height: 1.03;
+  text-align: center;
+  text-wrap: balance;
+}
+.help-title [data-slot="input-group"] {
+  max-width: 34rem;
+}
+.help-body {
+  display: grid;
+  grid-template-columns: minmax(9.5rem, 24%) 1fr;
+  gap: 7%;
+  align-items: start;
+  padding-bottom: 3rem;
+}
+.alva-help .help-topics {
+  width: 100%;
+  display: grid;
+  gap: 0.45rem;
+}
+.help-topics button {
+  width: 100%;
+  justify-content: flex-start;
+}
+.help-articles {
+  min-width: 0;
+}
+.alva-help h2 {
+  font-size: var(--text-2xl);
+  font-weight: 550;
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+}
+.help-articles h2 {
+  padding: 0.35rem 0 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.help-articles [data-slot="accordion-trigger"] {
+  padding-block: 1.25rem;
+  text-align: left;
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 1.45;
+}
+.alva-help p,
+.help-vote {
+  color: var(--muted-foreground);
+  line-height: 1.65;
+}
+.help-vote {
+  display: flex;
+  gap: 0.75rem;
+  font-size: var(--text-xs);
+  align-items: center;
+  margin-top: 1rem;
+}
+.help-feature {
+  display: flex;
+  align-items: center;
+  gap: clamp(1.25rem, 5vw, 4rem);
+  background: var(--muted);
+  color: var(--foreground);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  margin-bottom: 3rem;
+}
+.help-feature img {
+  width: 37%;
+  align-self: stretch;
+  object-fit: cover;
+  height: auto;
+  max-height: 17rem;
+  min-height: 13rem;
+}
+.help-feature p {
+  margin: 0.65rem 0 1rem;
+}
+.help-feature > div {
+  padding: 1.4rem 1rem 1.4rem 0;
+}
+@media (max-width: 670px) {
+  .help-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1.7rem;
+  }
+  .alva-help .help-topics {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .alva-help header {
+    padding: 1rem 2%;
+    gap: 0.6rem;
+  }
+  .help-feature {
+    gap: 1rem;
+  }
+  .help-feature img {
+    width: 30%;
+    min-height: 100%;
+    max-height: none;
+  }
+  .help-feature p {
+    font-size: var(--text-xs);
+  }
+}
