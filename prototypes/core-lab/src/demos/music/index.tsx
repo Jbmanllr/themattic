@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Item } from "@/components/ui/item";
 import {
   InputGroup,
   InputGroupAddon,
@@ -108,20 +109,29 @@ export default function Music() {
     search("");
     if (window.innerWidth <= 1070) setQueue(false);
   };
-  const icon = (id: number) =>
-    current === id && playing ? <Pause /> : <Play />;
+  const icon = (id: number, className?: string) =>
+    current === id && playing ? (
+      <Pause className={className} />
+    ) : (
+      <Play className={className} />
+    );
   const upcoming = tracks.slice(current + 1).concat(tracks.slice(0, current));
   const library = (
     <div className="dr-list">
       {upcoming.map((t) => (
-        <Button key={t.id} variant="ghost" onClick={() => play(t.id)}>
+        <Item
+          key={t.id}
+          render={<button type="button" />}
+          onClick={() => play(t.id)}
+          className="flex-nowrap text-left hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]"
+        >
           {art(t.id)}
           <span>
             <b>{t.title}</b>
             <small>{t.artist}</small>
           </span>
-          {icon(t.id)}
-        </Button>
+          {icon(t.id, "size-4 shrink-0")}
+        </Item>
       ))}
     </div>
   );
@@ -189,14 +199,15 @@ export default function Music() {
             <Library />
           </Button>
           {tracks.slice(0, 8).map((t) => (
-            <Button
+            <Item
               key={t.id}
-              variant="ghost"
+              render={<button type="button" />}
               aria-label={"Play " + t.title}
               onClick={() => play(t.id)}
+              className="flex-nowrap overflow-hidden rounded-md border-0"
             >
               {art(t.id)}
-            </Button>
+            </Item>
           ))}
         </div>
         <main className="dr-discover" data-queue={queue}>
@@ -218,15 +229,19 @@ export default function Music() {
           {all && (
             <div className="dr-shortcuts">
               {tracks.slice(0, 6).map((t) => (
-                <Button
-                  variant="secondary"
+                <Item
                   key={t.id}
+                  render={<button type="button" />}
+                  variant="muted"
                   onClick={() => play(t.id)}
+                  className="flex-nowrap text-left font-medium"
                 >
                   {art(t.id)}
                   <span>{t.title}</span>
-                  {current === t.id && playing && <AudioLines />}
-                </Button>
+                  {current === t.id && playing && (
+                    <AudioLines className="size-4 shrink-0" />
+                  )}
+                </Item>
               ))}
             </div>
           )}
@@ -248,11 +263,16 @@ export default function Music() {
           )}
           <div className="dr-covers">
             {(all ? tracks.slice(6) : results).map((t) => (
-              <Button variant="ghost" key={t.id} onClick={() => play(t.id)}>
+              <Item
+                key={t.id}
+                render={<button type="button" />}
+                onClick={() => play(t.id)}
+                className="border-0 text-left"
+              >
                 {art(t.id)}
                 <b>{t.title}</b>
                 <small>{t.artist}</small>
-              </Button>
+              </Item>
             ))}
           </div>
           {all && (
@@ -263,15 +283,16 @@ export default function Music() {
                   .slice(0, 6)
                   .reverse()
                   .map((t) => (
-                    <Button
-                      variant="ghost"
+                    <Item
                       key={t.id}
+                      render={<button type="button" />}
                       onClick={() => play(t.id)}
+                      className="border-0 text-left"
                     >
                       {art(t.id)}
                       <b>{t.title}</b>
                       <small>{t.artist}</small>
-                    </Button>
+                    </Item>
                   ))}
               </div>
             </>

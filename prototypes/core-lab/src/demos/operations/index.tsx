@@ -11,6 +11,7 @@ import {
   Truck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Item } from "@/components/ui/item";
 import {
   InputGroup,
   InputGroupAddon,
@@ -284,15 +285,16 @@ export default function Dispatch() {
           </div>
           <div className="dispatch-rows">
             {visible.map((t) => (
-              <Button
-                variant={t.id === trip?.id ? "secondary" : "ghost"}
+              <Item
                 key={t.id}
+                render={<button type="button" />}
+                variant={t.id === trip?.id ? "outline" : "default"}
                 aria-current={t.id === trip?.id}
                 onClick={() => {
                   select(t.id);
                   setZoom(1);
                 }}
-                className="dispatch-item"
+                className="dispatch-item flex-nowrap text-left aria-[current=true]:bg-muted hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]"
               >
                 <span>
                   <b>{t.driver}</b>
@@ -311,7 +313,7 @@ export default function Dispatch() {
                     {t.done === t.total ? "Delivered" : "ETA"} {t.time}
                   </span>
                 </span>
-              </Button>
+              </Item>
             ))}
             {!visible.length && (
               <div className="grid gap-3 p-5">

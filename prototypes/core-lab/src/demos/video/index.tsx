@@ -13,6 +13,7 @@ import {
   ThumbsUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Item } from "@/components/ui/item";
 import {
   InputGroup,
   InputGroupAddon,
@@ -119,7 +120,12 @@ export default function Video() {
     <aside className="sc-related">
       <h2>{query ? "Search results" : saved ? "Saved videos" : "Up next"}</h2>
       {matches.map((f) => (
-        <Button key={f.id} variant="ghost" onClick={() => choose(f)}>
+        <Item
+          key={f.id}
+          render={<button type="button" />}
+          onClick={() => choose(f)}
+          className="text-left hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]"
+        >
           <span className="sc-thumb">
             <img alt="" src={f.poster} />
             <small>0:12</small>
@@ -131,7 +137,7 @@ export default function Video() {
               {f.views} views · {f.ago}
             </small>
           </span>
-        </Button>
+        </Item>
       ))}
       {!matches.length && (
         <p>

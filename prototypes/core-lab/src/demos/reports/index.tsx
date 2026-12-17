@@ -10,6 +10,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Item } from "@/components/ui/item";
 import {
   Card,
   CardContent,
@@ -217,10 +218,10 @@ export default function Reports() {
           />
         </div>
         {shown.map((i) => (
-          <Button
-            variant="ghost"
+          <Item
             key={i.id}
-            className="folio-line"
+            render={<button type="button" />}
+            className="folio-line rounded-none border-0 text-left focus-visible:ring-inset hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]"
             onClick={() => open(i)}
           >
             <span className="hidden font-mono text-muted-foreground sm:block">
@@ -242,8 +243,8 @@ export default function Reports() {
               {i.state}
             </Badge>
             <span className="text-right">{money(i.amount)}</span>
-            <ChevronRight size={16} />
-          </Button>
+            <ChevronRight className="size-4 shrink-0" />
+          </Item>
         ))}
         {!shown.length && (
           <Button variant="outline" onClick={() => setFilter("All statuses")}>

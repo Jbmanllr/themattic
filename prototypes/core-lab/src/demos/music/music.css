@@ -78,6 +78,9 @@
   height: 2.55rem;
   padding: 0;
 }
+.dr-rail button:has(img):hover img {
+  filter: brightness(0.88);
+}
 .drift img {
   object-fit: cover;
   aspect-ratio: 1;
@@ -149,10 +152,25 @@
 .dr-shortcuts button {
   padding: 0 0.6rem 0 0;
   overflow: hidden;
+  background: var(--muted);
+  border-color: color-mix(in oklab, var(--border) 75%, transparent);
+}
+.dr-shortcuts button:hover {
+  background: var(
+    --tm-item-hover,
+    var(
+      --tm-action-neutral-hover,
+      color-mix(in oklab, var(--muted) 92%, var(--foreground))
+    )
+  );
+}
+.dr-shortcuts button:focus-visible {
+  border-color: var(--ring);
 }
 .dr-shortcuts img {
   width: clamp(2.6rem, 4vw, 3.8rem);
   flex: none;
+  border-radius: 0;
 }
 .dr-discover h2 {
   font-size: var(--text-2xl);

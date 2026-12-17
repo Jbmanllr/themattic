@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Item } from "@/components/ui/item";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -569,18 +570,18 @@ export default function Issues() {
                       priorities[item.priority];
                     const project = projects[item.project];
                     const row = (
-                      <Button
+                      <Item
                         key={item.id}
-                        variant="ghost"
-                        className="iq-row"
+                        render={<button type="button" />}
+                        className="iq-row flex-nowrap border-0 text-left whitespace-nowrap focus-visible:ring-inset hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]"
                         onClick={() => open(item)}
                         aria-label={"NTH-" + item.id + " " + item.title}
                       >
                         <span className="iq-id" title={level + " priority"}>
-                          <Priority />
+                          <Priority className="size-4 shrink-0" />
                           NTH-{item.id}
                         </span>
-                        <Icon style={{ color }} />
+                        <Icon className="size-4 shrink-0" style={{ color }} />
                         <span className="iq-title">{item.title}</span>
                         <Badge variant="outline">
                           <project.Icon style={{ color: project.color }} />
@@ -588,7 +589,7 @@ export default function Issues() {
                         </Badge>
                         <span className="iq-date">{item.date}</span>
                         {face(people[item.owner])}
-                      </Button>
+                      </Item>
                     );
                     return board ? (
                       <Card size="sm" key={item.id}>
