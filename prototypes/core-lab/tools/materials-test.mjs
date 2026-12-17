@@ -13,6 +13,50 @@ const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
 const f = p.frameLocator("iframe");
 const click = (name) => p.getByRole("button", { name, exact: true }).click();
+const section = (title) =>
+  p
+    .locator("aside .fold")
+    .filter({
+      has: p.locator(".fold-title", { hasText: new RegExp("^" + title + "$") }),
+    });
+const openSection = async (title) => {
+  const trigger = section(title);
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+};
+const openFoundations = async (title) => {
+  await click("Foundations");
+  await openSection(title);
+};
+const openComponent = async (family, title) => {
+  await click("Components");
+  await p.locator(".component-pill").filter({ hasText: family }).click();
+  if (title) await openSection(title);
+};
+const openPaint = async (target) => {
+  if (target === "Page canvas") {
+    await openFoundations("Materials & Elevation");
+    await pick(p, "Paint target", "Page canvas");
+  } else if (target === "Panels & menus") {
+    await openFoundations("Materials & Elevation");
+    await pick(p, "Paint target", "Shared panels");
+  } else if (target === "Primary buttons" || target === "Secondary & outline") {
+    await openComponent("Buttons", "Material & Glass");
+    await pick(p, "Paint target", target);
+  } else if (target === "Fields & selects") {
+    await openComponent("Inputs & Selects", "Material & Glass");
+  } else if (target === "Selected choices") {
+    await openComponent("Segmented", "Material & Glass");
+  } else {
+    await openComponent("Switches & Sliders", "Materials");
+    await pick(p, "Paint target", target);
+  }
+};
+const openRawCss = async () => {
+  const trigger = p.locator(".material-paint .raw-css-trigger");
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+};
 const loc = (selector) => f.locator(selector).first();
 const style = (sel, key) =>
   loc(sel).evaluate((el, k) => getComputedStyle(el)[k], key);
@@ -65,7 +109,6 @@ try {
     }
     console.log("PASS", name, "paint, press and geometry in both modes");
   }
-  await click("Materials");
   await click("light");
   const original = await image(card);
   for (const [target, selector] of [
@@ -78,7 +121,7 @@ try {
     ["Switch track", track],
     ["Switch & slider thumb", "[data-slot=switch-thumb]"],
   ]) {
-    await pick(p, "Paint target", target);
+    await openPaint(target);
     const outline = target === "Secondary & outline";
     const preset = await image(selector);
     if (outline) {
@@ -100,7 +143,7 @@ try {
       assert.equal(await image(selector), preset);
     }
   }
-  await pick(p, "Paint target", "Progress & slider");
+  await openPaint("Progress & slider");
   await pick(p, "Lighting", "Gloss");
   await click("Primitives");
   await loc("[data-slot=slider-range]").waitFor({ state: "attached" });
@@ -115,14 +158,13 @@ try {
   assert.equal(await image(progress), independent);
   await click("Overview");
   await loc(field).waitFor();
-  const open = p.getByRole("button", { name: "Materials", exact: true });
-  if ((await open.getAttribute("aria-expanded")) !== "true") await open.click();
-  await pick(p, "Paint target", "Switch track");
+  await openComponent("Switches & Sliders", "Colors");
   await enter("switch-on-fill", "#ff00ff");
   if ((await loc(track).getAttribute("aria-checked")) !== "true")
     await loc(track).click();
   assert.equal(await style(track, "backgroundColor"), "rgb(255, 0, 255)");
-  await pick(p, "Paint target", "Panels & menus");
+  await openPaint("Panels & menus");
+  await openRawCss();
   await enter("surface-image", "linear-gradient(47deg, red, blue)");
   assert.match(await image(card), /47deg/);
   await enter("surface-blur", "6");

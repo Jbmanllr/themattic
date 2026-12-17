@@ -66,12 +66,21 @@ const shape = async (padding, gap) => {
     }
   }
 };
+const openScale = async () => {
+  await scope("Foundations");
+  const trigger = p.locator("aside .fold").filter({
+    has: p.locator(".fold-title", { hasText: /^Scale & Radius$/ }),
+  });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+};
 try {
   await p.goto("http://127.0.0.1:5200/#Primitives");
   await frame.getByRole("tab", { name: "Fields" }).click();
-  await scope("Family");
+  await openScale();
   await set("field-padding", 8.5);
-  await scope("Input");
+  await scope("Components");
+  await scope("Inputs & Selects");
   await set("input-padding", 15.5);
   await shape(15.5, 5.25);
   await p
@@ -92,10 +101,10 @@ try {
   await shape(16, 9);
   await scope("light");
   await shape(16, 9);
-  await scope("Family");
+  await openScale();
   await set("field-padding", 12);
   await shape(16, 9);
-  await scope("Input");
+  await scope("Components");
   await p.locator('[title="Reset --tm-input-padding"]').click();
   await shape(12, 9);
   await set("input-padding", 0);

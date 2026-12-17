@@ -11,8 +11,8 @@ import {
 } from "@/components/ui/collapsible";
 import { Picker } from "./Picker";
 import { Scale, Segments } from "./StudioControls";
-import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2 } from "lucide-react";
 import {
   layer,
   layers,
@@ -24,13 +24,13 @@ import {
 import { safe, type Tokens, type Mode } from "./editor";
 import "./shadow-editor.css";
 
-const targets = {
+export const shadowTargets: Record<string, string> = {
   "tm-card-shadow": "Card",
-  "tm-control-shadow": "Controls",
+  "tm-control-shadow": "Shared controls",
   "tm-segment-shadow": "Grouped choices",
   "tm-menu-shadow": "Menu",
   "tm-dialog-shadow": "Dialog",
-  "tm-surface-shadow": "Shared surfaces",
+  "tm-surface-shadow": "Shared panels",
   "tm-field-shadow": "Fields",
   "tm-pressed-shadow": "Button press",
   "tm-switch-shadow": "Switch track",
@@ -44,6 +44,7 @@ const targets = {
   "tm-button-outline-shadow": "Outline button",
   "tm-button-destructive-shadow": "Destructive button",
 };
+
 const axes = ["x", "y", "blur", "spread"] as const;
 const labels = {
   x: "X",
@@ -112,7 +113,7 @@ function Stack({
 }) {
   const [selected, select] = useState(0);
   const [previous, remember] = useState<Layer[]>();
-  const list = layers(value);
+  const list = useMemo(() => layers(value), [value]);
   const index = Math.max(0, Math.min(selected, (list?.length ?? 0) - 1));
   const current = list?.[index];
   const source =
@@ -270,15 +271,17 @@ function Stack({
             <div className="line">
               <Label>
                 Color
-                <Input
-                  type="color"
-                  aria-label="Shadow color"
-                  value={current.color}
-                  onChange={(e) => patch({ color: e.target.value })}
-                />
+                <span className="shadow-color-pill">
+                  <Input
+                    type="color"
+                    aria-label="Shadow color"
+                    value={current.color}
+                    onChange={(e) => patch({ color: e.target.value })}
+                  />
+                  <code>{current.color}</code>
+                </span>
               </Label>
-              <code>{current.color}</code>
-              <Label>
+              <Label className="shadow-inset-toggle">
                 <Checkbox
                   aria-label="Inset shadow"
                   checked={!!current.inset}
@@ -301,26 +304,26 @@ function Stack({
                 value={current.alpha}
                 change={(alpha) => patch({ alpha })}
               />
-              %
+              <span>%</span>
             </div>
           </div>
         </>
       ) : (
-        <p>
+        <p className="shadow-empty-hint">
           {source === "Auto"
             ? "Uses the inherited or native shadow."
             : source === "None"
               ? "No shadow. Borders and focus rings stay visible."
-              : "Custom CSS is preserved. Choose Layers to replace it."}
+              : "Custom CSS is preserved. Choose Layers to replace it, or expand Advanced · Raw CSS below."}
         </p>
       )}
-      <Collapsible
-        key={source}
-        defaultOpen={source === "CSS"}
-        className="shadow-css"
-      >
-        <CollapsibleTrigger render={<Button variant="ghost" size="xs" />}>
-          CSS · {mode} mode
+      <Collapsible defaultOpen={false} className="shadow-css">
+        <CollapsibleTrigger
+          render={<Button variant="ghost" size="xs" className="raw-css-trigger" />}
+        >
+          <ChevronRight data-icon="inline-start" />
+          Advanced · Raw CSS
+          <span className="raw-css-meta">{mode}</span>
         </CollapsibleTrigger>
         <CollapsibleContent>
           <Textarea
@@ -356,32 +359,58 @@ export function ShadowEditor({
   mode,
   edit,
   reset,
+  allowedTargets,
+  defaultTarget,
 }: {
   tokens: Tokens;
   mode: Mode;
   edit: (k: string, v: string) => void;
   reset: (k: string) => ReactNode;
+  allowedTargets?: readonly string[];
+  defaultTarget?: string;
 }) {
-  const [target, setTarget] = useState("tm-card-shadow");
-  const shared = ["card", "menu", "dialog"].filter((slot) => {
-    const v = tokens["tm-" + slot + "-shadow"];
-    return !v || v === "initial" || v === "var(--tm-surface-shadow)";
-  });
+  const keys = useMemo(
+    () =>
+      allowedTargets?.length
+        ? allowedTargets.filter((k) => Object.hasOwn(shadowTargets, k))
+        : Object.keys(shadowTargets),
+    [allowedTargets],
+  );
+  const [selected, setSelected] = useState(
+    defaultTarget && keys.includes(defaultTarget)
+      ? defaultTarget
+      : (keys[0] ?? "tm-card-shadow"),
+  );
+  const target = keys.includes(selected)
+    ? selected
+    : (keys[0] ?? "tm-card-shadow");
+  const single = keys.length === 1;
+  const shared = useMemo(
+    () =>
+      ["card", "menu", "dialog"].filter((slot) => {
+        const v = tokens["tm-" + slot + "-shadow"];
+        return !v || v === "initial" || v === "var(--tm-surface-shadow)";
+      }),
+    [tokens],
+  );
+  const items = useMemo(
+    () => keys.map((value) => ({ value, label: shadowTargets[value] })),
+    [keys],
+  );
   return (
     <div className="shadow-editor">
       <div className="shadow-top">
-        <b>Shadow layers</b>
+        <b>{single ? shadowTargets[target] + " shadow" : "Target"}</b>
         {reset(target)}
-        <Picker
-          label="Shadow target"
-          title={"--" + target}
-          value={target}
-          onChange={setTarget}
-          items={Object.entries(targets).map(([value, label]) => ({
-            value,
-            label,
-          }))}
-        />
+        {!single && (
+          <Picker
+            label="Shadow target"
+            title={"--" + target}
+            value={target}
+            onChange={setSelected}
+            items={items}
+          />
+        )}
       </div>
       {target === "tm-surface-shadow" && (
         <small className="hint">

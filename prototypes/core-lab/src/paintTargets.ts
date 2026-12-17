@@ -160,8 +160,8 @@ export const paintTargets: PaintTarget[] = [
     page: "Page texture",
     frame: "Inset frame",
     "title-rule": "Title rule",
-    action: "Action art",
-    "action-mask": "Action mask",
+    action: "Header art",
+    "action-mask": "Header mask",
     chart: "Chart bars",
   }).map(([name, label]) => ({
     key: image(name),

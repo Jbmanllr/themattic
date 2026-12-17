@@ -9,7 +9,6 @@ import {
   Bell,
   MessagesSquare,
   MessageCircle,
-  ArrowLeft,
   AudioLines,
   Blocks,
   Boxes,
@@ -44,12 +43,14 @@ import {
 export const labPages = [
   "Overview",
   "Primitives",
-  "Motifs",
-  "Colors",
-  "Overrides",
   "Charts",
+  "Colors",
+  "Motifs",
+  "Overrides",
 ];
+
 type Screen = { value: string; label: string; icon: LucideIcon };
+
 const groups = [
   {
     title: "Workspaces",
@@ -141,31 +142,24 @@ export function DemoNavigation({
   const index = examples.findIndex((x) => x.value === page);
   const selected = examples[index];
   const Glyph = selected?.icon ?? Boxes;
+
   return (
-    <>
-      {selected ? (
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label="Overview"
-          title="Back to the lab"
-          onClick={() => navigate("Overview")}
-        >
-          <ArrowLeft data-icon="inline-start" /> Lab
-        </Button>
-      ) : (
-        ["Themes", ...labPages].map((p) => (
+    <div className="nav-pages">
+      <div className="nav-tabs">
+        {labPages.map((p) => (
           <Button
             key={p}
             variant="ghost"
             size="sm"
+            className="nav-tab"
             aria-current={page === p ? "page" : undefined}
             onClick={() => navigate(p)}
           >
             {p}
           </Button>
-        ))
-      )}
+        ))}
+      </div>
+      <span className="nav-sep" aria-hidden="true" />
       <Select
         items={examples}
         value={selected?.value ?? null}
@@ -177,7 +171,7 @@ export function DemoNavigation({
           aria-label="Examples"
           className={selected ? "choose active" : "choose"}
           size="sm"
-          title="Browse example screens"
+          title="Browse 25 example screens"
         >
           <Glyph aria-hidden="true" />
           <SelectValue placeholder="Examples" />
@@ -205,7 +199,7 @@ export function DemoNavigation({
       {selected && (
         <div className="demo-paging">
           <Button
-            size="icon-sm"
+            size="icon-xs"
             variant="ghost"
             aria-label="Previous example"
             title="Previous example"
@@ -221,7 +215,7 @@ export function DemoNavigation({
             {index + 1} / {examples.length}
           </span>
           <Button
-            size="icon-sm"
+            size="icon-xs"
             variant="ghost"
             aria-label="Next example"
             title="Next example"
@@ -233,6 +227,6 @@ export function DemoNavigation({
           </Button>
         </div>
       )}
-    </>
+    </div>
   );
 }

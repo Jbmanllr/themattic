@@ -27,10 +27,21 @@ try {
     for (const name of ["Theme", "Examples"]) {
       const field = combo(page, name);
       await field.waitFor();
-      const bounds = await field.boundingBox();
+      const measure = () =>
+        field.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const scroller = el.closest(".nav-pages");
+          return {
+            x: Math.round((r.x + (scroller?.scrollLeft ?? 0)) * 100) / 100,
+            y: Math.round(r.y * 100) / 100,
+            width: Math.round(r.width * 100) / 100,
+            height: Math.round(r.height * 100) / 100,
+          };
+        });
+      const bounds = await measure();
       for (
         let i = 0;
-        i < 16 && !(await field.evaluate((el) => el.matches(":focus-visible")));
+        i < 24 && !(await field.evaluate((el) => el.matches(":focus-visible")));
         i++
       )
         await page.keyboard.press("Tab");
@@ -42,7 +53,7 @@ try {
         ),
         name + " needs a visible keyboard ring",
       );
-      assert.deepEqual(await field.boundingBox(), bounds);
+      assert.deepEqual(await measure(), bounds);
     }
     const frame = page.frameLocator("iframe");
     if (width === 320) await click(page, "light");
@@ -77,12 +88,23 @@ try {
     await page.getByRole("listbox").waitFor({ state: "hidden" });
     assert.equal(await combo(page, "Theme").innerText(), "Luma");
     if (width < 820) await click(page, "Toggle inspector");
-    await click(page, "Typography");
-    await pick(page, "Font", "JetBrains Mono Variable");
-    await click(page, "Colors & hover");
+    const openSection = async (title) => {
+      const trigger = page.locator("aside .fold").filter({
+        has: page.locator(".fold-title", {
+          hasText: new RegExp("^" + title + "$"),
+        }),
+      });
+      if ((await trigger.getAttribute("aria-expanded")) !== "true")
+        await trigger.click();
+    };
+    await openSection("Typography");
+    await pick(page, "Body font", "JetBrains Mono Variable");
+    await openSection("Colors");
     await pick(page, "Palette", "Bubblegum");
     await pick(page, "Palette", "From theme");
-    await click(page, "Compare stock classes");
+    if (width < 820) await click(page, "Close inspector");
+    await click(page, "Export");
+    await click(page, "Stock classes");
     await pick(page, "Source component", "input-group.tsx");
     await combo(page, "Class list").click();
     const list = page.getByRole("listbox");

@@ -1,8 +1,13 @@
-import { useState, type ReactNode } from "react";
-import { Copy, Scan } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ChevronRight, Copy, Scan } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogClose,
@@ -44,15 +49,15 @@ const finishes = [
       "repeating-linear-gradient(0deg, rgb(0 0 0 / 3%) 0px 1px, rgb(255 255 255 / 8%) 1px 2px)",
   },
 ];
-const byKey = new Map(paintTargets.map((t) => [t.key, t]));
-const families = paintTargets.filter((t) => t.key === t.family);
+export const paintTargetByKey = new Map(paintTargets.map((t) => [t.key, t]));
+const allFamilies = paintTargets.filter((t) => t.key === t.family);
 
 // The editor shows the parent's layers until the first edit. Do not serialize
 // inherited values, or edits to a family would stop reaching its components.
-function resolvePaint(target: PaintTarget, tokens: Tokens) {
+export function resolvePaint(target: PaintTarget, tokens: Tokens) {
   let source = target;
   while (!tokens[source.key] && source.parent) {
-    const parent = byKey.get(source.parent);
+    const parent = paintTargetByKey.get(source.parent);
     if (!parent) break;
     source = parent;
   }
@@ -119,10 +124,16 @@ type Props = {
   preset?: string;
   edit: (key: string, value: string) => void;
   reset: ReactNode;
+  /** Restrict family selector to these family keys (e.g. ["tm-primary-image", "tm-secondary-image"]). */
+  allowedFamilies?: readonly string[];
+  /** Restrict directly to these exact target keys (e.g. ["tm-card-image"] or ["tm-menu-image", "tm-dialog-image"]). */
+  allowedTargets?: readonly string[];
+  /** Optional display label overrides keyed by target key. */
+  labelOverrides?: Record<string, string>;
 };
 
 function targetName(t: PaintTarget) {
-  const parent = t.parent && byKey.get(t.parent);
+  const parent = t.parent && paintTargetByKey.get(t.parent);
   if (!t.state || !parent) return t.label;
   return parent.label + (t.state === "hover" ? " · Hover" : " · Pressed");
 }
@@ -147,13 +158,17 @@ function CopyTargets({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const filter = query.trim().toLowerCase();
-  const matches = paintTargets.filter(
-    (t) =>
-      t.key !== target.key &&
-      [byKey.get(t.family)?.label, targetName(t), "--" + t.key]
-        .join(" ")
-        .toLowerCase()
-        .includes(filter),
+  const matches = useMemo(
+    () =>
+      paintTargets.filter(
+        (t) =>
+          t.key !== target.key &&
+          [paintTargetByKey.get(t.family)?.label, targetName(t), "--" + t.key]
+            .join(" ")
+            .toLowerCase()
+            .includes(filter),
+      ),
+    [filter, target.key],
   );
   const count = selected.length;
   return (
@@ -254,25 +269,60 @@ export function MaterialPaint({
   preset,
   edit,
   reset,
+  allowedFamilies,
+  allowedTargets,
+  labelOverrides,
 }: Props) {
   const { key, family } = target;
   const component = target.state ? target.parent : key;
-  const group = paintTargets.filter((t) => t.family === family && !t.state);
-  const states = paintTargets.filter((t) => t.parent === component && t.state);
+  const exactList = useMemo(
+    () =>
+      allowedTargets?.length
+        ? allowedTargets
+            .map((k) => paintTargetByKey.get(k))
+            .filter((t): t is PaintTarget => Boolean(t))
+        : undefined,
+    [allowedTargets],
+  );
+  const families = useMemo(
+    () =>
+      allowedFamilies?.length
+        ? allFamilies.filter((f) => allowedFamilies.includes(f.key))
+        : allFamilies,
+    [allowedFamilies],
+  );
+  const group = useMemo(
+    () =>
+      exactList
+        ? []
+        : paintTargets.filter((t) => t.family === family && !t.state),
+    [exactList, family],
+  );
+  const states = useMemo(
+    () =>
+      exactList
+        ? []
+        : paintTargets.filter((t) => t.parent === component && t.state),
+    [exactList, component],
+  );
   const { source, value, reference } = resolvePaint(target, tokens);
   const own = tokens[key];
   const inherited = source.key !== key;
   const commit = (v: string) => edit(key, v);
   const select = (k: string) => {
-    const next = byKey.get(k);
+    const next = paintTargetByKey.get(k);
     if (next) choose(next);
   };
   const name = reference
-    ? (byKey.get(reference)?.label ?? "--" + reference)
+    ? (paintTargetByKey.get(reference)?.label ?? "--" + reference)
     : source.label;
-  const overrides = paintTargets
-    .filter((t) => t.parent === key && tokens[t.key])
-    .map((t) => t.label);
+  const overrides = useMemo(
+    () =>
+      paintTargets
+        .filter((t) => t.parent === key && tokens[t.key])
+        .map((t) => t.label),
+    [key, tokens],
+  );
   const lighting = finishes.find((f) => f.value === value);
   const description =
     inherited || reference
@@ -286,56 +336,92 @@ export function MaterialPaint({
           : own === preset
             ? "Theme default"
             : "Custom gradient";
+
+  const showExactPicker = exactList && exactList.length > 1;
+  const showFamilyPicker = !exactList && families.length > 1;
+  const copyButton = (
+    <Dialog>
+      <DialogTrigger
+        disabled={!/gradient\(/i.test(value)}
+        title="Copy gradient to other targets"
+        render={<Button size="sm" variant="outline" />}
+      >
+        <Copy data-icon="inline-start" /> Copy to…
+      </DialogTrigger>
+      <DialogContent className="copy-paint">
+        <CopyTargets
+          target={target}
+          mode={mode}
+          tokens={tokens}
+          value={value}
+          write={write}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+
   return (
     <div className="material-paint">
       <div className="paint-toolbar">
-        <div className="paint-row">
-          <Picker
-            id="paint-target"
-            label="Paint target"
-            title="Paint target"
-            value={family}
-            onChange={select}
-            items={families.map(({ key, label }) => ({ value: key, label }))}
-          >
-            <Scan aria-hidden="true" />
-          </Picker>
-          <Dialog>
-            <DialogTrigger
-              disabled={!/gradient\(/i.test(value)}
-              title="Copy gradient to other targets"
-              render={<Button size="sm" variant="outline" />}
+        {showExactPicker ? (
+          <div className="paint-row">
+            <Picker
+              id={"paint-target-" + key}
+              label="Paint target"
+              title={"--" + key}
+              value={key}
+              onChange={select}
+              items={exactList.map(({ key: k, label }) => ({
+                value: k,
+                label: labelOverrides?.[k] ?? label,
+              }))}
             >
-              <Copy data-icon="inline-start" /> Copy to…
-            </DialogTrigger>
-            <DialogContent className="copy-paint">
-              <CopyTargets
-                target={target}
-                mode={mode}
-                tokens={tokens}
-                value={value}
-                write={write}
-              />
-            </DialogContent>
-          </Dialog>
-        </div>
+              <Scan aria-hidden="true" />
+            </Picker>
+            {copyButton}
+          </div>
+        ) : showFamilyPicker ? (
+          <div className="paint-row">
+            <Picker
+              id={"paint-target-" + family}
+              label="Paint target"
+              title="Paint target"
+              value={family}
+              onChange={select}
+              items={families.map(({ key: k, label }) => ({
+                value: k,
+                label,
+              }))}
+            >
+              <Scan aria-hidden="true" />
+            </Picker>
+            {copyButton}
+          </div>
+        ) : (
+          <div className="paint-row paint-row-compact">
+            <span className="paint-fixed-label" title={"--" + key}>
+              {labelOverrides?.[key] ?? target.label}
+            </span>
+            {copyButton}
+          </div>
+        )}
         {(group.length > 1 || states.length > 0) && (
           <div className="paint-row">
             {group.length > 1 && (
               <>
                 {!states.length && (
-                  <Label htmlFor="paint-scope">Apply to</Label>
+                  <Label htmlFor={"paint-scope-" + family}>Apply to</Label>
                 )}
                 <Picker
                   key={family}
-                  id="paint-scope"
+                  id={"paint-scope-" + family}
                   label="Apply to"
                   title="Apply to"
                   value={component ?? family}
                   onChange={select}
-                  items={group.map(({ key, label }) => ({
-                    value: key,
-                    label: key === family ? "Entire family" : label,
+                  items={group.map(({ key: k, label }) => ({
+                    value: k,
+                    label: k === family ? "Entire family" : label,
                   }))}
                 />
               </>
@@ -343,11 +429,13 @@ export function MaterialPaint({
             {states.length > 0 && (
               <>
                 {group.length === 1 && (
-                  <Label htmlFor="paint-state">State</Label>
+                  <Label htmlFor={"paint-state-" + (component ?? family)}>
+                    State
+                  </Label>
                 )}
                 <Picker
                   key={component}
-                  id="paint-state"
+                  id={"paint-state-" + (component ?? family)}
                   label="State"
                   title="State"
                   value={key}
@@ -384,7 +472,7 @@ export function MaterialPaint({
           <Button
             variant="ghost"
             size="xs"
-            title={"Follow " + byKey.get(target.parent)?.label}
+            title={"Follow " + paintTargetByKey.get(target.parent)?.label}
             onClick={() => commit(preset ? "initial" : "")}
           >
             Inherit
@@ -403,39 +491,46 @@ export function MaterialPaint({
         baseColor={previewFill(target, tokens)}
         commit={commit}
       />
-      <div className="paint-code">
-        <Label htmlFor={key}>
-          CSS image <code>--{key}</code>
-        </Label>
-        <Textarea
-          spellCheck={false}
-          id={key}
-          placeholder={
-            inherited && tokens[source.key]
-              ? "Inherited from " + source.label
-              : "none"
-          }
-          key={JSON.stringify([key, own])}
-          defaultValue={own || ""}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") event.currentTarget.value = own || "";
-            if (
-              event.key === "Escape" ||
-              (event.key === "Enter" && !event.shiftKey)
-            ) {
-              event.preventDefault();
-              event.currentTarget.blur();
+      <Collapsible defaultOpen={false} className="paint-code">
+        <CollapsibleTrigger
+          render={<Button variant="ghost" size="xs" className="raw-css-trigger" />}
+        >
+          <ChevronRight data-icon="inline-start" />
+          Advanced · Raw CSS
+          <code className="raw-css-meta">--{key}</code>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <Textarea
+            spellCheck={false}
+            id={key}
+            aria-label={"CSS image --" + key}
+            placeholder={
+              inherited && tokens[source.key]
+                ? "Inherited from " + source.label
+                : "none"
             }
-          }}
-          onBlur={({ currentTarget }) => {
-            const text = currentTarget.value.trim();
-            if (text !== (own || "")) {
-              currentTarget.value = own || "";
-              commit(text);
-            }
-          }}
-        />
-      </div>
+            key={JSON.stringify([key, own])}
+            defaultValue={own || ""}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") event.currentTarget.value = own || "";
+              if (
+                event.key === "Escape" ||
+                (event.key === "Enter" && !event.shiftKey)
+              ) {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+            }}
+            onBlur={({ currentTarget }) => {
+              const text = currentTarget.value.trim();
+              if (text !== (own || "")) {
+                currentTarget.value = own || "";
+                commit(text);
+              }
+            }}
+          />
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 }

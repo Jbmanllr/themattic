@@ -1,44 +1,50 @@
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { wcagContrast, parse } from "culori";
+import { z } from "zod";
+import {
+  CodeXml,
+  FileUp,
+  LayoutGrid,
+  Monitor,
+  Moon,
+  PanelRight,
+  Redo2,
+  RotateCcw,
+  Search,
+  Sun,
+  Undo2,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Toggle } from "@/components/ui/toggle";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { demoRoute } from "./demoRoutes";
 import { DemoNavigation, pages } from "./DemoNavigation";
 import { PreviewStage } from "./PreviewStage";
-import { MaterialPaint } from "./MaterialPaint";
-import { glassScope, paintTargets } from "./paintTargets";
-import { wcagContrast, parse } from "culori";
-import { Percent, Spacing } from "./Sizing";
-import { cn } from "cn";
-import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogHeader,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import {
-  InputGroup,
-  InputGroupInput,
-  InputGroupAddon,
-  InputGroupButton,
-} from "@/components/ui/input-group";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Toggle } from "@/components/ui/toggle";
 import { Picker, choices } from "./Picker";
-import { Scale, Segments } from "./StudioControls";
-import { z } from "zod";
-import { ShadowEditor } from "./ShadowEditor";
-import { Changes } from "./Changes";
-import defaults from "../tools/zone-defaults.json";
-import { ColorPanel } from "./ColorPanel";
+import { Segments } from "./StudioControls";
 import { ColorDemo, type Selection } from "./ColorDemo";
-import { ColorFiles } from "./ColorFiles";
+import { Collection, featured } from "./Collection";
 import {
   seedPlans,
   resolveTheme,
@@ -47,35 +53,6 @@ import {
 } from "./colorTheme";
 import { planSchema, type Surface, type Role } from "./chroma";
 import { useTimeline } from "./useTimeline";
-import { createPortal } from "react-dom";
-import { createRoot } from "react-dom/client";
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import {
-  ArrowUpRight,
-  Check,
-  ChevronRight,
-  CodeXml,
-  Copy,
-  Download,
-  FileUp,
-  Layers,
-  Moon,
-  PanelRight,
-  RotateCcw,
-  Undo2,
-  Redo2,
-  Search,
-  SlidersHorizontal,
-  Sun,
-  X,
-} from "lucide-react";
 import {
   themes,
   css,
@@ -84,21 +61,30 @@ import {
   tokenValue,
   isColorToken,
   needsMode,
-  isGlassTint,
   isAxis,
-  hex,
-  suffix,
   type Theme,
 } from "./editor";
-import { arc, bars, dots, frost, glass, gradientBars } from "./finishes";
+import { FoundationsTab } from "./inspector/FoundationsTab";
+import { ComponentsTab } from "./inspector/ComponentsTab";
+import { SearchPanel } from "./inspector/SearchPanel";
+import { ExportDialog, type ExportTab } from "./inspector/ExportDialog";
+import { useElementInspect } from "./inspector/useElementInspect";
+import type {
+  ComponentFamily,
+  FoundationSection,
+  InspectMatch,
+  InspectorHelpers,
+  InspectorTab,
+  StudioThemePref,
+} from "./inspector/types";
+import defaults from "../tools/zone-defaults.json";
 import keys from "./keys.json";
 import paletteData from "./palettes.json";
-const palettes: Record<string, Theme> = paletteData;
-import coverage from "./coverage.json";
 import profileData from "./profiles.json";
-import { Collection, featured } from "./Collection";
 import "./studio.css";
 
+const palettes: Record<string, Theme> = paletteData;
+const paletteNames = Object.keys(palettes);
 const profiles = profilesSchema.parse(profileData);
 const featuredNames = new Set<string>(featured);
 const originals = Object.keys(themes)
@@ -120,25 +106,24 @@ const typefaces = Array.from(
   ),
 );
 
-function fontChoices(stacks: string[]) {
-  // Prefer the active stack, including its fallbacks, for each family.
-  const seen = new Set<string>();
-  return stacks.flatMap((value) => {
-    if (!value) return [];
-    const label =
-      value === "var(--font-sans)"
-        ? "Body font"
-        : value === "var(--font-serif)"
-          ? "Theme serif"
-          : value === "var(--font-mono)"
-            ? "Theme mono"
-            : value.split(",")[0].trim().replaceAll(/['"]/g, "");
-    if (seen.has(label)) return [];
-    seen.add(label);
-    return [{ value, label }];
-  });
-}
 const modes = ["light", "dark"] as const;
+const STUDIO_THEME_KEY = "themattic.corelab.studioTheme";
+
+function loadStudioThemePref(): StudioThemePref {
+  try {
+    const raw = localStorage.getItem(STUDIO_THEME_KEY);
+    if (raw === "light" || raw === "dark" || raw === "match") return raw;
+  } catch {
+    /* Storage is optional. */
+  }
+  return "light";
+}
+
+function applyStudioThemeToDom(resolved: "light" | "dark") {
+  document.documentElement.dataset.studioTheme = resolved;
+  document.documentElement.classList.toggle("dark", resolved === "dark");
+}
+
 const savedTokens = z.record(z.string(), z.string());
 const savedTheme = z.object({ light: savedTokens, dark: savedTokens });
 const recipes = z.strictObject({
@@ -164,6 +149,7 @@ const savedDraft = z.strictObject({
     .optional(),
 });
 type Draft = z.infer<typeof savedDraft>;
+
 function project(draft: Draft) {
   return JSON.stringify(
     { format: "themattic.core", version: 1, draft },
@@ -171,6 +157,7 @@ function project(draft: Draft) {
     2,
   );
 }
+
 function importProject(text: string) {
   const parsed = z
     .strictObject({
@@ -204,6 +191,7 @@ function importProject(text: string) {
     throw Error("Incomplete imported theme.");
   return draft;
 }
+
 const emptyDraft = (): Draft => ({
   name: defaultName,
   palette: "",
@@ -211,6 +199,7 @@ const emptyDraft = (): Draft => ({
   edits: empty(),
   custom: null,
 });
+
 function load() {
   try {
     const raw = localStorage.getItem("tm-core-draft");
@@ -246,22 +235,40 @@ function load() {
     };
   }
 }
-const download = "themattic-core-0.1.0-proto.1.tgz";
-const install =
-  "pnpm add -D ./" +
-  download +
-  "\npnpm exec themattic sync --from stock --out src/components/ui\npnpm exec themattic sync --check";
-const intro =
-  '@import "tailwindcss";\n@import "tw-animate-css";\n@import "shadcn/tailwind.css";\n@import "@themattic/core";\n@import "./theme.css";';
+
+// Apply initial studio theme synchronously before first render to prevent FOUC.
+const bootStudioPref = loadStudioThemePref();
+const bootDraftResult = load();
+applyStudioThemeToDom(
+  bootStudioPref === "match" ? bootDraftResult.draft.mode : bootStudioPref,
+);
+
 const initialPanel = new URLSearchParams(location.search).get("panel");
 const openSurfaces = initialPanel === "surfaces";
 const openMaterials = initialPanel === "materials";
-function showControls(el: HTMLDivElement | null) {
-  el?.scrollIntoView({ block: "start" });
-}
+
 function Studio() {
-  const [initial] = useState(load);
+  const [initial] = useState(() => bootDraftResult);
   const { draft, setDraft, undo, redo } = useTimeline(initial.draft);
+  const { name, edits, mode, custom } = draft;
+
+  const [studioThemePref, setStudioThemePref] =
+    useState<StudioThemePref>(bootStudioPref);
+  const resolvedStudioTheme: "light" | "dark" =
+    studioThemePref === "match" ? mode : studioThemePref;
+
+  useLayoutEffect(() => {
+    applyStudioThemeToDom(resolvedStudioTheme);
+  }, [resolvedStudioTheme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STUDIO_THEME_KEY, studioThemePref);
+    } catch {
+      /* Storage is optional. */
+    }
+  }, [studioThemePref]);
+
   const [selection, choose] = useState<Selection>({
     zone: "page",
     key: "control",
@@ -270,113 +277,312 @@ function Studio() {
   const [host, mount] = useState<HTMLElement | null>(null);
   const [pixels, setPixels] = useState<Record<string, number>>({});
   const historyByTheme = useRef(new Map<string, Draft>());
-  const { name, edits, mode, custom } = draft;
   const [browsing, browse] = useState(location.hash === "#Themes");
   const [route, show] = useState(() =>
     demoRoute(location.hash.slice(1), pages),
   );
   const page = route.split("/")[0];
-  const [section, open] = useState(
-    openMaterials
-      ? "Materials"
-      : page === "Colors"
-        ? "Colors & hover"
-        : page === "Motifs"
-          ? "Finish"
-          : openSurfaces
-            ? "Surfaces"
-            : "Controls",
+
+  // Inspector state: 2 tabs (Foundations | Components) + inline search
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>(() => {
+    if (openMaterials) return "foundations";
+    if (openSurfaces) return "components";
+    if (page === "Colors") return "foundations";
+    if (page === "Motifs") return "components";
+    return "foundations";
+  });
+  const [foundationSection, setFoundationSection] = useState<
+    FoundationSection | ""
+  >(() => {
+    if (openMaterials) return "materials";
+    if (page === "Colors") return "colors";
+    return "colors";
+  });
+  const [componentFamily, setComponentFamily] = useState<ComponentFamily>(
+    () => {
+      if (openSurfaces) return "cards";
+      if (page === "Motifs") return "segmented";
+      return "buttons";
+    },
   );
+  const [cardsShadowOpen, setCardsShadowOpen] = useState(openSurfaces);
+  const [buttonSize, setButtonSize] = useState<"xs" | "sm" | "default" | "lg">(
+    "default",
+  );
+  const [inputKind, setInputKind] = useState<"Input" | "Select">("Input");
+  const [selectSize, setSelectSize] = useState<"sm" | "default">("default");
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [term, search] = useState("");
+  const [modifiedOnly, setModifiedOnly] = useState(false);
+
   const [activeToken, indicate] = useState("");
-  const [size, selectSize] = useState("default");
-  const [paint, setPaint] = useState(
-    () =>
-      paintTargets.find((t) => t.key === "tm-surface-image") ?? paintTargets[0],
-  );
-  const [segmentScope, setSegmentScope] = useState("");
-  const [scope, setScope] = useState("Family");
   const [expanded, enlarge] = useState(false);
   const [hidden, hide] = useState(
     () => innerWidth <= 820 && !openSurfaces && !openMaterials,
   );
-  const [term, search] = useState("");
-  const [panel, setPanel] = useState("CSS");
-  const [error, warn] = useState(initial.message);
-  const [copied, copy] = useState(false);
-  const frame = useRef<HTMLIFrameElement>(null);
+  const [inspecting, setInspecting] = useState(false);
+  const [loadTick, setLoadTick] = useState(0);
+
+  const [exportPanelTab, setExportPanelTab] = useState<ExportTab>("CSS");
   const [exportOpen, setExportOpen] = useState(false);
+  const [error, warn] = useState(initial.message);
+
+  const frame = useRef<HTMLIFrameElement>(null);
   const file = useRef<HTMLInputElement>(null);
+
   const source = custom || themes[name];
-  const base: Theme = { light: { ...source.light }, dark: { ...source.dark } };
-  // A global edit replaces the preset's fixed corners. Explicit component
-  // edits are merged afterwards and keep priority, including on export.
-  if (!custom && edits.light.radius) {
-    for (const [key, value] of Object.entries(base.light)) {
-      if (
-        key.endsWith("-radius") &&
-        key !== "tm-frame-radius" &&
-        !value.includes("var(")
-      )
-        base.light[key] = "var(--radius)";
-    }
-    base.light["tm-slider-radius"] ??= "var(--radius)";
-  }
   const colors = palettes[draft.palette];
-  if (colors)
-    for (const m of modes) {
-      for (const key of Object.keys(base[m])) {
-        if (key.startsWith("tm-zone-")) delete base[m][key];
-        if (
-          /^tm-.*-(hover|border|fill|primary|foreground|edge|base|focus|color)$/.test(
-            key,
-          ) &&
-          /^(#|lch\(|oklch\(|rgb[ab]?\(|hsl)/i.test(base[m][key])
-        )
-          delete base[m][key];
-      }
-      // Palette swaps remove measured stroke colors. Restore the normal
-      // border and shadow path when there is no contour layer to draw.
-      for (const key of [
-        "tm-layer-content",
-        "tm-layer-base-shadow",
-        "tm-layer-base-border",
-      ])
-        delete base[m][key];
-      Object.assign(base[m], colors[m]);
-    }
   const recipeId = draft.palette || "default";
   const recipe = draft.recipes?.[recipeId];
   const otherMode = mode === "light" ? "dark" : "light";
   const profile = colors || custom ? undefined : profiles[name];
   const contextual = !!profile;
   const enabled = recipe?.enabled ?? contextual;
-  const seeds = seedPlans(base, profile);
-  const plans = {
-    light: { ...seeds.light, ...recipe?.light },
-    dark: { ...seeds.dark, ...recipe?.dark },
-  };
+
+  const base = useMemo<Theme>(() => {
+    const next: Theme = { light: { ...source.light }, dark: { ...source.dark } };
+    if (!custom && edits.light.radius) {
+      for (const [key, value] of Object.entries(next.light)) {
+        if (
+          key.endsWith("-radius") &&
+          key !== "tm-frame-radius" &&
+          !value.includes("var(")
+        )
+          next.light[key] = "var(--radius)";
+      }
+      next.light["tm-slider-radius"] ??= "var(--radius)";
+    }
+    if (colors) {
+      for (const m of modes) {
+        for (const key of Object.keys(next[m])) {
+          if (key.startsWith("tm-zone-")) delete next[m][key];
+          if (
+            /^tm-.*-(hover|border|fill|primary|foreground|edge|base|focus|color)$/.test(
+              key,
+            ) &&
+            /^(#|lch\(|oklch\(|rgb[ab]?\(|hsl)/i.test(next[m][key])
+          )
+            delete next[m][key];
+        }
+        for (const key of [
+          "tm-layer-content",
+          "tm-layer-base-shadow",
+          "tm-layer-base-border",
+        ])
+          delete next[m][key];
+        Object.assign(next[m], colors[m]);
+      }
+    }
+    return next;
+  }, [source, custom, edits.light.radius, colors]);
+
+  const seeds = useMemo(() => seedPlans(base, profile), [base, profile]);
+  const plans = useMemo(
+    () => ({
+      light: { ...seeds.light, ...recipe?.light },
+      dark: { ...seeds.dark, ...recipe?.dark },
+    }),
+    [seeds, recipe],
+  );
+
+  const t = useMemo(() => {
+    const resolved = resolveTheme(base, edits, enabled ? plans : null);
+    for (const k of Object.keys(edits.light)) {
+      if (needsMode(k) && !Object.hasOwn(resolved.dark, k))
+        resolved.dark[k] =
+          enabled && defaults.zoneDefaults.includes(k)
+            ? "initial"
+            : base.light[k] || "initial";
+    }
+    return resolved;
+  }, [base, edits, enabled, plans]);
+
+  const actual = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(
+          mode === "light" ? t.light : { ...t.light, ...t.dark },
+        ).filter(([, v]) => v !== "initial"),
+      ),
+    [t, mode],
+  );
+
+  const directColors = useMemo(
+    () => Object.keys(edits[mode]).filter(isColorToken),
+    [edits, mode],
+  );
+
+  const paletteScore = useMemo(() => {
+    const paletteInk = colors && !enabled && parse(actual["primary-foreground"]);
+    const paletteFill = colors && !enabled && parse(actual.primary);
+    return paletteInk &&
+      paletteFill &&
+      (paletteInk.alpha ?? 1) === 1 &&
+      (paletteFill.alpha ?? 1) === 1
+      ? wcagContrast(paletteInk, paletteFill)
+      : undefined;
+  }, [colors, enabled, actual]);
+
+  const sheet = useMemo(() => css(t), [t]);
+  const previewSheet = useMemo(() => {
+    if (page === "Colors" && (original || !enabled)) {
+      return css(resolveTheme(base, empty(), original ? seeds : plans));
+    }
+    if (page === "Primitives" && enabled) {
+      return sheet + "\n" + backdropRules(plans[mode], mode, actual);
+    }
+    return sheet;
+  }, [page, original, enabled, base, seeds, plans, sheet, mode, actual]);
+
+  const allKeys = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...Object.keys(t.light),
+          ...Object.keys(t.dark),
+          ...keys,
+          "font-sans",
+        ]),
+      ]
+        .filter((k) => !k.startsWith("tm-zone-"))
+        .sort(),
+    [t],
+  );
+
+  const modifiedKeys = useMemo(
+    () =>
+      new Set([
+        ...Object.keys(edits.light),
+        ...Object.keys(edits.dark),
+      ]),
+    [edits],
+  );
+
+  const count =
+    Object.keys(edits.light).length +
+    Object.keys(edits.dark).length +
+    Number(!!colors) +
+    Object.keys(draft.recipes || {}).length;
+
+  const targetMode = useCallback(
+    (k: string) =>
+      needsMode(k) || Object.hasOwn(source.dark, k) ? mode : "light",
+    [source.dark, mode],
+  );
+
+  const write = useCallback(
+    (changes: Record<string, string>) => {
+      const next = empty();
+      for (const [key, value] of Object.entries(changes)) {
+        const checked = value ? tokenValue(key, value, true) : "";
+        if (checked === undefined) {
+          warn("Invalid CSS value for --" + key);
+          return;
+        }
+        next[targetMode(key)][key] =
+          !checked && isAxis(key) && (base.light[key] || base.dark[key])
+            ? "initial"
+            : checked;
+      }
+      warn("");
+      setDraft((prev) => {
+        const nextEdits = {
+          light: { ...prev.edits.light },
+          dark: { ...prev.edits.dark },
+        };
+        for (const m of modes)
+          for (const [key, value] of Object.entries(next[m])) {
+            if (value) nextEdits[m][key] = value;
+            else delete nextEdits[m][key];
+          }
+        return { ...prev, edits: nextEdits };
+      });
+    },
+    [targetMode, base, setDraft],
+  );
+
+  const edit = useCallback(
+    (k: string, v: string) => {
+      write({ [k]: v });
+    },
+    [write],
+  );
+
+  const reset = useCallback(
+    (k: string) => {
+      const target = targetMode(k);
+      return (isAxis(k) ? !!actual[k] : Object.hasOwn(edits[target], k)) ? (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={"Reset --" + k}
+          title={"Reset --" + k}
+          className="revert"
+          onClick={() => edit(k, "")}
+        >
+          <RotateCcw />
+        </Button>
+      ) : null;
+    },
+    [targetMode, actual, edits, edit],
+  );
+
+  const helpers = useMemo<InspectorHelpers>(
+    () => ({
+      actual,
+      base,
+      source,
+      edits,
+      mode,
+      pixels,
+      activeToken,
+      indicate,
+      edit,
+      write,
+      reset,
+      targetMode,
+    }),
+    [
+      actual,
+      base,
+      source,
+      edits,
+      mode,
+      pixels,
+      activeToken,
+      edit,
+      write,
+      reset,
+      targetMode,
+    ],
+  );
+
   function colorChange(changes: Partial<z.infer<typeof recipes>>) {
-    const recipes = { ...draft.recipes };
+    const nextRecipes = { ...draft.recipes };
     const next = { enabled, ...recipe, ...changes };
-    // Calibration belongs to the preset. Keep saved edits portable.
     for (const m of modes) {
       const changed = next[m];
       if (!changed) continue;
       const { curve: _curve, ...values } = changed;
-      const { curve: _baseline, ...initial } = seeds[m];
-      if (JSON.stringify(values) === JSON.stringify(initial)) delete next[m];
+      const { curve: _baseline, ...initialPlan } = seeds[m];
+      if (JSON.stringify(values) === JSON.stringify(initialPlan))
+        delete next[m];
       else next[m] = values;
     }
     if (next.enabled === contextual && !next.dark && !next.light)
-      delete recipes[recipeId];
-    else recipes[recipeId] = next;
-    setDraft({ ...draft, recipes });
+      delete nextRecipes[recipeId];
+    else nextRecipes[recipeId] = next;
+    setDraft({ ...draft, recipes: nextRecipes });
     compare(false);
   }
-  function inspect(zone: Surface, key: Role) {
+
+  function inspectColor(zone: Surface, key: Role) {
     choose({ zone, key });
     if (!enabled) return;
-    open("Colors & hover");
+    setInspectorTab("foundations");
+    setFoundationSection("colors");
+    setSearchOpen(false);
     search("");
     hide(false);
     enlarge(false);
@@ -390,79 +596,12 @@ function Studio() {
           ?.scrollIntoView({ block: "center" });
     });
   }
-  const t = resolveTheme(base, edits, enabled ? plans : null);
-  const directColors = Object.keys(edits[mode]).filter(isColorToken);
-  for (const k of Object.keys(edits.light)) {
-    if (needsMode(k) && !Object.hasOwn(t.dark, k))
-      t.dark[k] =
-        enabled && defaults.zoneDefaults.includes(k)
-          ? "initial"
-          : base.light[k] || "initial";
-  }
-  const actual = Object.fromEntries(
-    Object.entries(
-      mode === "light" ? t.light : { ...t.light, ...t.dark },
-    ).filter(([, v]) => v !== "initial"),
-  );
-  const localGlass = glassScope(paint);
-  const paletteInk = colors && !enabled && parse(actual["primary-foreground"]);
-  const paletteFill = colors && !enabled && parse(actual.primary);
-  const paletteScore =
-    paletteInk &&
-    paletteFill &&
-    (paletteInk.alpha ?? 1) === 1 &&
-    (paletteFill.alpha ?? 1) === 1
-      ? wcagContrast(paletteInk, paletteFill)
-      : undefined;
-  function targetMode(k: string) {
-    return needsMode(k) || Object.hasOwn(source.dark, k) ? mode : "light";
-  }
-  const sheet = css(t);
-  const previewSheet =
-    page === "Colors" && (original || !enabled)
-      ? css(resolveTheme(base, empty(), original ? seeds : plans))
-      : page === "Primitives" && enabled
-        ? sheet + "\n" + backdropRules(plans[mode], mode, actual)
-        : sheet;
-  const count =
-    Object.keys(edits.light).length +
-    Object.keys(edits.dark).length +
-    Number(!!colors) +
-    Object.keys(draft.recipes || {}).length;
 
-  function edit(k: string, v: string) {
-    write({ [k]: v });
-  }
-  function write(changes: Record<string, string>) {
-    const next = empty();
-    for (const [key, value] of Object.entries(changes)) {
-      const checked = value ? tokenValue(key, value, true) : "";
-      if (checked === undefined) {
-        warn("Invalid CSS value for --" + key);
-        return;
-      }
-      // An imported axis is explicit in the original sheet. The CSS-wide
-      // initial value re-enables var() fallback without rewriting that sheet.
-      next[targetMode(key)][key] =
-        !checked && isAxis(key) && (base.light[key] || base.dark[key])
-          ? "initial"
-          : checked;
-    }
-    warn("");
-    setDraft((prev) => {
-      const edits = {
-        light: { ...prev.edits.light },
-        dark: { ...prev.edits.dark },
-      };
-      for (const m of modes)
-        for (const [key, value] of Object.entries(next[m])) {
-          if (value) edits[m][key] = value;
-          else delete edits[m][key];
-        }
-      return { ...prev, edits };
-    });
-  }
-  const sizing = { tokens: actual, pixels, reset, write };
+  const scaleVisible =
+    !searchOpen &&
+    inspectorTab === "foundations" &&
+    foundationSection === "scale";
+
   function apply() {
     const doc = frame.current?.contentDocument;
     if (!doc?.head) return;
@@ -475,8 +614,7 @@ function Studio() {
     style.textContent = previewSheet;
     doc.documentElement.classList.toggle("dark", mode === "dark");
     doc.documentElement.toggleAttribute("data-tm-contextual", enabled);
-    // Resolve formulas in the preview's own root scope. Read all values
-    // together so a slider gesture does not relayout between individual fields.
+
     const probes = Array.from(
       document.querySelectorAll<HTMLElement>("[data-length]"),
       (node) => {
@@ -489,7 +627,7 @@ function Studio() {
       },
     );
     const lengths: Record<string, number> = {};
-    if (section === "Global scale") {
+    if (scaleVisible) {
       const root = getComputedStyle(doc.documentElement);
       lengths["1rem"] = parseFloat(root.fontSize);
       for (const key of [
@@ -521,26 +659,52 @@ function Studio() {
     }
     setPixels(lengths);
   }
+
   useLayoutEffect(apply, [
     previewSheet,
     mode,
     page,
-    scope,
-    size,
-    section,
+    inspectorTab,
+    foundationSection,
+    componentFamily,
+    buttonSize,
+    inputKind,
+    selectSize,
+    searchOpen,
     term,
+    modifiedOnly,
+    scaleVisible,
   ]);
+
+  // Global keyboard shortcuts: Undo/Redo (Cmd+Z / Shift+Cmd+Z) and Find token (Cmd+K)
+  const toggleSearchShortcut = useEffectEvent(() => {
+    if (browsing) return;
+    if (hidden) hide(false);
+    setSearchOpen((prev) => {
+      if (prev) {
+        search("");
+        setModifiedOnly(false);
+        return false;
+      }
+      return true;
+    });
+  });
+
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if (
-        !(e.metaKey || e.ctrlKey) ||
-        e.key.toLowerCase() !== "z" ||
-        e.altKey ||
-        e.defaultPrevented
-      )
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented) return;
+      const lower = e.key.toLowerCase();
+      if (lower === "k") {
+        e.preventDefault();
+        toggleSearchShortcut();
         return;
+      }
+      if (lower !== "z") return;
       if (
-        e.target instanceof Element &&
+        e.target !== null &&
+        typeof e.target === "object" &&
+        "closest" in e.target &&
+        typeof e.target.closest === "function" &&
         e.target.closest("input,textarea,[contenteditable=true]")
       )
         return;
@@ -554,7 +718,8 @@ function Studio() {
       window.removeEventListener("keydown", shortcut);
       child?.removeEventListener("keydown", shortcut);
     };
-  }, [undo, redo, host]);
+  }, [undo, redo, host, loadTick]);
+
   useEffect(() => {
     if (initial.message && draft === initial.draft) return;
     try {
@@ -563,6 +728,63 @@ function Studio() {
       /* Storage is optional. */
     }
   }, [draft, initial]);
+
+  const handleInspectSelect = useCallback((match: InspectMatch) => {
+    setInspecting(false);
+    setSearchOpen(false);
+    search("");
+    setModifiedOnly(false);
+    hide(false);
+    enlarge(false);
+    setInspectorTab("components");
+    setComponentFamily(match.family);
+    if (match.family === "buttons" && match.size) {
+      setButtonSize(match.size);
+    }
+    if (match.family === "inputs") {
+      if (match.inputKind) setInputKind(match.inputKind);
+      if (match.inputKind === "Select" && (match.size === "sm" || match.size === "default")) {
+        setSelectSize(match.size);
+      }
+    }
+  }, []);
+
+  const handleInspectCancel = useCallback(() => {
+    setInspecting(false);
+  }, []);
+
+  useElementInspect({
+    active: inspecting && !browsing,
+    frame,
+    loadTick,
+    studioTheme: resolvedStudioTheme,
+    onSelect: handleInspectSelect,
+    onCancel: handleInspectCancel,
+  });
+
+  function navigate(p: string) {
+    setInspecting(false);
+    browse(p === "Themes");
+    if (p !== (location.hash.slice(1) || "Overview"))
+      history.pushState(null, "", "#" + p);
+    if (p === "Themes") return;
+    if (p !== route) mount(null);
+    if (p === "Motifs") {
+      setInspectorTab("components");
+      setComponentFamily("segmented");
+      setSearchOpen(false);
+      search("");
+    }
+    if (p === "Colors") {
+      setInspectorTab("foundations");
+      setFoundationSection("colors");
+      setSearchOpen(false);
+      search("");
+      if (innerWidth > 820) hide(false);
+    }
+    show(p);
+  }
+
   const followPage = useEffectEvent((next: string) => navigate(next));
   useEffect(() => {
     function restorePage() {
@@ -580,10 +802,11 @@ function Studio() {
         return;
       }
       if (!["xs", "sm", "default", "lg"].includes(e.data?.size)) return;
-      selectSize(e.data.size);
-      setScope("Button");
-      open("Controls");
+      setButtonSize(e.data.size);
+      setInspectorTab("components");
+      setComponentFamily("buttons");
       hide(false);
+      setSearchOpen(false);
       search("");
     }
     window.addEventListener("message", pick);
@@ -593,24 +816,8 @@ function Studio() {
       window.removeEventListener("hashchange", restorePage);
     };
   }, []);
-  function navigate(p: string) {
-    browse(p === "Themes");
-    if (p !== (location.hash.slice(1) || "Overview"))
-      history.pushState(null, "", "#" + p);
-    if (p === "Themes") return;
-    if (p !== route) mount(null);
-    if (p === "Motifs") {
-      open("Finish");
-      search("");
-    }
-    if (p === "Colors") {
-      open("Colors & hover");
-      search("");
-      if (innerWidth > 820) hide(false);
-    }
-    show(p);
-  }
-  function change(next: string) {
+
+  function changeTheme(next: string) {
     if (browsing) navigate(route);
     if (next === name) return;
     compare(false);
@@ -621,279 +828,32 @@ function Studio() {
       name: next,
     });
   }
-  function group(label: string, body: ReactNode) {
-    const active = section === label;
-    return (
-      <Collapsible
-        render={<section />}
-        open={active}
-        onOpenChange={(next) => open(next ? label : "")}
-      >
-        <CollapsibleTrigger
-          render={<Button variant="ghost" className="fold" />}
-        >
-          {label}
-          <ChevronRight data-icon="inline-end" />
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <div
-            ref={
-              label === "Surfaces" || label === "Materials"
-                ? showControls
-                : undefined
-            }
-            className="fields"
-          >
-            {body}
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
-    );
+
+  function closeSearch() {
+    setSearchOpen(false);
+    search("");
+    setModifiedOnly(false);
   }
-  function reset(k: string) {
-    const target = targetMode(k);
-    return (isAxis(k) ? !!actual[k] : Object.hasOwn(edits[target], k)) ? (
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={"Reset --" + k}
-        title={"Reset --" + k}
-        className="revert"
-        onClick={() => edit(k, "")}
-      >
-        <RotateCcw size={12} />
-      </Button>
-    ) : null;
-  }
-  function paintLink(key: string, label: string) {
-    const target = paintTargets.find((item) => item.key === key);
-    if (!target) return null;
-    return (
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => {
-          setPaint(target);
-          open("Materials");
-        }}
-      >
-        {label} <ChevronRight data-icon="inline-end" />
-      </Button>
-    );
-  }
-  const frameShape =
-    actual["tm-frame-shape"] ?? (actual["tm-finish-cut"] ? "cut" : "auto");
-  const frameEnabled = ["card", "dialog"].some(
-    (part) =>
-      (actual["tm-" + part + "-frame"] ?? actual["tm-finish-frame"]) ===
-      "block",
+
+  const themeChoices = useMemo(
+    () =>
+      choices([
+        ...(custom || historyByTheme.current.has("Imported")
+          ? ["Imported"]
+          : []),
+        ...originals,
+        ...featured,
+      ]),
+    [custom],
   );
-  const allFramesOff =
-    actual["tm-card-frame"] === "none" && actual["tm-dialog-frame"] === "none";
-  const gradientFrame =
-    !!actual["tm-frame-image"] && actual["tm-frame-image"] !== "none";
-  function finishChoice(
-    label: string,
-    key: string,
-    options: Record<string, string>,
-    fallback = "none",
-  ) {
-    const value = actual[key] ?? fallback;
-    const items = Object.entries(options).map(([label, value]) => ({
-      label,
-      value,
-    }));
-    const selected = items.find((item) => item.value === value);
-    return (
-      <div
-        className="line"
-        title={"--" + key}
-        onFocusCapture={() => indicate(key)}
-      >
-        <Label htmlFor={key}>{label}</Label>
-        {reset(key)}
-        <Picker
-          key={key}
-          id={key}
-          label={label}
-          value={selected?.value ?? null}
-          placeholder="Custom"
-          items={items}
-          onChange={(v) => {
-            if (
-              key === "tm-page-image" &&
-              v === dots &&
-              !actual["tm-page-period"]
-            ) {
-              write({ [key]: v, "tm-page-period": "4px" });
-              return;
-            }
-            edit(
-              key,
-              v === "initial" && !base.light[key] && !base.dark[key] ? "" : v,
-            );
-          }}
-        />
-      </div>
-    );
-  }
-  function field(
-    label: string,
-    k: string,
-    fallback = "",
-    kind: "color" | "length" | "text" = "length",
-    limit = 64,
-  ) {
-    const raw = actual[k] || fallback;
-    const shared = actual[k] === undefined;
-    const colorKey =
-      kind === "color" && /^var\(--([a-z0-9-]+)\)$/.exec(raw)?.[1];
-    const unit = k.endsWith("-opacity") ? "%" : "px";
-    const simple =
-      (unit === "%" && /^([0-9.]+%)$/.test(raw)) || /^([0-9.]+px|0)$/.test(raw);
-    // Only root-relative lengths are measurable without a particular specimen.
-    const relative =
-      /(?:^|[0-9.])(?:em|ex|ch|cap|ic|lh|cqw|cqh|cqi|cqb|cqmin|cqmax)\b/i.test(
-        raw,
-      );
-    const measure =
-      kind === "length" && !simple && !!raw && !raw.includes("%") && !relative;
-    const number = simple ? parseFloat(raw) : pixels[raw];
-    const slider =
-      kind === "length" && Number.isFinite(number) && number < 9999;
-    const linked = shared || raw.includes("var(");
-    const resolved = measure && slider ? Number(number.toFixed(3)) + "px" : "";
-    const display = shared ? "" : linked && resolved ? resolved : raw;
-    const info = [
-      "--" + k,
-      ...(relative
-        ? ["Depends on the component. Edit the CSS value directly."]
-        : []),
-      ...(linked && raw ? ["Follows " + raw] : []),
-      ...(resolved ? [resolved] : []),
-      ...(Object.hasOwn(source.dark, k) ? [mode + " mode"] : []),
-    ].join(" · ");
-    return (
-      <div
-        key={k}
-        className={slider ? "line measured" : "line"}
-        title={info}
-        data-length={measure ? raw : undefined}
-        onFocusCapture={() => indicate(k)}
-        onPointerDownCapture={() => indicate(k)}
-      >
-        <Label htmlFor={k}>
-          {label}
-          {/* A drag can detach a formula. Keep the marker's footprint. */}
-          {(slider || (linked && raw)) && (
-            <span
-              className={cn("linked", !(linked && raw) && "invisible")}
-              title={info}
-              aria-hidden="true"
-            >
-              {" "}
-              ↗
-            </span>
-          )}
-        </Label>
-        {reset(k)}
-        {kind === "color" && (
-          <Input
-            type="color"
-            aria-label={label + " picker"}
-            value={hex((colorKey && actual[colorKey]) || raw)}
-            onChange={(e) => edit(k, e.target.value)}
-          />
-        )}
-        {slider && (
-          <Scale
-            label={label}
-            max={Math.max(limit, Math.ceil(number))}
-            step={k === "tm-input-gap" || (number * 2) % 1 !== 0 ? 0.25 : 0.5}
-            value={number}
-            onChange={(v) => edit(k, v + unit)}
-          />
-        )}
-        <Input
-          type="text"
-          className={(shared ? "inherited " : "") + (slider ? "number" : "")}
-          id={k}
-          key={JSON.stringify([k, raw, mode])}
-          defaultValue={display}
-          ref={(input) => {
-            // A late measurement must never replace a field under the cursor.
-            if (
-              input &&
-              input !== document.activeElement &&
-              input.value !== display
-            )
-              input.value = display;
-          }}
-          placeholder={shared && resolved ? resolved : fallback || "inherit"}
-          onFocus={(e) => {
-            e.currentTarget.value = actual[k] || "";
-            e.currentTarget.select();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-            if (e.key === "Escape") {
-              e.currentTarget.value = actual[k] || "";
-              e.currentTarget.blur();
-            }
-          }}
-          onBlur={(e) => {
-            const value = e.target.value.trim();
-            e.target.value = display;
-            if (value !== (actual[k] || "")) edit(k, value);
-          }}
-        />
-      </div>
-    );
-  }
-  const part = scope === "Family" ? "control" : scope.toLowerCase();
-  const unit = suffix(size);
-  const height = "tm-" + part + "-height" + unit;
-  const corner = "tm-" + part + "-radius" + (scope === "Family" ? "" : unit);
-  const padding =
-    "tm-" + (scope === "Family" ? "action" : part) + "-padding" + unit;
-  const endPadding = "tm-select-padding-end" + unit;
-  const cornerFallback =
-    actual["tm-" + part + "-radius"] ||
-    (scope === "Button" && actual["tm-action-radius" + unit]) ||
-    actual["tm-control-radius"] ||
-    "var(--tm-control-radius)";
-  const padFallback =
-    scope === "Button" || scope === "Family"
-      ? (scope === "Button" && actual["tm-button-padding"]) ||
-        actual["tm-action-padding" + unit] ||
-        actual["tm-action-padding"] ||
-        "var(--tm-action-padding)"
-      : (scope === "Select" && actual["tm-select-padding"]) ||
-        actual["tm-field-padding"] ||
-        "var(--tm-field-padding)";
-  const available =
-    scope === "Input"
-      ? ["default"]
-      : scope === "Select"
-        ? ["sm", "default"]
-        : ["xs", "sm", "default", "lg"];
-  const allKeys = [
-    ...new Set([
-      ...Object.keys(t.light),
-      ...Object.keys(t.dark),
-      ...keys,
-      "font-sans",
-    ]),
-  ]
-    .filter((k) => !k.startsWith("tm-zone-"))
-    .sort();
-  const results = allKeys.filter((k) =>
-    ("--" + k).includes(term.trim().toLowerCase()),
-  );
-  function exportPanel(next: string) {
-    setPanel(next);
-    setExportOpen(true);
-  }
+
+  const StudioThemeIcon =
+    studioThemePref === "dark"
+      ? Moon
+      : studioThemePref === "match"
+        ? Monitor
+        : Sun;
+
   return (
     <div
       className={
@@ -904,124 +864,239 @@ function Studio() {
       }
     >
       <header className="top">
-        <div className="brand">
-          <svg
-            width="26"
-            height="26"
-            viewBox="0 0 26 26"
-            fill="none"
-            aria-hidden="true"
+        <div className="top-left">
+          <div className="brand">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 26 26"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path d="M2 5 13 1l11 4-11 5Z" fill="var(--studio-brand-top)" />
+              <path
+                d="m2 9 11 5 11-5v5l-11 5-11-5Z"
+                fill="var(--studio-brand-mid)"
+              />
+              <path
+                d="m2 17 11 5 11-5v4l-11 5-11-5Z"
+                fill="var(--studio-brand-bot)"
+              />
+            </svg>
+            <strong>Themattic</strong>
+          </div>
+          <Picker
+            label="Theme"
+            value={name}
+            onChange={changeTheme}
+            className="themePick"
+            items={themeChoices}
           >
-            <path d="M2 5 13 1l11 4-11 5Z" fill="#c5caff" />
-            <path d="m2 9 11 5 11-5v5l-11 5-11-5Z" fill="#959eff" />
-            <path d="m2 17 11 5 11-5v4l-11 5-11-5Z" fill="#606ae2" />
-          </svg>
-          <strong>Themattic</strong>
+            <i
+              aria-hidden="true"
+              data-edited={count > 0 || undefined}
+              style={{ background: actual.primary }}
+            />
+          </Picker>
+          <Toggle
+            size="sm"
+            className="themes-toggle"
+            aria-label="Browse themes"
+            title="Browse all themes"
+            pressed={browsing}
+            onPressedChange={(open) => navigate(open ? "Themes" : route)}
+          >
+            <LayoutGrid aria-hidden="true" />
+            <span className="themes-label">Themes</span>
+          </Toggle>
+          <ToggleGroup
+            size="sm"
+            className="mode"
+            aria-label="Color mode"
+            value={[mode]}
+            onValueChange={([next]) => {
+              if (next === "light" || next === "dark")
+                setDraft({ ...draft, mode: next });
+            }}
+          >
+            {modes.map((m) => (
+              <ToggleGroupItem
+                key={m}
+                value={m}
+                title={m === "light" ? "Light preview" : "Dark preview"}
+                aria-label={m}
+              >
+                {m === "light" ? <Sun /> : <Moon />}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         </div>
-        <Picker
-          label="Theme"
-          value={name}
-          onChange={change}
-          className="themePick"
-          items={choices([
-            ...(custom || historyByTheme.current.has("Imported")
-              ? ["Imported"]
-              : []),
-            ...originals,
-            ...featured,
-          ])}
-        >
-          <i
-            aria-hidden
-            data-edited={count > 0 || undefined}
-            style={{ background: actual.primary }}
+
+        <div className="top-right">
+          <div className="history-tools">
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              className="icon"
+              aria-label="Undo"
+              title="Undo (⌘Z)"
+              onClick={undo}
+              disabled={!undo}
+            >
+              <Undo2 />
+            </Button>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              className="icon"
+              aria-label="Redo"
+              title="Redo (⇧⌘Z)"
+              onClick={redo}
+              disabled={!redo}
+            >
+              <Redo2 />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="reset-btn"
+              disabled={!count}
+              title="Reset edits"
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  edits: empty(),
+                  palette: "",
+                  recipes: undefined,
+                })
+              }
+            >
+              <RotateCcw data-icon="inline-start" />
+              <span className="reset-label">Reset</span>
+              {count > 0 && <span className="edit-pill">{count}</span>}
+            </Button>
+          </div>
+
+          <span className="header-sep" aria-hidden="true" />
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="icon"
+                  aria-label="Studio theme"
+                  title={
+                    "Studio theme: " +
+                    (studioThemePref === "match"
+                      ? "Match preview"
+                      : studioThemePref === "dark"
+                        ? "Dark"
+                        : "Light")
+                  }
+                />
+              }
+            >
+              <StudioThemeIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Studio theme</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={studioThemePref}
+                  onValueChange={(next) => {
+                    if (
+                      next === "light" ||
+                      next === "dark" ||
+                      next === "match"
+                    ) {
+                      setStudioThemePref(next);
+                    }
+                  }}
+                >
+                  <DropdownMenuRadioItem value="light" closeOnClick>
+                    Light
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="dark" closeOnClick>
+                    Dark
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="match" closeOnClick>
+                    Match preview
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="icon"
+            aria-label="Import theme CSS"
+            title="Import a CSS theme or Themattic JSON project"
+            onClick={() => file.current?.click()}
+          >
+            <FileUp />
+          </Button>
+          <Input
+            hidden
+            className="hidden"
+            aria-label="Theme CSS file"
+            ref={file}
+            type="file"
+            accept=".css,.json"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              e.target.value = "";
+              try {
+                const text = await f.text();
+                const incoming: Draft = f.name.toLowerCase().endsWith(".json")
+                  ? importProject(text)
+                  : {
+                      name: "Imported",
+                      mode,
+                      edits: empty(),
+                      palette: "",
+                      custom: fromCss(text),
+                    };
+                historyByTheme.current.set(name, draft);
+                setDraft(incoming);
+                compare(false);
+                warn("");
+              } catch (err) {
+                warn(String(err));
+              }
+            }}
           />
-        </Picker>
-        <ToggleGroup
-          size="sm"
-          className="mode"
-          aria-label="Color mode"
-          value={[mode]}
-          onValueChange={([next]) => {
-            if (next === "light" || next === "dark")
-              setDraft({ ...draft, mode: next });
-          }}
-        >
-          {modes.map((m) => (
-            <ToggleGroupItem key={m} value={m} title={m} aria-label={m}>
-              {m === "light" ? <Sun /> : <Moon />}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <div className="spacer" />
-        <a
-          className={cn(
-            buttonVariants({ variant: "ghost", size: "sm" }),
-            "standalone",
-          )}
-          title="Open standalone Linear example"
-          href={"/consumer.html?" + mode}
-          target="_blank"
-          rel="noopener"
-        >
-          Linear standalone <ArrowUpRight data-icon="inline-end" />
-        </a>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="icon"
-          aria-label="Import theme CSS"
-          title="Import a CSS theme or Themattic JSON project"
-          onClick={() => file.current?.click()}
-        >
-          <FileUp />
-        </Button>
-        <Input
-          hidden
-          className="hidden"
-          aria-label="Theme CSS file"
-          ref={file}
-          type="file"
-          accept=".css,.json"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            e.target.value = "";
-            try {
-              const text = await f.text();
-              const incoming: Draft = f.name.toLowerCase().endsWith(".json")
-                ? importProject(text)
-                : {
-                    name: "Imported",
-                    mode,
-                    edits: empty(),
-                    palette: "",
-                    custom: fromCss(text),
-                  };
-              historyByTheme.current.set(name, draft);
-              setDraft(incoming);
-              compare(false);
-              warn("");
-            } catch (err) {
-              warn(String(err));
-            }
-          }}
-        />
-        <Button className="cta" onClick={() => exportPanel("CSS")}>
-          <CodeXml data-icon="inline-start" /> Export
-        </Button>
-        <Toggle
-          size="sm"
-          className="icon"
-          aria-label="Toggle inspector"
-          title="Toggle inspector"
-          disabled={browsing}
-          pressed={!hidden && !browsing}
-          onPressedChange={(visible) => hide(!visible)}
-        >
-          <PanelRight />
-        </Toggle>
+          <Button
+            size="sm"
+            className="cta"
+            aria-label="Export"
+            title="Export"
+            onClick={() => {
+              setExportPanelTab("CSS");
+              setExportOpen(true);
+            }}
+          >
+            <CodeXml data-icon="inline-start" />
+            <span className="cta-label">Export</span>
+          </Button>
+          <Toggle
+            size="sm"
+            className="icon"
+            aria-label="Toggle inspector"
+            title="Toggle inspector"
+            disabled={browsing}
+            pressed={!hidden && !browsing}
+            onPressedChange={(visible) => hide(!visible)}
+          >
+            <PanelRight />
+          </Toggle>
+        </div>
       </header>
+
       <PreviewStage
         navigation={
           <DemoNavigation
@@ -1031,9 +1106,17 @@ function Studio() {
         }
         expanded={expanded}
         enlarge={enlarge}
+        inspecting={inspecting}
+        onToggleInspect={setInspecting}
+        canInspect={!browsing}
         notice={
           error && (
-            <Button variant="ghost" onClick={() => warn("")}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="studio-notice"
+              onClick={() => warn("")}
+            >
               {error} ×
             </Button>
           )
@@ -1043,7 +1126,7 @@ function Studio() {
             <Collection
               mode={mode}
               current={name}
-              onPick={change}
+              onPick={changeTheme}
               originals={originals}
               page={page}
             />
@@ -1056,6 +1139,7 @@ function Studio() {
           ref={frame}
           onLoad={(event) => {
             apply();
+            setLoadTick((n) => n + 1);
             if (page === "Colors")
               mount(
                 event.currentTarget.contentDocument?.getElementById("root") ??
@@ -1072,7 +1156,7 @@ function Studio() {
               plan={plans[mode]}
               initial={seeds[mode]}
               selection={selection}
-              select={inspect}
+              select={inspectColor}
               original={original}
               compare={compare}
               enabled={enabled}
@@ -1086,48 +1170,33 @@ function Studio() {
             host,
           )}
       </PreviewStage>
-      <aside>
+
+      <aside aria-label="Theme inspector">
         <div className="inspector">
-          <SlidersHorizontal />
-          <b>Tokens</b>
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label="Undo"
-            title="Undo (⌘Z)"
-            onClick={undo}
-            disabled={!undo}
-          >
-            <Undo2 />
-          </Button>
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label="Redo"
-            title="Redo (⇧⌘Z)"
-            onClick={redo}
-            disabled={!redo}
-          >
-            <Redo2 />
-          </Button>
-          <div className="spacer" />
-          <Button
-            variant="ghost"
+          <Segments
+            label="Inspector tabs"
+            items={["Foundations", "Components"]}
+            value={inspectorTab === "foundations" ? "Foundations" : "Components"}
+            onChange={(next) => {
+              closeSearch();
+              setInspectorTab(
+                next === "Foundations" ? "foundations" : "components",
+              );
+            }}
+          />
+          <Toggle
             size="sm"
-            disabled={!count}
-            title="Reset edits"
-            onClick={() =>
-              setDraft({
-                ...draft,
-                edits: empty(),
-                palette: "",
-                recipes: undefined,
-              })
-            }
+            className="icon search-toggle"
+            aria-label="Find a token"
+            title="Find a token (⌘K)"
+            pressed={searchOpen}
+            onPressedChange={(next) => {
+              if (next) setSearchOpen(true);
+              else closeSearch();
+            }}
           >
-            <RotateCcw data-icon="inline-start" /> Reset
-            {count ? " " + count : ""}
-          </Button>
+            <Search />
+          </Toggle>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -1139,890 +1208,89 @@ function Studio() {
             <X />
           </Button>
         </div>
+
         <div className="scroll">
-          <InputGroup className="find">
-            <InputGroupInput
-              placeholder="Find a token…"
-              aria-label="Find a token"
-              value={term}
-              onChange={(e) => search(e.target.value)}
+          {searchOpen ? (
+            <SearchPanel
+              helpers={helpers}
+              allKeys={allKeys}
+              modifiedKeys={modifiedKeys}
+              term={term}
+              onTermChange={search}
+              modifiedOnly={modifiedOnly}
+              onModifiedOnlyChange={setModifiedOnly}
+              onClose={closeSearch}
             />
-            <InputGroupAddon>
-              <Search />
-            </InputGroupAddon>
-            {term && (
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton
-                  size="icon-xs"
-                  aria-label="Clear token search"
-                  onClick={() => search("")}
-                >
-                  <X />
-                </InputGroupButton>
-              </InputGroupAddon>
-            )}
-          </InputGroup>
-          {term ? (
-            <div className="fields raw">
-              {results.length
-                ? results.map((k) => field("--" + k, k, "", "text"))
-                : "No matching tokens"}
-            </div>
+          ) : inspectorTab === "foundations" ? (
+            <FoundationsTab
+              helpers={helpers}
+              section={foundationSection}
+              setSection={setFoundationSection}
+              themeName={name}
+              palette={draft.palette || ""}
+              paletteNames={paletteNames}
+              onPaletteChange={(palette) => setDraft({ ...draft, palette })}
+              paletteScore={paletteScore}
+              enabled={enabled}
+              plan={plans[mode]}
+              initialPlan={seeds[mode]}
+              otherPlan={plans[otherMode]}
+              onColorChange={(plan) => colorChange({ [mode]: plan })}
+              onUpdateOther={(plan) => colorChange({ [otherMode]: plan })}
+              onToggleContextual={(nextEnabled) =>
+                colorChange({ enabled: nextEnabled })
+              }
+              selection={selection}
+              onSelectColor={(zone, key) => choose({ zone, key })}
+              page={page}
+              onCompareSurfaces={() => navigate("Colors")}
+              links={draft.links ?? {}}
+              onLinkChange={(group, value) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  links: { ...prev.links, [group]: value },
+                }))
+              }
+              typefaces={typefaces}
+              autoScrollMaterials={openMaterials}
+            />
           ) : (
-            <>
-              {group(
-                "Controls",
-                <>
-                  <div
-                    onFocusCapture={() => indicate("tm-control-scale")}
-                    onPointerDownCapture={() => indicate("tm-control-scale")}
-                  >
-                    <Percent control {...sizing} />
-                  </div>
-                  <p className="scale-tip">
-                    Scales heights from Spacing Y. Fixed heights stay pinned. At
-                    small sizes, check that text and icons still fit.
-                  </p>
-                  <Segments
-                    label="Component scope"
-                    items={["Family", "Button", "Input", "Select"]}
-                    value={scope}
-                    onChange={(k) => {
-                      setScope(k);
-                      selectSize("default");
-                    }}
-                  />
-                  {available.length > 1 && (
-                    <Segments
-                      label="Size"
-                      items={available}
-                      value={size}
-                      onChange={selectSize}
-                    />
-                  )}
-                  {field(
-                    "Height",
-                    height,
-                    actual["tm-control-height" + unit] ??
-                      (unit
-                        ? "var(--tm-control-height" + unit + ")"
-                        : (actual["tm-" + part + "-base-height"] ??
-                          "var(--tm-control-base-height)")),
-                  )}
-                  {field("Radius", corner, cornerFallback, "length", 32)}
-                  {field(
-                    scope === "Family"
-                      ? "Action padding"
-                      : scope === "Select"
-                        ? "Left padding"
-                        : "Padding",
-                    padding,
-                    padFallback,
-                    "length",
-                    40,
-                  )}
-                  {scope === "Select" &&
-                    field(
-                      "Right padding",
-                      endPadding,
-                      actual["tm-select-padding-end"] ||
-                        "calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 2)",
-                      "length",
-                      40,
-                    )}
-                  {scope === "Family" &&
-                    field(
-                      "Field padding",
-                      "tm-field-padding",
-                      "var(--tm-field-padding)",
-                      "length",
-                      40,
-                    )}
-                  {scope === "Input" &&
-                    field(
-                      "Addon gap",
-                      "tm-input-gap",
-                      "calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * 1.5)",
-                      "length",
-                      24,
-                    )}
-                  <small className="hint">
-                    {scope === "Family"
-                      ? "Radius and field padding apply to all sizes."
-                      : scope === "Input"
-                        ? "Also used by textareas and input groups."
-                        : size === "default"
-                          ? "Each size has its own height. Other sizes inherit radius and padding unless overridden."
-                          : "Only " + size + " · ↗ follows the theme"}
-                  </small>
-                  <code className="hint">
-                    --
-                    {([
-                      "tm-control-scale",
-                      corner,
-                      padding,
-                      endPadding,
-                      scope === "Family" ? "tm-field-padding" : "",
-                      scope === "Input" ? "tm-input-gap" : "",
-                    ].includes(activeToken) &&
-                      activeToken) ||
-                      height}
-                  </code>
-                </>,
-              )}
-              {group(
-                "Global scale",
-                <>
-                  <Percent {...sizing} />
-                  <Spacing
-                    key={name}
-                    {...sizing}
-                    links={draft.links ?? {}}
-                    link={(group, value) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        links: { ...prev.links, [group]: value },
-                      }))
-                    }
-                  />
-                  {field("Radius", "radius", "0.625rem", "length", 32)}
-                  <small className="hint">
-                    Radius links preset corners to the scale. Component edits
-                    take priority. Reset restores the preset shapes.
-                  </small>
-                </>,
-              )}
-              {group(
-                "Colors & hover",
-                <>
-                  <div className="font">
-                    <Label htmlFor="palette-choice">Palette</Label>
-                    <Picker
-                      id="palette-choice"
-                      label="Palette"
-                      value={draft.palette || ""}
-                      items={[
-                        { value: "", label: "From theme" },
-                        ...choices(Object.keys(palettes)),
-                      ]}
-                      onChange={(palette) => setDraft({ ...draft, palette })}
-                    />
-                  </div>
-                  {paletteScore !== undefined && paletteScore < 4.5 && (
-                    <small role="status" className="hint">
-                      Primary text on primary is {paletteScore.toFixed(2)}:1 in
-                      this palette. Adjust either color below to reach 4.5:1.
-                    </small>
-                  )}
-                  <ColorPanel
-                    edits={edits[mode]}
-                    material={Object.entries(actual).some(
-                      ([k, v]) =>
-                        (k.endsWith("-image") && v !== "none") ||
-                        (isGlassTint(k) && parseFloat(v) < 100),
-                    )}
-                    enabled={enabled}
-                    plan={plans[mode]}
-                    other={plans[otherMode]}
-                    updateOther={(plan) => colorChange({ [otherMode]: plan })}
-                    initial={seeds[mode]}
-                    mode={mode}
-                    onEnabled={(enabled) => colorChange({ enabled })}
-                    selection={selection}
-                    select={(zone, key) => choose({ zone, key })}
-                    onChange={(plan) => colorChange({ [mode]: plan })}
-                  />
-                  {page !== "Colors" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => navigate("Colors")}
-                    >
-                      Compare surfaces
-                    </Button>
-                  )}
-                  <b>Direct overrides · {mode}</b>
-                  <p>
-                    These take priority over generated colors. Reset a value to
-                    restore its link.
-                  </p>
-                  {field("Primary", "primary", "", "color")}
-                  {field("Text on primary", "primary-foreground", "", "color")}
-                  {field(
-                    "Action hover",
-                    "tm-action-primary-hover",
-                    actual["tm-zone-page-action-hover"] || actual.primary,
-                    "color",
-                  )}
-                  {field(
-                    "Button hover",
-                    "tm-button-primary-hover",
-                    actual["tm-action-primary-hover"] ||
-                      actual["tm-zone-page-action-hover"] ||
-                      actual.primary,
-                    "color",
-                  )}
-                  {field(
-                    "Neutral hover",
-                    "tm-action-neutral-hover",
-                    actual["tm-zone-page-hover"] || actual.muted,
-                    "color",
-                  )}
-                  {field("Secondary", "secondary", "", "color")}
-                  {field(
-                    "Secondary hover",
-                    "tm-action-secondary-hover",
-                    actual["tm-zone-page-hover"] || actual.secondary,
-                    "color",
-                  )}
-                  {field("Accent surface", "accent", "", "color")}
-                  {field("Background", "background", "", "color")}
-                  {field("Foreground", "foreground", "", "color")}
-                </>,
-              )}
-              {group(
-                "Typography",
-                <>
-                  <div className="font">
-                    <Label htmlFor="font-choice">Font</Label>
-                    <Picker
-                      id="font-choice"
-                      label="Font"
-                      value={actual["font-sans"] || "system-ui"}
-                      items={fontChoices([
-                        actual["font-sans"] || "system-ui",
-                        ...typefaces,
-                        '"Inter Variable", sans-serif',
-                        '"Geist Variable", sans-serif',
-                        '"Source Serif 4 Variable", serif',
-                        '"JetBrains Mono Variable", monospace',
-                        "system-ui",
-                      ])}
-                      onChange={(font) => edit("font-sans", font)}
-                    />
-                  </div>
-                  <div className="font">
-                    <Label htmlFor="heading-choice">Heading font</Label>
-                    <Picker
-                      id="heading-choice"
-                      label="Heading font"
-                      value={actual["tm-heading-font"] || "var(--font-sans)"}
-                      items={fontChoices([
-                        actual["tm-heading-font"] || "var(--font-sans)",
-                        "var(--font-sans)",
-                        "var(--font-serif)",
-                        "var(--font-mono)",
-                        ...typefaces,
-                      ])}
-                      onChange={(v) => edit("tm-heading-font", v)}
-                    />
-                  </div>
-                  {field(
-                    "Heading size",
-                    "tm-heading-size",
-                    "1.55rem",
-                    "length",
-                    72,
-                  )}
-                  {field("Actions", "tm-action-size", "", "length", 24)}
-                  {field(
-                    "Button only",
-                    "tm-button-size",
-                    actual["tm-action-size"],
-                    "length",
-                    24,
-                  )}
-                  <small className="hint">
-                    Button only applies to every button size unless that size
-                    has its own override.
-                  </small>
-                  {field("Weight", "tm-action-weight", "", "text")}
-                  {field("Line height", "tm-action-leading", "", "text")}
-                  {field("Fields", "tm-field-size", "", "length", 24)}
-                  {field("Labels", "tm-label-size", "var(--text-sm)", "text")}
-                  {field(
-                    "Card titles",
-                    "tm-title-size",
-                    "var(--text-base)",
-                    "text",
-                  )}
-                  {field("Tracking", "tm-action-tracking", "normal", "text")}
-                </>,
-              )}
-              {group(
-                "Surfaces",
-                <>
-                  <ShadowEditor
-                    key={name}
-                    tokens={actual}
-                    mode={mode}
-                    edit={edit}
-                    reset={reset}
-                  />
-                  {field("Card fill", "tm-card-fill", actual.card, "color")}
-                  {field("Corners", "tm-card-radius", "", "length", 40)}
-                  {field(
-                    "Spacing",
-                    "tm-card-space",
-                    "calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * var(--tm-card-steps,4))",
-                    "length",
-                    40,
-                  )}
-                  {field(
-                    "Small card",
-                    "tm-card-space-sm",
-                    "calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * var(--tm-card-steps-sm,3))",
-                    "length",
-                    40,
-                  )}
-                  {field("Edge width", "tm-card-width", "1px", "length", 5)}
-                  {field(
-                    "Edge color",
-                    "tm-card-border",
-                    actual.border,
-                    "color",
-                  )}
-                  {field(
-                    "Menu radius",
-                    "tm-menu-radius",
-                    actual.radius || "var(--radius)",
-                    "length",
-                    36,
-                  )}
-                  {field(
-                    "Dialog radius",
-                    "tm-dialog-radius",
-                    "var(--radius-xl)",
-                    "length",
-                    36,
-                  )}
-                </>,
-              )}
-              {group(
-                "Materials",
-                <>
-                  <MaterialPaint
-                    key={name + mode}
-                    target={paint}
-                    choose={setPaint}
-                    mode={mode}
-                    write={write}
-                    tokens={actual}
-                    preset={
-                      (mode === "dark" ? base.dark[paint.key] : undefined) ??
-                      base.light[paint.key]
-                    }
-                    edit={edit}
-                    reset={reset(paint.key)}
-                  />
-                  {paint.key === "tm-frame-image" && !frameEnabled && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        allFramesOff
-                          ? open("Finish")
-                          : edit("tm-finish-frame", "block")
-                      }
-                    >
-                      {allFramesOff
-                        ? "Edit frame overrides"
-                        : "Enable inset frame"}
-                    </Button>
-                  )}
-                  {paint.key === "tm-title-rule-image" &&
-                    field(
-                      "Title rule",
-                      "tm-title-rule-height",
-                      "0px",
-                      "length",
-                      24,
-                    )}
-                  {paint.key === "tm-switch-image" && (
-                    <>
-                      {field(
-                        "On fill",
-                        "tm-switch-on-fill",
-                        "var(--primary)",
-                        "color",
-                      )}
-                      {field(
-                        "Off fill",
-                        "tm-switch-off-fill",
-                        "var(--input)",
-                        "color",
-                      )}
-                      {field(
-                        "Thumb fill",
-                        "tm-thumb-fill",
-                        "var(--background)",
-                        "color",
-                      )}
-                    </>
-                  )}
-                  <small className="hint">
-                    Edit a layer to customize this target in {mode} mode. Off
-                    hides the paint. Inherit follows the parent.
-                  </small>
-                  {!localGlass && <b>Shared glass settings</b>}
-                  {localGlass ? (
-                    <div className="material-filter">
-                      {finishChoice(
-                        paint.label + " glass",
-                        localGlass.prefix + "filter",
-                        {
-                          Inherit: "initial",
-                          Off: "none",
-                          Frosted: localGlass.frost,
-                        },
-                        "initial",
-                      )}
-                      {actual[localGlass.prefix + "filter"]?.includes(
-                        "var(--" + localGlass.prefix + "blur",
-                      ) &&
-                        field(
-                          paint.label + " blur",
-                          localGlass.prefix + "blur",
-                          actual[localGlass.base + "blur"] ?? "13px",
-                          "length",
-                          40,
-                        )}
-                      {field(
-                        paint.label + " tint",
-                        localGlass.prefix + "opacity",
-                        actual[localGlass.base + "opacity"] ?? "100%",
-                        "length",
-                        100,
-                      )}
-                      <small className="hint">
-                        Glass follows{" "}
-                        {localGlass.base === "tm-finish-"
-                          ? "Finish"
-                          : localGlass.base === "tm-surface-"
-                            ? "Panel glass"
-                            : "Control glass"}
-                        . Choose Frosted to adjust the blur here.
-                      </small>
-                    </div>
-                  ) : (
-                    (["surface", "control"] as const).map((part) => {
-                      const title = part === "surface" ? "Panel" : "Control";
-                      const prefix = "tm-" + part + "-";
-                      const filter = actual[prefix + "filter"];
-                      return (
-                        <div key={part} className="material-filter">
-                          {finishChoice(title + " glass", prefix + "filter", {
-                            Off: "none",
-                            Frosted: frost[part],
-                          })}
-                          {filter?.includes("var(--" + prefix + "blur") &&
-                            field(
-                              title + " blur",
-                              prefix + "blur",
-                              "13px",
-                              "length",
-                              40,
-                            )}
-                          {field(
-                            title + " tint",
-                            prefix + "opacity",
-                            "100%",
-                            "length",
-                            100,
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                  {!localGlass && (
-                    <small className="hint">
-                      Lower the tint to reveal the backdrop. Menus and segmented
-                      choices follow Finish by default.
-                    </small>
-                  )}
-                </>,
-              )}
-              {group(
-                "Finish",
-                <>
-                  <small className="hint">
-                    Menus and segmented choices share this backdrop. Lower Tint
-                    opacity below 100% to see the blur behind a solid fill.
-                  </small>
-                  {finishChoice("Backdrop", "tm-finish-filter", {
-                    Off: "none",
-                    Frosted: glass,
-                  })}
-                  {actual["tm-finish-filter"] &&
-                    actual["tm-finish-filter"] !== "none" &&
-                    field("Blur", "tm-finish-blur", "13px", "length", 32)}
-                  {field(
-                    "Tint opacity",
-                    "tm-finish-opacity",
-                    "100%",
-                    "length",
-                    100,
-                  )}
-                  {field(
-                    "Group tint",
-                    "tm-segment-fill",
-                    "transparent",
-                    "color",
-                  )}
-                  {field(
-                    "Group inset",
-                    "tm-segment-padding",
-                    "0px",
-                    "length",
-                    12,
-                  )}
-                  {field("Button gap", "tm-segment-gap", "0px", "length", 12)}
-                  <div className="line">
-                    <Label htmlFor="selection-scope">Selection scope</Label>
-                    <Picker
-                      id="selection-scope"
-                      label="Selection scope"
-                      value={segmentScope}
-                      items={[
-                        { value: "", label: "All three" },
-                        { value: "button-", label: "ButtonGroup" },
-                        { value: "toggle-", label: "ToggleGroup" },
-                        { value: "tab-", label: "Tabs" },
-                      ]}
-                      onChange={setSegmentScope}
-                    />
-                  </div>
-                  {field(
-                    "Selected fill",
-                    "tm-segment-" + segmentScope + "active-fill",
-                    (segmentScope && actual["tm-segment-active-fill"]) ||
-                      actual["tm-button-secondary-pressed-fill"] ||
-                      "var(--primary)",
-                    "color",
-                  )}
-                  {field(
-                    "Selected text",
-                    "tm-segment-" + segmentScope + "active-foreground",
-                    (segmentScope && actual["tm-segment-active-foreground"]) ||
-                      actual["tm-button-secondary-pressed-foreground"] ||
-                      "var(--primary-foreground)",
-                    "color",
-                  )}
-                  {field("Key cut", "tm-segment-cut", "0px", "length", 10)}
-                  {field(
-                    "Highlight",
-                    "tm-glint-color",
-                    "var(--chart-2)",
-                    "color",
-                  )}
-                  <small className="hint">
-                    Frames and edges sit above the surface. Shadows stay
-                    independent.
-                  </small>
-                  {finishChoice("Inset frame", "tm-finish-frame", {
-                    Off: "none",
-                    On: "block",
-                  })}
-                  {frameEnabled && (
-                    <>
-                      {finishChoice(
-                        "Frame shape",
-                        "tm-frame-shape",
-                        {
-                          Auto: "auto",
-                          Square: "square",
-                          Rounded: "rounded",
-                          Cut: "cut",
-                        },
-                        frameShape,
-                      )}
-                      {frameShape === "auto" && (
-                        <small className="hint">
-                          Follows each panel’s radius minus the inset.
-                        </small>
-                      )}
-                      {frameShape === "rounded" &&
-                        field(
-                          "Frame radius",
-                          "tm-frame-radius",
-                          actual.radius ?? "0px",
-                          "length",
-                          48,
-                        )}
-                      {frameShape === "cut" &&
-                        field(
-                          "Corner cut",
-                          "tm-finish-cut",
-                          actual["tm-finish-inset"] ?? "6px",
-                          "length",
-                          32,
-                        )}
-                      {field("Inset", "tm-finish-inset", "6px", "length", 24)}
-                      {field("Stroke", "tm-finish-width", "1px", "length", 8)}
-                      {!gradientFrame &&
-                        finishChoice(
-                          "Stroke style",
-                          "tm-frame-style",
-                          {
-                            Solid: "solid",
-                            Dashed: "dashed",
-                            Dotted: "dotted",
-                            Double: "double",
-                          },
-                          "solid",
-                        )}
-                      {!gradientFrame &&
-                        field(
-                          "Frame color",
-                          "tm-frame-color",
-                          actual["tm-finish-color"] ?? "var(--primary)",
-                          "color",
-                        )}
-                      {field(
-                        "Opacity",
-                        "tm-frame-opacity",
-                        "100%",
-                        "length",
-                        100,
-                      )}
-                      {gradientFrame && (
-                        <small className="hint">
-                          The gradient paints a continuous line. Turn it off to
-                          use a stroke style.
-                        </small>
-                      )}
-                      {paintLink("tm-frame-image", "Frame gradient")}
-                    </>
-                  )}
-                  {finishChoice(
-                    "Card frame",
-                    "tm-card-frame",
-                    { Inherit: "initial", On: "block", Off: "none" },
-                    "initial",
-                  )}
-                  {finishChoice(
-                    "Dialog frame",
-                    "tm-dialog-frame",
-                    { Inherit: "initial", On: "block", Off: "none" },
-                    "initial",
-                  )}
-                  {finishChoice(
-                    "Card edge",
-                    "tm-card-rule",
-                    {
-                      Off: "0px",
-                      Top: "3px 0 0",
-                      Left: "0 0 0 3px",
-                      Bottom: "0 0 3px",
-                    },
-                    "0px",
-                  )}
-                  {finishChoice(
-                    "Dialog edge",
-                    "tm-dialog-rule",
-                    {
-                      Off: "0px",
-                      Top: "4px 0 0",
-                      Left: "0 0 0 4px",
-                      Bottom: "0 0 4px",
-                    },
-                    "0px",
-                  )}
-                  {field(
-                    "Line color",
-                    "tm-finish-color",
-                    "var(--primary)",
-                    "color",
-                  )}
-                  {field(
-                    "Title rule",
-                    "tm-title-rule-height",
-                    "0px",
-                    "length",
-                    24,
-                  )}
-                  {paintLink("tm-title-rule-image", "Title gradient")}
-                  <small className="hint">
-                    Patterns follow the palette. View the header and chart
-                    together in Overview.
-                  </small>
-                  {finishChoice("Page texture", "tm-page-image", {
-                    Off: "none",
-                    Dots: dots,
-                  })}
-                  {actual["tm-page-image"] &&
-                    actual["tm-page-image"] !== "none" &&
-                    field("Repeat", "tm-page-period", "auto", "length", 64)}
-                  {paintLink("tm-page-image", "Texture layers")}
-                  {finishChoice("Action art", "tm-action-image", {
-                    Off: "none",
-                    Arc: arc,
-                  })}
-                  {paintLink("tm-action-image", "Action layers")}
-                  {actual["tm-action-image"] &&
-                    actual["tm-action-image"] !== "none" && (
-                      <>
-                        {field(
-                          "Art height",
-                          "tm-action-height",
-                          "100%",
-                          "length",
-                          240,
-                        )}
-                        {paintLink("tm-action-mask-image", "Action mask")}
-                      </>
-                    )}
-                  {finishChoice(
-                    "Chart bars",
-                    "tm-chart-image",
-                    {
-                      Solid: "linear-gradient(var(--primary),var(--primary))",
-                      Segments: bars,
-                      Gradient: gradientBars,
-                    },
-                    "linear-gradient(var(--primary),var(--primary))",
-                  )}
-                  {paintLink("tm-chart-image", "Chart layers")}
-                </>,
-              )}
-              {group(
-                "Focus",
-                <>
-                  {field("Ring color", "ring", "", "color")}
-                  {field("Width", "tm-focus-width", "", "length", 8)}
-                  {field("Opacity", "tm-focus-opacity", "", "length", 100)}
-                  <p>Press Tab in the preview to inspect keyboard focus.</p>
-                </>,
-              )}
-            </>
+            <ComponentsTab
+              helpers={helpers}
+              themeName={name}
+              family={componentFamily}
+              setFamily={setComponentFamily}
+              buttonSize={buttonSize}
+              setButtonSize={setButtonSize}
+              inputKind={inputKind}
+              setInputKind={setInputKind}
+              selectSize={selectSize}
+              setSelectSize={setSelectSize}
+              cardsShadowOpen={cardsShadowOpen}
+              setCardsShadowOpen={setCardsShadowOpen}
+            />
           )}
         </div>
-        <Button
-          variant="ghost"
-          className="install"
-          onClick={() => exportPanel("Class diff")}
-        >
-          <CodeXml data-icon="inline-start" /> Compare stock classes{" "}
-          <ChevronRight data-icon="inline-end" />
-        </Button>
-        <Button
-          variant="ghost"
-          className="install"
-          onClick={() => exportPanel("Install")}
-        >
-          <Layers data-icon="inline-start" /> Install in an app{" "}
-          <ChevronRight data-icon="inline-end" />
-        </Button>
       </aside>
-      <Dialog open={exportOpen} onOpenChange={setExportOpen}>
-        <DialogContent className="export-panel">
-          <DialogHeader>
-            <DialogTitle>Use this theme</DialogTitle>
-            <DialogDescription className="sr-only">
-              Export CSS, inspect class changes or install the theme.
-            </DialogDescription>
-          </DialogHeader>
-          <Segments
-            label="Theme tools"
-            items={["CSS", "Files", "Class diff", "Install", "Coverage"]}
-            value={panel}
-            onChange={setPanel}
-          />
-          {panel === "CSS" ? (
-            <>
-              <p>Both modes · CSS variables only</p>
-              <pre>{sheet}</pre>
-              <DialogFooter>
-                <Button
-                  variant="outline"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(sheet);
-                      copy(true);
-                      setTimeout(() => copy(false), 1500);
-                    } catch {
-                      warn("Select the CSS to copy manually.");
-                    }
-                  }}
-                >
-                  {copied ? (
-                    <Check data-icon="inline-start" />
-                  ) : (
-                    <Copy data-icon="inline-start" />
-                  )}
-                  {copied ? "Copied" : "Copy CSS"}
-                </Button>
-                <a
-                  className={buttonVariants()}
-                  href={
-                    "data:text/css;charset=utf-8," + encodeURIComponent(sheet)
-                  }
-                  download="theme.css"
-                >
-                  <Download data-icon="inline-start" /> theme.css
-                </a>
-              </DialogFooter>
-            </>
-          ) : panel === "Files" ? (
-            <ColorFiles
-              theme={t}
-              plans={enabled ? plans : null}
-              selected={selection.zone}
-              project={project(draft)}
-              overrides={modes.some((m) =>
-                Object.keys(edits[m]).some(isColorToken),
-              )}
-            />
-          ) : panel === "Class diff" ? (
-            <Changes />
-          ) : panel === "Install" ? (
-            <>
-              <p>
-                Use a separate stock/ folder for the supported shadcn Base Nova
-                files. Keep the existing @/components/ui imports. Reserve the
-                output directory for generated files.
-              </p>
-              <pre>{install}</pre>
-              <p>
-                Import these styles in order. Include the generated folder in
-                Tailwind’s sources and load your chosen fonts.
-              </p>
-              <pre>{intro}</pre>
-              <DialogFooter>
-                <a
-                  className={buttonVariants({ variant: "ghost" })}
-                  href={"/consumer.html?" + mode}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Linear example <ArrowUpRight data-icon="inline-end" />
-                </a>
-                <a className={buttonVariants()} href={"/" + download} download>
-                  <Download data-icon="inline-start" /> @themattic/core
-                </a>
-              </DialogFooter>
-            </>
-          ) : (
-            <>
-              <p>
-                58 TSX files · {Object.keys(coverage).length} adapted ·{" "}
-                {Object.values(coverage).reduce((a, b) => a + b, 0)} class lists
-              </p>
-              <p>
-                The presets reproduce selected metrics. Unmanaged details retain
-                the original Base Nova styling. A changed class list stops
-                synchronization before writing.
-              </p>
-              <pre>
-                {Object.entries(coverage)
-                  .map(([k, n]) => k.padEnd(30) + n)
-                  .join("\n")}
-              </pre>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+
+      <ExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        panel={exportPanelTab}
+        onPanelChange={setExportPanelTab}
+        sheet={sheet}
+        theme={t}
+        plans={enabled ? plans : null}
+        selectedZone={selection.zone}
+        projectJson={project(draft)}
+        hasColorOverrides={modes.some((m) =>
+          Object.keys(edits[m]).some(isColorToken),
+        )}
+        mode={mode}
+        onWarn={warn}
+      />
     </div>
   );
 }
+
 createRoot(document.getElementById("root")!).render(<Studio />);

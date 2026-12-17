@@ -10,7 +10,25 @@ const errors = [];
 page.on("pageerror", (err) => errors.push(err.message));
 const button = (name) => page.getByRole("button", { name, exact: true });
 const click = (name) => button(name).click();
-const stack = page.getByLabel("Shadow target", { exact: true });
+const section = (title) =>
+  page
+    .locator("aside .fold")
+    .filter({
+      has: page.locator(".fold-title", {
+        hasText: new RegExp("^" + title + "$"),
+      }),
+    });
+const openSection = async (title) => {
+  const trigger = section(title);
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+};
+const openComponentShadow = async (family, title = "Shadows") => {
+  await click("Components");
+  await page.locator(".component-pill").filter({ hasText: family }).click();
+  await openSection(title);
+};
+const stack = page.locator(".shadow-editor");
 const count = async (n) =>
   assert.equal(await page.locator(".shadow-row").count(), n);
 const entry = (label) => page.getByLabel(label, { exact: true });
@@ -18,11 +36,16 @@ const field = async (label, s) => {
   await entry(label).fill(s);
   await entry(label).press("Enter");
 };
+const openRawCss = async () => {
+  const trigger = page.getByRole("button", { name: /^Advanced · Raw CSS/ });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+};
 const surface = page.frameLocator("iframe").locator("[data-slot=card]").first();
 const shadow = () => surface.evaluate((el) => getComputedStyle(el).boxShadow);
 try {
   await page.goto("http://127.0.0.1:5200/");
-  await click("Surfaces");
+  await openComponentShadow("Cards", "Shadow");
   await stack.waitFor();
   await count(1);
   const original = await shadow();
@@ -49,7 +72,7 @@ try {
   assert.ok(!(await shadow()).includes("-3.5px"));
   await click("dark");
   assert.equal(await shadow(), current);
-  await pick(page, "Shadow target", "Menu");
+  await openComponentShadow("Menus & Dialogs");
   await count(3);
   await pick(page, "Shadow target", "Dialog");
   await count(5);
@@ -61,7 +84,9 @@ try {
   await click("None");
   await click("Layers");
   await count(4);
-  await pick(page, "Shadow target", "Controls");
+  await click("Foundations");
+  await openSection("Materials & Elevation");
+  await pick(page, "Shadow target", "Shared controls");
   await count(1);
   await click("None");
   await count(0);
@@ -75,7 +100,7 @@ try {
   );
   assert.ok(content.toString().includes("--tm-control-shadow: 0 0 #0000;"));
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  await pick(page, "Shadow target", "Card");
+  await openComponentShadow("Cards", "Shadow");
   await page.locator('[title="Reset --tm-card-shadow"]').click();
   assert.equal(await shadow(), original);
   await page.locator("input[type=file]").setInputFiles({
@@ -110,23 +135,27 @@ try {
   );
   await page.goto("http://127.0.0.1:5200/?panel=surfaces#Overview");
   await stack.waitFor();
-  const bounds = await stack.boundingBox();
-  assert.ok(bounds && bounds.y > 50 && bounds.y < 220);
+  assert.equal(await section("Shadow").getAttribute("aria-expanded"), "true");
+  await openComponentShadow("Inputs & Selects");
   await pick(page, "Shadow target", "Fields");
   await click("Layers");
   await field("Layer Blur", "22");
   assert.equal(await entry("Layer Blur").inputValue(), "22");
+  await openComponentShadow("Buttons");
   await pick(page, "Shadow target", "Primary button");
   await click("Layers");
   await field("Layer Blur", "13");
-  await page.getByRole("button", { name: /^CSS · / }).click();
+  await openRawCss();
   await entry("Shadow CSS").fill("inset 0 0 3px #f07");
   await entry("Shadow CSS").blur();
   await count(0);
   assert.equal(await entry("Shadow CSS").inputValue(), "inset 0 0 3px #f07");
+  await openComponentShadow("Inputs & Selects");
   await pick(page, "Shadow target", "Fields");
   assert.equal(await entry("Layer Blur").inputValue(), "22");
+  await openComponentShadow("Buttons");
   await pick(page, "Shadow target", "Primary button");
+  await openRawCss();
   assert.equal(await entry("Shadow CSS").inputValue(), "inset 0 0 3px #f07");
   assert.deepEqual(errors, []);
   console.log(

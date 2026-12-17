@@ -8,6 +8,24 @@ page.setDefaultTimeout(5000);
 const frame = page.frameLocator("iframe");
 const button = (name) => page.getByRole("button", { name, exact: true });
 const click = (name) => button(name).click();
+const openScale = async () => {
+  await click("Foundations");
+  const trigger = page.locator("aside .fold").filter({
+    has: page.locator(".fold-title", { hasText: /^Scale & Radius$/ }),
+  });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+};
+const searchToken = async (token) => {
+  const toggle = button("Find a token");
+  if ((await toggle.getAttribute("aria-pressed")) !== "true")
+    await toggle.click();
+  await page.getByRole("textbox", { name: "Find a token" }).fill(token);
+};
+const closeSearch = async () => {
+  const close = button("Close token search");
+  if (await close.isVisible()) await close.click();
+};
 const errors = [];
 page.on("pageerror", (err) => errors.push(err.message));
 page.on("console", (msg) => {
@@ -77,9 +95,8 @@ try {
     Linear: [6, 24 / 3.5, 8, 32 / 3.5],
   })) {
     await pick(page, "Theme", name);
-    await click("Global scale");
+    await openScale();
     await edit("spacing", "5px");
-    await click("Controls");
     await edit("tm-control-scale", "120");
     for (const [i, size] of sizes.entries()) {
       await bounds(sample(size), "height", steps[i] * 6);
@@ -113,26 +130,29 @@ try {
   );
   // Linear uses a 3.5px step at a 16px root. Percent scale affects rem,
   // explicit heights stay fixed, and a component can shadow a family value.
-  await click("Global scale");
+  await openScale();
   await edit("tm-scale", "125%");
   await bounds(sample("default"), "height", 35);
   await bounds(sample("default"), "fontSize", 15);
-  await click("Controls");
   await edit("tm-control-scale", "120%");
   await bounds(sample("default"), "height", 42);
-  await click("sm");
+  await searchToken("tm-control-height-sm");
   await edit("tm-control-height-sm", "33px");
-  await click("Button");
+  await closeSearch();
+  await click("Components");
+  await click("Buttons");
   await click("sm");
   await edit("tm-button-height-sm", "42px");
+  await openScale();
   await edit("tm-control-scale", "110");
   await bounds(sample("sm"), "height", 42);
   await bounds('[aria-label="Role sm"]', "height", 33);
+  await click("Components");
   await click("Reset --tm-button-height-sm");
   await bounds(sample("sm"), "height", 33);
-  await click("Family");
-  await click("sm");
+  await searchToken("tm-control-height-sm");
   await click("Reset --tm-control-height-sm");
+  await closeSearch();
   await bounds(sample("sm"), "height", 24 * 1.25 * 1.1);
   async function exported() {
     await click("Export");
@@ -167,7 +187,7 @@ try {
   await consumer.close();
   await page.locator('[title="Reset edits"]').click();
   await pick(page, "Theme", "Nova");
-  await click("Global scale");
+  await openScale();
   const advanced = page.getByRole("button", { name: /Spacing overrides/ });
   await advanced.click();
   const toggle = (group) => click("Link " + group + " axes");
@@ -216,7 +236,6 @@ try {
   await bounds(main, "paddingTop", 10);
   await bounds(main, "columnGap", 20);
   await bounds(main, "rowGap", 15);
-  await click("Controls");
   await edit("tm-control-scale", "120");
   await bounds('[data-case="0"]', "height", 48);
   await bounds('[data-case="0"]', "paddingLeft", 7.5);
@@ -230,7 +249,7 @@ try {
     .addStyleTag({ content: "*{transition:none!important}" });
   await bounds(main, "columnGap", 20);
   await bounds('[data-case="0"]', "height", 48);
-  await click("Global scale");
+  await openScale();
   assert.equal(
     await button("Link gap axes").getAttribute("aria-pressed"),
     "false",

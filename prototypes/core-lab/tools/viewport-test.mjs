@@ -137,7 +137,7 @@ try {
   await click("Full screen");
   await check(736, 414);
   await click("Exit full screen");
-  await click("Themes");
+  await click("Browse themes");
   assert.ok(!(await btn("Preview size").isVisible()));
   await click("Overview");
   await check(736, 414);

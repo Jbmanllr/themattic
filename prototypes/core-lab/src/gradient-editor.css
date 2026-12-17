@@ -2,181 +2,224 @@
 .grad-details {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 7px;
   font-size: 12px;
   min-width: 0;
 }
+
 .grad-row {
   display: flex;
   align-items: center;
   gap: 6px;
 }
+
 .grad-row b,
 .grad-row > [data-slot="select-trigger"] {
   margin-right: auto;
 }
+
 .grad-row b {
+  font-size: 11.5px;
   font-weight: 550;
+  color: var(--studio-ink-primary);
 }
+
 .grad-row [data-size="icon-xs"] {
   padding: 3px;
-  color: var(--foreground);
+  color: var(--studio-ink-secondary);
 }
+
+.grad-row [data-size="icon-xs"]:hover {
+  color: var(--studio-ink-primary);
+}
+
 .grad-row [data-size="icon-xs"] svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
+
 .grad-row [data-slot="select-trigger"] {
-  min-width: 106px;
-  padding-inline: 9px;
-  font-size: 12px;
+  min-width: 100px;
+  padding-inline: 8px;
+  font-size: 11.5px;
 }
+
 .grad-row label {
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
+  color: var(--studio-ink-secondary);
 }
+
 .grad-row [data-slot="slider"] {
-  min-width: 35px;
+  min-width: 34px;
   flex: 1;
 }
+
 .grad-row > span {
   font-size: 11px;
-  color: var(--muted-foreground);
+  color: var(--studio-ink-muted);
 }
+
 .grad-row input[data-slot="input"] {
   width: 100%;
   min-width: 0;
-  padding: 4px 6px;
-  font:
-    11px "JetBrains Mono Variable",
-    monospace;
+  height: 25px;
+  padding: 3px 6px;
+  font: 11px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--studio-ink-primary);
   text-overflow: ellipsis;
 }
+
 .grad-row [data-slot="slider"] ~ input,
 .grad-row > span + input,
 .grad-row.grad-color input:last-child {
-  width: 62px;
+  width: 58px;
   flex: none;
   margin-left: auto;
 }
+
 .grad-color input[type="color"] {
   padding: 2px;
   cursor: pointer;
-  flex: 0 0 30px;
+  flex: 0 0 26px;
+  height: 25px;
 }
+
 .grad-color input[type="color"]::-webkit-color-swatch-wrapper {
   padding: 1px;
 }
+
 .grad-color input[type="color"]::-webkit-color-swatch {
-  border: 0;
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--studio-swatch-border);
+  border-radius: 3px;
 }
+
 .grad-composite,
 .grad-layer i,
 .grad-dot {
-  border-radius: var(--radius-md);
+  border-radius: 5px;
   outline: var(--studio-stroke) solid var(--studio-swatch-border);
   outline-offset: calc(-1 * var(--studio-stroke));
 }
+
 .grad-composite {
-  height: 40px;
+  height: 36px;
 }
+
 .gradient-editor .grad-stack {
   width: 100%;
   min-width: 0;
   gap: 2px;
 }
+
 .gradient-editor .grad-layer {
   display: grid;
   width: 100%;
   min-width: 0;
-  grid-template-columns: 10px 26% minmax(0, 1fr) auto;
-  padding: 3px 8px;
+  grid-template-columns: 12px 26% minmax(0, 1fr) auto;
+  padding: 3px 7px;
   text-align: left;
-  gap: 8px;
-  border-radius: var(--radius-md);
-  color: var(--foreground);
-  font-size: 12px;
-  font-weight: 450;
+  gap: 7px;
+  border-radius: 5px;
+  color: var(--studio-ink-primary);
+  font-size: 11.5px;
+  font-weight: 460;
 }
+
 .grad-layer span {
-  font:
-    11px "JetBrains Mono Variable",
-    monospace;
-  color: var(--muted-foreground);
+  font: 11px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--studio-ink-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 80px;
+  max-width: 78px;
 }
+
 .grad-layer i {
-  height: 16px;
+  height: 15px;
   display: block;
 }
+
 .gradient-editor .grad-layer[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--ring) 12%, transparent);
+  background: var(--studio-accent-soft);
   outline: var(--studio-stroke) solid var(--studio-selected-border);
   outline-offset: calc(-1 * var(--studio-stroke));
 }
+
 .grad-layer[aria-pressed="true"] span {
-  color: var(--primary);
+  color: var(--studio-accent);
 }
+
 .grad-details {
-  padding: 10px;
-  border-radius: var(--radius-xl);
+  padding: 8px 9px;
+  border-radius: 7px;
   border: var(--studio-divider);
-  background: var(--popover);
+  background: var(--studio-control-bg);
 }
+
 .grad-dot {
   width: 12px;
   height: 12px;
   display: inline-block;
 }
+
 .grad-track {
   margin-inline: 8px;
   display: flex;
   align-items: center;
-  height: 32px;
+  height: 30px;
   position: relative;
   touch-action: none;
   cursor: pointer;
 }
+
 .grad-rail {
-  height: 20px;
+  height: 18px;
   width: 100%;
   overflow: hidden;
   border: var(--studio-stroke) solid var(--studio-swatch-border);
-  border-radius: var(--radius-sm);
+  border-radius: 4px;
 }
+
 .grad-rail span {
   display: block;
   width: 100%;
   height: 100%;
 }
+
 .grad-handle,
 .grad-rail {
-  background: repeating-conic-gradient(#777 0% 25%, #bbb 25% 50%) 0 0/8px 8px;
+  background: repeating-conic-gradient(
+      var(--studio-checker-a) 0% 25%,
+      var(--studio-checker-b) 25% 50%
+    )
+    0 0 / 8px 8px;
 }
+
 .grad-handle {
-  width: 15px;
-  height: 22px;
-  border: 2px solid white;
-  border-radius: var(--radius-sm);
+  width: 14px;
+  height: 20px;
+  border: 2px solid #ffffff;
+  border-radius: 4px;
   overflow: hidden;
   box-shadow:
-    0 0 0 1px #0006,
-    0 2px 3px #0004;
+    0 0 0 1px rgba(0, 0, 0, 0.38),
+    0 2px 4px rgba(0, 0, 0, 0.24);
   cursor: ew-resize;
 }
+
 .grad-handle i {
   display: block;
   width: 100%;
   height: 100%;
 }
+
 .grad-handle[data-selected="true"],
 .grad-handle:focus-within {
   z-index: 1;
   box-shadow:
-    0 0 0 1px var(--panel),
-    0 0 0 3px var(--ring);
+    0 0 0 1px var(--studio-chrome-bg),
+    0 0 0 3px var(--studio-accent);
 }

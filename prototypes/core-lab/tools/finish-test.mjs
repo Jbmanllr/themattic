@@ -13,6 +13,28 @@ const frame = page.frameLocator("iframe");
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 const click = (name) => page.getByRole("button", { name, exact: true }).click();
+const section = (title) =>
+  page
+    .locator("aside .fold")
+    .filter({
+      has: page.locator(".fold-title", {
+        hasText: new RegExp("^" + title + "$"),
+      }),
+    });
+const openSection = async (title) => {
+  const trigger = section(title);
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+};
+const openFoundations = async (title) => {
+  await click("Foundations");
+  await openSection(title);
+};
+const openComponent = async (family, title) => {
+  await click("Components");
+  await page.locator(".component-pill").filter({ hasText: family }).click();
+  if (title) await openSection(title);
+};
 const group = frame.locator('[data-slot="button-group"]').first();
 const card = frame.locator('[data-slot="card"]').first();
 const style = (node, prop, pseudo = null) =>
@@ -127,6 +149,7 @@ try {
     /radial-gradient/,
   );
   assert.match(await style(group, "backdropFilter"), /blur\(13px\)/);
+  await openComponent("Segmented", "Material & Glass");
   await edit("finish-blur", "7");
   assert.match(await style(group, "backdropFilter"), /7px/);
   await click("Undo");
@@ -138,7 +161,8 @@ try {
   await click("Reset --tm-finish-blur");
   await settled();
   assert.match(await style(group, "backdropFilter"), /13px/);
-  await pick(page, "Action art", "Off");
+  await openComponent("Cards", "Frames & Ornaments");
+  await pick(page, "Header art", "Off");
   await settled();
   assert.equal(await style(action, "backgroundImage", "::before"), "none");
   await click("Reset --tm-action-image");
@@ -157,7 +181,7 @@ try {
     assert.equal(await style(action, "display", "::before"), "none");
     await page.emulateMedia({ forcedColors: "none" });
   }
-  await click("Surfaces");
+  await openComponent("Segmented", "Shadows");
   await pick(page, "Shadow target", "Grouped choices");
   assert.equal(await page.locator(".shadow-row").count(), 4);
   const initial = await style(group, "boxShadow");
@@ -167,7 +191,7 @@ try {
   await click("Reset --tm-segment-shadow");
   await settled();
   assert.equal(await style(group, "boxShadow"), initial);
-  await click("Finish");
+  await openComponent("Cards", "Frames & Ornaments");
   await click("dark");
   const frameStyle = (key) => style(card, key, "::after");
   const shape = async (label) => {
@@ -202,12 +226,11 @@ try {
   await shape("Auto");
   assert.equal(await frameStyle("clipPath"), "none");
   await pick(page, "Stroke style", "Dashed");
-  await click("Frame gradient");
+  await page.getByRole("button", { name: /^Frame gradient/ }).click();
   await pick(page, "Lighting", "Gloss");
   await settled();
   assert.match(await frameStyle("backgroundImage"), /linear-gradient/);
   assert.notEqual(await frameStyle("maskImage"), "none");
-  await click("Finish");
   await shape("Cut");
   assert.match(await frameStyle("clipPath"), /^polygon/);
   assert.match(await frameStyle("backgroundImage"), /linear-gradient/);
@@ -244,9 +267,11 @@ try {
     await style(frame.locator("body"), "backgroundImage"),
     /conic-gradient/,
   );
+  await openFoundations("Materials & Elevation");
   await pick(page, "Page texture", "Off");
   await settled();
   assert.equal(await style(frame.locator("body"), "backgroundImage"), "none");
+  await openComponent("Cards", "Frames & Ornaments");
   await edit("title-rule-height", "8");
   assert.equal(
     await style(

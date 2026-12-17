@@ -18,9 +18,17 @@ const enter = async (k, v) => {
   await el.press("Enter");
 };
 const click = (name) => target(name).click();
+const section = (title) =>
+  p
+    .locator("aside .fold")
+    .filter({
+      has: p.locator(".fold-title", { hasText: new RegExp("^" + title + "$") }),
+    });
 const panel = async (name) => {
-  if ((await target(name).getAttribute("aria-expanded")) !== "true")
-    await click(name);
+  await click("Foundations");
+  const trigger = section(name);
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
 };
 const choose = (label, value) => pick(p, label, value);
 const key = (k, btn) =>
@@ -40,6 +48,7 @@ try {
   await p.goto("http://127.0.0.1:5200/#Primitives");
   await f.locator(".primitive-row").first().waitFor();
   await choose("Theme", "Nova");
+  await panel("Scale & Radius");
   for (const token of ["tm-control-height", "tm-action-padding"]) {
     const line = p.locator("#" + token).locator("..");
     await line.scrollIntoViewIfNeeded();
@@ -80,7 +89,7 @@ try {
   assert.equal(await rect("Role sm"), 14);
   assert.equal(await rect("Role default"), 16);
   await reset();
-  await panel("Global scale");
+  await panel("Scale & Radius");
   await p.getByRole("button", { name: /Spacing overrides/ }).click();
   await click("Link spacing axes");
   await key("spacing-x", "End");
@@ -98,12 +107,13 @@ try {
   await key("padding-y", "End");
   assert.equal(await rect("Role sm"), 28);
   assert.equal(await rect("Role default"), 32);
-  await panel("Controls");
+  await click("Components");
+  await click("Inputs & Selects");
   await click("Select");
   await enter("tm-select-height", "30px");
   assert.equal(await rect("Role default"), 30);
   await reset();
-  await click("Button");
+  await click("Buttons");
   await enter("tm-button-height", "2em");
   assert.equal(await rect("Edit default button"), 28);
   assert.equal(
@@ -120,12 +130,13 @@ try {
   console.log("PASS Select min and padding, linked axes, em and rem");
   await choose("Theme", "Linear");
   await panel("Typography");
-  for (const menu of ["Font", "Heading font"]) {
+  for (const menu of ["Body font", "Heading font"]) {
     const names = await options(p, menu);
     assert.equal(names.length, new Set(names).size);
   }
-  await click("Colors");
+  await p.locator("nav").getByRole("button", { name: "Colors", exact: true }).click();
   await p.getByRole("button", { name: /Contrast checks/ }).click();
+  await p.getByRole("button", { name: /Advanced · Direct overrides/ }).click();
   for (const k of ["primary", "primary-foreground", "tm-button-primary-hover"])
     await enter(k, "#000000");
   const rows = p

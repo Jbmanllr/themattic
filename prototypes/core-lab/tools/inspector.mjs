@@ -6,6 +6,15 @@ const browser = await { chromium, webkit }[engine].launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.setDefaultTimeout(5000);
 const click = (name) => page.getByRole("button", { name, exact: true }).click();
+const section = (title) =>
+  page
+    .locator("aside .fold")
+    .filter({ has: page.locator(".fold-title", { hasText: new RegExp("^" + title + "$") }) });
+const openSection = async (title) => {
+  const trigger = section(title);
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+};
 const tokens = (values) =>
   page.evaluate((values) => {
     for (const [key, value] of Object.entries(values))
@@ -27,6 +36,7 @@ try {
   await page.addStyleTag({ content: "* { transition: none !important }" });
   const preview = page.frameLocator("iframe").locator("#workspace");
   const original = await style(preview, "borderTopColor");
+  await openSection("Scale & Radius");
   const height = page.locator("#tm-control-height");
   const search = page.locator(".find");
   const input = "rgb(31, 76, 195)",
@@ -39,24 +49,29 @@ try {
     destructive: "rgb(240, 13, 61)",
   });
   await field(height, input);
-  await field(search, input);
   assert.equal(await style(height, "borderRadius"), "0px");
   assert.equal(
     await style(page.locator("aside"), "borderLeftColor"),
     "rgb(123, 123, 123)",
   );
+  await click("Find a token");
+  await page.locator(".find input").blur();
+  await field(search, input);
   await tokens({ "tm-field-border": edge, "tm-field-bottom-border": bottom });
-  await field(height, edge, bottom);
   await field(search, edge, bottom);
+  await click("Close token search");
+  await field(height, edge, bottom);
   assert.equal(await style(preview, "borderTopColor"), original);
   await page.keyboard.press("Tab");
-  await ring(page.getByRole("button", { name: "Family", exact: true }));
-  await click("Surfaces");
+  await ring(page.getByRole("button", { name: "Foundations", exact: true }));
+  await click("Components");
+  await click("Menus & Dialogs");
+  await openSection("Shadows");
   const x = page.getByLabel("Layer X", { exact: true });
   await field(x, edge, bottom);
   await field(page.getByLabel("Shadow target", { exact: true }), edge, bottom);
   await click("Add shadow layer");
-  await page.getByRole("button", { name: /^CSS · / }).click();
+  await page.getByRole("button", { name: /^Advanced · Raw CSS/ }).click();
   await field(page.getByLabel("Shadow CSS", { exact: true }), edge, bottom);
   await x.fill("invalid");
   assert.equal(await x.getAttribute("aria-invalid"), "true");

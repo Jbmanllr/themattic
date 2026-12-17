@@ -18,8 +18,38 @@ const workspace = preview.locator("#workspace");
 const theme = page
   .getByRole("combobox", { name: "Theme", exact: true })
   .locator("[data-slot=select-value]");
-const find = (key) => page.getByLabel("Find a token").fill(key);
 const click = (name) => page.getByRole("button", { name, exact: true }).click();
+const find = async (key) => {
+  if (!key) {
+    const close = page.getByRole("button", {
+      name: "Close token search",
+      exact: true,
+    });
+    if (await close.isVisible()) await close.click();
+    return;
+  }
+  const toggle = page.getByRole("button", {
+    name: "Find a token",
+    exact: true,
+  });
+  if ((await toggle.getAttribute("aria-pressed")) !== "true")
+    await toggle.click();
+  await page.getByRole("textbox", { name: "Find a token" }).fill(key);
+};
+const openFoundations = async (title) => {
+  await find("");
+  await click("Foundations");
+  const trigger = page.locator("aside .fold").filter({
+    has: page.locator(".fold-title", { hasText: new RegExp("^" + title + "$") }),
+  });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+};
+const openComponent = async (family) => {
+  await find("");
+  await click("Components");
+  await page.locator(".component-pill").filter({ hasText: family }).click();
+};
 const height = "tm-control-height";
 
 async function settle() {
@@ -134,7 +164,7 @@ async function checkThemes() {
 
 async function checkPalettes() {
   await pick(page, "Theme", "Linear");
-  await click("Colors & hover");
+  await openFoundations("Colors");
   const geometry = (await metrics()).slice(0, 4);
   let count = 0;
   for (const [name, colors] of Object.entries(palettes)) {
@@ -159,7 +189,7 @@ async function checkPalettes() {
     }
   }
   await page.locator('[title="Reset edits"]').click();
-  await click("Controls");
+  await openFoundations("Scale & Radius");
   console.log("PASS", count, "palette values and unchanged geometry");
 }
 
@@ -174,7 +204,7 @@ async function checkLengths() {
   await edit(height, "2rem");
   assert.equal((await metrics())[0], "32px");
   const slider = page.getByRole("slider", {
-    name: "Height slider",
+    name: "Base height slider",
     exact: true,
   });
   await slider.press("ArrowRight");
@@ -232,7 +262,7 @@ async function checkFocus() {
 async function checkScopes() {
   await find("");
   await pick(page, "Theme", "Nova");
-  await click("Surfaces");
+  await openComponent("Cards");
   await edit("tm-card-space", "22");
   assert.equal(
     await preview
@@ -241,7 +271,7 @@ async function checkScopes() {
       .evaluate((e) => getComputedStyle(e).rowGap),
     "22px",
   );
-  await click("Global scale");
+  await openFoundations("Scale & Radius");
   await edit("spacing", "5px");
   await edit("radius", "12px");
   assert.equal((await metrics())[0], "40px");
@@ -249,7 +279,6 @@ async function checkScopes() {
     await button.evaluate((e) => getComputedStyle(e).borderRadius),
     "12px",
   );
-  await click("Controls");
   await click("Primitives");
   const sample = (size) =>
     preview.locator('[aria-label="Edit ' + size + ' button"]');
@@ -261,11 +290,12 @@ async function checkScopes() {
     .frames()[1]
     .addStyleTag({ content: "* { transition: none !important }" });
   await settle();
-  await click("Button");
+  await openComponent("Buttons");
   await click("lg");
   await edit("tm-button-radius-lg", "3");
   assert.equal(await readStyle(sample("lg"), "borderRadius"), "3px");
   assert.equal(await readStyle(sample("default"), "borderRadius"), "12px");
+  await openComponent("Inputs & Selects");
   await click("Select");
   await click("sm");
   await edit("tm-select-padding-sm", "23");
@@ -274,13 +304,13 @@ async function checkScopes() {
   assert.equal(await readStyle(role("sm"), "paddingRight"), "17px");
   assert.equal(await readStyle(role("default"), "paddingLeft"), "12.5px");
   assert.equal(await readStyle(role("default"), "paddingRight"), "10px");
-  await click("Typography");
+  await openComponent("Buttons");
   await edit("tm-button-size", "19");
   for (const size of ["xs", "sm", "default", "lg"])
     assert.equal(await readStyle(sample(size), "fontSize"), "19px");
   await click("Overview");
   await button.waitFor();
-  await click("Controls");
+  await openFoundations("Scale & Radius");
   await pick(page, "Theme", "Linear");
   console.log(
     "PASS immediate edit, global scales, lg radius, Select sm and button typography",
@@ -305,7 +335,7 @@ async function checkRadius() {
     preview.locator('[aria-label="Bold default"]'),
   ];
   const values = () => Promise.all(controls.map(radius));
-  await click("Global scale");
+  await openFoundations("Scale & Radius");
   const slider = page.getByRole("slider", {
     name: "Radius slider",
     exact: true,
@@ -360,10 +390,9 @@ async function checkRadius() {
     await values(),
     controls.map(() => "4px"),
   );
-  await click("Controls");
-  await click("Button");
+  await openComponent("Buttons");
   await edit("tm-button-radius", "6");
-  await click("Global scale");
+  await openFoundations("Scale & Radius");
   await slider.fill("3");
   await settle();
   assert.equal(await radius(sample), "6px");
@@ -375,9 +404,6 @@ async function checkRadius() {
   await page.locator('[title="Reset edits"]').click();
   await settle();
   assert.deepEqual(await values(), initial);
-  await click("Controls");
-  await click("Family");
-  await click("Global scale");
   await slider.fill("2");
   await settle();
   const linked = await exported();
@@ -403,7 +429,7 @@ async function checkRecovery() {
   await edit("font-sans", "initial");
   await page.reload();
   await ready();
-  await click("Typography");
+  await openFoundations("Typography");
   await importCss(
     ":root {--primary:#00f; --background:white} .dark {--background:black}",
   );

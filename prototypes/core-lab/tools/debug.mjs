@@ -12,6 +12,18 @@ const url = "http://127.0.0.1:5200/";
 const f = p.frameLocator("iframe");
 const el = (k) => f.locator(k).first();
 const click = (name) => p.getByRole("button", { name, exact: true }).click();
+const openFoundations = async (title) => {
+  await click("Foundations");
+  const trigger = p.locator("aside .fold").filter({
+    has: p.locator(".fold-title", { hasText: new RegExp("^" + title + "$") }),
+  });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+};
+const openComponent = async (family) => {
+  await click("Components");
+  await p.locator(".component-pill").filter({ hasText: family }).click();
+};
 const style = async (loc, key) =>
   loc.evaluate((e, key) => getComputedStyle(e)[key], key);
 const check = async (sel, key, want) => {
@@ -34,10 +46,11 @@ try {
     sel = "[data-slot=select-trigger]",
     group = "[data-slot=input-group]";
   await el(b).waitFor();
+  await openFoundations("Scale & Radius");
   await edit("tm-control-height", "43");
   for (const s of [b, input, sel, group]) await check(s, "height", "43px");
   await check("[data-slot=input-group-control]", "height", "41px");
-  await click("Button");
+  await openComponent("Buttons");
   await edit("tm-button-height", "36");
   await check(b, "height", "36px");
   await check(input, "height", "43px");
@@ -54,16 +67,17 @@ try {
     "6px",
   );
   console.log("PASS family, component, grouped control");
-  await click("Surfaces");
+  await openComponent("Cards");
   await edit("tm-card-space", "22");
   await edit("tm-card-radius", "24");
   await check("[data-slot=card]", "rowGap", "22px");
   await check("[data-slot=card-header]", "borderTopLeftRadius", "24px");
+  await openComponent("Menus & Dialogs");
   await edit("tm-dialog-radius", "17");
   await el(b).click();
   await check("[data-slot=dialog-content]", "borderRadius", "17px");
   await p.keyboard.press("Escape");
-  await click("Focus");
+  await openFoundations("Focus");
   await edit("tm-focus-width", "5");
   await el(input).focus();
   await p.keyboard.press("Shift+Tab");
@@ -73,7 +87,12 @@ try {
   console.log("focus", shadow);
   assert.ok(shadow.includes("5px") && shadow.includes("0.5px"));
   console.log("PASS surface, portal and focus with shadow");
-  await click("Colors & hover");
+  await openFoundations("Colors");
+  const overrides = p.getByRole("button", {
+    name: /Advanced · Direct overrides/,
+  });
+  if ((await overrides.getAttribute("aria-expanded")) !== "true")
+    await overrides.click();
   await edit("tm-button-primary-hover", "#ff0099");
   await el(b).hover();
   await check(b, "backgroundColor", "rgb(255, 0, 153)");

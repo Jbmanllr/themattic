@@ -80,7 +80,7 @@ try {
   await workspace.fill("Studio North 8");
   await frame.getByRole("button", { name: "14d", exact: true }).click();
   for (const name of names) {
-    await click("Themes");
+    await click("Browse themes");
     await select(name);
     for (const mode of ["light", "dark"]) {
       const palette = {
@@ -194,7 +194,7 @@ try {
   await pick(page, "Theme", "Velocity");
   const samples = frame.getByRole("button", { name: /^Create/ });
   await samples.first().waitFor();
-  await click("Themes");
+  await click("Browse themes");
   await select("Folio");
   await samples.first().waitFor();
   assert.equal(new URL(page.url()).hash, "#Colors");
@@ -273,7 +273,7 @@ try {
         ),
         name + " studio overflow " + width,
       );
-      await click("Themes");
+      await click("Browse themes");
     }
   }
   assert.deepEqual(errors, []);
