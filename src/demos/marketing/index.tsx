@@ -15,20 +15,6 @@ import { Testimonials } from "./testimonials"
 export default function MarketingDemo() {
   return (
     <div id="acme-home" className="flex flex-col">
-      <div className="mx-auto w-full max-w-7xl px-5 py-2 @4xl:px-8">
-        <p className="text-xs text-muted-foreground">
-          Marketing blocks from{" "}
-          <a
-            href="https://shadcncraft.com?atp=tweakcn&src=marketing-preview"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-4 hover:text-foreground"
-          >
-            shadcncraft Pro
-          </a>
-        </p>
-      </div>
-
       <Nav />
       <Hero />
       <LogoStrip />
