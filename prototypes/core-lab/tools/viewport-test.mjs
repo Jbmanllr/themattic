@@ -153,6 +153,7 @@ try {
     "Primitives",
     "Colors",
     "Overrides",
+    "Charts",
     "Cards",
     "Typography",
     "Dashboard",
@@ -179,7 +180,9 @@ try {
     "Discussion board",
     "Thread",
   ]) {
-    if (["Motifs", "Primitives", "Colors", "Overrides"].includes(name))
+    if (
+      ["Motifs", "Primitives", "Colors", "Overrides", "Charts"].includes(name)
+    )
       await click(name);
     else await pick(page, "Examples", name);
     await frame.locator("#root").filter({ hasText: /\S/ }).waitFor();
@@ -189,7 +192,7 @@ try {
       .waitFor({ state: "hidden" });
     await check(640);
   }
-  console.log("PASS width preserved on all 30 preview pages");
+  console.log("PASS width preserved on all 31 preview pages");
   await click("Overview");
   await frame.locator("#workspace").waitFor();
   await click("Toggle inspector");

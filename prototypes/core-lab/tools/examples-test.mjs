@@ -91,9 +91,17 @@ try {
   await button("Show all invoices for Jan 2025").click();
   await frame.getByText("Fox Studio").waitFor();
   assert.equal(await frame.locator(".folio-line").count(), 4);
+  await button("Overview", page).click();
+  await button("Charts", page).click();
+  await screen("Charts");
+  await frame.getByText("Area Chart - Interactive", { exact: true }).waitFor();
+  await frame.getByRole("tab", { name: "Bar Charts", exact: true }).click();
+  await frame.getByText("Bar Chart - Interactive", { exact: true }).waitFor();
+  await frame.getByRole("tab", { name: "Pie Charts", exact: true }).click();
+  await frame.getByText("Pie Chart - Interactive", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "PASS invoice creation, totals, payment status, filters and console",
+    "PASS invoice creation, totals, payment status, filters, charts and console",
   );
 } finally {
   await browser.close();

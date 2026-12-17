@@ -11,9 +11,25 @@ export const rovePages = [
   "Thread",
 ] as const;
 export type RovePage = (typeof rovePages)[number];
+export const chartCategories = [
+  "area",
+  "bar",
+  "line",
+  "pie",
+  "radar",
+  "radial",
+  "tooltip",
+] as const;
 export function demoRoute(raw: string, pages: string[]) {
   const [page, detail, extra] = raw.split("/");
   if (!pages.includes(page)) return "Overview";
+  if (
+    detail &&
+    !extra &&
+    page === "Charts" &&
+    (chartCategories as readonly string[]).includes(detail)
+  )
+    return page + "/" + detail;
   if (
     detail &&
     !extra &&

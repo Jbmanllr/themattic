@@ -47,6 +47,7 @@ export const labPages = [
   "Motifs",
   "Colors",
   "Overrides",
+  "Charts",
 ];
 type Screen = { value: string; label: string; icon: LucideIcon };
 const groups = [

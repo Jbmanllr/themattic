@@ -60,9 +60,12 @@ const views: Record<string, React.ComponentType> = {
 const [name, detail] = location.search.slice(1).split("/");
 const rove = rovePages.find((p) => p === name);
 const Rove = lazy(() => import("./demos/rove"));
+const Charts = lazy(() => import("./demos/charts"));
 const Page = rove
   ? () => <Rove page={rove} detail={detail} />
-  : (views[name] ?? Overview);
+  : name === "Charts"
+    ? () => <Charts initialCategory={detail} />
+    : (views[name] ?? Overview);
 if (location.search !== "?Colors")
   createRoot(document.getElementById("root")!).render(
     <TooltipProvider>

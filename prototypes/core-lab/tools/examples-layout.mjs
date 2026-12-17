@@ -34,6 +34,7 @@ try {
         "Notifications",
         "Board",
         "Thread",
+        "Charts",
       ];
   const failures = [];
   for (const screen of screens) {
