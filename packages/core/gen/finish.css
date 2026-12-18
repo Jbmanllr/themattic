@@ -213,8 +213,8 @@
       [data-slot="dialog-content"],
       [data-slot="alert-dialog-content"]
     )::after {
-      --c: min(var(--tm-finish-cut, var(--_tm-inset)), 45%);
-      border-radius: var(--c);
+      --_tm-c: min(var(--tm-finish-cut, var(--_tm-inset)), 45%);
+      border-radius: var(--_tm-c);
       corner-shape: bevel;
     }
 
@@ -224,35 +224,35 @@
         [data-slot="dialog-content"],
         [data-slot="alert-dialog-content"]
       )::after {
-        --w: var(--_tm-stroke);
+        --_tm-w: var(--_tm-stroke);
         border: 0;
         border-radius: 0;
         mask: none;
         background: var(--_tm-frame-gradient, var(--_tm-ink));
-        --x: calc(100% - var(--c));
-        --i: calc(var(--c) + 0.414214 * var(--w));
-        --j: calc(100% - var(--i));
-        --e: calc(100% - var(--w));
+        --_tm-x: calc(100% - var(--_tm-c));
+        --_tm-i: calc(var(--_tm-c) + 0.414214 * var(--_tm-w));
+        --_tm-j: calc(100% - var(--_tm-i));
+        --_tm-e: calc(100% - var(--_tm-w));
         clip-path: polygon(
           evenodd,
-          var(--c) 0,
-          var(--x) 0,
-          100% var(--c),
-          100% var(--x),
-          var(--x) 100%,
-          var(--c) 100%,
-          0 var(--x),
-          0 var(--c),
-          var(--c) 0,
-          var(--i) var(--w),
-          var(--j) var(--w),
-          var(--e) var(--i),
-          var(--e) var(--j),
-          var(--j) var(--e),
-          var(--i) var(--e),
-          var(--w) var(--j),
-          var(--w) var(--i),
-          var(--i) var(--w)
+          var(--_tm-c) 0,
+          var(--_tm-x) 0,
+          100% var(--_tm-c),
+          100% var(--_tm-x),
+          var(--_tm-x) 100%,
+          var(--_tm-c) 100%,
+          0 var(--_tm-x),
+          0 var(--_tm-c),
+          var(--_tm-c) 0,
+          var(--_tm-i) var(--_tm-w),
+          var(--_tm-j) var(--_tm-w),
+          var(--_tm-e) var(--_tm-i),
+          var(--_tm-e) var(--_tm-j),
+          var(--_tm-j) var(--_tm-e),
+          var(--_tm-i) var(--_tm-e),
+          var(--_tm-w) var(--_tm-j),
+          var(--_tm-w) var(--_tm-i),
+          var(--_tm-i) var(--_tm-w)
         );
       }
     }

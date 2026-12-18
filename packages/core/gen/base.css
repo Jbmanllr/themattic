@@ -416,17 +416,17 @@
     );
   }
   .tm-raised {
-    --raised-border: var(--_tm-stroke);
-    --raised-shadow: var(--_tm-press-depth, var(--_tm-depth));
+    --_tm-raised-border: var(--_tm-stroke);
+    --_tm-raised-shadow: var(--_tm-press-depth, var(--_tm-depth));
   }
   /* cn removes the width, color or shadow utility on a local override. The
      remaining utility paints directly, without a second contour. */
   .tm-raised:where(
-      [class~="border-[length:var(--tm-control-edge,1px)]"][class~="border-(color:--raised-border)"][class~="shadow-(shadow:--raised-shadow)"]
+      [class~="border-[length:var(--tm-control-edge,1px)]"][class~="border-(color:--_tm-raised-border)"][class~="shadow-(shadow:--_tm-raised-shadow)"]
     ):not([aria-invalid="true"]) {
     position: relative;
-    --raised-border: var(--tm-layer-base-border, var(--_tm-stroke));
-    --raised-shadow: var(
+    --_tm-raised-border: var(--tm-layer-base-border, var(--_tm-stroke));
+    --_tm-raised-shadow: var(
       --tm-layer-base-shadow,
       var(--_tm-press-depth, var(--_tm-depth))
     );

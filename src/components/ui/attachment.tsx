@@ -8,7 +8,7 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 
 const attachmentVariants = cva(
-  "tm-focus group/attachment relative flex w-fit max-w-full min-w-0 shrink-0 flex-wrap rounded-xl border bg-card text-card-foreground transition-colors focus-within:ring-[length:var(--tm-attachment-focus-width,var(--tm-focus-width))] focus-within:ring-[color:var(--tm-attachment-focus-color,var(--_tm-focus))] has-[>a,>button]:hover:bg-[color:var(--tm-attachment-hover,var(--tm-action-neutral-hover,color-mix(in_oklab,var(--muted)_50%,transparent)))] data-[state=error]:border-destructive/30 data-[state=idle]:border-dashed",
+  "group/attachment relative flex w-fit max-w-full min-w-0 shrink-0 flex-wrap rounded-xl border bg-card text-card-foreground transition-colors focus-within:ring-[length:var(--tm-attachment-focus-width,var(--tm-focus-width))] focus-within:ring-[color:var(--tm-attachment-focus-color,var(--_tm-focus))] has-[>a,>button]:hover:bg-[color:var(--tm-attachment-hover,var(--tm-action-neutral-hover,color-mix(in_oklab,var(--muted)_50%,transparent)))] data-[state=error]:border-destructive/30 data-[state=idle]:border-dashed tm-focus",
   {
     variants: {
       size: {

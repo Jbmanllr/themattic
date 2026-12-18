@@ -56,7 +56,7 @@ function NavigationMenuItem({
 }
 
 const navigationMenuTriggerStyle = cva(
-  "tm-focus group/navigation-menu-trigger inline-flex h-9 w-max items-center justify-center rounded-lg px-2.5 py-1.5 text-sm font-medium transition-all outline-none hover:bg-[color:var(--tm-navigation-menu-hover,var(--tm-action-neutral-hover,var(--muted)))] focus:bg-muted focus-visible:ring-[length:var(--tm-focus-width)] focus-visible:ring-[color:var(--_tm-focus)] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 data-popup-open:bg-muted/50 data-popup-open:hover:bg-[color:var(--tm-navigation-menu-hover,var(--tm-action-neutral-hover,var(--muted)))] data-open:bg-muted/50 data-open:hover:bg-[color:var(--tm-navigation-menu-hover,var(--tm-action-neutral-hover,var(--muted)))] data-open:focus:bg-muted"
+  "group/navigation-menu-trigger inline-flex h-9 w-max items-center justify-center rounded-lg px-2.5 py-1.5 text-sm font-medium transition-all outline-none hover:bg-[color:var(--tm-navigation-menu-hover,var(--tm-action-neutral-hover,var(--muted)))] focus:bg-muted focus-visible:ring-[length:var(--tm-focus-width)] focus-visible:ring-[color:var(--_tm-focus)] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 data-popup-open:bg-muted/50 data-popup-open:hover:bg-[color:var(--tm-navigation-menu-hover,var(--tm-action-neutral-hover,var(--muted)))] data-open:bg-muted/50 data-open:hover:bg-[color:var(--tm-navigation-menu-hover,var(--tm-action-neutral-hover,var(--muted)))] data-open:focus:bg-muted tm-focus"
 )
 
 function NavigationMenuTrigger({
@@ -113,7 +113,7 @@ function NavigationMenuPositioner({
         )}
         {...props}
       >
-        <NavigationMenuPrimitive.Popup className="tm-navigation-popup tm-menu data-[ending-style]:easing-[ease] xs:w-(--popup-width) relative h-(--popup-height) w-(--popup-width) origin-(--transform-origin) rounded-[var(--tm-navigation-radius,var(--tm-menu-radius,var(--radius)))] bg-[color:var(--tm-menu-fill,var(--_tm-glass,var(--_tm-zone-surface,var(--popover))))] text-popover-foreground ring-[length:var(--tm-menu-width,var(--tm-surface-width,1px))] ring-[color:var(--tm-menu-border,var(--tm-surface-border,var(--_tm-zone-border,var(--border))))] transition-[opacity,transform,width,height,scale,translate] duration-[0.35s] ease-[cubic-bezier(0.22,1,0.36,1)] outline-none data-ending-style:scale-90 data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:scale-90 data-starting-style:opacity-0 shadow-[shadow:var(--tm-navigation-shadow,var(--tm-menu-shadow,var(--tm-surface-shadow,var(--shadow-sm))))]">
+        <NavigationMenuPrimitive.Popup className="data-[ending-style]:easing-[ease] xs:w-(--popup-width) relative h-(--popup-height) w-(--popup-width) origin-(--transform-origin) rounded-[var(--tm-navigation-radius,var(--tm-menu-radius,var(--radius)))] bg-[color:var(--tm-menu-fill,var(--_tm-glass,var(--_tm-zone-surface,var(--popover))))] text-popover-foreground shadow-[shadow:var(--tm-navigation-shadow,var(--tm-menu-shadow,var(--tm-surface-shadow,var(--shadow-sm))))] ring-[length:var(--tm-menu-width,var(--tm-surface-width,1px))] ring-[color:var(--tm-menu-border,var(--tm-surface-border,var(--_tm-zone-border,var(--border))))] transition-[opacity,transform,width,height,scale,translate] duration-[0.35s] ease-[cubic-bezier(0.22,1,0.36,1)] outline-none data-ending-style:scale-90 data-ending-style:opacity-0 data-ending-style:duration-150 data-starting-style:scale-90 data-starting-style:opacity-0 tm-menu tm-navigation-popup">
           <NavigationMenuPrimitive.Viewport className="relative size-full overflow-hidden" />
         </NavigationMenuPrimitive.Popup>
       </NavigationMenuPrimitive.Positioner>
@@ -129,7 +129,7 @@ function NavigationMenuLink({
     <NavigationMenuPrimitive.Link
       data-slot="navigation-menu-link"
       className={cn(
-        "tm-focus flex items-center gap-2 rounded-lg p-2 text-sm transition-all outline-none hover:bg-[color:var(--tm-navigation-menu-hover,var(--tm-action-neutral-hover,var(--muted)))] focus:bg-muted focus-visible:ring-[length:var(--tm-focus-width)] focus-visible:ring-[color:var(--_tm-focus)] focus-visible:outline-1 in-data-[slot=navigation-menu-content]:rounded-md data-active:bg-muted/50 data-active:hover:bg-[color:var(--tm-navigation-menu-hover,var(--tm-action-neutral-hover,var(--muted)))] data-active:focus:bg-muted [&_svg:not([class*='size-'])]:size-4",
+        "flex items-center gap-2 rounded-lg p-2 text-sm transition-all outline-none hover:bg-[color:var(--tm-navigation-menu-hover,var(--tm-action-neutral-hover,var(--muted)))] focus:bg-muted focus-visible:ring-[length:var(--tm-focus-width)] focus-visible:ring-[color:var(--_tm-focus)] focus-visible:outline-1 in-data-[slot=navigation-menu-content]:rounded-md data-active:bg-muted/50 data-active:hover:bg-[color:var(--tm-navigation-menu-hover,var(--tm-action-neutral-hover,var(--muted)))] data-active:focus:bg-muted [&_svg:not([class*='size-'])]:size-4 tm-focus",
         className
       )}
       {...props}

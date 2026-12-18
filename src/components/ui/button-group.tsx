@@ -7,14 +7,14 @@ import { cn } from "cn"
 import { Separator } from "@/components/ui/separator"
 
 const buttonGroupVariants = cva(
-  "flex w-fit items-stretch *:focus-visible:relative *:focus-visible:z-10 has-[>[data-slot=button-group]]:gap-2 has-[select[aria-hidden=true]:last-child]:[&>[data-slot=select-trigger]:last-of-type]:rounded-r-[var(--action-outer,var(--tm-button-radius,var(--tm-control-radius)))] [&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit [&>input]:flex-1",
+  "flex w-fit items-stretch *:focus-visible:relative *:focus-visible:z-10 has-[>[data-slot=button-group]]:gap-2 has-[select[aria-hidden=true]:last-child]:[&>[data-slot=select-trigger]:last-of-type]:rounded-r-[var(--_tm-action-outer,var(--tm-button-radius,var(--tm-control-radius)))] [&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit [&>input]:flex-1",
   {
     variants: {
       orientation: {
         horizontal:
-          "*:data-slot:rounded-r-[var(--_tm-join,0px)] [&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-[var(--action-outer,var(--tm-button-radius,var(--tm-control-radius)))]! [&>[data-slot]~[data-slot]]:rounded-l-[var(--_tm-join,0px)] [&>[data-slot]~[data-slot]]:border-l-[length:var(--_tm-seam,0px)]",
+          "*:data-slot:rounded-r-[var(--_tm-join,0px)] [&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-[var(--_tm-action-outer,var(--tm-button-radius,var(--tm-control-radius)))]! [&>[data-slot]~[data-slot]]:rounded-l-[var(--_tm-join,0px)] [&>[data-slot]~[data-slot]]:border-l-[length:var(--_tm-seam,0px)]",
         vertical:
-          "flex-col *:data-slot:rounded-b-[var(--_tm-join,0px)] [&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-[var(--action-outer,var(--tm-button-radius,var(--tm-control-radius)))]! [&>[data-slot]~[data-slot]]:rounded-t-[var(--_tm-join,0px)] [&>[data-slot]~[data-slot]]:border-t-[length:var(--_tm-seam,0px)]",
+          "flex-col *:data-slot:rounded-b-[var(--_tm-join,0px)] [&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-[var(--_tm-action-outer,var(--tm-button-radius,var(--tm-control-radius)))]! [&>[data-slot]~[data-slot]]:rounded-t-[var(--_tm-join,0px)] [&>[data-slot]~[data-slot]]:border-t-[length:var(--_tm-seam,0px)]",
       },
     },
     defaultVariants: {

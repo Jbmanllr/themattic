@@ -16,7 +16,7 @@ function ScrollArea({
     >
       <ScrollAreaPrimitive.Viewport
         data-slot="scroll-area-viewport"
-        className="tm-focus size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[length:var(--tm-compact-focus-width,var(--tm-focus-width))] focus-visible:ring-[color:var(--tm-compact-focus-color,var(--_tm-focus))] focus-visible:outline-1"
+        className="size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[length:var(--tm-compact-focus-width,var(--tm-focus-width))] focus-visible:ring-[color:var(--tm-compact-focus-color,var(--_tm-focus))] focus-visible:outline-1 tm-focus"
       >
         {children}
       </ScrollAreaPrimitive.Viewport>

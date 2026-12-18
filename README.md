@@ -48,7 +48,7 @@ Import the stylesheet layers in order:
 @import "./theme.css";
 ```
 
-See [`packages/core/README.md`](./packages/core/README.md) for the full Core usage guide, token cascade rules, and `themattic sync` options.
+See [`packages/core/README.md`](./packages/core/README.md) for the full Core usage guide, token cascade rules, and `themattic sync` options, and [`docs/upstream-maintenance.md`](./docs/upstream-maintenance.md) for the upstream shadcn/ui Base Nova refresh runbook and release cadence.
 
 ## License and notices
 
