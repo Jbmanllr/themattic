@@ -1,29 +1,30 @@
-import { useState } from "react";
-import { z } from "zod";
+import { useState } from "react"
+import { z } from "zod"
 import {
   addDays,
   formatISO,
   parseISO,
   differenceInCalendarDays,
   format,
-} from "date-fns";
-import type { RovePage } from "../../demoRoutes";
-import p1 from "../assets/avatars/person-1.webp";
-import p2 from "../assets/avatars/person-2.webp";
-import p3 from "../assets/avatars/person-3.webp";
-import p4 from "../assets/avatars/person-4.webp";
-import p5 from "../assets/avatars/person-5.webp";
-import p6 from "../assets/avatars/person-6.webp";
+} from "date-fns"
+import type { RovePage } from "../../demoRoutes"
+import { mediaUrl } from "@/lib/media"
+import p1 from "../assets/avatars/person-1.webp"
+import p2 from "../assets/avatars/person-2.webp"
+import p3 from "../assets/avatars/person-3.webp"
+import p4 from "../assets/avatars/person-4.webp"
+import p5 from "../assets/avatars/person-5.webp"
+import p6 from "../assets/avatars/person-6.webp"
 
-export const portraits = [p1, p2, p3, p4, p5, p6];
+export const portraits = [p1, p2, p3, p4, p5, p6]
 export function photo(n: number) {
-  return "/screens/rove/" + n + ".webp";
+  return mediaUrl(`/screens/rove/${n}.webp`)
 }
 export function href(page: RovePage, slug?: string) {
-  const route = page + (slug ? "/" + slug : "");
+  const route = page + (slug ? "/" + slug : "")
   return window.parent === window
     ? "/preview.html?" + route
-    : "/" + window.parent.location.search + "#" + route;
+    : "/" + window.parent.location.search + "#" + route
 }
 
 export const homes = [
@@ -177,23 +178,23 @@ export const homes = [
     intro:
       "Watch the sky turn pink from a palm-lined courtyard. Two bedrooms sit on opposite sides of the house, each with a small terrace.",
   },
-];
-export type Home = (typeof homes)[number];
+]
+export type Home = (typeof homes)[number]
 export const homeById = (id: string) =>
-  homes.find((h) => h.id === id) ?? homes[0];
+  homes.find((h) => h.id === id) ?? homes[0]
 export const iso = (offset: number) =>
-  formatISO(addDays(new Date(), offset), { representation: "date" });
-export const day = (date: string) => format(parseISO(date), "MMM d");
-export const money = (n: number) => "$" + n.toLocaleString("en-US");
-const dates = z.object({ start: z.iso.date(), end: z.iso.date() });
-export type Dates = z.infer<typeof dates>;
+  formatISO(addDays(new Date(), offset), { representation: "date" })
+export const day = (date: string) => format(parseISO(date), "MMM d")
+export const money = (n: number) => "$" + n.toLocaleString("en-US")
+const dates = z.object({ start: z.iso.date(), end: z.iso.date() })
+export type Dates = z.infer<typeof dates>
 export const nights = (d: Dates) =>
-  differenceInCalendarDays(parseISO(d.end), parseISO(d.start));
+  differenceInCalendarDays(parseISO(d.end), parseISO(d.start))
 export function price(h: Home, d: Dates) {
   const stay = nights(d) * h.rate,
     clean = 30 + h.beds * 10,
-    fee = Math.round(stay * 0.08);
-  return { stay, clean, fee, total: stay + clean + fee };
+    fee = Math.round(stay * 0.08)
+  return { stay, clean, fee, total: stay + clean + fee }
 }
 const trip = dates.extend({
   id: z.string(),
@@ -209,8 +210,8 @@ const trip = dates.extend({
       split: z.boolean(),
     })
     .optional(),
-});
-export type Trip = z.infer<typeof trip>;
+})
+export type Trip = z.infer<typeof trip>
 export function available(h: Home, d: Dates, trips: Trip[]) {
   return (
     d.start >= iso(0) &&
@@ -218,9 +219,9 @@ export function available(h: Home, d: Dates, trips: Trip[]) {
     nights(d) <= 28 &&
     !trips.some(
       (t) =>
-        t.home === h.id && !t.cancelled && d.start < t.end && d.end > t.start,
+        t.home === h.id && !t.cancelled && d.start < t.end && d.end > t.start
     )
-  );
+  )
 }
 const reply = z.object({
   mine: z.boolean().optional(),
@@ -228,15 +229,15 @@ const reply = z.object({
   portrait: z.number(),
   text: z.string(),
   time: z.string(),
-});
+})
 const thread = reply.extend({
   id: z.string(),
   title: z.string(),
   topic: z.string(),
   votes: z.number(),
   replies: z.array(reply),
-});
-export type Thread = z.infer<typeof thread>;
+})
+export type Thread = z.infer<typeof thread>
 const member = z.object({
   name: z.string(),
   city: z.string(),
@@ -247,7 +248,7 @@ const member = z.object({
   booking: z.boolean(),
   digest: z.boolean(),
   community: z.boolean(),
-});
+})
 
 const notice = z.object({
   id: z.string(),
@@ -259,8 +260,8 @@ const notice = z.object({
   time: z.string(),
   target: z.enum(["Trips", "Thread", "Post"]),
   slug: z.string(),
-});
-export type Notice = z.infer<typeof notice>;
+})
+export type Notice = z.infer<typeof notice>
 const store = z.object({
   user: member,
   trips: z.array(trip),
@@ -280,17 +281,17 @@ const store = z.object({
     max: z.number(),
     sort: z.string(),
   }),
-});
-type Data = z.infer<typeof store>;
+})
+type Data = z.infer<typeof store>
 export const filters = {
   query: "",
   pool: false,
   favorites: false,
   max: 350,
   sort: "Recommended",
-};
+}
 export const toggle = (values: string[], id: string) =>
-  values.includes(id) ? values.filter((v) => v !== id) : [...values, id];
+  values.includes(id) ? values.filter((v) => v !== id) : [...values, id]
 const topics = [
   [
     "swim",
@@ -356,7 +357,7 @@ const topics = [
     "Jude King",
     "I wrote down our favorite route through the harbor. Start by the boats, turn inland at the clock tower and stop for lunch in the square.",
   ],
-];
+]
 function initial(): Data {
   return {
     user: {
@@ -489,42 +490,42 @@ function initial(): Data {
           portrait: j ? (i + 2) % 6 : 0,
           time: "Recently",
         })),
-      }),
+      })
     ),
-  };
+  }
 }
-const key = "rove.preview.1";
+const key = "rove.preview.1"
 function load() {
   try {
-    const raw = sessionStorage.getItem(key);
-    const data = raw ? store.parse(JSON.parse(raw)) : initial();
-    if (data.dates.start < iso(0)) data.dates = initial().dates;
-    return { data, warning: "" };
+    const raw = sessionStorage.getItem(key)
+    const data = raw ? store.parse(JSON.parse(raw)) : initial()
+    if (data.dates.start < iso(0)) data.dates = initial().dates
+    return { data, warning: "" }
   } catch {
     return {
       data: initial(),
       warning: "Could not restore this preview session.",
-    };
+    }
   }
 }
 export function useRove() {
-  const [{ data, warning }, set] = useState(load);
+  const [{ data, warning }, set] = useState(load)
   function update(patch: Partial<Data>) {
-    const next = { ...data, ...patch };
+    const next = { ...data, ...patch }
     try {
-      sessionStorage.setItem(key, JSON.stringify(next));
-      set({ data: next, warning: "" });
-      return true;
+      sessionStorage.setItem(key, JSON.stringify(next))
+      set({ data: next, warning: "" })
+      return true
     } catch {
       set({
         data: next,
         warning: "Storage unavailable. Changes last on this screen only.",
-      });
-      return false;
+      })
+      return false
     }
   }
   function changeTrip(t: Trip) {
-    const home = homeById(t.home);
+    const home = homeById(t.home)
     const event: Notice = {
       id: crypto.randomUUID(),
       title: t.cancelled ? "Reservation cancelled" : "Your stay is confirmed",
@@ -535,19 +536,19 @@ export function useRove() {
       archived: false,
       target: "Trips",
       slug: "",
-    };
+    }
     return update({
       trips: [t, ...data.trips.filter((x) => x.id !== t.id)],
       notes: data.user.booking ? [event, ...data.notes] : data.notes,
-    });
+    })
   }
   const inbox = data.notes.filter((n) =>
     n.group === "Trips"
       ? data.user.booking
       : n.group === "Community"
         ? data.user.community
-        : data.user.digest,
-  );
+        : data.user.digest
+  )
   return {
     ...data,
     guests: data.adults + data.children,
@@ -555,6 +556,6 @@ export function useRove() {
     warning,
     update,
     changeTrip,
-  };
+  }
 }
-export type Rove = ReturnType<typeof useRove>;
+export type Rove = ReturnType<typeof useRove>

@@ -1,17 +1,17 @@
-import { Picker, choices } from "./Picker";
-import { useState } from "react";
-import rules from "../package/rules.json";
+import { Picker, choices } from "./Picker"
+import { useState } from "react"
+import rules from "@themattic/core/rules.json"
 
-const lists: Record<string, string[][]> = rules;
+const lists: Record<string, string[][]> = rules
 
 export function Changes() {
-  const [file, select] = useState("button.tsx");
-  const [index, pick] = useState(1);
-  const entries = lists[file];
-  const [, before, after] = entries[index];
-  const prev = before.split(" ").filter(Boolean);
-  const next = after.split(" ").filter(Boolean);
-  const kept = prev.filter((k) => next.includes(k));
+  const [file, select] = useState("button.tsx")
+  const [index, pick] = useState(1)
+  const entries = lists[file]
+  const [, before, after] = entries[index]
+  const prev = before.split(" ").filter(Boolean)
+  const next = after.split(" ").filter(Boolean)
+  const kept = prev.filter((k) => next.includes(k))
   return (
     <>
       <p>
@@ -24,8 +24,8 @@ export function Changes() {
           items={choices(Object.keys(lists))}
           value={file}
           onChange={(name) => {
-            select(name);
-            pick(0);
+            select(name)
+            pick(0)
           }}
         />
         <Picker
@@ -50,5 +50,5 @@ export function Changes() {
         )}
       </div>
     </>
-  );
+  )
 }

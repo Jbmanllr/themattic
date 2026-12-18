@@ -67,7 +67,8 @@ export function ChartAreaLinear() {
               cursor={false}
               content={<ChartTooltipContent indicator="dot" hideLabel />}
             />
-            <Area isAnimationActive={false}
+            <Area
+              isAnimationActive={false}
               dataKey="desktop"
               type="linear"
               fill="var(--color-desktop)"

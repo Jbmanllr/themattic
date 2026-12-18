@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from "react"
 import {
   ArrowUpRight,
   Boxes,
@@ -9,26 +9,26 @@ import {
   Plus,
   Search,
   Truck,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Item } from "@/components/ui/item";
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Item } from "@/components/ui/item"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "@/components/ui/input-group";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+} from "@/components/ui/input-group"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogDescription,
   DialogHeader,
-} from "@/components/ui/dialog";
-import { Progress } from "@/components/ui/progress";
-import { Segments } from "../../StudioControls";
-import "./dispatch.css";
+} from "@/components/ui/dialog"
+import { Progress } from "@/components/ui/progress"
+import { Segments } from "../../StudioControls"
+import "./dispatch.css"
 
 const paths = [
   "M 184 455 L 275 399 L 325 417 L 434 350 L 410 304 L 538 239 L 641 273 L 708 191",
@@ -39,7 +39,7 @@ const paths = [
   "M 428 507 L 382 426 L 472 362 L 404 249 L 228 212 L 205 134",
   "M 144 202 L 226 211 L 268 285 L 404 249 L 461 141 L 605 133",
   "M 692 153 L 577 170 L 544 241 L 411 304 L 325 417 L 184 455",
-];
+]
 const fleet = [
   ["Maya Chen", "Grand Market", "South Quay", "12:45", 7, 11],
   ["Theo Park", "Keel House", "Cedar Park", "12:58", 4, 9],
@@ -58,8 +58,8 @@ const fleet = [
   done: Number(done),
   total: Number(total),
   path: paths[i],
-}));
-type Delivery = (typeof fleet)[number];
+}))
+type Delivery = (typeof fleet)[number]
 const avenues = [
   "M0 64L266 287L494 369L620 660",
   "M-30 444L313 261L431 221L766 35",
@@ -69,13 +69,13 @@ const avenues = [
   "M260 657L475 349L636 85L660 -20",
   "M485 630L388 410L327 13",
   "M825 640L690 472L734 327L656 230L848 -10",
-];
+]
 function Streets({ trip, zoom }: { trip: Delivery; zoom: number }) {
   const coords = trip.path
     .split(/ M | L /)
-    .map((pair) => pair.replace("M ", "").split(" ").map(Number));
+    .map((pair) => pair.replace("M ", "").split(" ").map(Number))
   const current =
-    coords[Math.round(((coords.length - 1) * trip.done) / trip.total)];
+    coords[Math.round(((coords.length - 1) * trip.done) / trip.total)]
   return (
     <svg
       className="fleet-map"
@@ -229,25 +229,25 @@ function Streets({ trip, zoom }: { trip: Delivery; zoom: number }) {
         </g>
       </g>
     </svg>
-  );
+  )
 }
 export default function Dispatch() {
-  const [routes, update] = useState(fleet);
-  const [filter, selectFilter] = useState("All");
-  const [query, search] = useState("");
-  const [selected, select] = useState(fleet[0].id);
-  const [zoom, setZoom] = useState(1);
-  const [details, show] = useState(false);
+  const [routes, update] = useState(fleet)
+  const [filter, selectFilter] = useState("All")
+  const [query, search] = useState("")
+  const [selected, select] = useState(fleet[0].id)
+  const [zoom, setZoom] = useState(1)
+  const [details, show] = useState(false)
   const visible = routes.filter(
     (r) =>
       (filter === "All" || (filter === "Complete") === (r.done === r.total)) &&
       [r.id, r.driver, r.from, r.to]
         .join(" ")
         .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-  const trip = visible.find((t) => t.id === selected) ?? visible[0];
-  const complete = routes.filter((t) => t.done === t.total).length;
+        .includes(query.trim().toLowerCase())
+  )
+  const trip = visible.find((t) => t.id === selected) ?? visible[0]
+  const complete = routes.filter((t) => t.done === t.total).length
   return (
     <div className="dispatch">
       <header>
@@ -291,10 +291,10 @@ export default function Dispatch() {
                 variant={t.id === trip?.id ? "outline" : "default"}
                 aria-current={t.id === trip?.id}
                 onClick={() => {
-                  select(t.id);
-                  setZoom(1);
+                  select(t.id)
+                  setZoom(1)
                 }}
-                className="dispatch-item flex-nowrap text-left aria-[current=true]:bg-muted hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]"
+                className="dispatch-item flex-nowrap text-left hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))] aria-[current=true]:bg-muted"
               >
                 <span>
                   <b>{t.driver}</b>
@@ -321,8 +321,8 @@ export default function Dispatch() {
                 <Button
                   variant="outline"
                   onClick={() => {
-                    search("");
-                    selectFilter("All");
+                    search("")
+                    selectFilter("All")
                   }}
                 >
                   Clear filters
@@ -399,16 +399,14 @@ export default function Dispatch() {
                 <Button
                   disabled={trip.done === trip.total}
                   onClick={() => {
-                    const next = trip.done + 1;
+                    const next = trip.done + 1
                     update(
-                      routes.map((t) =>
-                        t === trip ? { ...t, done: next } : t,
-                      ),
-                    );
+                      routes.map((t) => (t === trip ? { ...t, done: next } : t))
+                    )
                     if (next === trip.total) {
-                      show(false);
-                      selectFilter("All");
-                      select(trip.id);
+                      show(false)
+                      selectFilter("All")
+                      select(trip.id)
                     }
                   }}
                 >
@@ -422,5 +420,5 @@ export default function Dispatch() {
         )}
       </div>
     </div>
-  );
+  )
 }

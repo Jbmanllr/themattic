@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from "react"
 import {
   Archive,
   ArchiveRestore,
@@ -12,26 +12,26 @@ import {
   Settings2,
   Shield,
   UserRound,
-} from "lucide-react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardContent } from "@/components/ui/card";
-import { href, portraits, type Rove, type Notice } from "./model";
-import { TextField, Nothing, type ScreenProps } from "./controls";
-import "./account.css";
+} from "lucide-react"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import { Badge } from "@/components/ui/badge"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Card, CardContent } from "@/components/ui/card"
+import { href, portraits, type Rove, type Notice } from "./model"
+import { TextField, Nothing, type ScreenProps } from "./controls"
+import "./account.css"
 
 const member = z.object({
   name: z.string().trim().min(2, "Use at least two characters").max(40),
   city: z.string().trim().max(48),
   about: z.string().trim().max(180, "Maximum 180 characters"),
-});
+})
 function Profile({ s }: { s: Rove }) {
   const form = useForm({
     resolver: zodResolver(member),
@@ -40,17 +40,17 @@ function Profile({ s }: { s: Rove }) {
       city: s.user.city,
       about: s.user.about,
     },
-  });
-  const [portrait, choose] = useState(s.user.portrait);
-  const [saved, done] = useState(false);
-  const changed = form.formState.isDirty || s.user.portrait !== portrait;
+  })
+  const [portrait, choose] = useState(s.user.portrait)
+  const [saved, done] = useState(false)
+  const changed = form.formState.isDirty || s.user.portrait !== portrait
   return (
     <form
       className="rv-stack"
       onSubmit={form.handleSubmit((values) => {
         if (s.update({ user: { ...s.user, ...values, portrait } })) {
-          form.reset(values);
-          done(true);
+          form.reset(values)
+          done(true)
         }
       })}
     >
@@ -100,8 +100,8 @@ function Profile({ s }: { s: Rove }) {
             disabled={!changed}
             variant="ghost"
             onClick={() => {
-              form.reset();
-              choose(s.user.portrait);
+              form.reset()
+              choose(s.user.portrait)
             }}
           >
             Discard
@@ -112,7 +112,7 @@ function Profile({ s }: { s: Rove }) {
         </div>
       </div>
     </form>
-  );
+  )
 }
 const preferences = [
   {
@@ -130,7 +130,7 @@ const preferences = [
     label: "Journal stories",
     text: "Show reading suggestions from the editors.",
   },
-] as const;
+] as const
 function Settings({ s, detail }: ScreenProps) {
   return (
     <main className="rove-content rv-stack rv-settings">
@@ -222,28 +222,28 @@ function Settings({ s, detail }: ScreenProps) {
         </div>
       </Tabs>
     </main>
-  );
+  )
 }
 const symbols = {
   Community: MessageCircle,
   Journal: Newspaper,
   Trips: Compass,
-};
+}
 function Notifications({ s }: { s: Rove }) {
-  const [filter, pick] = useState("Inbox");
-  const unread = s.inbox.filter((n) => !n.read && !n.archived);
+  const [filter, pick] = useState("Inbox")
+  const unread = s.inbox.filter((n) => !n.read && !n.archived)
   const visible = s.inbox.filter((n) =>
     filter === "Archived"
       ? n.archived
       : !n.archived &&
         (filter === "Inbox" ||
           (filter === "Unread" && !n.read) ||
-          n.group === filter),
-  );
+          n.group === filter)
+  )
   function patch(n: Notice, change: Partial<Notice>) {
     s.update({
       notes: s.notes.map((x) => (n === x ? { ...x, ...change } : x)),
-    });
+    })
   }
   return (
     <main className="rove-content rv-stack rv-inbox">
@@ -259,7 +259,7 @@ function Notifications({ s }: { s: Rove }) {
             onClick={() =>
               s.update({
                 notes: s.notes.map((n) =>
-                  unread.includes(n) ? { ...n, read: true } : n,
+                  unread.includes(n) ? { ...n, read: true } : n
                 ),
               })
             }
@@ -289,12 +289,12 @@ function Notifications({ s }: { s: Rove }) {
             <ToggleGroupItem key={v} value={v}>
               {v}
             </ToggleGroupItem>
-          ),
+          )
         )}
       </ToggleGroup>
       <div>
         {visible.map((n) => {
-          const Icon = symbols[n.group];
+          const Icon = symbols[n.group]
           return (
             <article className="rv-note" key={n.id} data-unread={!n.read}>
               <div className="rv-symbol">
@@ -334,7 +334,7 @@ function Notifications({ s }: { s: Rove }) {
                 </Button>
               </div>
             </article>
-          );
+          )
         })}
       </div>
       {!visible.length && (
@@ -343,12 +343,12 @@ function Notifications({ s }: { s: Rove }) {
         </Nothing>
       )}
     </main>
-  );
+  )
 }
 export default function Account(props: ScreenProps) {
   return props.page === "Settings" ? (
     <Settings {...props} />
   ) : (
     <Notifications s={props.s} />
-  );
+  )
 }

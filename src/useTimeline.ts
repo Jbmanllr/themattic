@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type SetStateAction } from "react"
 
 type Timeline<T> = {
-  past: T[];
-  present: T;
-  future: T[];
-  input: Element | symbol | null;
-  time: number;
-};
+  past: T[]
+  present: T
+  future: T[]
+  input: Element | symbol | null
+  time: number
+}
 
 // Repeated slider events within one gesture share one undo step.
 // The editor payload is immutable. No history is persisted with the project.
@@ -17,73 +17,73 @@ export function useTimeline<T extends object>(first: T) {
     future: [],
     input: null,
     time: 0,
-  });
+  })
   // A slider can emit before its range input receives focus. Group by the
   // pointer gesture itself, including pauses, and never merge separate drags.
-  const gesture = useRef<symbol | null>(null);
+  const gesture = useRef<symbol | null>(null)
   useEffect(() => {
     const end = () => {
-      gesture.current = null;
-    };
+      gesture.current = null
+    }
     function begin(event: PointerEvent) {
-      if (!event.isPrimary) return;
+      if (!event.isPrimary) return
       gesture.current =
         event.target instanceof Element &&
         event.target.closest('[data-slot="slider"]')
           ? Symbol()
-          : null;
+          : null
     }
-    window.addEventListener("pointerdown", begin, true);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-    window.addEventListener("blur", end);
+    window.addEventListener("pointerdown", begin, true)
+    window.addEventListener("pointerup", end)
+    window.addEventListener("pointercancel", end)
+    window.addEventListener("blur", end)
     return () => {
-      window.removeEventListener("pointerdown", begin, true);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-      window.removeEventListener("blur", end);
-    };
-  }, []);
+      window.removeEventListener("pointerdown", begin, true)
+      window.removeEventListener("pointerup", end)
+      window.removeEventListener("pointercancel", end)
+      window.removeEventListener("blur", end)
+    }
+  }, [])
   function set(next: SetStateAction<T>) {
-    const el = document.activeElement;
+    const el = document.activeElement
     const input =
       gesture.current ??
-      (el?.matches("input:not([type=file]),[role=slider]") ? el : null);
-    const time = Date.now();
+      (el?.matches("input:not([type=file]),[role=slider]") ? el : null)
+    const time = Date.now()
     update((s) => {
-      const present = typeof next === "function" ? next(s.present) : next;
-      if (present === s.present) return s;
+      const present = typeof next === "function" ? next(s.present) : next
+      if (present === s.present) return s
       const group =
         input &&
         input === s.input &&
-        (typeof input === "symbol" || time - s.time < 650);
+        (typeof input === "symbol" || time - s.time < 650)
       return {
         present,
         past: group ? s.past : [...s.past.slice(-79), s.present],
         future: [],
         input,
         time,
-      };
-    });
+      }
+    })
   }
   function move(back: boolean) {
     update((s) => {
-      const { past, future, present } = s;
-      const dest = back ? past.at(-1) : future[0];
-      if (!dest) return s;
+      const { past, future, present } = s
+      const dest = back ? past.at(-1) : future[0]
+      if (!dest) return s
       return {
         present: dest,
         past: back ? past.slice(0, -1) : [...past, present],
         future: back ? [present, ...future] : future.slice(1),
         input: null,
         time: 0,
-      };
-    });
+      }
+    })
   }
   return {
     draft: state.present,
     setDraft: set,
     undo: state.past.length ? () => move(true) : undefined,
     redo: state.future.length ? () => move(false) : undefined,
-  };
+  }
 }

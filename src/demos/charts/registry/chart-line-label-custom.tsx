@@ -84,7 +84,8 @@ export function ChartLineLabelCustom() {
                 />
               }
             />
-            <Line isAnimationActive={false}
+            <Line
+              isAnimationActive={false}
               dataKey="visitors"
               type="natural"
               stroke="var(--color-visitors)"

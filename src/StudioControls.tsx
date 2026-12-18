@@ -1,6 +1,6 @@
-import { useId } from "react";
-import { Slider } from "@/components/ui/slider";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useId } from "react"
+import { Slider } from "@/components/ui/slider"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 export function Scale({
   label,
@@ -10,14 +10,14 @@ export function Scale({
   step,
   onChange,
 }: {
-  label: string;
-  value: number;
-  min?: number;
-  max: number;
-  step: number;
-  onChange: (value: number) => void;
+  label: string
+  value: number
+  min?: number
+  max: number
+  step: number
+  onChange: (value: number) => void
 }) {
-  const id = useId();
+  const id = useId()
   return (
     <>
       <span id={id} className="sr-only">
@@ -32,7 +32,7 @@ export function Scale({
         onValueChange={(next) => onChange(Array.isArray(next) ? next[0] : next)}
       />
     </>
-  );
+  )
 }
 
 export function Segments({
@@ -41,10 +41,10 @@ export function Segments({
   value,
   onChange,
 }: {
-  label: string;
-  items: string[];
-  value: string;
-  onChange: (item: string) => void;
+  label: string
+  items: string[]
+  value: string
+  onChange: (item: string) => void
 }) {
   return (
     <ToggleGroup
@@ -53,7 +53,7 @@ export function Segments({
       aria-label={label}
       value={items.includes(value) ? [value] : []}
       onValueChange={([next]) => {
-        if (next) onChange(next);
+        if (next) onChange(next)
       }}
     >
       {items.map((item) => (
@@ -62,5 +62,5 @@ export function Segments({
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
-  );
+  )
 }

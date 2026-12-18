@@ -1160,8 +1160,7 @@ aside {
 }
 
 .color-swatch-wrap.is-transparent {
-  background:
-    repeating-conic-gradient(
+  background: repeating-conic-gradient(
       rgb(128 128 128 / 28%) 0% 25%,
       transparent 0% 50%
     )

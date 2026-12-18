@@ -54,7 +54,8 @@ export function ChartRadarDefault() {
             <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
             <PolarAngleAxis dataKey="month" />
             <PolarGrid />
-            <Radar isAnimationActive={false}
+            <Radar
+              isAnimationActive={false}
               dataKey="desktop"
               fill="var(--color-desktop)"
               fillOpacity={0.6}

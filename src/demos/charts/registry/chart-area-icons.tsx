@@ -75,7 +75,8 @@ export function ChartAreaIcons() {
               cursor={false}
               content={<ChartTooltipContent indicator="line" />}
             />
-            <Area isAnimationActive={false}
+            <Area
+              isAnimationActive={false}
               dataKey="mobile"
               type="natural"
               fill="var(--color-mobile)"
@@ -83,7 +84,8 @@ export function ChartAreaIcons() {
               stroke="var(--color-mobile)"
               stackId="a"
             />
-            <Area isAnimationActive={false}
+            <Area
+              isAnimationActive={false}
               dataKey="desktop"
               type="natural"
               fill="var(--color-desktop)"

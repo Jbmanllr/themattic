@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from "react"
 import {
   ArrowUpRight,
   Lightbulb,
@@ -10,23 +10,24 @@ import {
   ThumbsUp,
   Truck,
   X,
-} from "lucide-react";
+} from "lucide-react"
 import {
   Accordion,
   AccordionItem,
   AccordionTrigger,
   AccordionContent,
-} from "@/components/ui/accordion";
-import { Button } from "@/components/ui/button";
+} from "@/components/ui/accordion"
+import { Button } from "@/components/ui/button"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-} from "@/components/ui/input-group";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Empty, EmptyTitle } from "@/components/ui/empty";
-import "./help.css";
+} from "@/components/ui/input-group"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Empty, EmptyTitle } from "@/components/ui/empty"
+import { mediaUrl } from "@/lib/media"
+import "./help.css"
 
 const sections = [
   {
@@ -109,23 +110,23 @@ const sections = [
       ],
     ],
   },
-];
+]
 export default function Help({
   onNavigate,
 }: {
-  onNavigate: (page: "Catalog") => void;
+  onNavigate: (page: "Catalog") => void
 }) {
-  const [category, choose] = useState("Orders");
-  const [query, search] = useState("");
-  const [votes, vote] = useState<Record<string, string>>({});
-  const q = query.toLowerCase().trim();
+  const [category, choose] = useState("Orders")
+  const [query, search] = useState("")
+  const [votes, vote] = useState<Record<string, string>>({})
+  const q = query.toLowerCase().trim()
   const entries = sections.flatMap((s) =>
     s.answers.filter((a) =>
       q
         ? [s.name, ...a].join(" ").toLowerCase().includes(q)
-        : s.name === category,
-    ),
-  );
+        : s.name === category
+    )
+  )
   return (
     <main className="alva-help">
       <header>
@@ -177,8 +178,8 @@ export default function Help({
             value={q ? [] : [category]}
             onValueChange={([topic]) => {
               if (topic) {
-                choose(topic);
-                search("");
+                choose(topic)
+                search("")
               }
             }}
           >
@@ -240,7 +241,7 @@ export default function Help({
         </div>
         <div className="help-feature">
           <img
-            src="/screens/shop/0-0-1.webp"
+            src={mediaUrl("/screens/shop/0-0-1.webp")}
             alt="Vesper table lamp in Poppy"
           />
           <div>
@@ -253,5 +254,5 @@ export default function Help({
         </div>
       </div>
     </main>
-  );
+  )
 }

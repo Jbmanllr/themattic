@@ -67,7 +67,8 @@ export function ChartAreaDefault() {
               cursor={false}
               content={<ChartTooltipContent indicator="line" />}
             />
-            <Area isAnimationActive={false}
+            <Area
+              isAnimationActive={false}
               dataKey="desktop"
               type="natural"
               fill="var(--color-desktop)"

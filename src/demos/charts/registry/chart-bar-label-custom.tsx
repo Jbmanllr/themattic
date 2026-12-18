@@ -75,7 +75,12 @@ export function ChartBarLabelCustom() {
               cursor={false}
               content={<ChartTooltipContent indicator="line" />}
             />
-            <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4}>
+            <Bar
+              isAnimationActive={false}
+              dataKey="desktop"
+              fill="var(--color-desktop)"
+              radius={4}
+            >
               <LabelList
                 dataKey="month"
                 position="insideLeft"

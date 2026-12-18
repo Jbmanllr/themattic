@@ -1,5 +1,4 @@
-import defaults from "./zone-defaults.json" with { type: "json" };
-const { zoneRoles } = defaults;
+import { zoneRoles } from "@themattic/theme"
 
 // These are component boundaries, not ancestor selectors. A portalled menu
 // starts its own context just like a menu nested directly in a card.
@@ -30,7 +29,7 @@ const slots = {
   selected: ['[data-slot="table-row"][data-state="selected"]'],
   tooltip: ["tooltip-content"],
   custom: [],
-};
+}
 const roles = [
   ...new Set([
     ...Object.values(zoneRoles),
@@ -41,28 +40,22 @@ const roles = [
     "field-hover",
     "outline-edge",
   ]),
-];
+]
 
 // Unset public tokens invalidate just the private alias. Utilities keep their
 // original fallback in that case, including mode-specific and alpha values.
 export function zoneCss() {
   const rules = Object.entries(slots).map(([name, hosts]) => {
     const targets = hosts.map((host) =>
-      /^[a-z]/.test(host) ? '[data-slot="' + host + '"]' : host,
-    );
+      /^[a-z]/.test(host) ? '[data-slot="' + host + '"]' : host
+    )
     const automatic = targets.length
       ? ":where(" + targets.join(", ") + "):not([data-tm-surface]),\n  "
-      : "";
+      : ""
     const vars = roles.map(
       (role) =>
-        "    --_tm-zone-" +
-        role +
-        ": var(--tm-zone-" +
-        name +
-        "-" +
-        role +
-        ");",
-    );
+        "    --_tm-zone-" + role + ": var(--tm-zone-" + name + "-" + role + ");"
+    )
     return (
       "  " +
       automatic +
@@ -71,8 +64,8 @@ export function zoneCss() {
       '"] {\n' +
       vars.join("\n") +
       "\n  }"
-    );
-  });
+    )
+  })
   return (
     "@layer components {\n" +
     rules.join("\n") +
@@ -85,21 +78,21 @@ export function zoneCss() {
     color: var(--_tm-zone-text, inherit);
   }
 }`
-  );
+  )
 }
 
 export function zone(role, fallback) {
-  return role ? "var(--_tm-zone-" + role + "," + fallback + ")" : fallback;
+  return role ? "var(--_tm-zone-" + role + "," + fallback + ")" : fallback
 }
 
 export function semantic(name, fallback) {
-  return zone(zoneRoles[name], fallback);
+  return zone(zoneRoles[name], fallback)
 }
 
 export function hoverColor(family, prop, fallback) {
   if (family === "primary")
-    return zone(prop === "bg" ? "action-hover" : "on-primary", fallback);
+    return zone(prop === "bg" ? "action-hover" : "on-primary", fallback)
   if (family === "neutral" || family === "secondary")
-    return zone(prop === "bg" ? "hover" : "ink", fallback);
-  return fallback;
+    return zone(prop === "bg" ? "hover" : "ink", fallback)
+  return fallback
 }

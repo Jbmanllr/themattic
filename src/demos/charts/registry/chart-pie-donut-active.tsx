@@ -74,7 +74,8 @@ export function ChartPieDonutActive() {
               cursor={false}
               content={<ChartTooltipContent hideLabel />}
             />
-            <Pie isAnimationActive={false}
+            <Pie
+              isAnimationActive={false}
               data={chartData}
               dataKey="visitors"
               nameKey="browser"

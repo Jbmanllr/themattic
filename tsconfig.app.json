@@ -28,5 +28,8 @@
   },
   "include": ["src"],
   "exclude": ["src/components/ui", "src/hooks/use-mobile.ts"],
-  "references": [{ "path": "./tsconfig.ui.json" }]
+  "references": [
+    { "path": "./packages/theme" },
+    { "path": "./tsconfig.ui.json" }
+  ]
 }

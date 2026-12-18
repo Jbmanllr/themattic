@@ -1,12 +1,7 @@
 // Adapted from shadcn/ui (MIT).
 
 import { TrendingUp } from "lucide-react"
-import {
-  PolarGrid,
-  PolarRadiusAxis,
-  Radar,
-  RadarChart,
-} from "recharts"
+import { PolarGrid, PolarRadiusAxis, Radar, RadarChart } from "recharts"
 
 import {
   Card,
@@ -67,12 +62,17 @@ export function ChartRadarRadius() {
               }
             />
             <PolarGrid />
-            <Radar isAnimationActive={false}
+            <Radar
+              isAnimationActive={false}
               dataKey="desktop"
               fill="var(--color-desktop)"
               fillOpacity={0.6}
             />
-            <Radar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" />
+            <Radar
+              isAnimationActive={false}
+              dataKey="mobile"
+              fill="var(--color-mobile)"
+            />
             <PolarRadiusAxis
               angle={60}
               stroke="var(--foreground)"

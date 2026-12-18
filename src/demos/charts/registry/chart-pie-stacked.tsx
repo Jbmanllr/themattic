@@ -95,8 +95,14 @@ export function ChartPieStacked() {
                 />
               }
             />
-            <Pie isAnimationActive={false} data={desktopData} dataKey="desktop" outerRadius={60} />
-            <Pie isAnimationActive={false}
+            <Pie
+              isAnimationActive={false}
+              data={desktopData}
+              dataKey="desktop"
+              outerRadius={60}
+            />
+            <Pie
+              isAnimationActive={false}
               data={mobileData}
               dataKey="mobile"
               innerRadius={70}

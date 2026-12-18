@@ -156,13 +156,10 @@ export function ChartLineInteractive() {
               key={chart}
               variant="outline"
               render={
-                <button
-                  type="button"
-                  aria-pressed={activeChart === chart}
-                />
+                <button type="button" aria-pressed={activeChart === chart} />
               }
               data-active={activeChart === chart ? "" : undefined}
-              className="relative z-30 w-auto flex-1 flex-col flex-nowrap items-start justify-center rounded-none border-0 border-t text-left even:border-l data-active:bg-muted/50 @sm/chart:border-t-0 @sm/chart:border-l @sm/chart:px-8 @sm/chart:py-6"
+              className="relative z-30 w-auto flex-1 flex-col flex-nowrap items-start justify-center rounded-none border-0 border-t text-left even:border-l @sm/chart:border-t-0 @sm/chart:border-l @sm/chart:px-8 @sm/chart:py-6 data-active:bg-muted/50"
               onClick={() => setActiveChart(chart)}
             >
               <span className="flex flex-col gap-1">

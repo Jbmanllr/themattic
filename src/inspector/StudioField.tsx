@@ -1,21 +1,21 @@
-import type { ReactNode } from "react";
-import { parse } from "culori";
-import { ChevronRight, Plus } from "lucide-react";
-import { cn } from "cn";
-import { Button } from "@/components/ui/button";
+import type { ReactNode } from "react"
+import { parse } from "culori"
+import { ChevronRight, Plus } from "lucide-react"
+import { cn } from "cn"
+import { Button } from "@/components/ui/button"
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Picker } from "../Picker";
-import { Scale } from "../StudioControls";
-import { dots, frost, glass } from "../finishes";
-import { hex } from "../editor";
-import { TailwindColorPicker } from "../TailwindColorPicker";
-import type { InspectorHelpers } from "./types";
+} from "@/components/ui/collapsible"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Picker } from "../Picker"
+import { Scale } from "../StudioControls"
+import { dots, frost, glass } from "@themattic/theme"
+import { hex } from "../editor"
+import { TailwindColorPicker } from "../TailwindColorPicker"
+import type { InspectorHelpers } from "./types"
 
 export function TokenField({
   helpers,
@@ -25,33 +25,31 @@ export function TokenField({
   kind = "length",
   limit = 64,
 }: {
-  helpers: InspectorHelpers;
-  label: string;
-  token: string;
-  fallback?: string;
-  kind?: "color" | "length" | "text";
-  limit?: number;
+  helpers: InspectorHelpers
+  label: string
+  token: string
+  fallback?: string
+  kind?: "color" | "length" | "text"
+  limit?: number
 }) {
-  const { actual, source, mode, pixels, edit, reset, indicate } = helpers;
-  const raw = actual[token] || fallback;
-  const shared = actual[token] === undefined;
-  const colorKey =
-    kind === "color" && /^var\(--([a-z0-9-]+)\)$/.exec(raw)?.[1];
-  const unit = token.endsWith("-opacity") ? "%" : "px";
+  const { actual, source, mode, pixels, edit, reset, indicate } = helpers
+  const raw = actual[token] || fallback
+  const shared = actual[token] === undefined
+  const colorKey = kind === "color" && /^var\(--([a-z0-9-]+)\)$/.exec(raw)?.[1]
+  const unit = token.endsWith("-opacity") ? "%" : "px"
   const simple =
-    (unit === "%" && /^([0-9.]+%)$/.test(raw)) || /^([0-9.]+px|0)$/.test(raw);
+    (unit === "%" && /^([0-9.]+%)$/.test(raw)) || /^([0-9.]+px|0)$/.test(raw)
   const relative =
     /(?:^|[0-9.])(?:em|ex|ch|cap|ic|lh|cqw|cqh|cqi|cqb|cqmin|cqmax)\b/i.test(
-      raw,
-    );
+      raw
+    )
   const measure =
-    kind === "length" && !simple && !!raw && !raw.includes("%") && !relative;
-  const number = simple ? parseFloat(raw) : pixels[raw];
-  const slider =
-    kind === "length" && Number.isFinite(number) && number < 9999;
-  const linked = raw.includes("var(");
-  const resolved = measure && slider ? Number(number.toFixed(3)) + "px" : "";
-  const display = shared ? "" : linked && resolved ? resolved : raw;
+    kind === "length" && !simple && !!raw && !raw.includes("%") && !relative
+  const number = simple ? parseFloat(raw) : pixels[raw]
+  const slider = kind === "length" && Number.isFinite(number) && number < 9999
+  const linked = raw.includes("var(")
+  const resolved = measure && slider ? Number(number.toFixed(3)) + "px" : ""
+  const display = shared ? "" : linked && resolved ? resolved : raw
   const info = [
     "--" + token,
     ...(relative
@@ -64,15 +62,13 @@ export function TokenField({
         : []),
     ...(resolved ? [resolved] : []),
     ...(Object.hasOwn(source.dark, token) ? [mode + " mode"] : []),
-  ].join(" · ");
+  ].join(" · ")
 
   if (kind === "color") {
-    const resolvedColor = (colorKey && actual[colorKey]) || raw;
-    const swatchHex = hex(resolvedColor);
-    const parsedColor = parse(resolvedColor);
-    const isTransparent = Boolean(
-      parsedColor && (parsedColor.alpha ?? 1) === 0,
-    );
+    const resolvedColor = (colorKey && actual[colorKey]) || raw
+    const swatchHex = hex(resolvedColor)
+    const parsedColor = parse(resolvedColor)
+    const isTransparent = Boolean(parsedColor && (parsedColor.alpha ?? 1) === 0)
     return (
       <div
         className="line color-line"
@@ -92,7 +88,7 @@ export function TokenField({
           <span
             className={cn(
               "color-swatch-wrap",
-              isTransparent && "is-transparent",
+              isTransparent && "is-transparent"
             )}
           >
             <Input
@@ -111,20 +107,20 @@ export function TokenField({
             defaultValue={display}
             placeholder={shared && resolved ? resolved : fallback || "inherit"}
             onFocus={(e) => {
-              e.currentTarget.value = actual[token] || "";
-              e.currentTarget.select();
+              e.currentTarget.value = actual[token] || ""
+              e.currentTarget.select()
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Enter") e.currentTarget.blur()
               if (e.key === "Escape") {
-                e.currentTarget.value = actual[token] || "";
-                e.currentTarget.blur();
+                e.currentTarget.value = actual[token] || ""
+                e.currentTarget.blur()
               }
             }}
             onBlur={(e) => {
-              const value = e.target.value.trim();
-              e.target.value = display;
-              if (value !== (actual[token] || "")) edit(token, value);
+              const value = e.target.value.trim()
+              e.target.value = display
+              if (value !== (actual[token] || "")) edit(token, value)
             }}
           />
           <TailwindColorPicker
@@ -135,7 +131,7 @@ export function TokenField({
           {reset(token)}
         </div>
       </div>
-    );
+    )
   }
 
   return (
@@ -181,28 +177,28 @@ export function TokenField({
             input !== document.activeElement &&
             input.value !== display
           )
-            input.value = display;
+            input.value = display
         }}
         placeholder={shared && resolved ? resolved : fallback || "inherit"}
         onFocus={(e) => {
-          e.currentTarget.value = actual[token] || "";
-          e.currentTarget.select();
+          e.currentTarget.value = actual[token] || ""
+          e.currentTarget.select()
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Enter") e.currentTarget.blur()
           if (e.key === "Escape") {
-            e.currentTarget.value = actual[token] || "";
-            e.currentTarget.blur();
+            e.currentTarget.value = actual[token] || ""
+            e.currentTarget.blur()
           }
         }}
         onBlur={(e) => {
-          const value = e.target.value.trim();
-          e.target.value = display;
-          if (value !== (actual[token] || "")) edit(token, value);
+          const value = e.target.value.trim()
+          e.target.value = display
+          if (value !== (actual[token] || "")) edit(token, value)
         }}
       />
     </div>
-  );
+  )
 }
 
 export function ChoiceField({
@@ -212,21 +208,21 @@ export function ChoiceField({
   options,
   fallback = "none",
 }: {
-  helpers: InspectorHelpers;
-  label: string;
-  token: string;
-  options: Record<string, string>;
-  fallback?: string;
+  helpers: InspectorHelpers
+  label: string
+  token: string
+  options: Record<string, string>
+  fallback?: string
 }) {
-  const { actual, base, mode, edit, write, reset, indicate } = helpers;
-  const value = actual[token] ?? fallback;
+  const { actual, base, mode, edit, write, reset, indicate } = helpers
+  const value = actual[token] ?? fallback
   const preset =
-    (mode === "dark" ? base.dark[token] : undefined) ?? base.light[token];
+    (mode === "dark" ? base.dark[token] : undefined) ?? base.light[token]
   const items = Object.entries(options).map(([optLabel, optValue]) => ({
     label: optLabel,
     value: optValue,
-  }));
-  const selected = items.find((item) => item.value === value);
+  }))
+  const selected = items.find((item) => item.value === value)
   return (
     <div
       className="line"
@@ -248,17 +244,17 @@ export function ChoiceField({
             v === dots &&
             !actual["tm-page-period"]
           ) {
-            write({ [token]: v, "tm-page-period": "4px" });
-            return;
+            write({ [token]: v, "tm-page-period": "4px" })
+            return
           }
           const matchesDefault =
             (v === "initial" && (!preset || preset === "initial")) ||
-            (preset ? v === preset : v === fallback);
-          edit(token, matchesDefault ? "" : v);
+            (preset ? v === preset : v === fallback)
+          edit(token, matchesDefault ? "" : v)
         }}
       />
     </div>
-  );
+  )
 }
 
 export function LocalGlassControls({
@@ -268,16 +264,16 @@ export function LocalGlassControls({
   base,
   frostValue,
 }: {
-  helpers: InspectorHelpers;
-  label: string;
-  prefix: string;
-  base: string;
-  frostValue: string;
+  helpers: InspectorHelpers
+  label: string
+  prefix: string
+  base: string
+  frostValue: string
 }) {
-  const { actual } = helpers;
+  const { actual } = helpers
   const isFrosted = actual[prefix + "filter"]?.includes(
-    "var(--" + prefix + "blur",
-  );
+    "var(--" + prefix + "blur"
+  )
   return (
     <div className="material-filter">
       <ChoiceField
@@ -319,26 +315,26 @@ export function LocalGlassControls({
         . Choose Frosted to adjust local blur.
       </small>
     </div>
-  );
+  )
 }
 
 export function SharedGlassControls({
   helpers,
   part,
 }: {
-  helpers: InspectorHelpers;
-  part: "surface" | "control" | "finish";
+  helpers: InspectorHelpers
+  part: "surface" | "control" | "finish"
 }) {
-  const { actual } = helpers;
-  const prefix = "tm-" + part + "-";
+  const { actual } = helpers
+  const prefix = "tm-" + part + "-"
   const title =
-    part === "surface" ? "Panel" : part === "control" ? "Control" : "Backdrop";
-  const filter = actual[prefix + "filter"];
-  const frostValue = part === "finish" ? glass : frost[part];
+    part === "surface" ? "Panel" : part === "control" ? "Control" : "Backdrop"
+  const filter = actual[prefix + "filter"]
+  const frostValue = part === "finish" ? glass : frost[part]
   const frosted =
     part === "finish"
       ? Boolean(filter && filter !== "none")
-      : Boolean(filter?.includes("var(--" + prefix + "blur"));
+      : Boolean(filter?.includes("var(--" + prefix + "blur"))
   return (
     <div className="material-filter">
       <ChoiceField
@@ -369,7 +365,7 @@ export function SharedGlassControls({
         limit={100}
       />
     </div>
-  );
+  )
 }
 
 export function StudioSection({
@@ -383,17 +379,17 @@ export function StudioSection({
   contentRef,
   children,
 }: {
-  title: string;
-  open?: boolean;
-  onOpenChange?: (next: boolean) => void;
-  defaultOpen?: boolean;
-  badge?: string;
-  active?: boolean;
-  optional?: boolean;
-  contentRef?: (el: HTMLDivElement | null) => void;
-  children: ReactNode;
+  title: string
+  open?: boolean
+  onOpenChange?: (next: boolean) => void
+  defaultOpen?: boolean
+  badge?: string
+  active?: boolean
+  optional?: boolean
+  contentRef?: (el: HTMLDivElement | null) => void
+  children: ReactNode
 }) {
-  const quiet = optional && !active;
+  const quiet = optional && !active
   return (
     <Collapsible
       render={<section className="studio-section" />}
@@ -429,7 +425,7 @@ export function StudioSection({
         </div>
       </CollapsibleContent>
     </Collapsible>
-  );
+  )
 }
 
 export function StudioSubsection({
@@ -441,13 +437,13 @@ export function StudioSubsection({
   trailing,
   children,
 }: {
-  title: string;
-  open?: boolean;
-  onOpenChange?: (next: boolean) => void;
-  defaultOpen?: boolean;
-  count?: number;
-  trailing?: ReactNode;
-  children: ReactNode;
+  title: string
+  open?: boolean
+  onOpenChange?: (next: boolean) => void
+  defaultOpen?: boolean
+  count?: number
+  trailing?: ReactNode
+  children: ReactNode
 }) {
   return (
     <Collapsible
@@ -474,5 +470,5 @@ export function StudioSubsection({
         <div className="sub-fields">{children}</div>
       </CollapsibleContent>
     </Collapsible>
-  );
+  )
 }

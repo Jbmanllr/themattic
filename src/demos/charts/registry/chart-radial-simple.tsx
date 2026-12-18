@@ -71,7 +71,11 @@ export function ChartRadialSimple() {
               cursor={false}
               content={<ChartTooltipContent hideLabel nameKey="browser" />}
             />
-            <RadialBar isAnimationActive={false} dataKey="visitors" background />
+            <RadialBar
+              isAnimationActive={false}
+              dataKey="visitors"
+              background
+            />
           </RadialBarChart>
         </ChartContainer>
       </CardContent>

@@ -1,35 +1,34 @@
-import { useMemo, useState } from "react";
-import { ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useMemo, useState } from "react"
+import { ChevronRight } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { Label } from "@/components/ui/label";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { MaterialPaint, paintTargetByKey } from "../MaterialPaint";
-import { Picker } from "../Picker";
-import { ShadowEditor } from "../ShadowEditor";
-import { Segments } from "../StudioControls";
-import { arc } from "../finishes";
-import { suffix } from "../editor";
-import { glassScope, type PaintTarget } from "../paintTargets";
+} from "@/components/ui/collapsible"
+import { Label } from "@/components/ui/label"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { MaterialPaint, paintTargetByKey } from "../MaterialPaint"
+import { Picker } from "../Picker"
+import { ShadowEditor } from "../ShadowEditor"
+import { Segments } from "../StudioControls"
+import { arc, glassScope, type PaintTarget } from "@themattic/theme"
+import { suffix } from "../editor"
 import {
   ChoiceField,
   LocalGlassControls,
   SharedGlassControls,
   StudioSection,
   TokenField,
-} from "./StudioField";
+} from "./StudioField"
 import {
   familyOverrideMap,
   glassPrefixesForTargets,
   ornamentsSummary,
   paintSummary,
   shadowSummary,
-} from "./summary";
-import type { ComponentFamily, InspectorHelpers } from "./types";
+} from "./summary"
+import type { ComponentFamily, InspectorHelpers } from "./types"
 
 const familyList: { id: ComponentFamily; label: string }[] = [
   { id: "buttons", label: "Buttons" },
@@ -38,7 +37,7 @@ const familyList: { id: ComponentFamily; label: string }[] = [
   { id: "menus", label: "Menus & Dialogs" },
   { id: "segmented", label: "Segmented" },
   { id: "switches", label: "Switches & Sliders" },
-];
+]
 
 const buttonShadowKeys = [
   "tm-button-primary-shadow",
@@ -46,9 +45,9 @@ const buttonShadowKeys = [
   "tm-button-outline-shadow",
   "tm-button-destructive-shadow",
   "tm-pressed-shadow",
-] as const;
+] as const
 
-const buttonPaintFamilies = ["tm-primary-image", "tm-secondary-image"] as const;
+const buttonPaintFamilies = ["tm-primary-image", "tm-secondary-image"] as const
 const buttonPaintSummaryKeys = [
   "tm-primary-image",
   "tm-button-primary-hover-image",
@@ -60,10 +59,10 @@ const buttonPaintSummaryKeys = [
   "tm-button-outline-image",
   "tm-button-outline-hover-image",
   "tm-button-outline-pressed-image",
-] as const;
+] as const
 
-const inputShadowKeys = ["tm-field-shadow", "tm-select-shadow"] as const;
-const inputPaintFamilies = ["tm-field-image"] as const;
+const inputShadowKeys = ["tm-field-shadow", "tm-select-shadow"] as const
+const inputPaintFamilies = ["tm-field-image"] as const
 const inputPaintSummaryKeys = [
   "tm-field-image",
   "tm-input-image",
@@ -71,37 +70,37 @@ const inputPaintSummaryKeys = [
   "tm-input-group-image",
   "tm-select-image",
   "tm-native-select-image",
-] as const;
+] as const
 
-const cardShadowKeys = ["tm-card-shadow"] as const;
-const cardPaintKeys = ["tm-card-image"] as const;
+const cardShadowKeys = ["tm-card-shadow"] as const
+const cardPaintKeys = ["tm-card-image"] as const
 
-const menuShadowKeys = ["tm-menu-shadow", "tm-dialog-shadow"] as const;
-const menuPaintKeys = ["tm-menu-image", "tm-dialog-image"] as const;
+const menuShadowKeys = ["tm-menu-shadow", "tm-dialog-shadow"] as const
+const menuPaintKeys = ["tm-menu-image", "tm-dialog-image"] as const
 
 const segmentedShadowKeys = [
   "tm-segment-shadow",
   "tm-segment-rest-shadow",
   "tm-tab-shadow",
-] as const;
-const segmentedPaintFamilies = ["tm-selected-image"] as const;
+] as const
+const segmentedPaintFamilies = ["tm-selected-image"] as const
 const segmentedPaintSummaryKeys = [
   "tm-selected-image",
   "tm-selected-button-image",
   "tm-selected-toggle-image",
   "tm-selected-tab-image",
-] as const;
+] as const
 
 const switchShadowKeys = [
   "tm-switch-shadow",
   "tm-thumb-shadow",
   "tm-slider-shadow",
-] as const;
+] as const
 const switchPaintFamilies = [
   "tm-switch-image",
   "tm-thumb-image",
   "tm-range-image",
-] as const;
+] as const
 const switchPaintSummaryKeys = [
   "tm-switch-image",
   "tm-thumb-image",
@@ -110,7 +109,7 @@ const switchPaintSummaryKeys = [
   "tm-range-image",
   "tm-progress-image",
   "tm-slider-range-image",
-] as const;
+] as const
 
 function InlinePaintDisclosure({
   helpers,
@@ -119,19 +118,19 @@ function InlinePaintDisclosure({
   title,
   labelOverride,
 }: {
-  helpers: InspectorHelpers;
-  themeName: string;
-  targetKey: string;
-  title: string;
-  labelOverride?: string;
+  helpers: InspectorHelpers
+  themeName: string
+  targetKey: string
+  title: string
+  labelOverride?: string
 }) {
-  const target = paintTargetByKey.get(targetKey);
-  if (!target) return null;
-  const { actual, base, mode, edit, write, reset } = helpers;
-  const active = Boolean(actual[targetKey] && actual[targetKey] !== "none");
+  const target = paintTargetByKey.get(targetKey)
+  if (!target) return null
+  const { actual, base, mode, edit, write, reset } = helpers
+  const active = Boolean(actual[targetKey] && actual[targetKey] !== "none")
   const preset =
     (mode === "dark" ? base.dark[targetKey] : undefined) ??
-    base.light[targetKey];
+    base.light[targetKey]
   return (
     <Collapsible defaultOpen={false} className="sub-disclosure">
       <CollapsibleTrigger
@@ -139,7 +138,9 @@ function InlinePaintDisclosure({
       >
         <ChevronRight data-icon="inline-start" />
         <span>{title}</span>
-        <span className={active ? "fold-badge fold-badge-active" : "fold-badge"}>
+        <span
+          className={active ? "fold-badge fold-badge-active" : "fold-badge"}
+        >
           {active ? "Active" : "Off"}
         </span>
       </CollapsibleTrigger>
@@ -163,7 +164,7 @@ function InlinePaintDisclosure({
         </div>
       </CollapsibleContent>
     </Collapsible>
-  );
+  )
 }
 
 export function ComponentsTab({
@@ -180,43 +181,42 @@ export function ComponentsTab({
   cardsShadowOpen,
   setCardsShadowOpen,
 }: {
-  helpers: InspectorHelpers;
-  themeName: string;
-  family: ComponentFamily;
-  setFamily: (next: ComponentFamily) => void;
-  buttonSize: "xs" | "sm" | "default" | "lg";
-  setButtonSize: (next: "xs" | "sm" | "default" | "lg") => void;
-  inputKind: "Input" | "Select";
-  setInputKind: (next: "Input" | "Select") => void;
-  selectSize: "sm" | "default";
-  setSelectSize: (next: "sm" | "default") => void;
-  cardsShadowOpen: boolean;
-  setCardsShadowOpen: (open: boolean) => void;
+  helpers: InspectorHelpers
+  themeName: string
+  family: ComponentFamily
+  setFamily: (next: ComponentFamily) => void
+  buttonSize: "xs" | "sm" | "default" | "lg"
+  setButtonSize: (next: "xs" | "sm" | "default" | "lg") => void
+  inputKind: "Input" | "Select"
+  setInputKind: (next: "Input" | "Select") => void
+  selectSize: "sm" | "default"
+  setSelectSize: (next: "sm" | "default") => void
+  cardsShadowOpen: boolean
+  setCardsShadowOpen: (open: boolean) => void
 }) {
-  const { actual, base, edits, mode, edit, write, reset, activeToken } =
-    helpers;
+  const { actual, base, edits, mode, edit, write, reset, activeToken } = helpers
 
-  const [buttonPaint, setButtonPaint] = useState<PaintTarget>(
-    () => paintTargetByKey.get("tm-primary-image")!,
-  );
-  const [inputPaint, setInputPaint] = useState<PaintTarget>(
-    () => paintTargetByKey.get("tm-field-image")!,
-  );
-  const [menuPaint, setMenuPaint] = useState<PaintTarget>(
-    () => paintTargetByKey.get("tm-menu-image")!,
-  );
-  const [segmentedPaint, setSegmentedPaint] = useState<PaintTarget>(
-    () => paintTargetByKey.get("tm-selected-image")!,
-  );
-  const [switchPaint, setSwitchPaint] = useState<PaintTarget>(
-    () => paintTargetByKey.get("tm-switch-image")!,
-  );
-  const [segmentScope, setSegmentScope] = useState("");
+  const [buttonPaint, setButtonPaint] = useState<PaintTarget>(() =>
+    paintTargetByKey.get("tm-primary-image")!
+  )
+  const [inputPaint, setInputPaint] = useState<PaintTarget>(() =>
+    paintTargetByKey.get("tm-field-image")!
+  )
+  const [menuPaint, setMenuPaint] = useState<PaintTarget>(() =>
+    paintTargetByKey.get("tm-menu-image")!
+  )
+  const [segmentedPaint, setSegmentedPaint] = useState<PaintTarget>(() =>
+    paintTargetByKey.get("tm-selected-image")!
+  )
+  const [switchPaint, setSwitchPaint] = useState<PaintTarget>(() =>
+    paintTargetByKey.get("tm-switch-image")!
+  )
+  const [segmentScope, setSegmentScope] = useState("")
 
   const overrideDots = useMemo(
     () => familyOverrideMap(edits, mode),
-    [edits, mode],
-  );
+    [edits, mode]
+  )
 
   // Summaries for each family's optional subsections (memoized cleanly)
   const summaries = useMemo(() => {
@@ -228,13 +228,13 @@ export function ComponentsTab({
         glassPrefixesForTargets([
           "tm-button-secondary-image",
           "tm-button-outline-image",
-        ]),
+        ])
       ),
       inputShadows: shadowSummary(actual, inputShadowKeys),
       inputPaint: paintSummary(
         actual,
         inputPaintSummaryKeys,
-        glassPrefixesForTargets(inputPaintSummaryKeys),
+        glassPrefixesForTargets(inputPaintSummaryKeys)
       ),
       cardShadows: shadowSummary(actual, cardShadowKeys),
       cardPaint: paintSummary(actual, cardPaintKeys, ["tm-card-"]),
@@ -251,35 +251,35 @@ export function ComponentsTab({
       ]),
       switchShadows: shadowSummary(actual, switchShadowKeys),
       switchPaint: paintSummary(actual, switchPaintSummaryKeys),
-    };
-  }, [actual]);
+    }
+  }, [actual])
 
   const presetOf = (key: string) =>
-    (mode === "dark" ? base.dark[key] : undefined) ?? base.light[key];
+    (mode === "dark" ? base.dark[key] : undefined) ?? base.light[key]
 
   // Button geometry tokens
-  const btnUnit = suffix(buttonSize);
-  const btnHeight = "tm-button-height" + btnUnit;
-  const btnCorner = "tm-button-radius" + btnUnit;
-  const btnPadding = "tm-button-padding" + btnUnit;
+  const btnUnit = suffix(buttonSize)
+  const btnHeight = "tm-button-height" + btnUnit
+  const btnCorner = "tm-button-radius" + btnUnit
+  const btnPadding = "tm-button-padding" + btnUnit
   const btnCornerFallback =
     actual["tm-button-radius"] ||
     actual["tm-action-radius" + btnUnit] ||
     actual["tm-control-radius"] ||
-    "var(--tm-control-radius)";
+    "var(--tm-control-radius)"
   const btnPadFallback =
     actual["tm-button-padding"] ||
     actual["tm-action-padding" + btnUnit] ||
     actual["tm-action-padding"] ||
-    "var(--tm-action-padding)";
+    "var(--tm-action-padding)"
 
   // Input / Select geometry tokens
-  const fieldPart = inputKind === "Select" ? "select" : "input";
-  const fieldUnit = inputKind === "Select" ? suffix(selectSize) : "";
-  const fieldHeight = "tm-" + fieldPart + "-height" + fieldUnit;
-  const fieldCorner = "tm-" + fieldPart + "-radius" + fieldUnit;
-  const fieldPadding = "tm-" + fieldPart + "-padding" + fieldUnit;
-  const selectEndPadding = "tm-select-padding-end" + fieldUnit;
+  const fieldPart = inputKind === "Select" ? "select" : "input"
+  const fieldUnit = inputKind === "Select" ? suffix(selectSize) : ""
+  const fieldHeight = "tm-" + fieldPart + "-height" + fieldUnit
+  const fieldCorner = "tm-" + fieldPart + "-radius" + fieldUnit
+  const fieldPadding = "tm-" + fieldPart + "-padding" + fieldUnit
+  const selectEndPadding = "tm-select-padding-end" + fieldUnit
   const fieldCornerFallback =
     inputKind === "Select"
       ? (selectSize === "sm"
@@ -288,7 +288,7 @@ export function ComponentsTab({
         actual["tm-select-base-radius"] ||
         actual["tm-control-radius"] ||
         "var(--tm-control-radius)"
-      : actual["tm-control-radius"] || "var(--tm-control-radius)";
+      : actual["tm-control-radius"] || "var(--tm-control-radius)"
   const fieldPadFallback =
     inputKind === "Select"
       ? (selectSize === "sm"
@@ -297,45 +297,45 @@ export function ComponentsTab({
         actual["tm-select-base-padding"] ||
         actual["tm-field-padding"] ||
         "var(--tm-field-padding)"
-      : actual["tm-field-padding"] || "var(--tm-field-padding)";
+      : actual["tm-field-padding"] || "var(--tm-field-padding)"
   const selectEndPadFallback =
     (selectSize === "sm"
       ? actual["tm-select-padding-end"] ||
         actual["tm-select-base-padding-end-sm"]
       : "") ||
     actual["tm-select-base-padding-end"] ||
-    "calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 2)";
+    "calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 2)"
 
   // Button glass resolution (supports Rest / Hover / Pressed states neatly)
   const buttonBaseTarget = buttonPaint.state
     ? (paintTargetByKey.get(buttonPaint.parent ?? "") ?? buttonPaint)
-    : buttonPaint;
-  const buttonLocalGlass = glassScope(buttonBaseTarget);
+    : buttonPaint
+  const buttonLocalGlass = glassScope(buttonBaseTarget)
   const secondaryGlass = glassScope(
-    paintTargetByKey.get("tm-button-secondary-image")!,
-  );
+    paintTargetByKey.get("tm-button-secondary-image")!
+  )
   const outlineGlass = glassScope(
-    paintTargetByKey.get("tm-button-outline-image")!,
-  );
+    paintTargetByKey.get("tm-button-outline-image")!
+  )
 
   // Input glass resolution
-  const inputLocalGlass = glassScope(inputPaint);
+  const inputLocalGlass = glassScope(inputPaint)
 
   // Card glass & frames
-  const cardTarget = paintTargetByKey.get("tm-card-image")!;
-  const cardGlass = glassScope(cardTarget)!;
-  const defaultFrameShape = actual["tm-finish-cut"] ? "cut" : "auto";
-  const frameShape = actual["tm-frame-shape"] ?? defaultFrameShape;
+  const cardTarget = paintTargetByKey.get("tm-card-image")!
+  const cardGlass = glassScope(cardTarget)!
+  const defaultFrameShape = actual["tm-finish-cut"] ? "cut" : "auto"
+  const frameShape = actual["tm-frame-shape"] ?? defaultFrameShape
   const cardFrameEnabled =
     (actual["tm-card-frame"] ?? actual["tm-finish-frame"]) === "block" ||
-    (actual["tm-dialog-frame"] ?? actual["tm-finish-frame"]) === "block";
+    (actual["tm-dialog-frame"] ?? actual["tm-finish-frame"]) === "block"
   const dialogFrameEnabled =
-    (actual["tm-dialog-frame"] ?? actual["tm-finish-frame"]) === "block";
+    (actual["tm-dialog-frame"] ?? actual["tm-finish-frame"]) === "block"
   const gradientFrame =
-    Boolean(actual["tm-frame-image"]) && actual["tm-frame-image"] !== "none";
+    Boolean(actual["tm-frame-image"]) && actual["tm-frame-image"] !== "none"
 
   // Menu / Dialog glass
-  const menuLocalGlass = glassScope(menuPaint);
+  const menuLocalGlass = glassScope(menuPaint)
 
   return (
     <div className="components-tab">
@@ -354,7 +354,7 @@ export function ComponentsTab({
               next === "segmented" ||
               next === "switches"
             ) {
-              setFamily(next);
+              setFamily(next)
             }
           }}
         >
@@ -387,7 +387,7 @@ export function ComponentsTab({
                   next === "default" ||
                   next === "lg"
                 ) {
-                  setButtonSize(next);
+                  setButtonSize(next)
                 }
               }}
             />
@@ -435,7 +435,7 @@ export function ComponentsTab({
             <code className="hint">
               --
               {([btnCorner, btnPadding, "tm-button-size"].includes(
-                activeToken,
+                activeToken
               ) &&
                 activeToken) ||
                 btnHeight}
@@ -520,8 +520,8 @@ export function ComponentsTab({
               value={inputKind}
               onChange={(next) => {
                 if (next === "Input" || next === "Select") {
-                  setInputKind(next);
-                  setSelectSize("default");
+                  setInputKind(next)
+                  setSelectSize("default")
                 }
               }}
             />
@@ -531,7 +531,7 @@ export function ComponentsTab({
                 items={["sm", "default"]}
                 value={selectSize}
                 onChange={(next) => {
-                  if (next === "sm" || next === "default") setSelectSize(next);
+                  if (next === "sm" || next === "default") setSelectSize(next)
                 }}
               />
             )}
@@ -1169,7 +1169,7 @@ export function ComponentsTab({
         </div>
       )}
     </div>
-  );
+  )
 }
 
 function FrameStyleControls({
@@ -1179,13 +1179,13 @@ function FrameStyleControls({
   defaultFrameShape,
   gradientFrame,
 }: {
-  helpers: InspectorHelpers;
-  themeName: string;
-  frameShape: string;
-  defaultFrameShape: string;
-  gradientFrame: boolean;
+  helpers: InspectorHelpers
+  themeName: string
+  frameShape: string
+  defaultFrameShape: string
+  gradientFrame: boolean
 }) {
-  const { actual } = helpers;
+  const { actual } = helpers
   return (
     <>
       <ChoiceField
@@ -1285,5 +1285,5 @@ function FrameStyleControls({
         title="Frame gradient"
       />
     </>
-  );
+  )
 }

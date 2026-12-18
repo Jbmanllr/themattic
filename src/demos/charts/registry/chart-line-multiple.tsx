@@ -66,14 +66,16 @@ export function ChartLineMultiple() {
               tickFormatter={(value) => value.slice(0, 3)}
             />
             <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
-            <Line isAnimationActive={false}
+            <Line
+              isAnimationActive={false}
               dataKey="desktop"
               type="monotone"
               stroke="var(--color-desktop)"
               strokeWidth={2}
               dot={false}
             />
-            <Line isAnimationActive={false}
+            <Line
+              isAnimationActive={false}
               dataKey="mobile"
               type="monotone"
               stroke="var(--color-mobile)"

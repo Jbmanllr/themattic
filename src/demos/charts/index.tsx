@@ -17,7 +17,9 @@ export const chartCategories = [
 
 export type ChartCategoryId = (typeof chartCategories)[number]["id"]
 
-function isChartCategoryId(value: string | undefined): value is ChartCategoryId {
+function isChartCategoryId(
+  value: string | undefined
+): value is ChartCategoryId {
   return chartCategories.some((category) => category.id === value)
 }
 

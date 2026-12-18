@@ -1,18 +1,18 @@
-import { ArrowUpRight, Check } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import collection from "./collection.json";
-import { themes, type Mode, type Tokens } from "./editor";
+import { ArrowUpRight, Check } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import collection from "./generated/collection.json"
+import { themes, type Mode, type Tokens } from "./editor"
 
-const series = (n: number) => Array.from({ length: n }, (_, i) => i);
-type Name = keyof typeof collection;
+const series = (n: number) => Array.from({ length: n }, (_, i) => i)
+type Name = keyof typeof collection
 export const featured = (Object.keys(collection) as Name[]).filter((name) =>
-  Object.hasOwn(themes, name),
-);
+  Object.hasOwn(themes, name)
+)
 
 function stops(...colors: string[]) {
   return colors.map((color, i) => (
     <stop key={i} offset={i / (colors.length - 1)} stopColor={color} />
-  ));
+  ))
 }
 
 // Specular highlights and cast shadows run from upper left to lower right.
@@ -112,13 +112,13 @@ function ClayCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
         Clay
       </text>
     </>
-  );
+  )
 }
 
 function ReliefCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
-  const light = dark ? "#58769a" : "#ffffff";
-  const shade = dark ? "#060e1b" : "#8fa6c0";
-  const raised = `drop-shadow(-6px -6px 7px ${light}aa) drop-shadow(8px 9px 9px ${shade}bb)`;
+  const light = dark ? "#58769a" : "#ffffff"
+  const shade = dark ? "#060e1b" : "#8fa6c0"
+  const raised = `drop-shadow(-6px -6px 7px ${light}aa) drop-shadow(8px 9px 9px ${shade}bb)`
   return (
     <>
       <defs>
@@ -194,7 +194,7 @@ function ReliefCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
         Relief
       </text>
     </>
-  );
+  )
 }
 
 function StudioCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
@@ -222,7 +222,7 @@ function StudioCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
             "#fff0b9",
             dark ? "#ffc26a" : "#ffdf94",
             "#c98446",
-            "#6c4024",
+            "#6c4024"
           )}
         </radialGradient>
         <linearGradient id="vu-rocker" x2=".95" y2=".05">
@@ -232,7 +232,7 @@ function StudioCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
             "#e1310d",
             "#ff5121",
             "#ff5728",
-            "#be240d",
+            "#be240d"
           )}
         </linearGradient>
       </defs>
@@ -330,7 +330,7 @@ function StudioCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
             >
               {label}
             </text>
-          ),
+          )
         )}
         <text
           y="-30"
@@ -356,7 +356,7 @@ function StudioCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
         />
       </g>
     </>
-  );
+  )
 }
 
 function GlassCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
@@ -434,7 +434,7 @@ function GlassCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
         Glass
       </text>
     </>
-  );
+  )
 }
 
 function LiquidCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
@@ -524,40 +524,40 @@ function LiquidCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
         Liquid
       </text>
     </>
-  );
+  )
 }
 
 // The covers are illustrations for the picker. Only the theme's tokens
 // cross into the live preview, which keeps the same component tree.
 function Artwork({ name, ink, mode }: { name: Name; ink: Tokens; mode: Mode }) {
-  const dark = mode === "dark";
+  const dark = mode === "dark"
   const {
     foreground: fg,
     background: bg,
     primary,
     secondary,
     "chart-2": second,
-  } = ink;
+  } = ink
   switch (name) {
     case "Clay":
-      return <ClayCover dark={dark} ink={ink} />;
+      return <ClayCover dark={dark} ink={ink} />
     case "Relief":
-      return <ReliefCover dark={dark} ink={ink} />;
+      return <ReliefCover dark={dark} ink={ink} />
     case "Studio":
-      return <StudioCover dark={dark} ink={ink} />;
+      return <StudioCover dark={dark} ink={ink} />
     case "Glass":
-      return <GlassCover dark={dark} ink={ink} />;
+      return <GlassCover dark={dark} ink={ink} />
     case "Liquid":
-      return <LiquidCover dark={dark} ink={ink} />;
+      return <LiquidCover dark={dark} ink={ink} />
     case "Blockprint": {
-      const line = dark ? bg : fg;
+      const line = dark ? bg : fg
       const star = series(28)
         .map((i) => {
           const a = (i * Math.PI) / 14,
-            r = i % 2 ? 54 : 75;
-          return [Math.cos(a) * r, Math.sin(a) * r].join(",");
+            r = i % 2 ? 54 : 75
+          return [Math.cos(a) * r, Math.sin(a) * r].join(",")
         })
-        .join(" ");
+        .join(" ")
       return (
         <>
           <defs>
@@ -610,7 +610,7 @@ function Artwork({ name, ink, mode }: { name: Name; ink: Tokens; mode: Mode }) {
             </text>
           </g>
         </>
-      );
+      )
     }
     case "Velocity":
       return (
@@ -649,7 +649,7 @@ function Artwork({ name, ink, mode }: { name: Name; ink: Tokens; mode: Mode }) {
             VELOCITY
           </text>
         </>
-      );
+      )
     case "Folio":
       return (
         <>
@@ -682,7 +682,7 @@ function Artwork({ name, ink, mode }: { name: Name; ink: Tokens; mode: Mode }) {
             {name}
           </text>
         </>
-      );
+      )
     case "Raster":
       return (
         <>
@@ -718,7 +718,7 @@ function Artwork({ name, ink, mode }: { name: Name; ink: Tokens; mode: Mode }) {
             {name}
           </text>
         </>
-      );
+      )
     case "Relay":
       return (
         <>
@@ -777,7 +777,7 @@ function Artwork({ name, ink, mode }: { name: Name; ink: Tokens; mode: Mode }) {
             Relay
           </text>
         </>
-      );
+      )
     case "Mochi":
       return (
         <>
@@ -829,10 +829,10 @@ function Artwork({ name, ink, mode }: { name: Name; ink: Tokens; mode: Mode }) {
             {name}
           </text>
         </>
-      );
+      )
     case "Écrin": {
-      const lacquer = dark ? bg : primary;
-      const gold = "url(#gilt)";
+      const lacquer = dark ? bg : primary
+      const gold = "url(#gilt)"
       return (
         <>
           <defs>
@@ -901,7 +901,7 @@ function Artwork({ name, ink, mode }: { name: Name; ink: Tokens; mode: Mode }) {
             ÉCRIN
           </text>
         </>
-      );
+      )
     }
     case "Prisme":
       return (
@@ -976,7 +976,7 @@ function Artwork({ name, ink, mode }: { name: Name; ink: Tokens; mode: Mode }) {
             {name}
           </text>
         </>
-      );
+      )
     case "Bitmap":
       return (
         <>
@@ -1044,7 +1044,7 @@ function Artwork({ name, ink, mode }: { name: Name; ink: Tokens; mode: Mode }) {
             {name}
           </text>
         </>
-      );
+      )
   }
 }
 
@@ -1055,11 +1055,11 @@ export function Collection({
   originals,
   page,
 }: {
-  mode: Mode;
-  current: string;
-  onPick: (name: string) => void;
-  originals: string[];
-  page: string;
+  mode: Mode
+  current: string
+  onPick: (name: string) => void
+  originals: string[]
+  page: string
 }) {
   return (
     <section className="collection" aria-label="Theme collection">
@@ -1071,12 +1071,12 @@ export function Collection({
         </p>
         <div className="covers">
           {featured.map((name) => {
-            const { light, dark } = themes[name];
-            const ink = { ...light, ...(mode === "dark" ? dark : {}) };
+            const { light, dark } = themes[name]
+            const ink = { ...light, ...(mode === "dark" ? dark : {}) }
             const face = ink["tm-heading-font"]
               .replace("var(--font-sans)", ink["font-sans"])
-              .replace("var(--font-serif)", ink["font-serif"]);
-            const { style, intent } = collection[name];
+              .replace("var(--font-serif)", ink["font-serif"])
+            const { style, intent } = collection[name]
             return (
               <Button
                 key={name}
@@ -1111,7 +1111,7 @@ export function Collection({
                   {current === name ? <Check /> : <ArrowUpRight />}
                 </span>
               </Button>
-            );
+            )
           })}
         </div>
         <div className="other-themes">
@@ -1129,5 +1129,5 @@ export function Collection({
         </div>
       </div>
     </section>
-  );
+  )
 }

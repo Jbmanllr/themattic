@@ -1,11 +1,11 @@
 // CSS pixels sampled from Linear's Projects, Preferences and Create issue.
 // Keep the original LCH values (including wide-gamut colors). 3.5px is the
 // existing Linear spacing unit. Use ratios so axis and scale edits still work.
-import { control, px, py, gx } from "./spacing.mjs";
-const length = (unit, n) => "calc(" + unit + " * " + n + " / 3.5)";
+import { control, px, py, gx } from "./spacing.mjs"
+const length = (unit, n) => "calc(" + unit + " * " + n + " / 3.5)"
 const h = (n) => length(control, n),
   x = (n) => length(px, n),
-  y = (n) => length(py, n);
+  y = (n) => length(py, n)
 // Sampled lightness and chroma calibration. These values belong to the
 // preset and are compiled to ordinary color tokens for the CSS consumer.
 export const linearCurve = {
@@ -33,11 +33,11 @@ export const linearCurve = {
     fieldHover: [-8, 0],
     active: [-2.054, -0.5],
   },
-};
+}
 export function linearTheme({ light, dark }) {
-  delete light["tm-control-height"];
-  delete light["tm-input-tracking"];
-  delete dark["tm-switch-off-opacity"];
+  delete light["tm-control-height"]
+  delete light["tm-input-tracking"]
+  delete dark["tm-switch-off-opacity"]
   Object.assign(light, {
     "tm-control-base-height": h(28),
     "tm-control-height-sm": h(24),
@@ -135,17 +135,17 @@ export function linearTheme({ light, dark }) {
     "tm-tab-padding": x(10),
     "tm-tab-leading": "normal",
     "tm-tab-shadow": "0 0 #0000",
-  });
+  })
   for (const [t, d] of [
     [light, false],
     [dark, true],
   ]) {
-    const tone = (l, r) => "lch(" + (d ? r + " 272" : l + " 282") + ")";
+    const tone = (l, r) => "lch(" + (d ? r + " 272" : l + " 282") + ")"
     const line = (l, r) =>
-      "rgb(" + (d ? "255 255 255 / " + r : "0 0 0 / " + l) + ")";
-    const text = tone("19.588 1.25", "90.451 1.2");
+      "rgb(" + (d ? "255 255 255 / " + r : "0 0 0 / " + l) + ")"
+    const text = tone("19.588 1.25", "90.451 1.2")
     const edge = line(0.09, 0.137),
-      active = line(0.15, 0.229);
+      active = line(0.15, 0.229)
     Object.assign(t, {
       background: tone("97.94 .5", "5.52 .4"),
       foreground: tone("9.794 0", "100 0"),
@@ -220,6 +220,6 @@ export function linearTheme({ light, dark }) {
       "tm-tabs-fill": "transparent",
       "tm-tab-active-fill": tone("93.483 .5", "16.706 .979"),
       "tm-tab-active-border": edge,
-    });
+    })
   }
 }

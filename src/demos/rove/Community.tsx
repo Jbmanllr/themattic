@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from "react"
 import {
   ArrowLeft,
   ArrowUp,
@@ -10,40 +10,41 @@ import {
   Search,
   Send,
   Check,
-} from "lucide-react";
-import { z } from "zod";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Toggle } from "@/components/ui/toggle";
+} from "lucide-react"
+import { z } from "zod"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Toggle } from "@/components/ui/toggle"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "@/components/ui/input-group";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Picker, choices } from "../../Picker";
-import { href, portraits, toggle, type Rove, type Thread } from "./model";
-import { TextField, Modal, Nothing, type ScreenProps } from "./controls";
-import "./community.css";
+} from "@/components/ui/input-group"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Picker, choices } from "../../Picker"
+import { mediaUrl } from "@/lib/media"
+import { href, portraits, toggle, type Rove, type Thread } from "./model"
+import { TextField, Modal, Nothing, type ScreenProps } from "./controls"
+import "./community.css"
 
-const groups = ["Local tips", "Questions", "Itineraries", "Food"];
+const groups = ["Local tips", "Questions", "Itineraries", "Food"]
 const message = z.object({
   text: z
     .string()
     .trim()
     .min(2, "Write a little more.")
     .max(1800, "Keep it under 1,800 characters."),
-});
+})
 const draft = message.extend({
   title: z
     .string()
     .trim()
     .min(6, "Use at least six characters.")
     .max(120, "Use a shorter title."),
-});
+})
 function mine(s: Rove, text: string) {
   return {
     mine: true,
@@ -51,22 +52,22 @@ function mine(s: Rove, text: string) {
     time: "Just now",
     portrait: s.user.portrait,
     author: s.user.name,
-  };
+  }
 }
 function NewThread({
   s,
   close,
   group,
 }: {
-  s: Rove;
-  close: () => void;
-  group: string;
+  s: Rove
+  close: () => void
+  group: string
 }) {
   const form = useForm({
     resolver: zodResolver(draft),
     defaultValues: { title: "", text: "" },
-  });
-  const [topic, pick] = useState(groups.includes(group) ? group : groups[0]);
+  })
+  const [topic, pick] = useState(groups.includes(group) ? group : groups[0])
   return (
     <Modal
       title="Start a discussion"
@@ -76,7 +77,7 @@ function NewThread({
       <form
         className="rv-stack"
         onSubmit={form.handleSubmit((values) => {
-          const id = crypto.randomUUID();
+          const id = crypto.randomUUID()
           const t = {
             ...mine(s, values.text),
             id,
@@ -84,14 +85,14 @@ function NewThread({
             title: values.title,
             replies: [],
             votes: 0,
-          };
+          }
           if (
             s.update({
               threads: [t, ...s.threads],
               following: [...s.following, id],
             })
           )
-            window.parent.location.href = href("Thread", id);
+            window.parent.location.assign(href("Thread", id))
         })}
       >
         <Picker
@@ -116,7 +117,7 @@ function NewThread({
         <Button type="submit">Post discussion</Button>
       </form>
     </Modal>
-  );
+  )
 }
 function Author({ s, entry }: { s: Rove; entry: Thread["replies"][number] }) {
   return (
@@ -136,10 +137,10 @@ function Author({ s, entry }: { s: Rove; entry: Thread["replies"][number] }) {
         )}
       </div>
     </div>
-  );
+  )
 }
 function Vote({ s, t }: { s: Rove; t: Thread }) {
-  const voted = s.votes.includes(t.id);
+  const voted = s.votes.includes(t.id)
   return (
     <Toggle
       pressed={voted}
@@ -149,10 +150,10 @@ function Vote({ s, t }: { s: Rove; t: Thread }) {
       <ArrowUp />
       {t.votes + Number(voted)}
     </Toggle>
-  );
+  )
 }
 function Follow({ s, t }: { s: Rove; t: Thread }) {
-  const following = s.following.includes(t.id);
+  const following = s.following.includes(t.id)
   return (
     <Toggle
       pressed={following}
@@ -162,13 +163,13 @@ function Follow({ s, t }: { s: Rove; t: Thread }) {
       {following ? <Check /> : <Bell />}
       {following ? "Following" : "Follow"}
     </Toggle>
-  );
+  )
 }
 function Conversation({ s, t }: { s: Rove; t: Thread }) {
   const form = useForm({
     resolver: zodResolver(message),
     defaultValues: { text: "" },
-  });
+  })
   return (
     <main className="rove-content rv-conversation rv-stack">
       <div className="rv-between">
@@ -180,7 +181,7 @@ function Conversation({ s, t }: { s: Rove; t: Thread }) {
       </div>
       <h1>{t.title}</h1>
       <Author s={s} entry={t} />
-      <p className="whitespace-pre-line text-base leading-relaxed">{t.text}</p>
+      <p className="text-base leading-relaxed whitespace-pre-line">{t.text}</p>
       <div className="rv-wrap">
         <Vote s={s} t={t} />
         <Follow s={s} t={t} />
@@ -197,11 +198,11 @@ function Conversation({ s, t }: { s: Rove; t: Thread }) {
       <form
         className="rv-stack rv-divider"
         onSubmit={form.handleSubmit(({ text }) => {
-          const next = { ...t, replies: [...t.replies, mine(s, text)] };
+          const next = { ...t, replies: [...t.replies, mine(s, text)] }
           s.update({
             threads: [next, ...s.threads.filter((a) => a.id !== t.id)],
-          });
-          form.reset();
+          })
+          form.reset()
         })}
       >
         <TextField
@@ -217,13 +218,13 @@ function Conversation({ s, t }: { s: Rove; t: Thread }) {
         </Button>
       </form>
     </main>
-  );
+  )
 }
 function Board({ s }: { s: Rove }) {
-  const [group, pick] = useState("All topics");
-  const [query, search] = useState("");
-  const [sort, order] = useState("Latest activity");
-  const [open, show] = useState(false);
+  const [group, pick] = useState("All topics")
+  const [query, search] = useState("")
+  const [sort, order] = useState("Latest activity")
+  const [open, show] = useState(false)
   const visible = s.threads.filter(
     (t) =>
       (group === "All topics" ||
@@ -237,12 +238,12 @@ function Board({ s }: { s: Rove }) {
       ]
         .join(" ")
         .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-  const score = (t: Thread) => t.votes + Number(s.votes.includes(t.id));
-  if (sort === "Most votes") visible.sort((a, b) => score(b) - score(a));
+        .includes(query.trim().toLowerCase())
+  )
+  const score = (t: Thread) => t.votes + Number(s.votes.includes(t.id))
+  if (sort === "Most votes") visible.sort((a, b) => score(b) - score(a))
   if (sort === "Most replies")
-    visible.sort((a, b) => b.replies.length - a.replies.length);
+    visible.sort((a, b) => b.replies.length - a.replies.length)
   return (
     <main className="rove-content rv-stack rv-board">
       <div className="rv-between">
@@ -273,7 +274,7 @@ function Board({ s }: { s: Rove }) {
                 <strong>From the journal</strong>
                 <a target="_top" href={href("Post", "west")}>
                   <img
-                    src="/screens/rove/36.webp"
+                    src={mediaUrl("/screens/rove/36.webp")}
                     className="mb-2 aspect-video w-full rounded-lg object-cover"
                     alt=""
                   />
@@ -340,10 +341,10 @@ function Board({ s }: { s: Rove }) {
       </div>
       {open && <NewThread group={group} close={() => show(false)} s={s} />}
     </main>
-  );
+  )
 }
 export default function Community({ s, page, detail }: ScreenProps) {
-  const t = s.threads.find((t) => t.id === (detail || "swim"));
+  const t = s.threads.find((t) => t.id === (detail || "swim"))
   return page === "Board" ? (
     <Board s={s} />
   ) : t ? (
@@ -357,5 +358,5 @@ export default function Community({ s, page, detail }: ScreenProps) {
         </a>
       </Nothing>
     </main>
-  );
+  )
 }

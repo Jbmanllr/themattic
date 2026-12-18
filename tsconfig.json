@@ -1,8 +1,10 @@
 {
   "files": [],
   "references": [
+    { "path": "./packages/theme" },
     { "path": "./tsconfig.app.json" },
-    { "path": "./tsconfig.node.json" }
+    { "path": "./tsconfig.node.json" },
+    { "path": "./tsconfig.worker.json" }
   ],
   "compilerOptions": {
     "paths": {

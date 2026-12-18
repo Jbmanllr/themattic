@@ -1,12 +1,7 @@
 // Adapted from shadcn/ui (MIT).
 
 import { TrendingUp } from "lucide-react"
-import {
-  Label,
-  PolarRadiusAxis,
-  RadialBar,
-  RadialBarChart,
-} from "recharts"
+import { Label, PolarRadiusAxis, RadialBar, RadialBarChart } from "recharts"
 
 import {
   Card,
@@ -58,14 +53,16 @@ export function ChartRadialStacked() {
             innerRadius={80}
             outerRadius={110}
           >
-            <RadialBar isAnimationActive={false}
+            <RadialBar
+              isAnimationActive={false}
               dataKey="mobile"
               fill="var(--color-mobile)"
               stackId="a"
               cornerRadius={5}
               className="stroke-transparent stroke-2"
             />
-            <RadialBar isAnimationActive={false}
+            <RadialBar
+              isAnimationActive={false}
               dataKey="desktop"
               stackId="a"
               cornerRadius={5}

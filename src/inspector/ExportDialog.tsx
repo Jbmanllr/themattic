@@ -1,12 +1,12 @@
-import { useState } from "react";
-import { ArrowUpRight, Check, ChevronRight, Copy, Download } from "lucide-react";
-import { cn } from "cn";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { useState } from "react"
+import { ArrowUpRight, Check, ChevronRight, Copy, Download } from "lucide-react"
+import { cn } from "cn"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+} from "@/components/ui/collapsible"
 import {
   Dialog,
   DialogContent,
@@ -14,25 +14,23 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Changes } from "../Changes";
-import { ColorFiles } from "../ColorFiles";
-import { Segments } from "../StudioControls";
-import type { Mode, Theme } from "../editor";
-import type { Plans } from "../colorTheme";
-import type { Surface } from "../chroma";
-import coverage from "../coverage.json";
+} from "@/components/ui/dialog"
+import { Changes } from "../Changes"
+import { ColorFiles } from "../ColorFiles"
+import { Segments } from "../StudioControls"
+import type { Mode, Plans, Surface, Theme } from "@themattic/theme"
+import rules from "@themattic/core/rules.json"
 
-const download = "themattic-core-0.1.0-proto.1.tgz";
+const coverage: Record<string, number> = Object.fromEntries(
+  Object.entries(rules).map(([file, list]) => [file, list.length])
+)
 const install =
-  "pnpm add -D ./" +
-  download +
-  "\npnpm exec themattic sync --from stock --out src/components/ui\npnpm exec themattic sync --check";
+  "pnpm add -D @themattic/core\npnpm exec themattic sync --from stock --out src/components/ui\npnpm exec themattic sync --check"
 const intro =
-  '@import "tailwindcss";\n@import "tw-animate-css";\n@import "shadcn/tailwind.css";\n@import "@themattic/core";\n@import "./theme.css";';
+  '@import "tailwindcss";\n@import "tw-animate-css";\n@import "shadcn/tailwind.css";\n@import "@themattic/core";\n@import "./theme.css";'
 
-const tabs = ["CSS", "Files", "Install", "Stock classes"] as const;
-export type ExportTab = (typeof tabs)[number];
+const tabs = ["CSS", "Files", "Install", "Stock classes"] as const
+export type ExportTab = (typeof tabs)[number]
 
 export function ExportDialog({
   open,
@@ -48,20 +46,20 @@ export function ExportDialog({
   mode,
   onWarn,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  panel: ExportTab;
-  onPanelChange: (panel: ExportTab) => void;
-  sheet: string;
-  theme: Theme;
-  plans: Plans | null;
-  selectedZone: Surface;
-  projectJson: string;
-  hasColorOverrides: boolean;
-  mode: Mode;
-  onWarn: (message: string) => void;
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  panel: ExportTab
+  onPanelChange: (panel: ExportTab) => void
+  sheet: string
+  theme: Theme
+  plans: Plans | null
+  selectedZone: Surface
+  projectJson: string
+  hasColorOverrides: boolean
+  mode: Mode
+  onWarn: (message: string) => void
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false)
 
   const standaloneLink = (
     <a
@@ -72,7 +70,7 @@ export function ExportDialog({
     >
       Standalone preview <ArrowUpRight data-icon="inline-end" />
     </a>
-  );
+  )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -95,7 +93,7 @@ export function ExportDialog({
               next === "Install" ||
               next === "Stock classes"
             ) {
-              onPanelChange(next);
+              onPanelChange(next)
             }
           }}
         />
@@ -110,11 +108,11 @@ export function ExportDialog({
                 size="sm"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(sheet);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
+                    await navigator.clipboard.writeText(sheet)
+                    setCopied(true)
+                    setTimeout(() => setCopied(false), 1500)
                   } catch {
-                    onWarn("Select the CSS to copy manually.");
+                    onWarn("Select the CSS to copy manually.")
                   }
                 }}
               >
@@ -127,7 +125,9 @@ export function ExportDialog({
               </Button>
               <a
                 className={cn(buttonVariants({ size: "sm" }))}
-                href={"data:text/css;charset=utf-8," + encodeURIComponent(sheet)}
+                href={
+                  "data:text/css;charset=utf-8," + encodeURIComponent(sheet)
+                }
                 download="theme.css"
               >
                 <Download data-icon="inline-start" /> theme.css
@@ -158,16 +158,7 @@ export function ExportDialog({
               Tailwind’s sources and load your chosen fonts.
             </p>
             <pre>{intro}</pre>
-            <DialogFooter>
-              {standaloneLink}
-              <a
-                className={cn(buttonVariants({ size: "sm" }))}
-                href={"/" + download}
-                download
-              >
-                <Download data-icon="inline-start" /> @themattic/core
-              </a>
-            </DialogFooter>
+            <DialogFooter>{standaloneLink}</DialogFooter>
           </>
         ) : (
           <>
@@ -204,5 +195,5 @@ export function ExportDialog({
         )}
       </DialogContent>
     </Dialog>
-  );
+  )
 }

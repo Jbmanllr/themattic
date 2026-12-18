@@ -64,7 +64,12 @@ export function ChartBarLabel() {
               cursor={false}
               content={<ChartTooltipContent hideLabel />}
             />
-            <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={8}>
+            <Bar
+              isAnimationActive={false}
+              dataKey="desktop"
+              fill="var(--color-desktop)"
+              radius={8}
+            >
               <LabelList
                 position="top"
                 offset={12}

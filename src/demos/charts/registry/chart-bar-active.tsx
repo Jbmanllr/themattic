@@ -81,7 +81,8 @@ export function ChartBarActive() {
               cursor={false}
               content={<ChartTooltipContent hideLabel />}
             />
-            <Bar isAnimationActive={false}
+            <Bar
+              isAnimationActive={false}
               dataKey="visitors"
               strokeWidth={2}
               radius={8}

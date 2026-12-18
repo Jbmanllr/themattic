@@ -1,14 +1,14 @@
-import { useState } from "react";
-import { Bookmark, Search, ArrowLeft, ArrowUpRight } from "lucide-react";
-import { Toggle } from "@/components/ui/toggle";
+import { useState } from "react"
+import { Bookmark, Search, ArrowLeft, ArrowUpRight } from "lucide-react"
+import { Toggle } from "@/components/ui/toggle"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "@/components/ui/input-group";
-import { href, photo, portraits, toggle, type Rove } from "./model";
-import { Nothing, type ScreenProps } from "./controls";
-import "./journal.css";
+} from "@/components/ui/input-group"
+import { href, photo, portraits, toggle, type Rove } from "./model"
+import { Nothing, type ScreenProps } from "./controls"
+import "./journal.css"
 
 const stories = [
   {
@@ -161,8 +161,8 @@ const stories = [
       ],
     ],
   },
-];
-type Story = (typeof stories)[number];
+]
+type Story = (typeof stories)[number]
 function Credit({ story }: { story: Story }) {
   return (
     <div className="rv-row">
@@ -172,10 +172,10 @@ function Credit({ story }: { story: Story }) {
         <div className="rv-muted rv-small">{story.date} · 2 min read</div>
       </div>
     </div>
-  );
+  )
 }
 function Mark({ s, story }: { s: Rove; story: Story }) {
-  const saved = s.saved.includes(story.id);
+  const saved = s.saved.includes(story.id)
   return (
     <Toggle
       aria-label={"Bookmark " + story.title}
@@ -184,7 +184,7 @@ function Mark({ s, story }: { s: Rove; story: Story }) {
     >
       <Bookmark fill={saved ? "currentColor" : "none"} />
     </Toggle>
-  );
+  )
 }
 function Topic({ story }: { story: Story }) {
   return (
@@ -195,10 +195,10 @@ function Topic({ story }: { story: Story }) {
     >
       {story.topic}
     </a>
-  );
+  )
 }
 function Tile({ s, story }: { s: Rove; story: Story }) {
-  const url = href("Post", story.id);
+  const url = href("Post", story.id)
   return (
     <article className="rv-story">
       <a target="_top" href={url}>
@@ -217,7 +217,7 @@ function Tile({ s, story }: { s: Rove; story: Story }) {
         {story.author} · {story.date}
       </small>
     </article>
-  );
+  )
 }
 function Post({ s, story }: { s: Rove; story: Story }) {
   return (
@@ -251,7 +251,7 @@ function Post({ s, story }: { s: Rove; story: Story }) {
           .filter((a) => a !== story)
           .sort(
             (a, b) =>
-              Number(b.topic === story.topic) - Number(a.topic === story.topic),
+              Number(b.topic === story.topic) - Number(a.topic === story.topic)
           )
           .slice(0, 3)
           .map((a) => (
@@ -259,20 +259,20 @@ function Post({ s, story }: { s: Rove; story: Story }) {
           ))}
       </div>
     </main>
-  );
+  )
 }
 export default function Journal({ s, page, detail }: ScreenProps) {
-  const [query, search] = useState("");
-  const [saved, only] = useState(false);
+  const [query, search] = useState("")
+  const [saved, only] = useState(false)
   if (page === "Post")
     return (
       <Post story={stories.find((a) => a.id === detail) ?? stories[0]} s={s} />
-    );
+    )
   const topic =
     page === "Blog"
       ? "All"
       : (stories.find((a) => a.topic.toLowerCase() === detail)?.topic ??
-        "Places");
+        "Places")
   const list = stories.filter(
     (a) =>
       (topic === "All" || a.topic === topic) &&
@@ -280,9 +280,9 @@ export default function Journal({ s, page, detail }: ScreenProps) {
       [a.title, a.author, a.intro, a.topic]
         .join(" ")
         .toLowerCase()
-        .includes(query.toLowerCase().trim()),
-  );
-  const hero = page === "Blog" && !query && !saved ? list[0] : undefined;
+        .includes(query.toLowerCase().trim())
+  )
+  const hero = page === "Blog" && !query && !saved ? list[0] : undefined
   return (
     <main className="rove-content rv-journal rv-stack">
       <div className="rv-between">
@@ -364,5 +364,5 @@ export default function Journal({ s, page, detail }: ScreenProps) {
           ))}
       </div>
     </main>
-  );
+  )
 }

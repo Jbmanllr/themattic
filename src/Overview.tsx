@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from "react"
 import {
   ArrowUpRight,
   Check,
@@ -11,10 +11,10 @@ import {
   Search,
   Send,
   SlidersHorizontal,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
-import { Badge } from "@/components/ui/badge";
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
+import { Badge } from "@/components/ui/badge"
 import {
   Card,
   CardContent,
@@ -23,23 +23,23 @@ import {
   CardDescription,
   CardAction,
   CardFooter,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
+} from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
+import { Label } from "@/components/ui/label"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-} from "@/components/ui/input-group";
+} from "@/components/ui/input-group"
 import {
   Select,
   SelectTrigger,
   SelectValue,
   SelectItem,
   SelectContent,
-} from "@/components/ui/select";
+} from "@/components/ui/select"
 import {
   Dialog,
   DialogTrigger,
@@ -49,41 +49,41 @@ import {
   DialogDescription,
   DialogClose,
   DialogFooter,
-} from "@/components/ui/dialog";
+} from "@/components/ui/dialog"
 import {
   Popover,
   PopoverTrigger,
   PopoverContent,
-} from "@/components/ui/popover";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Separator } from "@/components/ui/separator";
-import one from "./demos/assets/avatars/person-1.webp";
-import two from "./demos/assets/avatars/person-2.webp";
-import three from "./demos/assets/avatars/person-3.webp";
-import "./overview.css";
+} from "@/components/ui/popover"
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Separator } from "@/components/ui/separator"
+import one from "./demos/assets/avatars/person-1.webp"
+import two from "./demos/assets/avatars/person-2.webp"
+import three from "./demos/assets/avatars/person-3.webp"
+import "./overview.css"
 
 const team = [
   ["Elias Morgan", one, "Design"],
   ["Sofia Cole", two, "Design"],
   ["Alex Rivera", three, "Engineering"],
-];
+]
 const activity = [
   2, 2, 1, 3, 6, 6, 3, 2, 1, 4, 5, 3, 4, 7, 5, 4, 3, 2, 2, 4, 4, 6, 7, 3, 4, 3,
   1, 2, 6, 7, 6, 5, 4, 1, 3, 4, 6, 8, 7, 5, 2, 3, 3, 5, 8, 7, 6, 5,
-];
+]
 export function Overview() {
-  const [query, search] = useState("");
-  const [days, range] = useState(7);
-  const [density, change] = useState(1);
-  const [members, update] = useState(team);
-  const [name, rename] = useState("Studio North");
-  const [saved, save] = useState(true);
-  const [email, edit] = useState("");
-  const [copied, copy] = useState(false);
+  const [query, search] = useState("")
+  const [days, range] = useState(7)
+  const [density, change] = useState(1)
+  const [members, update] = useState(team)
+  const [name, rename] = useState("Studio North")
+  const [saved, save] = useState(true)
+  const [email, edit] = useState("")
+  const [copied, copy] = useState(false)
   const matches = members.filter(([person]) =>
-    person.toLowerCase().includes(query.toLowerCase()),
-  );
+    person.toLowerCase().includes(query.toLowerCase())
+  )
   return (
     <main className="workspace">
       <header>
@@ -97,11 +97,11 @@ export function Overview() {
             aria-label="Copy workspace link"
             onClick={async () => {
               try {
-                await navigator.clipboard.writeText(location.href);
-                copy(true);
-                setTimeout(() => copy(false), 1600);
+                await navigator.clipboard.writeText(location.href)
+                copy(true)
+                setTimeout(() => copy(false), 1600)
               } catch {
-                window.prompt("Copy link", location.href);
+                window.prompt("Copy link", location.href)
               }
             }}
           >
@@ -133,8 +133,8 @@ export function Overview() {
                 <DialogClose
                   render={<Button disabled={!email.trim()} />}
                   onClick={() => {
-                    update([...members, [email, "", "Guest"]]);
-                    edit("");
+                    update([...members, [email, "", "Guest"]])
+                    edit("")
                   }}
                 >
                   <Send /> Add member
@@ -236,15 +236,18 @@ export function Overview() {
                   id="workspace"
                   value={name}
                   onChange={(e) => {
-                    rename(e.target.value);
-                    save(false);
+                    rename(e.target.value)
+                    save(false)
                   }}
                 />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="default-branch">Default branch</Label>
                 <Select defaultValue="main" onValueChange={() => save(false)}>
-                  <SelectTrigger id="default-branch" aria-label="Default branch">
+                  <SelectTrigger
+                    id="default-branch"
+                    aria-label="Default branch"
+                  >
                     <GitBranch />
                     <SelectValue />
                   </SelectTrigger>
@@ -378,5 +381,5 @@ export function Overview() {
         </Card>
       </div>
     </main>
-  );
+  )
 }

@@ -57,7 +57,8 @@ export function ChartRadarGridCircleNoLines() {
             />
             <PolarGrid gridType="circle" radialLines={false} />
             <PolarAngleAxis dataKey="month" />
-            <Radar isAnimationActive={false}
+            <Radar
+              isAnimationActive={false}
               dataKey="desktop"
               fill="var(--color-desktop)"
               fillOpacity={0.6}

@@ -69,7 +69,13 @@ export function ChartAreaGradient() {
             />
             <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
             <defs>
-              <linearGradient id="fillDesktopGradient" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient
+                id="fillDesktopGradient"
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
                 <stop
                   offset="5%"
                   stopColor="var(--color-desktop)"
@@ -81,7 +87,13 @@ export function ChartAreaGradient() {
                   stopOpacity={0.1}
                 />
               </linearGradient>
-              <linearGradient id="fillMobileGradient" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient
+                id="fillMobileGradient"
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
                 <stop
                   offset="5%"
                   stopColor="var(--color-mobile)"
@@ -94,7 +106,8 @@ export function ChartAreaGradient() {
                 />
               </linearGradient>
             </defs>
-            <Area isAnimationActive={false}
+            <Area
+              isAnimationActive={false}
               dataKey="mobile"
               type="natural"
               fill="url(#fillMobileGradient)"
@@ -102,7 +115,8 @@ export function ChartAreaGradient() {
               stroke="var(--color-mobile)"
               stackId="a"
             />
-            <Area isAnimationActive={false}
+            <Area
+              isAnimationActive={false}
               dataKey="desktop"
               type="natural"
               fill="url(#fillDesktopGradient)"

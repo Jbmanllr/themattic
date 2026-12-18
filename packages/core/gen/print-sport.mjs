@@ -1,6 +1,6 @@
-import { control, gx, gy, px, py, times } from "./spacing.mjs";
+import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
-const grid = "var(--spacing)";
+const grid = "var(--spacing)"
 
 const Blockprint = {
   style: "Neo-brutalism",
@@ -206,7 +206,7 @@ const Blockprint = {
     "tm-button-secondary-shadow": "0px 3px 0px 0px rgb(255 218 52 / 100%)",
     "tm-tab-shadow": "2px 2px 0px 0px rgb(255 122 188 / 100%)",
   },
-};
+}
 
 const Velocity = {
   style: "Athletic performance",
@@ -418,6 +418,6 @@ const Velocity = {
     "tm-tab-shadow": "0px 3px 0px 0px rgb(255 121 71 / 100%)",
     "tm-button-secondary-shadow": "0px 3px 0px 0px rgb(255 121 71 / 100%)",
   },
-};
+}
 
-export default { Blockprint, Velocity };
+export default { Blockprint, Velocity }

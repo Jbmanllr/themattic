@@ -61,13 +61,15 @@ export function ChartTooltipIndicatorLine() {
                 })
               }}
             />
-            <Bar isAnimationActive={false}
+            <Bar
+              isAnimationActive={false}
               dataKey="running"
               stackId="a"
               fill="var(--color-running)"
               radius={[0, 0, 4, 4]}
             />
-            <Bar isAnimationActive={false}
+            <Bar
+              isAnimationActive={false}
               dataKey="swimming"
               stackId="a"
               fill="var(--color-swimming)"

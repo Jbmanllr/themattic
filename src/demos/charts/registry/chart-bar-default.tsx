@@ -58,7 +58,12 @@ export function ChartBarDefault() {
               cursor={false}
               content={<ChartTooltipContent hideLabel />}
             />
-            <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={8} />
+            <Bar
+              isAnimationActive={false}
+              dataKey="desktop"
+              fill="var(--color-desktop)"
+              radius={8}
+            />
           </BarChart>
         </ChartContainer>
       </CardContent>

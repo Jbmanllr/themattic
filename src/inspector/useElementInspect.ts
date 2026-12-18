@@ -1,12 +1,12 @@
-import { useEffect, type RefObject } from "react";
-import type { InspectMatch } from "./types";
+import { useEffect, type RefObject } from "react"
+import type { InspectMatch } from "./types"
 
 function detectButtonSize(el: Element): "xs" | "sm" | "default" | "lg" {
-  const cls = el.getAttribute("class") ?? "";
-  if (cls.includes("tm-button-height-xs")) return "xs";
-  if (cls.includes("tm-button-height-sm")) return "sm";
-  if (cls.includes("tm-button-height-lg")) return "lg";
-  return "default";
+  const cls = el.getAttribute("class") ?? ""
+  if (cls.includes("tm-button-height-xs")) return "xs"
+  if (cls.includes("tm-button-height-sm")) return "sm"
+  if (cls.includes("tm-button-height-lg")) return "lg"
+  return "default"
 }
 
 function isDomElement(node: EventTarget | null): node is Element {
@@ -16,18 +16,18 @@ function isDomElement(node: EventTarget | null): node is Element {
     "nodeType" in node &&
     node.nodeType === 1 &&
     "closest" in node
-  );
+  )
 }
 
 function matchElement(start: Element | null): {
-  element: Element;
-  match: InspectMatch;
+  element: Element
+  match: InspectMatch
 } | null {
-  let node: Element | null = start;
+  let node: Element | null = start
   while (node) {
-    const slotted = node.closest("[data-slot]");
-    if (!slotted) return null;
-    const slot = slotted.getAttribute("data-slot") ?? "";
+    const slotted = node.closest("[data-slot]")
+    if (!slotted) return null
+    const slot = slotted.getAttribute("data-slot") ?? ""
 
     // Switches, sliders, progress
     if (
@@ -43,16 +43,16 @@ function matchElement(start: Element | null): {
     ) {
       const root =
         slotted.closest(
-          '[data-slot="switch"],[data-slot="slider"],[data-slot="progress"]',
-        ) ?? slotted;
-      const rootSlot = root.getAttribute("data-slot");
+          '[data-slot="switch"],[data-slot="slider"],[data-slot="progress"]'
+        ) ?? slotted
+      const rootSlot = root.getAttribute("data-slot")
       const label =
         rootSlot === "slider"
           ? "Slider"
           : rootSlot === "progress"
             ? "Progress"
-            : "Switch";
-      return { element: root, match: { family: "switches", label } };
+            : "Switch"
+      return { element: root, match: { family: "switches", label } }
     }
 
     // Segmented: button-group (with pressed button or group container), toggle-group, toggle, tabs
@@ -67,11 +67,11 @@ function matchElement(start: Element | null): {
     ) {
       const root =
         slotted.closest(
-          '[data-slot="toggle-group"],[data-slot="tabs-list"],[data-slot="button-group"]',
-        ) ?? slotted;
-      const rootSlot = root.getAttribute("data-slot");
-      const label = rootSlot === "tabs-list" ? "Tabs" : "Segmented";
-      return { element: root, match: { family: "segmented", label } };
+          '[data-slot="toggle-group"],[data-slot="tabs-list"],[data-slot="button-group"]'
+        ) ?? slotted
+      const rootSlot = root.getAttribute("data-slot")
+      const label = rootSlot === "tabs-list" ? "Tabs" : "Segmented"
+      return { element: root, match: { family: "segmented", label } }
     }
 
     // Selects
@@ -83,10 +83,10 @@ function matchElement(start: Element | null): {
     ) {
       const root =
         slotted.closest(
-          '[data-slot="select-trigger"],[data-slot="native-select"]',
-        ) ?? slotted;
-      const sizeAttr = root.getAttribute("data-size");
-      const size = sizeAttr === "sm" ? "sm" : "default";
+          '[data-slot="select-trigger"],[data-slot="native-select"]'
+        ) ?? slotted
+      const sizeAttr = root.getAttribute("data-size")
+      const size = sizeAttr === "sm" ? "sm" : "default"
       return {
         element: root,
         match: {
@@ -95,7 +95,7 @@ function matchElement(start: Element | null): {
           size,
           label: size === "sm" ? "Select · sm" : "Select",
         },
-      };
+      }
     }
 
     // Inputs & textareas
@@ -109,16 +109,19 @@ function matchElement(start: Element | null): {
     ) {
       const root =
         slotted.closest(
-          '[data-slot="input-group"],[data-slot="input"],[data-slot="textarea"],[data-slot="input-otp"]',
-        ) ?? slotted;
+          '[data-slot="input-group"],[data-slot="input"],[data-slot="textarea"],[data-slot="input-otp"]'
+        ) ?? slotted
       return {
         element: root,
         match: {
           family: "inputs",
           inputKind: "Input",
-          label: root.getAttribute("data-slot") === "textarea" ? "Textarea" : "Input",
+          label:
+            root.getAttribute("data-slot") === "textarea"
+              ? "Textarea"
+              : "Input",
         },
-      };
+      }
     }
 
     // Buttons (if pressed inside a button-group, map to Segmented; otherwise Button)
@@ -131,13 +134,13 @@ function matchElement(start: Element | null): {
         slotted.hasAttribute("aria-pressed") &&
         slotted.closest('[data-slot="button-group"]')
       ) {
-        const group = slotted.closest('[data-slot="button-group"]') ?? slotted;
+        const group = slotted.closest('[data-slot="button-group"]') ?? slotted
         return {
           element: group,
           match: { family: "segmented", label: "Segmented" },
-        };
+        }
       }
-      const size = detectButtonSize(slotted);
+      const size = detectButtonSize(slotted)
       return {
         element: slotted,
         match: {
@@ -145,7 +148,7 @@ function matchElement(start: Element | null): {
           size,
           label: size === "default" ? "Button" : `Button · ${size}`,
         },
-      };
+      }
     }
 
     // Menus & popovers
@@ -159,11 +162,8 @@ function matchElement(start: Element | null): {
       slot === "combobox-content" ||
       slot === "hover-card-content"
     ) {
-      const root =
-        slotted.closest(
-          '[data-slot$="-content"]',
-        ) ?? slotted;
-      return { element: root, match: { family: "menus", label: "Menu" } };
+      const root = slotted.closest('[data-slot$="-content"]') ?? slotted
+      return { element: root, match: { family: "menus", label: "Menu" } }
     }
 
     // Dialogs & sheets
@@ -173,7 +173,7 @@ function matchElement(start: Element | null): {
       slot === "sheet-content" ||
       slot === "drawer-content"
     ) {
-      return { element: slotted, match: { family: "menus", label: "Dialog" } };
+      return { element: slotted, match: { family: "menus", label: "Dialog" } }
     }
 
     // Cards
@@ -186,13 +186,13 @@ function matchElement(start: Element | null): {
       slot === "card-description" ||
       slot === "card-action"
     ) {
-      const root = slotted.closest('[data-slot="card"]') ?? slotted;
-      return { element: root, match: { family: "cards", label: "Card" } };
+      const root = slotted.closest('[data-slot="card"]') ?? slotted
+      return { element: root, match: { family: "cards", label: "Card" } }
     }
 
-    node = slotted.parentElement;
+    node = slotted.parentElement
   }
-  return null;
+  return null
 }
 
 export function useElementInspect({
@@ -203,28 +203,28 @@ export function useElementInspect({
   onSelect,
   onCancel,
 }: {
-  active: boolean;
-  frame: RefObject<HTMLIFrameElement | null>;
-  loadTick: number;
-  studioTheme: "light" | "dark";
-  onSelect: (match: InspectMatch) => void;
-  onCancel: () => void;
+  active: boolean
+  frame: RefObject<HTMLIFrameElement | null>
+  loadTick: number
+  studioTheme: "light" | "dark"
+  onSelect: (match: InspectMatch) => void
+  onCancel: () => void
 }) {
   useEffect(() => {
-    if (!active) return;
-    const iframe = frame.current;
-    const doc = iframe?.contentDocument;
-    const win = iframe?.contentWindow;
-    if (!doc?.body || !win) return;
+    if (!active) return
+    const iframe = frame.current
+    const doc = iframe?.contentDocument
+    const win = iframe?.contentWindow
+    if (!doc?.body || !win) return
 
-    const accent = "#2563eb";
+    const accent = "#2563eb"
     const accentSoft =
       studioTheme === "dark"
         ? "rgba(59, 130, 246, 0.14)"
-        : "rgba(37, 99, 235, 0.10)";
+        : "rgba(37, 99, 235, 0.10)"
 
-    const overlay = doc.createElement("div");
-    overlay.setAttribute("data-tm-inspect-overlay", "");
+    const overlay = doc.createElement("div")
+    overlay.setAttribute("data-tm-inspect-overlay", "")
     overlay.style.cssText = [
       "position:fixed",
       "pointer-events:none",
@@ -236,9 +236,9 @@ export function useElementInspect({
       `background:${accentSoft}`,
       "border-radius:4px",
       "transition:top 60ms ease-out,left 60ms ease-out,width 60ms ease-out,height 60ms ease-out",
-    ].join(";");
+    ].join(";")
 
-    const tag = doc.createElement("div");
+    const tag = doc.createElement("div")
     tag.style.cssText = [
       "position:absolute",
       "left:-2px",
@@ -251,103 +251,110 @@ export function useElementInspect({
       "white-space:nowrap",
       "letter-spacing:-0.01em",
       "box-shadow:0 2px 6px rgba(0,0,0,0.22)",
-    ].join(";");
-    overlay.appendChild(tag);
-    doc.body.appendChild(overlay);
+    ].join(";")
+    overlay.appendChild(tag)
+    doc.body.appendChild(overlay)
 
-    const prevCursor = doc.documentElement.style.cursor;
-    doc.documentElement.style.cursor = "crosshair";
+    const rootStyle = doc.documentElement.style
+    const prevCursor = rootStyle.cursor
+    rootStyle.setProperty("cursor", "crosshair")
 
-    let current: { element: Element; match: InspectMatch } | null = null;
+    let current: { element: Element; match: InspectMatch } | null = null
 
-    function updateOverlay(target: { element: Element; match: InspectMatch } | null) {
-      current = target;
+    function updateOverlay(
+      target: { element: Element; match: InspectMatch } | null
+    ) {
+      current = target
       if (!target) {
-        overlay.style.display = "none";
-        return;
+        overlay.style.display = "none"
+        return
       }
-      const rect = target.element.getBoundingClientRect();
+      const rect = target.element.getBoundingClientRect()
       if (rect.width <= 0 || rect.height <= 0) {
-        overlay.style.display = "none";
-        return;
+        overlay.style.display = "none"
+        return
       }
-      overlay.style.display = "block";
-      overlay.style.top = rect.top + "px";
-      overlay.style.left = rect.left + "px";
-      overlay.style.width = rect.width + "px";
-      overlay.style.height = rect.height + "px";
-      const placeBelow = rect.top < 26;
-      tag.style.top = placeBelow ? rect.height + 4 + "px" : "-22px";
-      tag.textContent = target.match.label;
+      overlay.style.display = "block"
+      overlay.style.top = rect.top + "px"
+      overlay.style.left = rect.left + "px"
+      overlay.style.width = rect.width + "px"
+      overlay.style.height = rect.height + "px"
+      const placeBelow = rect.top < 26
+      tag.style.top = placeBelow ? rect.height + 4 + "px" : "-22px"
+      tag.textContent = target.match.label
     }
 
     function onMove(event: MouseEvent) {
       const target = isDomElement(event.target)
         ? matchElement(event.target)
-        : null;
-      updateOverlay(target);
+        : null
+      updateOverlay(target)
     }
 
     function onLeave() {
-      updateOverlay(null);
+      updateOverlay(null)
     }
 
     function blockPointer(event: Event) {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
+      event.preventDefault()
+      event.stopPropagation()
+      event.stopImmediatePropagation()
     }
 
     function onClick(event: MouseEvent) {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
+      event.preventDefault()
+      event.stopPropagation()
+      event.stopImmediatePropagation()
       const target = isDomElement(event.target)
         ? matchElement(event.target)
-        : current;
+        : current
       if (target) {
-        onSelect(target.match);
+        onSelect(target.match)
       } else {
-        onCancel();
+        onCancel()
       }
     }
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onCancel();
+        event.preventDefault()
+        event.stopPropagation()
+        onCancel()
       }
     }
 
     function onScroll() {
-      if (current) updateOverlay(current);
+      if (current) updateOverlay(current)
     }
 
-    doc.addEventListener("mousemove", onMove, true);
-    doc.addEventListener("mouseleave", onLeave, true);
-    win.addEventListener("pointerdown", blockPointer, true);
-    win.addEventListener("mousedown", blockPointer, true);
-    win.addEventListener("pointerup", blockPointer, true);
-    win.addEventListener("mouseup", blockPointer, true);
-    win.addEventListener("click", onClick, true);
-    doc.addEventListener("scroll", onScroll, true);
-    win.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keydown", onKeyDown, true);
+    doc.addEventListener("mousemove", onMove, true)
+    doc.addEventListener("mouseleave", onLeave, true)
+    win.addEventListener("pointerdown", blockPointer, true)
+    win.addEventListener("mousedown", blockPointer, true)
+    win.addEventListener("pointerup", blockPointer, true)
+    win.addEventListener("mouseup", blockPointer, true)
+    win.addEventListener("click", onClick, true)
+    doc.addEventListener("scroll", onScroll, true)
+    win.addEventListener("keydown", onKeyDown, true)
+    window.addEventListener("keydown", onKeyDown, true)
 
     return () => {
-      doc.removeEventListener("mousemove", onMove, true);
-      doc.removeEventListener("mouseleave", onLeave, true);
-      win.removeEventListener("pointerdown", blockPointer, true);
-      win.removeEventListener("mousedown", blockPointer, true);
-      win.removeEventListener("pointerup", blockPointer, true);
-      win.removeEventListener("mouseup", blockPointer, true);
-      win.removeEventListener("click", onClick, true);
-      doc.removeEventListener("scroll", onScroll, true);
-      win.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keydown", onKeyDown, true);
-      doc.documentElement.style.cursor = prevCursor;
-      overlay.remove();
-    };
-  }, [active, frame, loadTick, studioTheme, onSelect, onCancel]);
+      doc.removeEventListener("mousemove", onMove, true)
+      doc.removeEventListener("mouseleave", onLeave, true)
+      win.removeEventListener("pointerdown", blockPointer, true)
+      win.removeEventListener("mousedown", blockPointer, true)
+      win.removeEventListener("pointerup", blockPointer, true)
+      win.removeEventListener("mouseup", blockPointer, true)
+      win.removeEventListener("click", onClick, true)
+      doc.removeEventListener("scroll", onScroll, true)
+      win.removeEventListener("keydown", onKeyDown, true)
+      window.removeEventListener("keydown", onKeyDown, true)
+      if (prevCursor) {
+        rootStyle.setProperty("cursor", prevCursor)
+      } else {
+        rootStyle.removeProperty("cursor")
+      }
+      overlay.remove()
+    }
+  }, [active, frame, loadTick, studioTheme, onSelect, onCancel])
 }

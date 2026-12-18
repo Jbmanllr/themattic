@@ -17,10 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  ChartContainer,
-  type ChartConfig,
-} from "@/components/ui/chart"
+import { ChartContainer, type ChartConfig } from "@/components/ui/chart"
 
 export const description = "A radial chart with text"
 
@@ -64,7 +61,12 @@ export function ChartRadialText() {
               className="first:fill-muted last:fill-background"
               polarRadius={[90, 80]}
             />
-            <RadialBar isAnimationActive={false} dataKey="visitors" background cornerRadius={10} />
+            <RadialBar
+              isAnimationActive={false}
+              dataKey="visitors"
+              background
+              cornerRadius={10}
+            />
             <PolarRadiusAxis tick={false} tickLine={false} axisLine={false}>
               <Label
                 content={({ viewBox }) => {

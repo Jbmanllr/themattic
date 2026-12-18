@@ -437,7 +437,8 @@
       inset: 0;
       border-radius: inherit;
       box-shadow:
-        0 0 0 var(--tm-control-edge, 1px) var(--_tm-ring-stroke, var(--_tm-stroke)),
+        0 0 0 var(--tm-control-edge, 1px)
+          var(--_tm-ring-stroke, var(--_tm-stroke)),
         var(--_tm-press-depth, var(--_tm-depth));
       transition: box-shadow 0.15s ease;
     }

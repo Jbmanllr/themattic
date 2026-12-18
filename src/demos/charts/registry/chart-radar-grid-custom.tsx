@@ -57,7 +57,8 @@ export function ChartRadarGridCustom() {
             />
             <PolarGrid radialLines={false} polarRadius={[90]} strokeWidth={1} />
             <PolarAngleAxis dataKey="month" />
-            <Radar isAnimationActive={false}
+            <Radar
+              isAnimationActive={false}
               dataKey="desktop"
               fill="var(--color-desktop)"
               fillOpacity={0.6}

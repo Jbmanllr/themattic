@@ -1,43 +1,50 @@
-import { useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { ColorPanel } from "../ColorPanel";
-import { MaterialPaint, paintTargetByKey } from "../MaterialPaint";
-import { Picker, choices } from "../Picker";
-import { ShadowEditor } from "../ShadowEditor";
-import { Percent, Spacing, type Links } from "../Sizing";
-import { Segments } from "../StudioControls";
-import { bars, dots, gradientBars } from "../finishes";
-import { isGlassTint, type Tokens } from "../editor";
-import type { Plan, Role, Surface } from "../chroma";
-import type { PaintTarget } from "../paintTargets";
+import { useMemo, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Label } from "@/components/ui/label"
+import { ColorPanel } from "../ColorPanel"
+import { MaterialPaint, paintTargetByKey } from "../MaterialPaint"
+import { Picker, choices } from "../Picker"
+import { ShadowEditor } from "../ShadowEditor"
+import { Percent, Spacing, type Links } from "../Sizing"
+import { Segments } from "../StudioControls"
+import {
+  bars,
+  dots,
+  gradientBars,
+  type PaintTarget,
+  type Plan,
+  type Role,
+  type Surface,
+  type Tokens,
+} from "@themattic/theme"
+import { isGlassTint } from "../editor"
 import {
   ChoiceField,
   SharedGlassControls,
   StudioSection,
   StudioSubsection,
   TokenField,
-} from "./StudioField";
-import { paintSummary, shadowSummary } from "./summary";
-import type { FoundationSection, InspectorHelpers } from "./types";
+} from "./StudioField"
+import { paintSummary, shadowSummary } from "./summary"
+import type { FoundationSection, InspectorHelpers } from "./types"
 
-const sharedShadowKeys = ["tm-surface-shadow", "tm-control-shadow"] as const;
+const sharedShadowKeys = ["tm-surface-shadow", "tm-control-shadow"] as const
 const sharedPaintKeys = [
   "tm-material-image",
   "tm-canvas-image",
   "tm-surface-image",
   "tm-page-image",
   "tm-chart-image",
-] as const;
+] as const
 const sharedPaintLabels: Record<string, string> = {
   "tm-surface-image": "Shared panels",
-};
+}
 
 type ColorTokenSpec = {
-  label: string;
-  token: string;
-  fallback?: (actual: Tokens) => string;
-};
+  label: string
+  token: string
+  fallback?: (actual: Tokens) => string
+}
 
 const chartDotKeys = [
   "chart-1",
@@ -45,13 +52,13 @@ const chartDotKeys = [
   "chart-3",
   "chart-4",
   "chart-5",
-] as const;
+] as const
 
 const tokenGroups: readonly {
-  title: string;
-  defaultOpen?: boolean;
-  showChartDots?: boolean;
-  items: readonly ColorTokenSpec[];
+  title: string
+  defaultOpen?: boolean
+  showChartDots?: boolean
+  items: readonly ColorTokenSpec[]
 }[] = [
   {
     title: "Base",
@@ -105,9 +112,15 @@ const tokenGroups: readonly {
       { label: "Sidebar", token: "sidebar" },
       { label: "Sidebar foreground", token: "sidebar-foreground" },
       { label: "Sidebar primary", token: "sidebar-primary" },
-      { label: "Sidebar primary foreground", token: "sidebar-primary-foreground" },
+      {
+        label: "Sidebar primary foreground",
+        token: "sidebar-primary-foreground",
+      },
       { label: "Sidebar accent", token: "sidebar-accent" },
-      { label: "Sidebar accent foreground", token: "sidebar-accent-foreground" },
+      {
+        label: "Sidebar accent foreground",
+        token: "sidebar-accent-foreground",
+      },
       { label: "Sidebar border", token: "sidebar-border" },
       { label: "Sidebar ring", token: "sidebar-ring" },
     ],
@@ -141,7 +154,7 @@ const tokenGroups: readonly {
       },
     ],
   },
-];
+]
 
 const chartsAndStatusTokens: readonly ColorTokenSpec[] = [
   { label: "Chart 1", token: "chart-1" },
@@ -152,7 +165,7 @@ const chartsAndStatusTokens: readonly ColorTokenSpec[] = [
   { label: "Destructive", token: "destructive" },
   { label: "Destructive foreground", token: "destructive-foreground" },
   { label: "Muted", token: "muted" },
-];
+]
 
 const directOverrideTokens: readonly ColorTokenSpec[] = [
   { label: "Primary", token: "primary" },
@@ -185,12 +198,12 @@ const directOverrideTokens: readonly ColorTokenSpec[] = [
   { label: "Accent", token: "accent" },
   { label: "Background", token: "background" },
   { label: "Foreground", token: "foreground" },
-];
+]
 
 const defaultSerifStack =
-  'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif';
+  'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif'
 const defaultMonoStack =
-  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
+  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'
 
 function ChartDots({ actual }: { actual: Tokens }) {
   return (
@@ -199,13 +212,13 @@ function ChartDots({ actual }: { actual: Tokens }) {
         <i key={key} style={{ background: actual[key] || "transparent" }} />
       ))}
     </span>
-  );
+  )
 }
 
 function fontChoices(stacks: string[]) {
-  const seen = new Set<string>();
+  const seen = new Set<string>()
   return stacks.flatMap((value) => {
-    if (!value) return [];
+    if (!value) return []
     const label =
       value === "var(--font-sans)"
         ? "Font sans"
@@ -213,15 +226,15 @@ function fontChoices(stacks: string[]) {
           ? "Font serif"
           : value === "var(--font-mono)"
             ? "Font mono"
-            : value.split(",")[0].trim().replaceAll(/['"]/g, "");
-    if (seen.has(label)) return [];
-    seen.add(label);
-    return [{ value, label }];
-  });
+            : value.split(",")[0].trim().replaceAll(/['"]/g, "")
+    if (seen.has(label)) return []
+    seen.add(label)
+    return [{ value, label }]
+  })
 }
 
 function showControls(el: HTMLDivElement | null) {
-  el?.scrollIntoView({ block: "start" });
+  el?.scrollIntoView({ block: "start" })
 }
 
 export function FoundationsTab({
@@ -251,70 +264,70 @@ export function FoundationsTab({
   typefaces,
   autoScrollMaterials,
 }: {
-  helpers: InspectorHelpers;
-  section: FoundationSection | "";
-  setSection: (next: FoundationSection | "") => void;
-  themeName: string;
-  palette: string;
-  paletteNames: string[];
-  onPaletteChange: (next: string) => void;
-  paletteScore: number | undefined;
-  enabled: boolean;
-  plan: Plan;
-  initialPlan: Plan;
-  otherPlan: Plan;
-  onColorChange: (plan: Plan) => void;
-  onUpdateOther: (plan: Plan) => void;
-  onToggleContextual: (enabled: boolean) => void;
-  selection: { zone: Surface; key: Role };
-  onSelectColor: (zone: Surface, key: Role) => void;
-  page: string;
-  onCompareSurfaces: () => void;
-  surfaceOverridesOpen: boolean;
-  onSurfaceOverridesOpenChange: (open: boolean) => void;
-  links: Links;
-  onLinkChange: (group: "spacing" | "padding" | "gap", value: boolean) => void;
-  typefaces: string[];
-  autoScrollMaterials: boolean;
+  helpers: InspectorHelpers
+  section: FoundationSection | ""
+  setSection: (next: FoundationSection | "") => void
+  themeName: string
+  palette: string
+  paletteNames: string[]
+  onPaletteChange: (next: string) => void
+  paletteScore: number | undefined
+  enabled: boolean
+  plan: Plan
+  initialPlan: Plan
+  otherPlan: Plan
+  onColorChange: (plan: Plan) => void
+  onUpdateOther: (plan: Plan) => void
+  onToggleContextual: (enabled: boolean) => void
+  selection: { zone: Surface; key: Role }
+  onSelectColor: (zone: Surface, key: Role) => void
+  page: string
+  onCompareSurfaces: () => void
+  surfaceOverridesOpen: boolean
+  onSurfaceOverridesOpenChange: (open: boolean) => void
+  links: Links
+  onLinkChange: (group: "spacing" | "padding" | "gap", value: boolean) => void
+  typefaces: string[]
+  autoScrollMaterials: boolean
 }) {
   const { actual, base, edits, mode, pixels, edit, write, reset, indicate } =
-    helpers;
+    helpers
   const [sharedPaint, setSharedPaint] = useState<PaintTarget>(
     () =>
       paintTargetByKey.get("tm-surface-image") ??
-      paintTargetByKey.get("tm-material-image")!,
-  );
+      paintTargetByKey.get("tm-material-image")!
+  )
 
   const sizing = useMemo(
     () => ({ tokens: actual, pixels, reset, write }),
-    [actual, pixels, reset, write],
-  );
+    [actual, pixels, reset, write]
+  )
 
   const hasMaterial = useMemo(
     () =>
       Object.entries(actual).some(
         ([k, v]) =>
           (k.endsWith("-image") && v !== "none") ||
-          (isGlassTint(k) && parseFloat(v) < 100),
+          (isGlassTint(k) && parseFloat(v) < 100)
       ),
-    [actual],
-  );
+    [actual]
+  )
 
   const directOverrideCount = useMemo(
     () =>
       directOverrideTokens.filter((item) =>
-        Object.hasOwn(edits[mode], item.token),
+        Object.hasOwn(edits[mode], item.token)
       ).length,
-    [edits, mode],
-  );
+    [edits, mode]
+  )
 
   const chartsAndStatusCount = useMemo(
     () =>
       chartsAndStatusTokens.filter((item) =>
-        Object.hasOwn(edits[mode], item.token),
+        Object.hasOwn(edits[mode], item.token)
       ).length,
-    [edits, mode],
-  );
+    [edits, mode]
+  )
 
   const bodyFonts = useMemo(
     () =>
@@ -327,8 +340,8 @@ export function FoundationsTab({
         '"JetBrains Mono Variable", monospace',
         "system-ui",
       ]),
-    [actual, typefaces],
-  );
+    [actual, typefaces]
+  )
 
   const serifFonts = useMemo(
     () =>
@@ -340,8 +353,8 @@ export function FoundationsTab({
         "Georgia, serif",
         ...typefaces,
       ]),
-    [actual, typefaces],
-  );
+    [actual, typefaces]
+  )
 
   const monoFonts = useMemo(
     () =>
@@ -352,8 +365,8 @@ export function FoundationsTab({
         defaultMonoStack,
         ...typefaces,
       ]),
-    [actual, typefaces],
-  );
+    [actual, typefaces]
+  )
 
   const headingFonts = useMemo(
     () =>
@@ -364,27 +377,27 @@ export function FoundationsTab({
         "var(--font-mono)",
         ...typefaces,
       ]),
-    [actual, typefaces],
-  );
+    [actual, typefaces]
+  )
 
   const elevationSummary = useMemo(() => {
-    const sh = shadowSummary(actual, sharedShadowKeys);
+    const sh = shadowSummary(actual, sharedShadowKeys)
     const pt = paintSummary(actual, sharedPaintKeys, [
       "tm-surface-",
       "tm-control-",
-    ]);
-    if (pt.active) return pt;
-    return sh;
-  }, [actual]);
+    ])
+    if (pt.active) return pt
+    return sh
+  }, [actual])
 
   const paletteItems = useMemo(
     () => [{ value: "", label: "From theme" }, ...choices(paletteNames)],
-    [paletteNames],
-  );
+    [paletteNames]
+  )
 
   const presetPaint =
     (mode === "dark" ? base.dark[sharedPaint.key] : undefined) ??
-    base.light[sharedPaint.key];
+    base.light[sharedPaint.key]
 
   return (
     <div className="inspector-sections">
@@ -483,8 +496,8 @@ export function FoundationsTab({
           <>
             {tokenGroups.map((group) => {
               const groupCount = group.items.filter((item) =>
-                Object.hasOwn(edits[mode], item.token),
-              ).length;
+                Object.hasOwn(edits[mode], item.token)
+              ).length
               return (
                 <StudioSubsection
                   key={group.title}
@@ -506,7 +519,7 @@ export function FoundationsTab({
                     />
                   ))}
                 </StudioSubsection>
-              );
+              )
             })}
             {page !== "Colors" && (
               <Button size="sm" variant="outline" onClick={onCompareSurfaces}>
@@ -786,8 +799,8 @@ export function FoundationsTab({
           <SharedGlassControls helpers={helpers} part="surface" />
           <SharedGlassControls helpers={helpers} part="control" />
           <small className="hint">
-            Lower tint opacity below 100% to reveal frosted backdrops. Per-component
-            overrides live in the Components tab.
+            Lower tint opacity below 100% to reveal frosted backdrops.
+            Per-component overrides live in the Components tab.
           </small>
         </div>
       </StudioSection>
@@ -797,12 +810,7 @@ export function FoundationsTab({
         open={section === "focus"}
         onOpenChange={(next) => setSection(next ? "focus" : "")}
       >
-        <TokenField
-          helpers={helpers}
-          label="Ring"
-          token="ring"
-          kind="color"
-        />
+        <TokenField helpers={helpers} label="Ring" token="ring" kind="color" />
         <TokenField
           helpers={helpers}
           label="Focus width"
@@ -822,5 +830,5 @@ export function FoundationsTab({
         <p>Press Tab in the preview to inspect keyboard focus.</p>
       </StudioSection>
     </div>
-  );
+  )
 }

@@ -66,7 +66,12 @@ export function ChartBarHorizontal() {
               cursor={false}
               content={<ChartTooltipContent hideLabel />}
             />
-            <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={5} />
+            <Bar
+              isAnimationActive={false}
+              dataKey="desktop"
+              fill="var(--color-desktop)"
+              radius={5}
+            />
           </BarChart>
         </ChartContainer>
       </CardContent>

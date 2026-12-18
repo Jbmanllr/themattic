@@ -69,7 +69,8 @@ export function ChartLineDots() {
               cursor={false}
               content={<ChartTooltipContent hideLabel />}
             />
-            <Line isAnimationActive={false}
+            <Line
+              isAnimationActive={false}
               dataKey="desktop"
               type="natural"
               stroke="var(--color-desktop)"

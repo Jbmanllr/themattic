@@ -24,22 +24,22 @@ A secondary button uses `--tm-button-secondary-fill`, then `--tm-action-secondar
 
 Each file includes light mode, dark mode and all seven surface palettes. Use one theme import, e.g. `@import "@themattic/core/themes/folio.css";`. Load the corresponding fonts in the consumer before the theme. The lab's src/fonts.css contains the exact Fontsource imports.
 
-| CSS name | Body | Display |
-| --- | --- | --- |
-| clay | Nunito Variable | Same |
-| relief | Nunito Variable | Same |
-| studio | Archivo Variable | Same |
-| glass | Source Sans 3 Variable | Newsreader Variable |
-| liquid | system-ui | Same |
-| blockprint | Space Grotesk Variable | Same |
-| velocity | Barlow (400–700) | Barlow Condensed (600–800) |
-| folio | Source Sans 3 Variable | Newsreader Variable |
-| raster | Archivo Variable | Same |
-| relay | IBM Plex Mono (400–700) | Same |
-| mochi | Nunito Variable | Same |
-| ecrin | Source Sans 3 Variable | Josefin Sans (400–700) |
-| prisme | Inter Variable | Same |
-| bitmap | Source Sans 3 Variable | Jersey 10 (400) |
+| CSS name   | Body                    | Display                    |
+| ---------- | ----------------------- | -------------------------- |
+| clay       | Nunito Variable         | Same                       |
+| relief     | Nunito Variable         | Same                       |
+| studio     | Archivo Variable        | Same                       |
+| glass      | Source Sans 3 Variable  | Newsreader Variable        |
+| liquid     | system-ui               | Same                       |
+| blockprint | Space Grotesk Variable  | Same                       |
+| velocity   | Barlow (400–700)        | Barlow Condensed (600–800) |
+| folio      | Source Sans 3 Variable  | Newsreader Variable        |
+| raster     | Archivo Variable        | Same                       |
+| relay      | IBM Plex Mono (400–700) | Same                       |
+| mochi      | Nunito Variable         | Same                       |
+| ecrin      | Source Sans 3 Variable  | Josefin Sans (400–700)     |
+| prisme     | Inter Variable          | Same                       |
+| bitmap     | Source Sans 3 Variable  | Jersey 10 (400)            |
 
 Heading tokens target headings and titled slots. The region gap, chart radius and large figure size are hooks for the Overview example. Additional chart and figure hooks are shown in src/overview.css. A consumer's explicit font, size or transition utilities still take priority.
 
@@ -58,16 +58,16 @@ Import core and one theme, or export the lab's CSS. Use the same stock shadcn co
 
 Each material is a CSS `background-image` value. The first layer is on top. The editor and the package use the same ordered fallbacks. A setting on the element overrides its family. The family falls back to `--tm-material-image`. Set `none` to block inheritance and `initial` to restore the fallback even when the preset sets a value. Local utilities still win.
 
-| Family | Per-component values |
-| --- | --- |
-| `--tm-surface-image` | `--tm-card-image`, `--tm-dialog-image`, `--tm-menu-image` |
-| `--tm-primary-image` | `--tm-button-primary-hover-image`, `--tm-button-primary-pressed-image` |
+| Family                 | Per-component values                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `--tm-surface-image`   | `--tm-card-image`, `--tm-dialog-image`, `--tm-menu-image`                                                                               |
+| `--tm-primary-image`   | `--tm-button-primary-hover-image`, `--tm-button-primary-pressed-image`                                                                  |
 | `--tm-secondary-image` | `--tm-button-secondary-image`, `--tm-button-outline-image`, each with optional `-hover-image` and `-pressed-image` in place of `-image` |
-| `--tm-field-image` | `--tm-input-image`, `--tm-textarea-image`, `--tm-input-group-image`, `--tm-select-image`, `--tm-native-select-image` |
-| `--tm-selected-image` | `--tm-selected-button-image`, `--tm-selected-toggle-image`, `--tm-selected-tab-image` |
-| `--tm-thumb-image` | `--tm-switch-thumb-image`, `--tm-slider-thumb-image` |
-| `--tm-range-image` | `--tm-progress-image`, `--tm-slider-range-image` |
-| `--tm-switch-image` | Switch track |
+| `--tm-field-image`     | `--tm-input-image`, `--tm-textarea-image`, `--tm-input-group-image`, `--tm-select-image`, `--tm-native-select-image`                    |
+| `--tm-selected-image`  | `--tm-selected-button-image`, `--tm-selected-toggle-image`, `--tm-selected-tab-image`                                                   |
+| `--tm-thumb-image`     | `--tm-switch-thumb-image`, `--tm-slider-thumb-image`                                                                                    |
+| `--tm-range-image`     | `--tm-progress-image`, `--tm-slider-range-image`                                                                                        |
+| `--tm-switch-image`    | Switch track                                                                                                                            |
 
 Hover and pressed each fall back directly to rest. A persistent selection uses the selected family. The input group paints its container once. The viewport backdrop (`--tm-canvas-image`), repeating texture (`--tm-page-image`), card illustration (`--tm-action-image`) and example chart (`--tm-chart-image`) remain independent. These are CSS images. No canvas element or drawing library is needed.
 

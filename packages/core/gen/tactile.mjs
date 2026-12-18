@@ -1,8 +1,8 @@
-import { control, gx, gy, px, py, times } from "./spacing.mjs";
+import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
 // Keep the control scale independent of the square grid used by switch and slider parts.
 /** @param {number} n */
-const grid = (n) => times("var(--spacing)", n);
+const grid = (n) => times("var(--spacing)", n)
 // Both outline and secondary buttons otherwise share the local control color.
 // Reverse the pair so a selected interval remains distinct when the pointer leaves.
 const reversedKey = {
@@ -10,7 +10,7 @@ const reversedKey = {
   "tm-button-secondary-pressed-foreground": "var(--secondary)",
   "tm-button-secondary-pressed-hover":
     "color-mix(in oklab, var(--secondary-foreground) 88%, var(--secondary))",
-};
+}
 const focus = {
   "tm-focus-opacity": "100%",
   "tm-control-ring-width": "0px",
@@ -20,7 +20,7 @@ const focus = {
   "tm-select-focus-offset": "2px",
   "tm-attachment-focus-width": "var(--tm-focus-width)",
   "tm-slider-interaction-opacity": "100%",
-};
+}
 
 const Relay = {
   style: "Industrial terminal",
@@ -267,7 +267,7 @@ const Relay = {
     "tm-dialog-shadow":
       "-1px -1px 0px 1px rgb(170 226 222 / 25%), 2px 3px 0px 1px rgb(0 8 10 / 94%), 6px 8px 0px 2px rgb(0 7 9 / 48%)",
   },
-};
+}
 
 const Mochi = {
   style: "Soft and tactile",
@@ -531,6 +531,6 @@ const Mochi = {
       "0px 5px 0px 0px rgb(119 55 95 / 100%), 0px 14px 22px -6px rgb(18 3 26 / 52%), 0px 30px 60px -15px rgb(14 2 20 / 44%)",
     "tm-thumb-shadow": "0px -1px 1px 0px rgb(255 216 237 / 55%)",
   },
-};
+}
 
-export default { Relay, Mochi };
+export default { Relay, Mochi }

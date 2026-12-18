@@ -1,44 +1,44 @@
-import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { formatHex, parse } from "culori";
-import { fromCss } from "../src/chroma.ts";
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { formatHex, parse } from "culori"
+import { fromCss } from "@themattic/theme"
 import {
   findTailwindMatch,
   tailwindFamilies,
   tailwindSwatches,
-} from "../src/tailwindColors.ts";
+} from "../../src/tailwindColors.ts"
 
-const themeCss = readFileSync("node_modules/tailwindcss/theme.css", "utf8");
-const official = new Map();
+const themeCss = readFileSync("node_modules/tailwindcss/theme.css", "utf8")
+const official = new Map()
 for (const m of themeCss.matchAll(/--color-([a-z]+)-(\d+):\s*([^;]+);/g)) {
-  official.set(`${m[1]}-${m[2]}`, m[3].trim());
+  official.set(`${m[1]}-${m[2]}`, m[3].trim())
 }
-official.set("white", "#ffffff");
-official.set("black", "#000000");
+official.set("white", "#ffffff")
+official.set("black", "#000000")
 
-assert.equal(tailwindSwatches.length, official.size);
-assert.equal(tailwindFamilies.length, 27);
+assert.equal(tailwindSwatches.length, official.size)
+assert.equal(tailwindFamilies.length, 27)
 
 for (const swatch of tailwindSwatches) {
   assert.equal(
     swatch.oklch,
     official.get(swatch.name),
-    "Exact Tailwind v4 OKLCH for " + swatch.name,
-  );
-  const parsed = parse(swatch.oklch);
-  assert.ok(parsed, "culori parses " + swatch.name);
-  assert.equal(swatch.hex, formatHex(parsed), "hex matches " + swatch.name);
-  assert.ok(fromCss(swatch.oklch), "chroma.fromCss parses " + swatch.name);
+    "Exact Tailwind v4 OKLCH for " + swatch.name
+  )
+  const parsed = parse(swatch.oklch)
+  assert.ok(parsed, "culori parses " + swatch.name)
+  assert.equal(swatch.hex, formatHex(parsed), "hex matches " + swatch.name)
+  assert.ok(fromCss(swatch.oklch), "chroma.fromCss parses " + swatch.name)
 }
 
-assert.equal(findTailwindMatch("oklch(63.7% 0.237 25.331)")?.name, "red-500");
-assert.equal(findTailwindMatch("#fb2c36")?.name, "red-500");
-assert.equal(findTailwindMatch("#00bc7d")?.name, "emerald-500");
-assert.equal(findTailwindMatch("#000000")?.name, "black");
-assert.equal(findTailwindMatch("#ffffff")?.name, "white");
-assert.equal(findTailwindMatch("transparent"), undefined);
-assert.equal(findTailwindMatch("rgb(251 44 54 / 50%)"), undefined);
+assert.equal(findTailwindMatch("oklch(63.7% 0.237 25.331)")?.name, "red-500")
+assert.equal(findTailwindMatch("#fb2c36")?.name, "red-500")
+assert.equal(findTailwindMatch("#00bc7d")?.name, "emerald-500")
+assert.equal(findTailwindMatch("#000000")?.name, "black")
+assert.equal(findTailwindMatch("#ffffff")?.name, "white")
+assert.equal(findTailwindMatch("transparent"), undefined)
+assert.equal(findTailwindMatch("rgb(251 44 54 / 50%)"), undefined)
 
 console.log(
-  `PASS tailwind-colors · ${tailwindFamilies.length} families, ${tailwindSwatches.length} official Tailwind v4 tokens`,
-);
+  `PASS tailwind-colors · ${tailwindFamilies.length} families, ${tailwindSwatches.length} official Tailwind v4 tokens`
+)

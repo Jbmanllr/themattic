@@ -62,13 +62,15 @@ export function ChartBarStacked() {
             />
             <ChartTooltip content={<ChartTooltipContent hideLabel />} />
             <ChartLegend content={<ChartLegendContent />} />
-            <Bar isAnimationActive={false}
+            <Bar
+              isAnimationActive={false}
               dataKey="desktop"
               stackId="a"
               fill="var(--color-desktop)"
               radius={[0, 0, 4, 4]}
             />
-            <Bar isAnimationActive={false}
+            <Bar
+              isAnimationActive={false}
               dataKey="mobile"
               stackId="a"
               fill="var(--color-mobile)"

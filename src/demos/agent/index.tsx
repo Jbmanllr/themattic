@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef } from "react"
 import {
   ArrowUp,
   ArrowUpRight,
@@ -14,30 +14,30 @@ import {
   Orbit,
   Plus,
   Table2,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Textarea } from "@/components/ui/textarea"
+import { Label } from "@/components/ui/label"
+import { Badge } from "@/components/ui/badge"
 import {
   Card,
   CardHeader,
   CardTitle,
   CardAction,
   CardContent,
-} from "@/components/ui/card";
+} from "@/components/ui/card"
 import {
   Sheet,
   SheetTitle,
   SheetTrigger,
   SheetContent,
-} from "@/components/ui/sheet";
+} from "@/components/ui/sheet"
 import {
   Collapsible,
   CollapsibleTrigger,
   CollapsibleContent,
-} from "@/components/ui/collapsible";
+} from "@/components/ui/collapsible"
 import {
   Table,
   TableBody,
@@ -45,10 +45,10 @@ import {
   TableHeader,
   TableRow,
   TableCell,
-} from "@/components/ui/table";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import lea from "../assets/avatars/person-1.webp";
-import "./agent.css";
+} from "@/components/ui/table"
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
+import lea from "../assets/avatars/person-1.webp"
+import "./agent.css"
 
 const months = [
   "Jan",
@@ -63,15 +63,15 @@ const months = [
   "Oct",
   "Nov",
   "Dec",
-];
+]
 type Series = {
-  label: string;
-  prompt: string;
-  match: RegExp;
-  format: (v: number) => string;
-  values: number[];
-  previous: number[];
-};
+  label: string
+  prompt: string
+  match: RegExp
+  format: (v: number) => string
+  values: number[]
+  previous: number[]
+}
 const sales: Series = {
   label: "Revenue",
   prompt: "Compare 2025 revenue with 2024. Which month was strongest?",
@@ -85,7 +85,7 @@ const sales: Series = {
     13800, 16800, 15400, 19200, 22600, 20900, 22400, 26800, 25800, 31400, 35200,
     32400,
   ],
-};
+}
 const metrics = [
   sales,
   {
@@ -104,32 +104,32 @@ const metrics = [
     values: [89, 102, 108, 124, 97, 145, 131, 160, 169, 175, 210, 177],
     previous: [51, 70, 78, 83, 94, 105, 107, 116, 112, 127, 162, 165],
   },
-];
-const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+]
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 const pct = (value: number, prev: number) =>
-  ((value / prev - 1) * 100).toFixed(1) + "%";
+  ((value / prev - 1) * 100).toFixed(1) + "%"
 const monthName = (month: number) =>
-  new Date(2025, month, 1).toLocaleString("en-US", { month: "long" });
-type Exchange = { question: string; metric: Series | undefined };
-type Thread = { id: number; title: string; messages: Exchange[] };
+  new Date(2025, month, 1).toLocaleString("en-US", { month: "long" })
+type Exchange = { question: string; metric: Series | undefined }
+type Thread = { id: number; title: string; messages: Exchange[] }
 const history: Thread[] = metrics.map((metric, id) => ({
   id,
   title: metric.label + " analysis",
   messages: [{ metric, question: metric.prompt }],
-}));
+}))
 
 function Analysis({ metric }: { metric: Series }) {
-  const [table, setTable] = useState(false);
-  const [hover, inspect] = useState<number>();
-  const { values, previous, label, format } = metric;
+  const [table, setTable] = useState(false)
+  const [hover, inspect] = useState<number>()
+  const { values, previous, label, format } = metric
   const peak = Math.max(...values),
-    idx = values.indexOf(peak);
+    idx = values.indexOf(peak)
   const total = sum(values),
-    past = sum(previous);
+    past = sum(previous)
   const csv = [
     "Month,2024,2025",
     ...months.map((m, i) => [m, previous[i], values[i]].join(",")),
-  ].join("\n");
+  ].join("\n")
   return (
     <>
       <Collapsible>
@@ -163,7 +163,7 @@ function Analysis({ metric }: { metric: Series }) {
               size="sm"
               value={[table ? "Table" : "Chart"]}
               onValueChange={([v]) => {
-                if (v) setTable(v === "Table");
+                if (v) setTable(v === "Table")
               }}
             >
               <ToggleGroupItem title="Chart" aria-label="Chart" value="Chart">
@@ -253,7 +253,7 @@ function Analysis({ metric }: { metric: Series }) {
         </CardContent>
       </Card>
     </>
-  );
+  )
 }
 function Message({ message }: { message: Exchange }) {
   return (
@@ -274,52 +274,52 @@ function Message({ message }: { message: Exchange }) {
         )}
       </div>
     </article>
-  );
+  )
 }
 export default function Agent() {
-  const [threads, setThreads] = useState(history);
-  const [id, select] = useState(0);
-  const [menu, toggle] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [sources, show] = useState(false);
-  const feed = useRef<HTMLDivElement>(null);
-  const composer = useRef<HTMLTextAreaElement>(null);
-  const thread = threads.find((t) => t.id === id) ?? threads[0];
-  const last = thread.messages.at(-1)?.metric;
+  const [threads, setThreads] = useState(history)
+  const [id, select] = useState(0)
+  const [menu, toggle] = useState(false)
+  const [draft, setDraft] = useState("")
+  const [sources, show] = useState(false)
+  const feed = useRef<HTMLDivElement>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
+  const thread = threads.find((t) => t.id === id) ?? threads[0]
+  const last = thread.messages.at(-1)?.metric
   function switchThread(next: number) {
-    setDraft("");
-    select(next);
-    toggle(false);
-    show(false);
+    setDraft("")
+    select(next)
+    toggle(false)
+    show(false)
     requestAnimationFrame(() =>
-      feed.current?.lastElementChild?.scrollIntoView({ block: "start" }),
-    );
+      feed.current?.lastElementChild?.scrollIntoView({ block: "start" })
+    )
   }
   function fresh() {
-    const empty = threads.find((t) => !t.messages.length);
-    if (empty) switchThread(empty.id);
+    const empty = threads.find((t) => !t.messages.length)
+    if (empty) switchThread(empty.id)
     else {
-      const next = threads.length;
-      setThreads([{ id: next, title: "New chat", messages: [] }, ...threads]);
-      switchThread(next);
+      const next = threads.length
+      setThreads([{ id: next, title: "New chat", messages: [] }, ...threads])
+      switchThread(next)
     }
-    requestAnimationFrame(() => composer.current?.focus());
+    requestAnimationFrame(() => composer.current?.focus())
   }
   function send(question: string) {
-    const text = question.trim();
-    if (!text) return;
+    const text = question.trim()
+    if (!text) return
     const metric =
       metrics.find((m) => m.match.test(text)) ??
       (/growth|month|peak|compare|strongest|year|trend/i.test(text)
         ? last
-        : undefined);
+        : undefined)
     const next = {
       ...thread,
       title: thread.messages.length ? thread.title : text,
       messages: [...thread.messages, { question: text, metric }],
-    };
-    setThreads([next, ...threads.filter((t) => t.id !== id)]);
-    switchThread(id);
+    }
+    setThreads([next, ...threads.filter((t) => t.id !== id)])
+    switchThread(id)
   }
   const sidebar = (
     <div className="aq-links">
@@ -334,8 +334,8 @@ export default function Agent() {
       <Button
         variant="ghost"
         onClick={() => {
-          show(true);
-          toggle(false);
+          show(true)
+          toggle(false)
         }}
       >
         <Database />
@@ -360,7 +360,7 @@ export default function Agent() {
         Lea Park
       </div>
     </div>
-  );
+  )
   return (
     <div className="aq-app">
       <aside>{sidebar}</aside>
@@ -429,8 +429,8 @@ export default function Agent() {
           </div>
           <form
             onSubmit={(e) => {
-              e.preventDefault();
-              send(draft);
+              e.preventDefault()
+              send(draft)
             }}
           >
             <Label htmlFor="aq-input" className="sr-only">
@@ -449,8 +449,8 @@ export default function Agent() {
                   !e.shiftKey &&
                   !e.nativeEvent.isComposing
                 ) {
-                  e.preventDefault();
-                  send(draft);
+                  e.preventDefault()
+                  send(draft)
                 }
               }}
             />
@@ -496,5 +496,5 @@ export default function Agent() {
         </SheetContent>
       </Sheet>
     </div>
-  );
+  )
 }

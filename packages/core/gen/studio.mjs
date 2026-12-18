@@ -1,25 +1,25 @@
-import { shared, fadedAction } from "./directions.mjs";
-import { control, gx, gy, px, py, times } from "./spacing.mjs";
+import { shared, fadedAction } from "./directions.mjs"
+import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
-const grid = (n) => times("var(--spacing)", n);
-const inset = (n) => times(py, n) + " " + times(px, n);
+const grid = (n) => times("var(--spacing)", n)
+const inset = (n) => times(py, n) + " " + times(px, n)
 
 // The short, uneven grain catches the same light on every faceplate.
 const satin =
-  "repeating-linear-gradient(0deg, rgb(255 255 255 / 4%) 0 1px, rgb(9 13 18 / 3%) 1px 2px, transparent 2px 4px, rgb(9 13 18 / 2%) 4px 5px, rgb(255 255 255 / 3%) 5px 6px, transparent 6px 7px)";
+  "repeating-linear-gradient(0deg, rgb(255 255 255 / 4%) 0 1px, rgb(9 13 18 / 3%) 1px 2px, transparent 2px 4px, rgb(9 13 18 / 2%) 4px 5px, rgb(255 255 255 / 3%) 5px 6px, transparent 6px 7px)"
 const lamp =
-  "radial-gradient(ellipse 80% 55% at 32% 0%, rgb(255 252 227 / 18%), transparent 95%)";
+  "radial-gradient(ellipse 80% 55% at 32% 0%, rgb(255 252 227 / 18%), transparent 95%)"
 const keyCap =
-  "linear-gradient(180deg, rgb(255 255 255 / 22%), transparent 37%, rgb(14 22 26 / 6%) 85%, rgb(14 22 26 / 15%))";
-const well = "linear-gradient(180deg, rgb(23 18 10 / 12%), transparent 6px)";
+  "linear-gradient(180deg, rgb(255 255 255 / 22%), transparent 37%, rgb(14 22 26 / 6%) 85%, rgb(14 22 26 / 15%))"
+const well = "linear-gradient(180deg, rgb(23 18 10 / 12%), transparent 6px)"
 const lens =
-  "linear-gradient(180deg, rgb(0 0 0 / 32%), transparent 34%, rgb(255 243 195 / 24%) 52%, transparent 66%, rgb(0 0 0 / 19%))";
+  "linear-gradient(180deg, rgb(0 0 0 / 32%), transparent 34%, rgb(255 243 195 / 24%) 52%, transparent 66%, rgb(0 0 0 / 19%))"
 
 // Keep the peak separate from the metered part of each bar, even on
 // short bars. Both series use the same divisions and height scale.
 const meter = (peak, signal) =>
   `linear-gradient(180deg, var(--${peak}) 0 3px, var(--card) 3px 5px, transparent 5px), ` +
-  `repeating-linear-gradient(0deg, var(--${signal}) 0 4px, color-mix(in srgb, var(--card) 58%, var(--${signal})) 4px 5px)`;
+  `repeating-linear-gradient(0deg, var(--${signal}) 0 4px, color-mix(in srgb, var(--card) 58%, var(--${signal})) 4px 5px)`
 
 function panel(p) {
   return {
@@ -40,7 +40,7 @@ function panel(p) {
     "tm-sidebar-hover": p["sidebar-accent"],
     "tm-tooltip-fill": p.foreground,
     "tm-tooltip-foreground": p.card,
-  };
+  }
 }
 
 const Studio = {
@@ -333,5 +333,5 @@ const Studio = {
     "tm-switch-shadow":
       "inset 0px 2px 3px 0px rgb(0 0 0 / 72%), 0px 1px 1px 0px rgb(255 255 255 / 28%)",
   },
-};
-export default { Studio };
+}
+export default { Studio }

@@ -1,8 +1,8 @@
-import { useRef, useState } from "react";
-import { Crosshair, Minus, Plus, X, Star } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { type Home, href, money, photo } from "./model";
+import { useRef, useState } from "react"
+import { Crosshair, Minus, Plus, X, Star } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { type Home, href, money, photo } from "./model"
 
 function Coast() {
   return (
@@ -142,7 +142,7 @@ function Coast() {
         Sol Bay
       </text>
     </svg>
-  );
+  )
 }
 
 export function RentalMap({
@@ -150,29 +150,28 @@ export function RentalMap({
   focus,
   select,
 }: {
-  homes: Home[];
-  focus: string;
-  select: (id: string) => void;
+  homes: Home[]
+  focus: string
+  select: (id: string) => void
 }) {
-  const [zoom, scale] = useState(1);
-  const [point, move] = useState({ x: 50, y: 50 });
-  const [active, set] = useState("");
+  const [zoom, scale] = useState(1)
+  const [point, move] = useState({ x: 50, y: 50 })
+  const [active, set] = useState("")
   const drag = useRef<{
-    x: number;
-    y: number;
-    left: number;
-    top: number;
-  } | null>(null);
-  const chosen = homes.find((h) => h.id === active);
-  const limit = (n: number) =>
-    Math.max(50 / zoom, Math.min(100 - 50 / zoom, n));
+    x: number
+    y: number
+    left: number
+    top: number
+  } | null>(null)
+  const chosen = homes.find((h) => h.id === active)
+  const limit = (n: number) => Math.max(50 / zoom, Math.min(100 - 50 / zoom, n))
   function locate(h: Home) {
-    set(h.id);
-    select(h.id);
-    move({ x: h.x, y: h.y });
+    set(h.id)
+    select(h.id)
+    move({ x: h.x, y: h.y })
     document
       .getElementById("stay-" + h.id)
-      ?.scrollIntoView({ block: "nearest" });
+      ?.scrollIntoView({ block: "nearest" })
   }
   return (
     <div className="rv-map" role="region" aria-label="Rental map">
@@ -185,28 +184,26 @@ export function RentalMap({
           top: 50 - limit(point.y) * zoom + "%",
         }}
         onPointerDown={(e) => {
-          if (e.target instanceof Element && e.target.closest("button")) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
+          if (e.target instanceof Element && e.target.closest("button")) return
+          e.currentTarget.setPointerCapture(e.pointerId)
           drag.current = {
             x: e.clientX,
             y: e.clientY,
             left: limit(point.x),
             top: limit(point.y),
-          };
+          }
         }}
         onPointerMove={(e) => {
-          const d = drag.current;
+          const d = drag.current
           if (d)
             move({
               x: limit(
-                d.left +
-                  ((d.x - e.clientX) / e.currentTarget.clientWidth) * 100,
+                d.left + ((d.x - e.clientX) / e.currentTarget.clientWidth) * 100
               ),
               y: limit(
-                d.top +
-                  ((d.y - e.clientY) / e.currentTarget.clientHeight) * 100,
+                d.top + ((d.y - e.clientY) / e.currentTarget.clientHeight) * 100
               ),
-            });
+            })
         }}
         onLostPointerCapture={() => (drag.current = null)}
       >
@@ -245,11 +242,11 @@ export function RentalMap({
             aria-label={name}
             disabled={by > 0 ? zoom >= 3 : by < 0 && zoom <= 1}
             onClick={() => {
-              scale(by ? zoom + by : 1);
+              scale(by ? zoom + by : 1)
               if (!by) {
-                set("");
-                select("");
-                move({ x: 50, y: 50 });
+                set("")
+                select("")
+                move({ x: 50, y: 50 })
               }
             }}
           >
@@ -287,8 +284,8 @@ export function RentalMap({
                 variant="ghost"
                 aria-label="Close map preview"
                 onClick={() => {
-                  set("");
-                  select("");
+                  set("")
+                  select("")
                 }}
               >
                 <X />
@@ -298,5 +295,5 @@ export function RentalMap({
         </Card>
       )}
     </div>
-  );
+  )
 }

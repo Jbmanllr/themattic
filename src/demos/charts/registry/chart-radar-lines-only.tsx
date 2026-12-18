@@ -61,14 +61,16 @@ export function ChartRadarLinesOnly() {
             />
             <PolarAngleAxis dataKey="month" />
             <PolarGrid radialLines={false} />
-            <Radar isAnimationActive={false}
+            <Radar
+              isAnimationActive={false}
               dataKey="desktop"
               fill="var(--color-desktop)"
               fillOpacity={0}
               stroke="var(--color-desktop)"
               strokeWidth={2}
             />
-            <Radar isAnimationActive={false}
+            <Radar
+              isAnimationActive={false}
               dataKey="mobile"
               fill="var(--color-mobile)"
               fillOpacity={0}

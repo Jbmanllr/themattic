@@ -70,7 +70,8 @@ export function ChartPieLabelCustom() {
             <ChartTooltip
               content={<ChartTooltipContent nameKey="visitors" hideLabel />}
             />
-            <Pie isAnimationActive={false}
+            <Pie
+              isAnimationActive={false}
               data={chartData}
               dataKey="visitors"
               labelLine={false}

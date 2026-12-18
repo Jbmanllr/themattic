@@ -1,5 +1,5 @@
-import { Card } from "@/components/ui/card";
-import { useState } from "react";
+import { Card } from "@/components/ui/card"
+import { useState } from "react"
 import {
   Aperture,
   ArrowUpRight,
@@ -25,14 +25,14 @@ import {
   SquarePen,
   UserRound,
   X,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Item } from "@/components/ui/item";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Item } from "@/components/ui/item"
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Dialog,
   DialogTitle,
@@ -41,22 +41,22 @@ import {
   DialogFooter,
   DialogClose,
   DialogHeader,
-} from "@/components/ui/dialog";
+} from "@/components/ui/dialog"
 import {
   Sheet,
   SheetTrigger,
   SheetContent,
   SheetTitle,
-} from "@/components/ui/sheet";
-import { Empty, EmptyDescription } from "@/components/ui/empty";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Picker, choices } from "@/Picker";
-import lea from "../assets/avatars/person-1.webp";
-import miles from "../assets/avatars/person-2.webp";
-import noa from "../assets/avatars/person-3.webp";
-import eli from "../assets/avatars/person-4.webp";
-import ava from "../assets/avatars/person-5.webp";
-import "./issues.css";
+} from "@/components/ui/sheet"
+import { Empty, EmptyDescription } from "@/components/ui/empty"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Picker, choices } from "@/Picker"
+import lea from "../assets/avatars/person-1.webp"
+import miles from "../assets/avatars/person-2.webp"
+import noa from "../assets/avatars/person-3.webp"
+import eli from "../assets/avatars/person-4.webp"
+import ava from "../assets/avatars/person-5.webp"
+import "./issues.css"
 
 const people = [
   { name: "Lea Park", image: lea },
@@ -64,33 +64,33 @@ const people = [
   { name: "Noa Lee", image: noa },
   { name: "Eli Taylor", image: eli },
   { name: "Ava Olsen", image: ava },
-];
+]
 const projects = [
   { name: "Design system", Icon: Diamond, color: "var(--chart-1)" },
   { name: "Mobile app", Icon: Box, color: "var(--chart-4)" },
   { name: "Platform", Icon: Layers3, color: "var(--chart-2)" },
-];
+]
 const states = [
   { name: "In progress", Icon: CircleDot, color: "var(--chart-4)" },
   { name: "In review", Icon: CircleDotDashed, color: "var(--chart-1)" },
   { name: "Todo", Icon: Circle, color: "var(--muted-foreground)" },
   { name: "Done", Icon: CheckCircle2, color: "var(--chart-3)" },
-];
+]
 const priorities = [
   { name: "High", Icon: SignalHigh },
   { name: "Medium", Icon: SignalMedium },
   { name: "Low", Icon: SignalLow },
-];
+]
 type Issue = {
-  id: number;
-  title: string;
-  notes: string;
-  project: number;
-  status: number;
-  priority: number;
-  owner: number;
-  date: string;
-};
+  id: number
+  title: string
+  notes: string
+  project: number
+  status: number
+  priority: number
+  owner: number
+  date: string
+}
 const backlog: [string, string, number, number, number, number, string][] = [
   [
     "Unify focus rings across form controls",
@@ -227,7 +227,7 @@ const backlog: [string, string, number, number, number, number, string][] = [
     1,
     "Dec 8",
   ],
-];
+]
 const seed = backlog.map(
   ([title, notes, project, status, priority, owner, date], index) => ({
     id: 482 - index,
@@ -238,32 +238,32 @@ const seed = backlog.map(
     priority,
     owner,
     date,
-  }),
-);
+  })
+)
 function face(person: (typeof people)[number]) {
   return (
     <Avatar size="sm" title={person.name}>
       <AvatarImage src={person.image} alt={person.name} />
       <AvatarFallback>{person.name[0]}</AvatarFallback>
     </Avatar>
-  );
+  )
 }
 function IssueEditor({
   draft,
   save,
 }: {
-  draft: Issue;
-  save: (issue: Issue) => void;
+  draft: Issue
+  save: (issue: Issue) => void
 }) {
-  const [item, edit] = useState(draft);
+  const [item, edit] = useState(draft)
   const settings = {
     status: states,
     owner: people,
     project: projects,
     priority: priorities,
-  };
+  }
   function property(key: keyof typeof settings, label: string) {
-    const values = settings[key].map((option) => option.name);
+    const values = settings[key].map((option) => option.name)
     return (
       <div>
         <Label htmlFor={"iq-" + key}>{label}</Label>
@@ -275,7 +275,7 @@ function IssueEditor({
           onChange={(v) => edit({ ...item, [key]: values.indexOf(v) })}
         />
       </div>
-    );
+    )
   }
   return (
     <DialogContent className="iq-editor">
@@ -285,8 +285,8 @@ function IssueEditor({
       </DialogHeader>
       <form
         onSubmit={(e) => {
-          e.preventDefault();
-          save({ ...item, title: item.title.trim() });
+          e.preventDefault()
+          save({ ...item, title: item.title.trim() })
         }}
       >
         <Label htmlFor="iq-title">Title</Label>
@@ -322,18 +322,18 @@ function IssueEditor({
         </DialogFooter>
       </form>
     </DialogContent>
-  );
+  )
 }
 
 export default function Issues() {
-  const [items, setItems] = useState<Issue[]>(seed);
-  const [filter, setFilter] = useState("All issues");
-  const [query, search] = useState("");
-  const [priority, setPriority] = useState("All priorities");
-  const [board, showBoard] = useState(false);
-  const [editing, open] = useState<Issue | null>(null);
-  const [hidden, collapse] = useState<number[]>([]);
-  const [menu, setMenu] = useState(false);
+  const [items, setItems] = useState<Issue[]>(seed)
+  const [filter, setFilter] = useState("All issues")
+  const [query, search] = useState("")
+  const [priority, setPriority] = useState("All priorities")
+  const [board, showBoard] = useState(false)
+  const [editing, open] = useState<Issue | null>(null)
+  const [hidden, collapse] = useState<number[]>([])
+  const [menu, setMenu] = useState(false)
   const views = [
     { name: "All issues", Icon: Layers3, accept: () => true },
     { name: "My issues", Icon: UserRound, accept: (i: Issue) => i.owner === 0 },
@@ -343,9 +343,9 @@ export default function Issues() {
       Icon: CheckCircle2,
       accept: (i: Issue) => i.status === 3,
     },
-  ];
+  ]
   const matches = (i: Issue) => {
-    const selected = views.find((view) => view.name === filter);
+    const selected = views.find((view) => view.name === filter)
     return (
       (selected ? selected.accept(i) : projects[i.project].name === filter) &&
       (priority === "All priorities" ||
@@ -360,18 +360,18 @@ export default function Issues() {
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase())
-    );
-  };
-  const visible = items.filter(matches);
+    )
+  }
+  const visible = items.filter(matches)
   function select(view: string) {
-    setFilter(view);
-    search("");
-    setPriority("All priorities");
-    setMenu(false);
-    collapse([]);
+    setFilter(view)
+    search("")
+    setPriority("All priorities")
+    setMenu(false)
+    collapse([])
   }
   function create(
-    status = filter === "Completed" ? 3 : filter === "Active" ? 0 : 2,
+    status = filter === "Completed" ? 3 : filter === "Active" ? 0 : 2
   ) {
     open({
       id: 0,
@@ -380,7 +380,7 @@ export default function Issues() {
       status,
       project: Math.max(
         0,
-        projects.findIndex((p) => p.name === filter),
+        projects.findIndex((p) => p.name === filter)
       ),
       priority:
         priority === "All priorities"
@@ -388,16 +388,16 @@ export default function Issues() {
           : priorities.findIndex((p) => p.name === priority),
       owner: 0,
       date: "Now",
-    });
+    })
   }
   function save(issue: Issue) {
-    if (issue.id) setItems(items.map((i) => (i.id === issue.id ? issue : i)));
+    if (issue.id) setItems(items.map((i) => (i.id === issue.id ? issue : i)))
     else {
-      setItems([{ ...issue, id: 483 + items.length - seed.length }, ...items]);
-      if (!matches(issue)) select("All issues");
+      setItems([{ ...issue, id: 483 + items.length - seed.length }, ...items])
+      if (!matches(issue)) select("All issues")
     }
-    collapse((h) => h.filter((s) => s !== issue.status));
-    open(null);
+    collapse((h) => h.filter((s) => s !== issue.status))
+    open(null)
   }
   const sidebar = (
     <div className="iq-links">
@@ -409,8 +409,8 @@ export default function Issues() {
           size="icon-sm"
           aria-label="Compose issue"
           onClick={() => {
-            setMenu(false);
-            create();
+            setMenu(false)
+            create()
           }}
         >
           <SquarePen />
@@ -449,7 +449,7 @@ export default function Issues() {
         </div>
       </div>
     </div>
-  );
+  )
   return (
     <div className="iq-app">
       <aside>{sidebar}</aside>
@@ -518,7 +518,7 @@ export default function Issues() {
             aria-label="Issue view"
             value={[board ? "Board" : "List"]}
             onValueChange={([v]) => {
-              if (v) showBoard(v === "Board");
+              if (v) showBoard(v === "Board")
             }}
           >
             <ToggleGroupItem value="List" aria-label="List" title="List">
@@ -531,10 +531,10 @@ export default function Issues() {
         </div>
         <div className={board ? "iq-groups iq-board" : "iq-groups"}>
           {states.map(({ name, Icon, color }, index) => {
-            const group = visible.filter((i) => i.status === index);
-            if (!group.length && !board) return null;
-            const closed = hidden.includes(index);
-            const Arrow = closed ? ChevronRight : ChevronDown;
+            const group = visible.filter((i) => i.status === index)
+            if (!group.length && !board) return null
+            const closed = hidden.includes(index)
+            const Arrow = closed ? ChevronRight : ChevronDown
             return (
               <div className="iq-group" key={name}>
                 <div className="iq-group-head">
@@ -546,7 +546,7 @@ export default function Issues() {
                       collapse(
                         closed
                           ? hidden.filter((n) => n !== index)
-                          : [...hidden, index],
+                          : [...hidden, index]
                       )
                     }
                   >
@@ -567,13 +567,13 @@ export default function Issues() {
                 {!closed &&
                   group.map((item) => {
                     const { Icon: Priority, name: level } =
-                      priorities[item.priority];
-                    const project = projects[item.project];
+                      priorities[item.priority]
+                    const project = projects[item.project]
                     const row = (
                       <Item
                         key={item.id}
                         render={<button type="button" />}
-                        className="iq-row flex-nowrap border-0 text-left whitespace-nowrap focus-visible:ring-inset hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]"
+                        className="iq-row flex-nowrap border-0 text-left whitespace-nowrap hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))] focus-visible:ring-inset"
                         onClick={() => open(item)}
                         aria-label={"NTH-" + item.id + " " + item.title}
                       >
@@ -590,17 +590,17 @@ export default function Issues() {
                         <span className="iq-date">{item.date}</span>
                         {face(people[item.owner])}
                       </Item>
-                    );
+                    )
                     return board ? (
                       <Card size="sm" key={item.id}>
                         {row}
                       </Card>
                     ) : (
                       row
-                    );
+                    )
                   })}
               </div>
-            );
+            )
           })}
           {!visible.length && (
             <Empty className="iq-empty">
@@ -620,11 +620,11 @@ export default function Issues() {
       <Dialog
         open={!!editing}
         onOpenChange={(shown) => {
-          if (!shown) open(null);
+          if (!shown) open(null)
         }}
       >
         {editing && <IssueEditor draft={editing} save={save} />}
       </Dialog>
     </div>
-  );
+  )
 }

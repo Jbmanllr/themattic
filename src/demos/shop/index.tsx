@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { z } from "zod";
+import { useState } from "react"
+import { z } from "zod"
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -17,13 +17,13 @@ import {
   Trash2,
   Truck,
   X,
-} from "lucide-react";
-import { Toggle } from "@/components/ui/toggle";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+} from "lucide-react"
+import { Toggle } from "@/components/ui/toggle"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import {
   Sheet,
   SheetTitle,
@@ -32,23 +32,24 @@ import {
   SheetDescription,
   SheetHeader,
   SheetFooter,
-} from "@/components/ui/sheet";
+} from "@/components/ui/sheet"
 import {
   Accordion,
   AccordionItem,
   AccordionTrigger,
   AccordionContent,
-} from "@/components/ui/accordion";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+} from "@/components/ui/accordion"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   Popover,
   PopoverTrigger,
   PopoverContent,
   PopoverTitle,
-} from "@/components/ui/popover";
-import { Empty, EmptyTitle } from "@/components/ui/empty";
-import { Picker, choices } from "../../Picker";
-import "./shop.css";
+} from "@/components/ui/popover"
+import { Empty, EmptyTitle } from "@/components/ui/empty"
+import { Picker, choices } from "../../Picker"
+import { mediaUrl } from "@/lib/media"
+import "./shop.css"
 
 const pieces = [
   {
@@ -115,7 +116,7 @@ const pieces = [
     height: 166,
     copy: "Two opal spheres share a single stem. Staggered heights soften shadows on the wall and carry light into the room.",
   },
-];
+]
 const colors: Record<string, string> = {
   Poppy: "#d94820",
   Ink: "#282626",
@@ -124,20 +125,20 @@ const colors: Record<string, string> = {
   Moss: "#7c845f",
   Marigold: "#e59525",
   Oat: "#ece2d5",
-};
-const styles = ["All", "Table", "Portable", "Floor"];
+}
+const styles = ["All", "Table", "Portable", "Floor"]
 const sorting = [
   "Featured",
   "Price low to high",
   "Price high to low",
   "Name A–Z",
-];
+]
 const line = z.object({
   id: z.int().min(0).lt(pieces.length),
   finish: z.int().min(0).max(2),
   qty: z.int().min(1).max(99),
-});
-type Line = z.infer<typeof line>;
+})
+type Line = z.infer<typeof line>
 const shopState = z.object({
   id: line.shape.id.default(0),
   finish: line.shape.finish.default(0),
@@ -148,69 +149,69 @@ const shopState = z.object({
   query: z.string().default(""),
   saved: z.boolean().default(false),
   budget: z.boolean().default(false),
-});
-type State = z.infer<typeof shopState>;
-type Page = { onNavigate: (page: "Catalog" | "Product" | "FAQ") => void };
-const key = "core-lab.alva";
+})
+type State = z.infer<typeof shopState>
+type Page = { onNavigate: (page: "Catalog" | "Product" | "FAQ") => void }
+const key = "core-lab.alva"
 function read() {
   try {
-    return shopState.parse(JSON.parse(sessionStorage.getItem(key) ?? "{}"));
+    return shopState.parse(JSON.parse(sessionStorage.getItem(key) ?? "{}"))
   } catch {
-    return shopState.parse({});
+    return shopState.parse({})
   }
 }
 const photo = (id: number, finish = 0, view = 0) =>
-  `/screens/shop/${id}-${finish}-${view}.webp`;
+  mediaUrl(`/screens/shop/${id}-${finish}-${view}.webp`)
 function finishes(id: number) {
-  const paint = pieces[id].finish;
-  return [paint, "Oat", paint === "Ink" ? "Moss" : "Ink"];
+  const paint = pieces[id].finish
+  return [paint, "Oat", paint === "Ink" ? "Moss" : "Ink"]
 }
 function useStore(onNavigate: Page["onNavigate"]) {
-  const [state, set] = useState(read);
-  const [open, bag] = useState(false);
-  const [volatile, warn] = useState(false);
+  const [state, set] = useState(read)
+  const [open, bag] = useState(false)
+  const [volatile, warn] = useState(false)
   function update(change: Partial<State>, page?: "Catalog" | "Product") {
-    const next = { ...state, ...change };
-    set(next);
+    const next = { ...state, ...change }
+    set(next)
     try {
-      sessionStorage.setItem(key, JSON.stringify(next));
+      sessionStorage.setItem(key, JSON.stringify(next))
     } catch {
-      warn(true);
+      warn(true)
     }
-    if (page) onNavigate(page);
+    if (page) onNavigate(page)
   }
   function like(id: number) {
     update({
       likes: state.likes.includes(id)
         ? state.likes.filter((i) => i !== id)
         : [...state.likes, id],
-    });
+    })
   }
   function add(item: Line) {
     const existing = state.cart.find(
-      (row) => row.id === item.id && row.finish === item.finish,
-    );
+      (row) => row.id === item.id && row.finish === item.finish
+    )
     update({
       cart: existing
         ? state.cart.map((row) =>
             row === existing
               ? { ...row, qty: Math.min(99, row.qty + item.qty) }
-              : row,
+              : row
           )
         : [...state.cart, item],
-    });
-    bag(true);
+    })
+    bag(true)
   }
-  return { state, update, like, add, bag, open, volatile, onNavigate };
+  return { state, update, like, add, bag, open, volatile, onNavigate }
 }
-type Store = ReturnType<typeof useStore>;
+type Store = ReturnType<typeof useStore>
 
 function Count({
   value,
   onChange,
 }: {
-  value: number;
-  onChange: (n: number) => void;
+  value: number
+  onChange: (n: number) => void
 }) {
   return (
     <div className="al-count">
@@ -234,23 +235,23 @@ function Count({
         <Plus />
       </Button>
     </div>
-  );
+  )
 }
 
 function ShopHeader({
   store,
   product = false,
 }: {
-  store: Store;
-  product?: boolean;
+  store: Store
+  product?: boolean
 }) {
-  const { state, update, open, bag } = store;
-  const { cart, saved, kind } = state;
-  const count = cart.reduce((n, row) => n + row.qty, 0);
-  const total = cart.reduce((n, row) => n + pieces[row.id].price * row.qty, 0);
-  const [confirmed, done] = useState(false);
+  const { state, update, open, bag } = store
+  const { cart, saved, kind } = state
+  const count = cart.reduce((n, row) => n + row.qty, 0)
+  const total = cart.reduce((n, row) => n + pieces[row.id].price * row.qty, 0)
+  const [confirmed, done] = useState(false)
   function collection(changes: Partial<State>) {
-    update(changes, product ? "Catalog" : undefined);
+    update(changes, product ? "Catalog" : undefined)
   }
   return (
     <>
@@ -271,7 +272,7 @@ function ShopHeader({
           aria-label="Lighting category"
           value={product ? [] : [kind]}
           onValueChange={([next]) => {
-            if (next) collection({ kind: next, saved: false, query: "" });
+            if (next) collection({ kind: next, saved: false, query: "" })
           }}
         >
           {styles.map((s) => (
@@ -322,8 +323,8 @@ function ShopHeader({
       <Sheet
         open={open}
         onOpenChange={(visible) => {
-          bag(visible);
-          if (!visible) done(false);
+          bag(visible)
+          if (!visible) done(false)
         }}
       >
         <SheetContent>
@@ -335,8 +336,8 @@ function ShopHeader({
             <>
               <div className="al-bag">
                 {cart.map((item) => {
-                  const { id, finish, qty } = item;
-                  const piece = pieces[id];
+                  const { id, finish, qty } = item
+                  const piece = pieces[id]
                   return (
                     <div key={id + "-" + finish} className="al-cart-item">
                       <img src={photo(id, finish)} alt={piece.name} />
@@ -348,7 +349,7 @@ function ShopHeader({
                           onChange={(n) =>
                             update({
                               cart: cart.map((row) =>
-                                row === item ? { ...item, qty: n } : row,
+                                row === item ? { ...item, qty: n } : row
                               ),
                             })
                           }
@@ -368,7 +369,7 @@ function ShopHeader({
                         </Button>
                       </div>
                     </div>
-                  );
+                  )
                 })}
               </div>
               <SheetFooter>
@@ -376,13 +377,13 @@ function ShopHeader({
                   <b>Subtotal</b>
                   <b>${total}</b>
                 </div>
-                <p className="text-muted-foreground text-xs">
+                <p className="text-xs text-muted-foreground">
                   Demo only. No charges or shipments.
                 </p>
                 <Button
                   onClick={() => {
-                    update({ cart: [] });
-                    done(true);
+                    update({ cart: [] })
+                    done(true)
                   }}
                 >
                   Place demo order
@@ -406,11 +407,11 @@ function ShopHeader({
         </SheetContent>
       </Sheet>
     </>
-  );
+  )
 }
 
 function Favorite({ store, id }: { store: Store; id: number }) {
-  const liked = store.state.likes.includes(id);
+  const liked = store.state.likes.includes(id)
   return (
     <Toggle
       variant="outline"
@@ -420,20 +421,18 @@ function Favorite({ store, id }: { store: Store; id: number }) {
     >
       <Heart fill={liked ? "currentColor" : "none"} />
     </Toggle>
-  );
+  )
 }
 function Tile({ store, id }: { store: Store; id: number }) {
-  const item = pieces[id];
-  const [finish, set] = useState(
-    store.state.id === id ? store.state.finish : 0,
-  );
+  const item = pieces[id]
+  const [finish, set] = useState(store.state.id === id ? store.state.finish : 0)
   return (
     <article className="al-tile">
       <a
         href="#Product"
         onClick={(e) => {
-          e.preventDefault();
-          store.update({ id, finish }, "Product");
+          e.preventDefault()
+          store.update({ id, finish }, "Product")
         }}
       >
         <img
@@ -457,7 +456,7 @@ function Tile({ store, id }: { store: Store; id: number }) {
           size="sm"
           value={[String(finish)]}
           onValueChange={([v]) => {
-            if (v) set(Number(v));
+            if (v) set(Number(v))
           }}
         >
           {finishes(id).map((name, i) => (
@@ -476,14 +475,14 @@ function Tile({ store, id }: { store: Store; id: number }) {
         </ToggleGroup>
       </div>
     </article>
-  );
+  )
 }
 
 export function Catalog({ onNavigate }: Page) {
-  const store = useStore(onNavigate);
-  const { state, update } = store;
-  const { likes, query, kind, sort, saved, budget } = state;
-  const [search, show] = useState(!!query);
+  const store = useStore(onNavigate)
+  const { state, update } = store
+  const { likes, query, kind, sort, saved, budget } = state
+  const [search, show] = useState(!!query)
   const matches = pieces
     .map((piece, id) => ({ ...piece, id }))
     .filter(
@@ -494,11 +493,11 @@ export function Catalog({ onNavigate }: Page) {
         [p.name, p.kind, ...finishes(p.id)]
           .join(" ")
           .toLowerCase()
-          .includes(query.trim().toLowerCase()),
-    );
-  if (sort === sorting[1]) matches.sort((a, b) => a.price - b.price);
-  if (sort === sorting[2]) matches.sort((a, b) => b.price - a.price);
-  if (sort === sorting[3]) matches.sort((a, b) => a.name.localeCompare(b.name));
+          .includes(query.trim().toLowerCase())
+    )
+  if (sort === sorting[1]) matches.sort((a, b) => a.price - b.price)
+  if (sort === sorting[2]) matches.sort((a, b) => b.price - a.price)
+  if (sort === sorting[3]) matches.sort((a, b) => a.name.localeCompare(b.name))
   return (
     <main className="al-shop">
       <ShopHeader store={store} />
@@ -518,8 +517,8 @@ export function Catalog({ onNavigate }: Page) {
             aria-label="Search lighting"
             aria-expanded={search}
             onClick={() => {
-              if (search) update({ query: "" });
-              show(!search);
+              if (search) update({ query: "" })
+              show(!search)
             }}
           >
             {search ? <X /> : <Search />}
@@ -597,16 +596,16 @@ export function Catalog({ onNavigate }: Page) {
         </Empty>
       )}
     </main>
-  );
+  )
 }
 
 export function Product({ onNavigate }: Page) {
-  const store = useStore(onNavigate);
-  const { id, finish } = store.state;
-  const lamp = pieces[id];
-  const [qty, set] = useState(1);
-  const [view, change] = useState(0);
-  const views = ["Studio", "Detail", "At dusk"];
+  const store = useStore(onNavigate)
+  const { id, finish } = store.state
+  const lamp = pieces[id]
+  const [qty, set] = useState(1)
+  const [view, change] = useState(0)
+  const views = ["Studio", "Detail", "At dusk"]
   return (
     <main className="al-shop">
       <ShopHeader product store={store} />
@@ -650,7 +649,7 @@ export function Product({ onNavigate }: Page) {
             aria-label="Product images"
             value={[String(view)]}
             onValueChange={([v]) => {
-              if (v) change(Number(v));
+              if (v) change(Number(v))
             }}
           >
             {views.map((name, i) => (
@@ -679,7 +678,7 @@ export function Product({ onNavigate }: Page) {
               aria-label="Choose finish"
               value={[String(finish)]}
               onValueChange={([v]) => {
-                if (v) store.update({ finish: Number(v) });
+                if (v) store.update({ finish: Number(v) })
               }}
             >
               {finishes(id).map((name, i) => (
@@ -726,5 +725,5 @@ export function Product({ onNavigate }: Page) {
         </div>
       </article>
     </main>
-  );
+  )
 }

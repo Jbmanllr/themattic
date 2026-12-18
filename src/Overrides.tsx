@@ -1,12 +1,12 @@
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import {
   Card,
   CardHeader,
   CardTitle,
   CardDescription,
   CardContent,
-} from "@/components/ui/card";
+} from "@/components/ui/card"
 const rows = [
   ["Theme only", "", "Uses the theme at rest and on hover."],
   [
@@ -31,7 +31,7 @@ const rows = [
     "h-11 px-6 rounded-none font-bold",
     "Local height, padding, weight and corners.",
   ],
-];
+]
 export function Overrides() {
   return (
     <main className="mx-auto grid max-w-3xl gap-5 p-5">
@@ -89,5 +89,5 @@ export function Overrides() {
         </CardContent>
       </Card>
     </main>
-  );
+  )
 }

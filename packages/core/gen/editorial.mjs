@@ -1,7 +1,7 @@
-import { control, gx, gy, px, py, times } from "./spacing.mjs";
+import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
-const flat = "0 0 #0000";
-const step = "var(--spacing)";
+const flat = "0 0 #0000"
+const step = "var(--spacing)"
 
 // Leave a gap between the outline and a filled button of the same hue.
 const focus = {
@@ -11,7 +11,7 @@ const focus = {
   "tm-button-focus-offset": "2px",
   "tm-input-focus-offset": "2px",
   "tm-select-focus-offset": "2px",
-};
+}
 
 export default {
   Folio: {
@@ -443,4 +443,4 @@ export default {
       "tm-overlay-fill": "rgb(14 40 122 / 48%)",
     },
   },
-};
+}

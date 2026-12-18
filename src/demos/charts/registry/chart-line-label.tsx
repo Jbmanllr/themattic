@@ -70,7 +70,8 @@ export function ChartLineLabel() {
               cursor={false}
               content={<ChartTooltipContent indicator="line" />}
             />
-            <Line isAnimationActive={false}
+            <Line
+              isAnimationActive={false}
               dataKey="desktop"
               type="natural"
               stroke="var(--color-desktop)"

@@ -1,7 +1,7 @@
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { useState } from "react";
-import { format, parseISO, startOfDay } from "date-fns";
-import type { DateRange } from "react-day-picker";
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { useState } from "react"
+import { format, parseISO, startOfDay } from "date-fns"
+import type { DateRange } from "react-day-picker"
 import {
   ArrowLeft,
   BedDouble,
@@ -24,31 +24,31 @@ import {
   Car,
   Wind,
   Sun,
-} from "lucide-react";
-import { z } from "zod";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Calendar } from "@/components/ui/calendar";
+} from "lucide-react"
+import { z } from "zod"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Calendar } from "@/components/ui/calendar"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover";
-import { Label } from "@/components/ui/label";
+} from "@/components/ui/popover"
+import { Label } from "@/components/ui/label"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "@/components/ui/input-group";
-import { Switch } from "@/components/ui/switch";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Slider } from "@/components/ui/slider";
-import { Toggle } from "@/components/ui/toggle";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Picker, choices } from "../../Picker";
-import { Modal, Nothing, TextField, type ScreenProps } from "./controls";
+} from "@/components/ui/input-group"
+import { Switch } from "@/components/ui/switch"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Slider } from "@/components/ui/slider"
+import { Toggle } from "@/components/ui/toggle"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Picker, choices } from "../../Picker"
+import { Modal, Nothing, TextField, type ScreenProps } from "./controls"
 import {
   type Rove,
   type Home,
@@ -65,12 +65,12 @@ import {
   nights,
   toggle,
   filters,
-} from "./model";
-import { RentalMap } from "./Map";
-import "./travel.css";
+} from "./model"
+import { RentalMap } from "./Map"
+import "./travel.css"
 
 function Save({ s, h }: { s: Rove; h: Home }) {
-  const liked = s.likes.includes(h.id);
+  const liked = s.likes.includes(h.id)
   return (
     <Toggle
       aria-label={"Save " + h.name}
@@ -79,18 +79,18 @@ function Save({ s, h }: { s: Rove; h: Home }) {
     >
       <Heart fill={liked ? "currentColor" : "none"} />
     </Toggle>
-  );
+  )
 }
 function Dates({ s, h }: { s: Rove; h?: Home }) {
-  const [open, show] = useState(false);
-  const [range, set] = useState<DateRange>();
-  const { start, end } = s.dates;
+  const [open, show] = useState(false)
+  const [range, set] = useState<DateRange>()
+  const { start, end } = s.dates
   return (
     <Popover
       open={open}
       onOpenChange={(v) => {
-        show(v);
-        if (v) set({ from: parseISO(start), to: parseISO(end) });
+        show(v)
+        if (v) set({ from: parseISO(start), to: parseISO(end) })
       }}
     >
       <PopoverTrigger
@@ -100,41 +100,41 @@ function Dates({ s, h }: { s: Rove; h?: Home }) {
         <CalendarDays data-icon="inline-start" />
         {day(start)} – {day(end)}
       </PopoverTrigger>
-      <PopoverContent className="w-auto max-w-[96vw] overflow-auto max-h-[var(--available-height)]">
+      <PopoverContent className="max-h-[var(--available-height)] w-auto max-w-[96vw] overflow-auto">
         <Calendar
           mode="range"
           min={1}
           max={28}
           resetOnSelect
           disabled={(date) => {
-            if (date < startOfDay(new Date())) return true;
-            if (!h) return false;
-            const selected = format(date, "yyyy-MM-dd");
+            if (date < startOfDay(new Date())) return true
+            if (!h) return false
+            const selected = format(date, "yyyy-MM-dd")
             if (range?.from && !range.to) {
-              const start = format(range.from, "yyyy-MM-dd");
+              const start = format(range.from, "yyyy-MM-dd")
               if (selected > start)
-                return !available(h, { start, end: selected }, s.trips);
+                return !available(h, { start, end: selected }, s.trips)
             }
             return s.trips.some(
               (t) =>
                 t.home === h.id &&
                 !t.cancelled &&
                 t.start <= selected &&
-                selected < t.end,
-            );
+                selected < t.end
+            )
           }}
           defaultMonth={parseISO(start)}
           selected={range}
           onSelect={(r) => {
-            set(r);
+            set(r)
             if (r?.from && r.to) {
               s.update({
                 dates: {
                   start: format(r.from, "yyyy-MM-dd"),
                   end: format(r.to, "yyyy-MM-dd"),
                 },
-              });
-              show(false);
+              })
+              show(false)
             }
           }}
         />
@@ -144,7 +144,7 @@ function Dates({ s, h }: { s: Rove; h?: Home }) {
         </small>
       </PopoverContent>
     </Popover>
-  );
+  )
 }
 function Guests({ s, max = 8 }: { s: Rove; max?: number }) {
   return (
@@ -160,8 +160,8 @@ function Guests({ s, max = 8 }: { s: Rove; max?: number }) {
         <div className="rv-stack">
           <strong>Up to {max} guests</strong>
           {(["adults", "children"] as const).map((key) => {
-            const adult = key === "adults";
-            const singular = adult ? "adult" : "child";
+            const adult = key === "adults"
+            const singular = adult ? "adult" : "child"
             return (
               <div className="rv-between" key={key}>
                 <div>
@@ -192,15 +192,15 @@ function Guests({ s, max = 8 }: { s: Rove; max?: number }) {
                   </Button>
                 </div>
               </div>
-            );
+            )
           })}
         </div>{" "}
       </PopoverContent>
     </Popover>
-  );
+  )
 }
 function Photo({ h }: { h: Home }) {
-  const [i, set] = useState(0);
+  const [i, set] = useState(0)
   return (
     <div className="rv-preview">
       <a
@@ -229,14 +229,14 @@ function Photo({ h }: { h: Home }) {
         ))}
       </div>
     </div>
-  );
+  )
 }
 function Rentals({ s }: { s: Rove }) {
-  const [map, show] = useState(false);
-  const [focus, select] = useState("");
-  const f = s.filters;
+  const [map, show] = useState(false)
+  const [focus, select] = useState("")
+  const f = s.filters
   function filter(p: Partial<typeof filters>) {
-    s.update({ filters: { ...f, ...p } });
+    s.update({ filters: { ...f, ...p } })
   }
   const found = homes.filter(
     (h) =>
@@ -248,11 +248,11 @@ function Rentals({ s }: { s: Rove }) {
       (!f.pool || h.pool) &&
       h.rate <= f.max &&
       s.guests <= h.beds * 2 &&
-      available(h, s.dates, s.trips),
-  );
-  if (f.sort === "Lowest price") found.sort((a, b) => a.rate - b.rate);
+      available(h, s.dates, s.trips)
+  )
+  if (f.sort === "Lowest price") found.sort((a, b) => a.rate - b.rate)
   if (f.sort === "Top rated")
-    found.sort((a, b) => Number(b.score) - Number(a.score));
+    found.sort((a, b) => Number(b.score) - Number(a.score))
   return (
     <>
       <div className="rv-search">
@@ -384,23 +384,23 @@ function Rentals({ s }: { s: Rove }) {
         </div>
       </div>
     </>
-  );
+  )
 }
 function duration(d: Rove["dates"]) {
-  return nights(d) + (nights(d) === 1 ? " night" : " nights");
+  return nights(d) + (nights(d) === 1 ? " night" : " nights")
 }
 function party(guests: number, children: number) {
-  const adults = guests - children;
+  const adults = guests - children
   return (
     adults +
     (adults === 1 ? " adult" : " adults") +
     (children
       ? ", " + children + (children === 1 ? " child" : " children")
       : "")
-  );
+  )
 }
 function Bill({ h, d }: { h: Home; d: Rove["dates"] }) {
-  const cost = price(h, d);
+  const cost = price(h, d)
   return (
     <dl className="rv-stack">
       {[
@@ -420,25 +420,25 @@ function Bill({ h, d }: { h: Home; d: Rove["dates"] }) {
         </div>
       ))}
     </dl>
-  );
+  )
 }
 const guest = z.object({
   name: z.string().trim().min(2, "Enter a guest name"),
   message: z.string().max(500, "Use up to 500 characters"),
-});
+})
 function Booking({ h, s }: { h: Home; s: Rove }) {
-  const [step, set] = useState<"review" | "done" | null>(null);
-  const [accepted, agree] = useState(false);
-  const [split, payLater] = useState(false);
-  const total = price(h, s.dates).total;
-  const deposit = Math.ceil(total / 2);
-  const [arrival, choose] = useState("After 3 pm");
+  const [step, set] = useState<"review" | "done" | null>(null)
+  const [accepted, agree] = useState(false)
+  const [split, payLater] = useState(false)
+  const total = price(h, s.dates).total
+  const deposit = Math.ceil(total / 2)
+  const [arrival, choose] = useState("After 3 pm")
   const form = useForm({
     resolver: zodResolver(guest),
     defaultValues: { name: s.user.name, message: "" },
-  });
-  const max = h.beds * 2;
-  const valid = available(h, s.dates, s.trips) && s.guests <= max;
+  })
+  const max = h.beds * 2
+  const valid = available(h, s.dates, s.trips) && s.guests <= max
   return (
     <Card>
       <CardContent>
@@ -463,8 +463,8 @@ function Booking({ h, s }: { h: Home; s: Rove }) {
             size="lg"
             disabled={!valid}
             onClick={() => {
-              agree(false);
-              set("review");
+              agree(false)
+              set("review")
             }}
           >
             Reserve
@@ -504,7 +504,7 @@ function Booking({ h, s }: { h: Home; s: Rove }) {
                   details: { ...values, arrival, children: s.children, split },
                 })
               )
-                set("done");
+                set("done")
             })}
           >
             <TextField control={form.control} name="name" label="Guest name" />
@@ -571,11 +571,11 @@ function Booking({ h, s }: { h: Home; s: Rove }) {
         </Modal>
       )}
     </Card>
-  );
+  )
 }
 function Rental({ s, h }: { s: Rove; h: Home }) {
-  const [pic, view] = useState<number | null>(null);
-  const host = portraits[homes.indexOf(h) % portraits.length];
+  const [pic, view] = useState<number | null>(null)
+  const host = portraits[homes.indexOf(h) % portraits.length]
   return (
     <main className="rove-content rv-stack">
       <div className="rv-between">
@@ -599,8 +599,8 @@ function Rental({ s, h }: { s: Rove; h: Home }) {
             aria-label={"Show photo " + (i + 1)}
             key={n}
             onClick={(e) => {
-              e.preventDefault();
-              view(i);
+              e.preventDefault()
+              view(i)
             }}
           >
             <img
@@ -696,12 +696,12 @@ function Rental({ s, h }: { s: Rove; h: Home }) {
         </aside>
       </div>
     </main>
-  );
+  )
 }
 function Trips({ s }: { s: Rove }) {
-  const [mode, pick] = useState("Upcoming");
-  const [trip, show] = useState<Trip>();
-  const [cancel, ask] = useState(false);
+  const [mode, pick] = useState("Upcoming")
+  const [trip, show] = useState<Trip>()
+  const [cancel, ask] = useState(false)
   const filtered = s.trips
     .filter(
       (t) =>
@@ -710,9 +710,9 @@ function Trips({ s }: { s: Rove }) {
           ? "Cancelled"
           : parseISO(t.end) <= new Date()
             ? "Past"
-            : "Upcoming"),
+            : "Upcoming")
     )
-    .sort((a, b) => a.start.localeCompare(b.start));
+    .sort((a, b) => a.start.localeCompare(b.start))
   return (
     <main className="rove-content rv-stack">
       <div className="rv-between">
@@ -740,7 +740,7 @@ function Trips({ s }: { s: Rove }) {
       </ToggleGroup>
       {!filtered.length && <Nothing>No {mode.toLowerCase()} stays</Nothing>}
       {filtered.map((t) => {
-        const h = homeById(t.home);
+        const h = homeById(t.home)
         return (
           <article className="rv-trip" key={t.id}>
             <a href={href("Rental", h.id)} target="_top">
@@ -757,8 +757,8 @@ function Trips({ s }: { s: Rove }) {
               <div className="rv-wrap">
                 <Button
                   onClick={() => {
-                    show(t);
-                    ask(false);
+                    show(t)
+                    ask(false)
                   }}
                 >
                   Reservation details
@@ -773,7 +773,7 @@ function Trips({ s }: { s: Rove }) {
               </div>
             </div>
           </article>
-        );
+        )
       })}
       {trip && (
         <Modal
@@ -799,12 +799,12 @@ function Trips({ s }: { s: Rove }) {
               variant="destructive"
               onClick={() => {
                 if (!cancel) {
-                  ask(true);
-                  return;
+                  ask(true)
+                  return
                 }
                 if (s.changeTrip({ ...trip, cancelled: true })) {
-                  show(undefined);
-                  pick("Cancelled");
+                  show(undefined)
+                  pick("Cancelled")
                 }
               }}
             >
@@ -814,10 +814,10 @@ function Trips({ s }: { s: Rove }) {
         </Modal>
       )}
     </main>
-  );
+  )
 }
 export default function Travel({ s, page, detail }: ScreenProps) {
-  if (page === "Trips") return <Trips s={s} />;
-  if (page === "Rental") return <Rental s={s} h={homeById(detail)} />;
-  return <Rentals s={s} />;
+  if (page === "Trips") return <Trips s={s} />
+  if (page === "Rental") return <Rental s={s} h={homeById(detail)} />
+  return <Rentals s={s} />
 }

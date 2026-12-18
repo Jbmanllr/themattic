@@ -1,6 +1,6 @@
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Toggle } from "@/components/ui/toggle";
-import { useState, useRef } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Toggle } from "@/components/ui/toggle"
+import { useState, useRef } from "react"
 import {
   Bookmark,
   Check,
@@ -11,16 +11,17 @@ import {
   Search,
   Send,
   ThumbsUp,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Item } from "@/components/ui/item";
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Item } from "@/components/ui/item"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "@/components/ui/input-group";
-import { Input } from "@/components/ui/input";
-import "./video.css";
+} from "@/components/ui/input-group"
+import { Input } from "@/components/ui/input"
+import { mediaUrl } from "@/lib/media"
+import "./video.css"
 const films = [
   [
     "Beyond the last light",
@@ -71,51 +72,51 @@ const films = [
   ago,
   caption,
   id,
-  poster: "/screens/video/" + id + ".jpg",
-}));
-type Film = (typeof films)[number];
+  poster: mediaUrl(`/screens/video/${id}.jpg`),
+}))
+type Film = (typeof films)[number]
 function Channel({ film }: { film: Film }) {
   return (
     <img
       alt=""
       className="sc-avatar"
-      src={`/screens/music/${film.id + 5}.jpg`}
+      src={mediaUrl(`/screens/music/${film.id + 5}.jpg`)}
     />
-  );
+  )
 }
 export default function Video() {
-  const [film, watch] = useState(films[0]);
-  const [wide, expand] = useState(false);
-  const [query, search] = useState("");
-  const [bookmarks, save] = useState([1, 4]);
-  const [liked, like] = useState<number[]>([]);
-  const [channels, follow] = useState<string[]>([]);
-  const [saved, filter] = useState(false);
-  const [comments, reply] = useState<Record<number, string[]>>({});
-  const [message, type] = useState("");
-  const [description, more] = useState(false);
-  const [failed, fail] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const player = useRef<HTMLVideoElement>(null);
+  const [film, watch] = useState(films[0])
+  const [wide, expand] = useState(false)
+  const [query, search] = useState("")
+  const [bookmarks, save] = useState([1, 4])
+  const [liked, like] = useState<number[]>([])
+  const [channels, follow] = useState<string[]>([])
+  const [saved, filter] = useState(false)
+  const [comments, reply] = useState<Record<number, string[]>>({})
+  const [message, type] = useState("")
+  const [description, more] = useState(false)
+  const [failed, fail] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const player = useRef<HTMLVideoElement>(null)
   const likedNow = liked.includes(film.id),
     following = channels.includes(film.author),
-    savedNow = bookmarks.includes(film.id);
+    savedNow = bookmarks.includes(film.id)
   const matches = films.filter(
     (f) =>
       (saved ? bookmarks.includes(f.id) : query || f.id !== film.id) &&
-      [f.title, f.author].join(" ").toLowerCase().includes(query.toLowerCase()),
-  );
+      [f.title, f.author].join(" ").toLowerCase().includes(query.toLowerCase())
+  )
   function choose(f: Film) {
-    if (film.id === f.id) player.current?.play().catch(() => fail(true));
-    watch(f);
-    fail(false);
-    more(false);
-    type("");
-    search("");
-    filter(false);
-    root.current?.scrollTo(0, 0);
+    if (film.id === f.id) player.current?.play().catch(() => fail(true))
+    watch(f)
+    fail(false)
+    more(false)
+    type("")
+    search("")
+    filter(false)
+    root.current?.scrollTo(0, 0)
   }
-  const messages = comments[film.id] ?? [];
+  const messages = comments[film.id] ?? []
   const row = (
     <aside className="sc-related">
       <h2>{query ? "Search results" : saved ? "Saved videos" : "Up next"}</h2>
@@ -145,7 +146,7 @@ export default function Video() {
         </p>
       )}
     </aside>
-  );
+  )
   return (
     <div className="screening" ref={root}>
       <header>
@@ -167,9 +168,9 @@ export default function Video() {
             aria-label="Search videos"
             placeholder="Search videos or creators"
             onChange={(e) => {
-              search(e.target.value);
-              filter(false);
-              root.current?.scrollTo(0, 0);
+              search(e.target.value)
+              filter(false)
+              root.current?.scrollTo(0, 0)
             }}
           />
         </InputGroup>
@@ -177,9 +178,9 @@ export default function Video() {
           aria-label="Saved videos"
           pressed={saved}
           onPressedChange={() => {
-            search("");
-            filter(!saved);
-            root.current?.scrollTo(0, 0);
+            search("")
+            filter(!saved)
+            root.current?.scrollTo(0, 0)
           }}
         >
           <Bookmark />
@@ -193,7 +194,7 @@ export default function Video() {
             controls
             playsInline
             preload="metadata"
-            src={`/screens/video/${film.id}.mp4`}
+            src={mediaUrl(`/screens/video/${film.id}.mp4`)}
             poster={film.poster}
             aria-label={film.title}
             onError={() => fail(true)}
@@ -220,7 +221,7 @@ export default function Video() {
                 follow(
                   following
                     ? channels.filter((x) => x !== film.author)
-                    : [...channels, film.author],
+                    : [...channels, film.author]
                 )
               }
             >
@@ -235,13 +236,13 @@ export default function Video() {
                   like(
                     likedNow
                       ? liked.filter((id) => id !== film.id)
-                      : [...liked, film.id],
+                      : [...liked, film.id]
                   )
                 }
               >
                 <ThumbsUp fill={likedNow ? "currentColor" : "none"} />
                 {(3124 + film.id * 218 + Number(likedNow)).toLocaleString(
-                  "en-US",
+                  "en-US"
                 )}
               </Toggle>
               <Toggle
@@ -250,7 +251,7 @@ export default function Video() {
                   save(
                     savedNow
                       ? bookmarks.filter((id) => id !== film.id)
-                      : [...bookmarks, film.id],
+                      : [...bookmarks, film.id]
                   )
                 }
               >
@@ -290,10 +291,10 @@ export default function Video() {
           <h2>{messages.length + 2} comments</h2>
           <form
             onSubmit={(e) => {
-              e.preventDefault();
-              if (!message.trim()) return;
-              reply({ ...comments, [film.id]: [message.trim(), ...messages] });
-              type("");
+              e.preventDefault()
+              if (!message.trim()) return
+              reply({ ...comments, [film.id]: [message.trim(), ...messages] })
+              type("")
             }}
           >
             <Input
@@ -336,5 +337,5 @@ export default function Video() {
         {row}
       </div>
     </div>
-  );
+  )
 }

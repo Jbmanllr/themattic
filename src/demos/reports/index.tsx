@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from "react"
 import {
   Layers,
   Plus,
@@ -6,40 +6,40 @@ import {
   CircleCheck,
   Clock,
   CircleAlert,
-} from "lucide-react";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Item } from "@/components/ui/item";
+} from "lucide-react"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Item } from "@/components/ui/item"
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
   CardDescription,
-} from "@/components/ui/card";
+} from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogDescription,
   DialogHeader,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Picker, choices } from "../../Picker";
-import "./reports.css";
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Picker, choices } from "../../Picker"
+import "./reports.css"
 
-const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
-const states = ["Paid", "Pending", "Overdue"] as const;
-const icons = [CircleCheck, Clock, CircleAlert];
+const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
+const states = ["Paid", "Pending", "Overdue"] as const
+const icons = [CircleCheck, Clock, CircleAlert]
 type Invoice = {
-  id: number;
-  client: string;
-  month: number;
-  amount: number;
-  state: (typeof states)[number];
-};
+  id: number
+  client: string
+  month: number
+  amount: number
+  state: (typeof states)[number]
+}
 const clients = [
   "Forma Works",
   "Eden Press",
@@ -49,7 +49,7 @@ const clients = [
   "Lumen",
   "Alloy",
   "Bureau Milo",
-];
+]
 const initial: Invoice[] = [41, 65, 57, 79, 56, 95, 71, 62, 85, 105, 73, 118]
   .flatMap((base, month) =>
     [0, 1, 2].map(
@@ -65,35 +65,35 @@ const initial: Invoice[] = [41, 65, 57, 79, 56, 95, 71, 62, 85, 105, 73, 118]
               : month >= 8 && month < 11 && n === 1
                 ? "Overdue"
                 : ("Paid" as const),
-        }) satisfies Invoice,
-    ),
+        }) satisfies Invoice
+    )
   )
-  .reverse();
+  .reverse()
 const dollars = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
   maximumFractionDigits: 0,
-});
-const money = (n: number) => dollars.format(n);
-const sum = (list: Invoice[]) => list.reduce((v, i) => v + i.amount, 0);
+})
+const money = (n: number) => dollars.format(n)
+const sum = (list: Invoice[]) => list.reduce((v, i) => v + i.amount, 0)
 
 export default function Reports() {
-  const [invoices, setInvoices] = useState(initial);
-  const [month, selectMonth] = useState<number | null>(null);
-  const [filter, setFilter] = useState("All statuses");
-  const [dialog, open] = useState<Invoice | "new" | null>(null);
+  const [invoices, setInvoices] = useState(initial)
+  const [month, selectMonth] = useState<number | null>(null)
+  const [filter, setFilter] = useState("All statuses")
+  const [dialog, open] = useState<Invoice | "new" | null>(null)
   const entries =
-    month === null ? invoices : invoices.filter((i) => i.month === month);
+    month === null ? invoices : invoices.filter((i) => i.month === month)
   const shown = entries.filter(
-    (i) => filter === "All statuses" || i.state === filter,
-  );
+    (i) => filter === "All statuses" || i.state === filter
+  )
   const totals = states.map((state) =>
-    sum(entries.filter((i) => i.state === state)),
-  );
-  const bars = months.map((_, m) => sum(invoices.filter((i) => i.month === m)));
-  const total = sum(entries);
-  const paid = (totals[0] / total) * 100;
-  const period = month === null ? "Jan – Dec 2025" : months[month] + " 2025";
+    sum(entries.filter((i) => i.state === state))
+  )
+  const bars = months.map((_, m) => sum(invoices.filter((i) => i.month === m)))
+  const total = sum(entries)
+  const paid = (totals[0] / total) * 100
+  const period = month === null ? "Jan – Dec 2025" : months[month] + " 2025"
   return (
     <div className="folio">
       <header className="flex items-center gap-3 border-b pb-5">
@@ -188,7 +188,7 @@ export default function Reports() {
                 </div>
               </div>
               {states.map((s, n) => {
-                const Icon = icons[n];
+                const Icon = icons[n]
                 return (
                   <div key={s} className="flex items-center gap-2">
                     <Icon
@@ -198,7 +198,7 @@ export default function Reports() {
                     {s}
                     <strong className="ml-auto">{money(totals[n])}</strong>
                   </div>
-                );
+                )
               })}
             </div>
           </CardContent>
@@ -221,7 +221,7 @@ export default function Reports() {
           <Item
             key={i.id}
             render={<button type="button" />}
-            className="folio-line rounded-none border-0 text-left focus-visible:ring-inset hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]"
+            className="folio-line rounded-none border-0 text-left hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))] focus-visible:ring-inset"
             onClick={() => open(i)}
           >
             <span className="hidden font-mono text-muted-foreground sm:block">
@@ -255,7 +255,7 @@ export default function Reports() {
       <Dialog
         open={dialog !== null}
         onOpenChange={(v) => {
-          if (!v) open(null);
+          if (!v) open(null)
         }}
       >
         <DialogContent>
@@ -263,10 +263,10 @@ export default function Reports() {
             <form
               className="grid gap-4"
               onSubmit={(event) => {
-                event.preventDefault();
-                const form = new FormData(event.currentTarget);
-                const client = String(form.get("client")).trim();
-                if (!client) return;
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                const client = String(form.get("client")).trim()
+                if (!client) return
                 setInvoices([
                   {
                     id: invoices[0].id + 1,
@@ -276,9 +276,9 @@ export default function Reports() {
                     state: "Pending",
                   },
                   ...invoices,
-                ]);
-                setFilter("All statuses");
-                open(null);
+                ])
+                setFilter("All statuses")
+                open(null)
               }}
             >
               <DialogHeader>
@@ -328,10 +328,10 @@ export default function Reports() {
                               ...i,
                               state: i.state === "Paid" ? "Pending" : "Paid",
                             }
-                          : i,
-                      ),
-                    );
-                    open(null);
+                          : i
+                      )
+                    )
+                    open(null)
                   }}
                 >
                   {dialog.state === "Paid" ? "Reopen invoice" : "Mark as paid"}
@@ -342,5 +342,5 @@ export default function Reports() {
         </DialogContent>
       </Dialog>
     </div>
-  );
+  )
 }

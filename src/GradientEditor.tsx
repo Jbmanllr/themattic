@@ -1,22 +1,22 @@
-import { useState } from "react";
-import { Slider as Rail } from "@base-ui/react/slider";
-import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
+import { useState } from "react"
+import { Slider as Rail } from "@base-ui/react/slider"
+import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react"
 import {
   formatHex,
   formatRgb,
   interpolateWithPremultipliedAlpha,
   parse,
   rgb,
-} from "culori";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Scale } from "./StudioControls";
-import { Picker } from "./Picker";
-import { TailwindColorPicker } from "./TailwindColorPicker";
-import { safe } from "./editor";
+} from "culori"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Scale } from "./StudioControls"
+import { Picker } from "./Picker"
+import { TailwindColorPicker } from "./TailwindColorPicker"
+import { safe } from "./editor"
 import {
   parseLayers,
   encodeLayers,
@@ -28,32 +28,32 @@ import {
   stopPositions,
   type Gradient,
   type Stop,
-} from "./gradients";
-import "./gradient-editor.css";
+} from "./gradients"
+import "./gradient-editor.css"
 
 const types = {
   linear: "Linear",
   radial: "Radial",
   conic: "Conic",
   raw: "CSS",
-};
-const round = (n: number) => Number(n.toFixed(3));
-type Preview = { colors: Record<string, string>; baseColor?: string };
+}
+const round = (n: number) => Number(n.toFixed(3))
+type Preview = { colors: Record<string, string>; baseColor?: string }
 
 // Keep the preview's color variables off the inspector controls.
 export function swatch({ colors, baseColor }: Preview, image: string) {
-  const vars: Record<string, string> = {};
-  const queue = [image, baseColor ?? ""];
+  const vars: Record<string, string> = {}
+  const queue = [image, baseColor ?? ""]
   for (const css of queue) {
     for (const [, key] of css.matchAll(/var\(\s*--([a-zA-Z_][\w-]*)/g)) {
-      const name = "--" + key;
+      const name = "--" + key
       if (!(name in vars) && Object.hasOwn(colors, key)) {
-        vars[name] = colors[key];
-        queue.push(colors[key]);
+        vars[name] = colors[key]
+        queue.push(colors[key])
       }
     }
   }
-  return { ...vars, backgroundImage: image, backgroundColor: baseColor };
+  return { ...vars, backgroundImage: image, backgroundColor: baseColor }
 }
 
 function Value({
@@ -63,13 +63,13 @@ function Value({
   placeholder,
   change,
 }: {
-  label: string;
-  value: string;
-  unit?: string;
-  placeholder?: string;
-  change: (css: string) => void;
+  label: string
+  value: string
+  unit?: string
+  placeholder?: string
+  change: (css: string) => void
 }) {
-  const [draft, setDraft] = useState<string>();
+  const [draft, setDraft] = useState<string>()
   return (
     <Input
       aria-label={label}
@@ -80,67 +80,67 @@ function Value({
       onFocus={(e) => e.target.select()}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={(e) => {
-        const text = e.target.value.trim();
-        setDraft(undefined);
-        if (text === value) return;
-        change(/^-?(?:\d*\.)?\d+$/.test(text) ? text + unit : text);
+        const text = e.target.value.trim()
+        setDraft(undefined)
+        if (text === value) return
+        change(/^-?(?:\d*\.)?\d+$/.test(text) ? text + unit : text)
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
-          e.currentTarget.value = value;
-          e.currentTarget.blur();
+          e.currentTarget.value = value
+          e.currentTarget.blur()
         }
-        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Enter") e.currentTarget.blur()
       }}
     />
-  );
+  )
 }
 
 function Geometry({
   g,
   edit,
 }: {
-  g: Gradient;
-  edit: (next: Gradient) => void;
+  g: Gradient
+  edit: (next: Gradient) => void
 }) {
-  const degrees = angleDegrees(g);
-  const unit = positionUnit(g);
+  const degrees = angleDegrees(g)
+  const unit = positionUnit(g)
   const kinds = ["linear", "radial", "conic"].filter(
-    (kind) => unit || (kind === "conic") === (g.kind === "conic"),
-  );
+    (kind) => unit || (kind === "conic") === (g.kind === "conic")
+  )
   function changeKind(kind: string) {
     if (
       kind === g.kind ||
       (kind !== "linear" && kind !== "radial" && kind !== "conic")
     )
-      return;
-    const next = makeGradient(kind);
+      return
+    const next = makeGradient(kind)
     if (
       g.kind !== "radial" &&
       next.kind !== "radial" &&
       !g.angle.startsWith("to ")
     )
-      next.angle = g.angle;
+      next.angle = g.angle
     if (g.kind !== "linear" && next.kind !== "linear") {
-      next.x = g.x;
-      next.y = g.y;
+      next.x = g.x
+      next.y = g.y
     }
-    const positions = stopPositions(g);
+    const positions = stopPositions(g)
     // Conic gradients take angles or percentages, never lengths.
     const convert =
       (kind === "conic" || g.kind === "conic") &&
       unit &&
       unit !== "%" &&
-      positions.length;
+      positions.length
     const max =
       (unit && positionExtent(unit)) ||
       Math.max(
         1,
         ...positions,
-        ...g.stops.map((stop) => parseFloat(stop.end) || 0),
-      );
+        ...g.stops.map((stop) => parseFloat(stop.end) || 0)
+      )
     const percent = (text: string) =>
-      text ? round((parseFloat(text) * 100) / max) + "%" : "";
+      text ? round((parseFloat(text) * 100) / max) + "%" : ""
     edit({
       ...next,
       repeating: g.repeating,
@@ -151,7 +151,7 @@ function Geometry({
             end: percent(s.end),
           }))
         : g.stops,
-    });
+    })
   }
   return (
     <>
@@ -235,7 +235,7 @@ function Geometry({
             ]}
             onChange={(shape) => {
               if (shape === "circle" || shape === "ellipse")
-                edit({ ...g, shape, size: "" });
+                edit({ ...g, shape, size: "" })
             }}
           />
           <Value
@@ -247,7 +247,7 @@ function Geometry({
         </div>
       )}
     </>
-  );
+  )
 }
 
 function Stops({
@@ -255,30 +255,30 @@ function Stops({
   edit,
   preview,
 }: {
-  g: Gradient;
-  edit: (next: Gradient) => void;
-  preview: Preview;
+  g: Gradient
+  edit: (next: Gradient) => void
+  preview: Preview
 }) {
-  const [chosen, select] = useState(0);
-  const stops = g.stops;
-  const i = Math.min(chosen, stops.length - 1);
-  const s = stops[i];
-  const unit = positionUnit(g);
-  const coords = stopPositions(g);
-  const color = parse(s.color);
-  const alias = /^var\(\s*--([\w-]+)\s*\)$/.exec(s.color)?.[1];
-  const pickerColor = color ?? (alias && parse(preview.colors[alias] ?? ""));
-  const opacity = color ? round((color.alpha ?? 1) * 100) : 100;
+  const [chosen, select] = useState(0)
+  const stops = g.stops
+  const i = Math.min(chosen, stops.length - 1)
+  const s = stops[i]
+  const unit = positionUnit(g)
+  const coords = stopPositions(g)
+  const color = parse(s.color)
+  const alias = /^var\(\s*--([\w-]+)\s*\)$/.exec(s.color)?.[1]
+  const pickerColor = color ?? (alias && parse(preview.colors[alias] ?? ""))
+  const opacity = color ? round((color.alpha ?? 1) * 100) : 100
   function patch(next: Partial<Stop>, index = i) {
     edit({
       ...g,
       stops: stops.map((stop, j) =>
-        j === index ? { ...stop, ...next } : stop,
+        j === index ? { ...stop, ...next } : stop
       ),
-    });
+    })
   }
   function tint(hex: string, alpha: number) {
-    const c = rgb(hex);
+    const c = rgb(hex)
     if (c)
       patch({
         color:
@@ -289,33 +289,33 @@ function Stops({
               " / " +
               alpha +
               "%)",
-      });
+      })
   }
   function add() {
-    const at = Math.min(i + 1, stops.length - 1);
+    const at = Math.min(i + 1, stops.length - 1)
     const start = stops[at - 1].end
       ? Math.max(parseFloat(stops[at - 1].end), coords[at - 1])
-      : coords[at - 1];
-    const position = unit ? round((start + coords[at]) / 2) + unit : "";
-    const before = stops[at - 1].color;
-    const after = stops[at].color;
+      : coords[at - 1]
+    const position = unit ? round((start + coords[at]) / 2) + unit : ""
+    const before = stops[at - 1].color
+    const after = stops[at].color
     const mid =
       parse(before) && parse(after)
         ? formatRgb(
-            interpolateWithPremultipliedAlpha([before, after], "rgb")(0.5),
+            interpolateWithPremultipliedAlpha([before, after], "rgb")(0.5)
           )
-        : "color-mix(in srgb, " + before + ", " + after + ")";
-    const inserted = { position, color: mid, end: "" };
-    edit({ ...g, stops: stops.toSpliced(at, 0, inserted) });
-    select(at);
+        : "color-mix(in srgb, " + before + ", " + after + ")"
+    const inserted = { position, color: mid, end: "" }
+    edit({ ...g, stops: stops.toSpliced(at, 0, inserted) })
+    select(at)
   }
-  const min = Math.min(0, ...coords);
+  const min = Math.min(0, ...coords)
   const max = Math.max(
     (unit && positionExtent(unit)) || 1,
     ...coords,
-    ...stops.map((stop) => parseFloat(stop.end) || 0),
-  );
-  const loc = (n: number) => round(((n - min) * 100) / (max - min)) + "%";
+    ...stops.map((stop) => parseFloat(stop.end) || 0)
+  )
+  const loc = (n: number) => round(((n - min) * 100) / (max - min)) + "%"
   const ramp =
     "linear-gradient(to right, " +
     stops
@@ -324,10 +324,10 @@ function Stops({
           item.color +
           " " +
           loc(coords[j]) +
-          (item.end ? " " + loc(parseFloat(item.end)) : ""),
+          (item.end ? " " + loc(parseFloat(item.end)) : "")
       )
       .join(", ") +
-    ")";
+    ")"
   return (
     <>
       <div className="grad-row">
@@ -353,8 +353,8 @@ function Stops({
           aria-label="Remove stop"
           disabled={stops.length <= 2}
           onClick={() => {
-            edit({ ...g, stops: stops.toSpliced(i, 1) });
-            select(Math.max(i - 1, 0));
+            edit({ ...g, stops: stops.toSpliced(i, 1) })
+            select(Math.max(i - 1, 0))
           }}
         >
           <Trash2 />
@@ -380,24 +380,24 @@ function Stops({
           thumbCollisionBehavior="none"
           value={coords}
           onValueChange={(values, { activeThumbIndex: j }) => {
-            const position = values[j];
-            const current = stops[j];
-            if (!current || position === undefined) return;
-            select(j);
-            const low = parseFloat(stops[j - 1]?.end);
-            const high = parseFloat(current.end);
+            const position = values[j]
+            const current = stops[j]
+            if (!current || position === undefined) return
+            select(j)
+            const low = parseFloat(stops[j - 1]?.end)
+            const high = parseFloat(current.end)
             patch(
               {
                 position:
                   round(
                     Math.max(
                       Number.isFinite(low) ? low : min,
-                      Math.min(position, Number.isFinite(high) ? high : max),
-                    ),
+                      Math.min(position, Number.isFinite(high) ? high : max)
+                    )
                   ) + unit,
               },
-              j,
-            );
+              j
+            )
           }}
         >
           <Rail.Control className="grad-track">
@@ -444,7 +444,7 @@ function Stops({
           label="Stop color"
           value={s.color}
           change={(color) => {
-            if (safe(color) && CSS.supports("color", color)) patch({ color });
+            if (safe(color) && CSS.supports("color", color)) patch({ color })
           }}
         />
         <Value
@@ -481,9 +481,9 @@ function Stops({
             value={opacity + "%"}
             unit="%"
             change={(text) => {
-              const n = parseFloat(text);
+              const n = parseFloat(text)
               if (/^\d*\.?\d+%$/.test(text) && n >= 0 && n <= 100)
-                tint(formatHex(color), n);
+                tint(formatHex(color), n)
             }}
           />
         </div>
@@ -493,7 +493,7 @@ function Stops({
         </small>
       )}
     </>
-  );
+  )
 }
 
 export function GradientEditor({
@@ -502,17 +502,17 @@ export function GradientEditor({
   colors,
   baseColor,
 }: Preview & { value: string; commit: (value: string) => void }) {
-  const [selected, select] = useState(0);
-  const [invalid, setInvalid] = useState(false);
-  const list = parseLayers(value);
-  const index = Math.min(selected, list.length - 1);
-  const layer = list[index];
-  const preview = { colors, baseColor };
+  const [selected, select] = useState(0)
+  const [invalid, setInvalid] = useState(false)
+  const list = parseLayers(value)
+  const index = Math.min(selected, list.length - 1)
+  const layer = list[index]
+  const preview = { colors, baseColor }
   function save(next: typeof list, target = index) {
-    setInvalid(false);
-    const css = encodeLayers(next);
-    if (css !== value) commit(css);
-    select(Math.max(target, 0));
+    setInvalid(false)
+    const css = encodeLayers(next)
+    if (css !== value) commit(css)
+    select(Math.max(target, 0))
   }
   function edit(next: Gradient) {
     // A single var() defers CSS grammar checks until computed-value time.
@@ -520,15 +520,15 @@ export function GradientEditor({
     const geometry = layerCss({
       ...next,
       stops: next.stops.map((stop) => ({ ...stop, color: "black" })),
-    });
+    })
     if (!CSS.supports("background-image", geometry)) {
-      setInvalid(true);
-      return;
+      setInvalid(true)
+      return
     }
-    save(list.with(index, next));
+    save(list.with(index, next))
   }
   function move(to: number) {
-    save(list.toSpliced(index, 1).toSpliced(to, 0, layer), to);
+    save(list.toSpliced(index, 1).toSpliced(to, 0, layer), to)
   }
   return (
     <div className="gradient-editor">
@@ -601,8 +601,8 @@ export function GradientEditor({
             value={[String(index)]}
             onValueChange={([next]) => {
               if (next) {
-                setInvalid(false);
-                select(Number(next));
+                setInvalid(false)
+                select(Number(next))
               }
             }}
           >
@@ -649,5 +649,5 @@ export function GradientEditor({
         </small>
       )}
     </div>
-  );
+  )
 }

@@ -84,7 +84,8 @@ export function ChartLineDotsColors() {
                 />
               }
             />
-            <Line isAnimationActive={false}
+            <Line
+              isAnimationActive={false}
               dataKey="visitors"
               type="natural"
               stroke="var(--color-visitors)"

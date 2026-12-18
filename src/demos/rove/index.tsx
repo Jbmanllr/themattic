@@ -1,19 +1,13 @@
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { lazy, Suspense } from "react";
-import {
-  Bell,
-  Compass,
-  Newspaper,
-  MessagesSquare,
-  Luggage,
-} from "lucide-react";
-import type { RovePage } from "../../demoRoutes";
-import { href, portraits, useRove } from "./model";
-import "./rove.css";
-const Travel = lazy(() => import("./Travel"));
-const Journal = lazy(() => import("./Journal"));
-const Account = lazy(() => import("./Account"));
-const Community = lazy(() => import("./Community"));
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { lazy, Suspense } from "react"
+import { Bell, Compass, Newspaper, MessagesSquare, Luggage } from "lucide-react"
+import type { RovePage } from "../../demoRoutes"
+import { href, portraits, useRove } from "./model"
+import "./rove.css"
+const Travel = lazy(() => import("./Travel"))
+const Journal = lazy(() => import("./Journal"))
+const Account = lazy(() => import("./Account"))
+const Community = lazy(() => import("./Community"))
 const links = [
   {
     page: "Rentals",
@@ -34,17 +28,17 @@ const links = [
     group: ["Board", "Thread"],
   },
   { page: "Trips", name: "Trips", icon: Luggage, group: ["Trips"] },
-] as const;
+] as const
 export default function App({
   page,
   detail,
 }: {
-  page: RovePage;
-  detail?: string;
+  page: RovePage
+  detail?: string
 }) {
-  const s = useRove();
-  const unread = s.inbox.filter((n) => !n.read && !n.archived).length;
-  const props = { s, page, detail: detail ?? "" };
+  const s = useRove()
+  const unread = s.inbox.filter((n) => !n.read && !n.archived).length
+  const props = { s, page, detail: detail ?? "" }
   return (
     <div className="rove" data-page={page}>
       <header className="rove-top">
@@ -115,5 +109,5 @@ export default function App({
         )}
       </Suspense>
     </div>
-  );
+  )
 }

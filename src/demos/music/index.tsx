@@ -1,5 +1,5 @@
-import { Toggle } from "@/components/ui/toggle";
-import { useRef, useState, useEffect } from "react";
+import { Toggle } from "@/components/ui/toggle"
+import { useRef, useState, useEffect } from "react"
 import {
   AudioLines,
   Heart,
@@ -16,16 +16,17 @@ import {
   Volume2,
   VolumeX,
   X,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Item } from "@/components/ui/item";
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Item } from "@/components/ui/item"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "@/components/ui/input-group";
-import { Slider } from "@/components/ui/slider";
-import "./music.css";
+} from "@/components/ui/input-group"
+import { Slider } from "@/components/ui/slider"
+import { mediaUrl } from "@/lib/media"
+import "./music.css"
 const tracks = [
   ["On Repeat", "Mischa Day", "Electronic"],
   ["Still Water", "Yuki Shima", "Ambient"],
@@ -39,62 +40,70 @@ const tracks = [
   ["Push", "Kinetic Club", "Electronic"],
   ["Blue Hour", "Nico Wilder", "Ambient"],
   ["Echo", "Leo Aden", "Electronic"],
-].map(([title, artist, genre], id) => ({ title, artist, genre, id }));
-const art = (id: number) => <img alt="" src={`/screens/music/${id}.jpg`} />;
-const time = (s: number) => "0:" + String(Math.floor(s)).padStart(2, "0");
+].map(([title, artist, genre], id) => ({ title, artist, genre, id }))
+const art = (id: number) => (
+  <img alt="" src={mediaUrl(`/screens/music/${id}.jpg`)} />
+)
+const time = (s: number) => "0:" + String(Math.floor(s)).padStart(2, "0")
+function nextTrackIndex(
+  current: number,
+  count: number,
+  step: number,
+  shuffle: boolean
+) {
+  const delta =
+    shuffle && step > 0 ? 1 + Math.floor(Math.random() * (count - 1)) : step
+  return (current + delta + count) % count
+}
 export default function Music() {
-  const [current, select] = useState(4);
-  const [playing, setPlaying] = useState(false);
-  const [shuffle, mix] = useState(false);
-  const [repeat, loop] = useState(false);
-  const [elapsed, seek] = useState(0);
-  const [volume, adjust] = useState(0.7);
-  const [muted, mute] = useState(false);
-  const [liked, save] = useState([1, 4, 9]);
-  const [queue, setQueue] = useState(() => window.innerWidth > 1070);
+  const [current, select] = useState(4)
+  const [playing, setPlaying] = useState(false)
+  const [shuffle, mix] = useState(false)
+  const [repeat, loop] = useState(false)
+  const [elapsed, seek] = useState(0)
+  const [volume, adjust] = useState(0.7)
+  const [muted, mute] = useState(false)
+  const [liked, save] = useState([1, 4, 9])
+  const [queue, setQueue] = useState(() => window.innerWidth > 1070)
   useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 1071px)");
-    const update = () => setQueue(desktop.matches);
-    desktop.addEventListener("change", update);
-    return () => desktop.removeEventListener("change", update);
-  }, []);
-  const [query, search] = useState("");
-  const [filter, pick] = useState("For you");
-  const [issue, fail] = useState(false);
-  const audio = useRef<HTMLAudioElement>(null);
-  const now = tracks[current];
+    const desktop = window.matchMedia("(min-width: 1071px)")
+    const update = () => setQueue(desktop.matches)
+    desktop.addEventListener("change", update)
+    return () => desktop.removeEventListener("change", update)
+  }, [])
+  const [query, search] = useState("")
+  const [filter, pick] = useState("For you")
+  const [issue, fail] = useState(false)
+  const audio = useRef<HTMLAudioElement>(null)
+  const now = tracks[current]
   const toggle = () =>
     save(
       liked.includes(current)
         ? liked.filter((n) => n !== current)
-        : [current, ...liked],
-    );
+        : [current, ...liked]
+    )
   function play(id: number) {
-    const a = audio.current;
-    if (!a) return;
+    const a = audio.current
+    if (!a) return
     if (id === current && !a.paused) {
-      a.pause();
-      return;
+      a.pause()
+      return
     }
     if (id !== current) {
-      select(id);
-      seek(0);
-      a.src = "/screens/music/" + id + ".mp3";
+      select(id)
+      seek(0)
+      a.src = mediaUrl(`/screens/music/${id}.mp3`)
     }
-    fail(false);
-    a.volume = volume;
+    fail(false)
+    a.volume = volume
     a.play().catch((e) => {
-      if (e.name !== "AbortError") fail(true);
-    });
+      if (e.name !== "AbortError") fail(true)
+    })
   }
   function skip(step: number) {
-    const delta =
-      shuffle && step > 0
-        ? 1 + Math.floor(Math.random() * (tracks.length - 1))
-        : step;
-    play((current + delta + tracks.length) % tracks.length);
+    play(nextTrackIndex(current, tracks.length, step, shuffle))
   }
-  const all = filter === "For you" && !query;
+  const all = filter === "For you" && !query
   const results = tracks.filter(
     (t) =>
       (filter === "For you" ||
@@ -102,20 +111,20 @@ export default function Music() {
       [t.title, t.artist, t.genre]
         .join(" ")
         .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
+        .includes(query.toLowerCase())
+  )
   const home = () => {
-    pick("For you");
-    search("");
-    if (window.innerWidth <= 1070) setQueue(false);
-  };
+    pick("For you")
+    search("")
+    if (window.innerWidth <= 1070) setQueue(false)
+  }
   const icon = (id: number, className?: string) =>
     current === id && playing ? (
       <Pause className={className} />
     ) : (
       <Play className={className} />
-    );
-  const upcoming = tracks.slice(current + 1).concat(tracks.slice(0, current));
+    )
+  const upcoming = tracks.slice(current + 1).concat(tracks.slice(0, current))
   const library = (
     <div className="dr-list">
       {upcoming.map((t) => (
@@ -134,12 +143,12 @@ export default function Music() {
         </Item>
       ))}
     </div>
-  );
+  )
   return (
     <div className="drift">
       <audio
         ref={audio}
-        src="/screens/music/4.mp3"
+        src={mediaUrl("/screens/music/4.mp3")}
         loop={repeat}
         muted={muted}
         onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
@@ -162,9 +171,9 @@ export default function Music() {
             placeholder="What do you want to play?"
             value={query}
             onChange={(e) => {
-              search(e.target.value);
-              pick("For you");
-              if (window.innerWidth <= 1070) setQueue(false);
+              search(e.target.value)
+              pick("For you")
+              if (window.innerWidth <= 1070) setQueue(false)
             }}
           />
         </InputGroup>
@@ -191,9 +200,9 @@ export default function Music() {
             variant="ghost"
             size="icon"
             onClick={() => {
-              if (window.innerWidth <= 1070) setQueue(false);
-              pick("Liked");
-              search("");
+              if (window.innerWidth <= 1070) setQueue(false)
+              pick("Liked")
+              search("")
             }}
           >
             <Library />
@@ -218,8 +227,8 @@ export default function Music() {
                 size="sm"
                 variant={filter === x ? "default" : "secondary"}
                 onClick={() => {
-                  pick(x);
-                  search("");
+                  pick(x)
+                  search("")
                 }}
               >
                 {x}
@@ -382,7 +391,7 @@ export default function Music() {
               step={0.1}
               onValueChange={(v) => {
                 if (audio.current)
-                  audio.current.currentTime = typeof v === "number" ? v : v[0];
+                  audio.current.currentTime = typeof v === "number" ? v : v[0]
               }}
             />
             0:24
@@ -403,14 +412,14 @@ export default function Music() {
             step={0.01}
             max={1}
             onValueChange={(v) => {
-              mute(false);
-              adjust(typeof v === "number" ? v : v[0]);
+              mute(false)
+              adjust(typeof v === "number" ? v : v[0])
               if (audio.current)
-                audio.current.volume = typeof v === "number" ? v : v[0];
+                audio.current.volume = typeof v === "number" ? v : v[0]
             }}
           />
         </div>
       </footer>
     </div>
-  );
+  )
 }

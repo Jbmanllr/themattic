@@ -2,23 +2,41 @@
   "name": "@themattic/core",
   "version": "0.1.0-proto.1",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "bin": {
     "themattic": "./sync.mjs"
   },
   "style": "./core.css",
   "exports": {
-    ".": "./core.css",
-    "./themes/*.css": "./themes/*.css"
+    ".": {
+      "style": "./core.css",
+      "default": "./core.css"
+    },
+    "./core.css": "./core.css",
+    "./themes/*.css": "./themes/*.css",
+    "./rules.json": "./rules.json",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "gen:core": "node gen/prepare.mjs",
+    "gen:themes": "node gen/themes.mjs",
+    "build": "pnpm run gen:core && pnpm run gen:themes",
+    "test": "node tests/cli-test.mjs"
   },
   "peerDependencies": {
     "typescript": ">=5.5"
+  },
+  "devDependencies": {
+    "@themattic/theme": "workspace:*",
+    "typescript": "~6.0.2"
   },
   "files": [
     "*.mjs",
     "core.css",
     "rules.json",
     "themes",
+    "LICENSE",
     "NOTICE",
     "notices"
   ]

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import {
   ChevronDown,
   Crosshair,
@@ -9,19 +9,19 @@ import {
   Smartphone,
   Tablet,
   TabletSmartphone,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import {
   Popover,
   PopoverContent,
   PopoverTitle,
   PopoverTrigger,
-} from "@/components/ui/popover";
-import { Toggle } from "@/components/ui/toggle";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+} from "@/components/ui/popover"
+import { Toggle } from "@/components/ui/toggle"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 // Tailwind's base range has no minimum. Use a representative phone width.
 // The other widths are the project's min-width breakpoints at 16px per rem.
@@ -33,16 +33,16 @@ const allPresets = [
   { label: "lg", width: 1024, Icon: Laptop },
   { label: "xl", width: 1280, Icon: Monitor },
   { label: "2xl", width: 1536, Icon: Monitor },
-] as const;
+] as const
 
 const quickPresets = [
   { key: "Auto", label: "Auto", width: undefined, Icon: Monitor },
   { key: "Mobile", label: "Mobile", width: 390, Icon: Smartphone },
   { key: "Tablet", label: "Tablet", width: 768, Icon: Tablet },
   { key: "Desktop", label: "Desktop", width: 1280, Icon: Laptop },
-] as const;
+] as const
 
-type Size = { width?: number; height?: number; actualSize?: boolean };
+type Size = { width?: number; height?: number; actualSize?: boolean }
 
 function ScreenPicker({
   size,
@@ -52,24 +52,24 @@ function ScreenPicker({
   height,
   scale,
 }: {
-  size: Size;
-  change: (next: Size) => void;
-  compact: boolean;
-  width: number;
-  height: number;
-  scale: number;
+  size: Size
+  change: (next: Size) => void
+  compact: boolean
+  width: number
+  height: number
+  scale: number
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false)
   const fullPreset = size.height
     ? undefined
-    : allPresets.find((p) => p.width === size.width);
+    : allPresets.find((p) => p.width === size.width)
   const quickPreset = size.height
     ? undefined
-    : quickPresets.find((p) => p.width === size.width);
+    : quickPresets.find((p) => p.width === size.width)
 
   function select(next: Size) {
-    change(next);
-    setOpen(false);
+    change(next)
+    setOpen(false)
   }
 
   return (
@@ -81,12 +81,12 @@ function ScreenPicker({
           size="sm"
           value={quickPreset ? [quickPreset.key] : []}
           onValueChange={([next]) => {
-            const choice = quickPresets.find((p) => p.key === next);
+            const choice = quickPresets.find((p) => p.key === next)
             if (choice) {
               change({
                 width: choice.width,
                 actualSize: choice.width ? size.actualSize : false,
-              });
+              })
             }
           }}
         >
@@ -137,12 +137,12 @@ function ScreenPicker({
             size="sm"
             value={fullPreset ? [fullPreset.label] : []}
             onValueChange={([next]) => {
-              const choice = allPresets.find((p) => p.label === next);
+              const choice = allPresets.find((p) => p.label === next)
               if (choice) {
                 select({
                   width: choice.width,
                   actualSize: choice.width ? size.actualSize : false,
-                });
+                })
               }
             }}
           >
@@ -164,13 +164,13 @@ function ScreenPicker({
           </ToggleGroup>
           <form
             onSubmit={(event) => {
-              event.preventDefault();
-              const data = new FormData(event.currentTarget);
+              event.preventDefault()
+              const data = new FormData(event.currentTarget)
               select({
                 width: Number(data.get("width")) || undefined,
                 height: Number(data.get("height")) || undefined,
                 actualSize: !data.has("fit"),
-              });
+              })
             }}
           >
             <div className="screen-inputs">
@@ -202,7 +202,7 @@ function ScreenPicker({
         </PopoverContent>
       </Popover>
     </div>
-  );
+  )
 }
 
 export function PreviewStage({
@@ -216,43 +216,43 @@ export function PreviewStage({
   notice,
   children,
 }: {
-  navigation: ReactNode;
-  expanded: boolean;
-  enlarge: (value: boolean) => void;
-  inspecting: boolean;
-  onToggleInspect: (next: boolean) => void;
-  canInspect: boolean;
-  collection: ReactNode;
-  notice: ReactNode;
-  children: ReactNode;
+  navigation: ReactNode
+  expanded: boolean
+  enlarge: (value: boolean) => void
+  inspecting: boolean
+  onToggleInspect: (next: boolean) => void
+  canInspect: boolean
+  collection: ReactNode
+  notice: ReactNode
+  children: ReactNode
 }) {
-  const area = useRef<HTMLDivElement>(null);
-  const [room, measure] = useState({ width: 0, height: 0 });
-  const [size, setSize] = useState<Size>({});
+  const area = useRef<HTMLDivElement>(null)
+  const [room, measure] = useState({ width: 0, height: 0 })
+  const [size, setSize] = useState<Size>({})
 
   useLayoutEffect(() => {
-    const el = area.current;
-    if (!el) return;
+    const el = area.current
+    if (!el) return
     const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
+      const { width, height } = entry.contentRect
       if (width && height)
-        measure({ width: Math.floor(width), height: Math.floor(height) });
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+        measure({ width: Math.floor(width), height: Math.floor(height) })
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   const scale =
     !size.actualSize && room.width && room.height
       ? Math.min(
           1,
           size.width ? room.width / size.width : 1,
-          size.height ? room.height / size.height : 1,
+          size.height ? room.height / size.height : 1
         )
-      : 1;
-  const width = size.width ?? Math.round(room.width / scale);
-  const height = size.height ?? Math.round(room.height / scale);
-  const fixed = !!(size.width || size.height);
+      : 1
+  const width = size.width ?? Math.round(room.width / scale)
+  const height = size.height ?? Math.round(room.height / scale)
+  const fixed = !!(size.width || size.height)
 
   return (
     <main className="stage">
@@ -331,5 +331,5 @@ export function PreviewStage({
         </div>
       </div>
     </main>
-  );
+  )
 }

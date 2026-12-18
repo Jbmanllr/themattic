@@ -1,19 +1,18 @@
-import { readFileSync } from "node:fs";
-import assert from "node:assert/strict";
-import { compile } from "tailwindcss";
-import { chromium, webkit } from "playwright";
+import { readFileSync } from "node:fs"
+import assert from "node:assert/strict"
+import { compile } from "tailwindcss"
+import { chromium, webkit } from "playwright"
 
 // Compile a standalone Tailwind consumer. Exercise classes that are absent
 // from the demo screens, without adding test-only classes to the preview.
-const read = (file) =>
-  readFileSync(new URL("../" + file, import.meta.url), "utf8");
+const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8")
 const { build } = await compile(
   [
-    read("node_modules/tailwindcss/theme.css"),
-    read("package/core.css"),
+    read("../../../node_modules/tailwindcss/theme.css"),
+    read("../core.css"),
     "@tailwind utilities;",
-  ].join("\n"),
-);
+  ].join("\n")
+)
 const cases = [
   ["p-2.5", "padding", "5px 15px"],
   ["p-3 px-2 pb-1", "padding", "6px 12px 2px"],
@@ -36,33 +35,33 @@ const cases = [
   ["h-11", "height", "44px"],
   ["h-[44px]", "height", "44px"],
   ["p-2 md:px-4", "padding", "4px 24px"],
-];
-const css = build(cases.flatMap(([name]) => name.split(" ")));
-const engine = process.argv[2] || "chromium";
-const browser = await { chromium, webkit }[engine].launch();
+]
+const css = build(cases.flatMap(([name]) => name.split(" ")))
+const engine = process.argv[2] || "chromium"
+const browser = await { chromium, webkit }[engine].launch()
 try {
-  const page = await browser.newPage();
-  await page.setContent("<!DOCTYPE html><body></body>");
-  await page.addStyleTag({ content: css });
+  const page = await browser.newPage()
+  await page.setContent("<!DOCTYPE html><body></body>")
+  await page.addStyleTag({ content: css })
   const result = await page.evaluate((cases) => {
-    const root = document.documentElement;
+    const root = document.documentElement
     root.style.cssText =
-      "--spacing:4px;--tm-spacing-x:7px;--tm-spacing-y:8px;--tm-padding-x:6px;--tm-padding-y:2px;--tm-gap-x:5px;--tm-gap-y:3px;--tm-control-scale:1.2";
+      "--spacing:4px;--tm-spacing-x:7px;--tm-spacing-y:8px;--tm-padding-x:6px;--tm-padding-y:2px;--tm-gap-x:5px;--tm-gap-y:3px;--tm-control-scale:1.2"
     return cases
       .map(([name, property, expected, child]) => {
-        const el = document.createElement("div");
-        el.className = name;
-        el.append(document.createElement("div"), document.createElement("div"));
-        document.body.append(el);
+        const el = document.createElement("div")
+        el.className = name
+        el.append(document.createElement("div"), document.createElement("div"))
+        document.body.append(el)
         const actual = getComputedStyle(child ? el.firstElementChild : el)[
           property
-        ];
-        return { name, property, expected, actual };
+        ]
+        return { name, property, expected, actual }
       })
-      .filter((v) => v.expected !== v.actual);
-  }, cases);
-  assert.deepEqual(result, []);
-  console.log("PASS", engine, cases.length, "Tailwind utility combinations");
+      .filter((v) => v.expected !== v.actual)
+  }, cases)
+  assert.deepEqual(result, [])
+  console.log("PASS", engine, cases.length, "Tailwind utility combinations")
 } finally {
-  await browser.close();
+  await browser.close()
 }

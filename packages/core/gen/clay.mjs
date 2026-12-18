@@ -1,13 +1,13 @@
-import { shared, fadedAction } from "./directions.mjs";
-import { control, gx, gy, px, py, times } from "./spacing.mjs";
+import { shared, fadedAction } from "./directions.mjs"
+import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
-const grid = (steps) => times("var(--spacing)", steps);
+const grid = (steps) => times("var(--spacing)", steps)
 
 // The top left catches the light. On press the highlight moves under the lip.
 const press =
-  "linear-gradient(165deg, rgb(41 10 83 / 20%), transparent 51%, rgb(255 245 255 / 16%))";
+  "linear-gradient(165deg, rgb(41 10 83 / 20%), transparent 51%, rgb(255 245 255 / 16%))"
 const bar = (color) =>
-  `radial-gradient(ellipse 76% 9px at 32% 2px, rgb(255 255 255 / 36%), transparent 80%), linear-gradient(90deg, transparent, rgb(255 255 255 / 12%) 30%, transparent 64%, rgb(52 6 116 / 22%)), linear-gradient(180deg, var(--${color}), color-mix(in srgb, var(--${color}) 85%, var(--primary)))`;
+  `radial-gradient(ellipse 76% 9px at 32% 2px, rgb(255 255 255 / 36%), transparent 80%), linear-gradient(90deg, transparent, rgb(255 255 255 / 12%) 30%, transparent 64%, rgb(52 6 116 / 22%)), linear-gradient(180deg, var(--${color}), color-mix(in srgb, var(--${color}) 85%, var(--primary)))`
 
 function palette(t) {
   return {
@@ -27,7 +27,7 @@ function palette(t) {
     "tm-field-hover-border": t.primary,
     "tm-tooltip-foreground": t.foreground,
     "tm-tooltip-fill": t.popover,
-  };
+  }
 }
 
 const Clay = {
@@ -327,6 +327,6 @@ const Clay = {
     "tm-thumb-shadow":
       "inset 1px 1px 2px 0px rgb(239 212 255 / 24%), inset -2px -2px 3px 0px rgb(11 0 33 / 50%), 1px 2px 4px 0px rgb(12 0 34 / 40%)",
   },
-};
+}
 
-export default { Clay };
+export default { Clay }

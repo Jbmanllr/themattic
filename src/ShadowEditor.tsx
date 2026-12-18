@@ -1,19 +1,19 @@
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { Picker } from "./Picker";
-import { Scale, Segments } from "./StudioControls";
-import { TailwindColorPicker } from "./TailwindColorPicker";
-import { useId, useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2 } from "lucide-react";
+} from "@/components/ui/collapsible"
+import { Picker } from "./Picker"
+import { Scale, Segments } from "./StudioControls"
+import { TailwindColorPicker } from "./TailwindColorPicker"
+import { useId, useMemo, useState, type ReactNode } from "react"
+import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2 } from "lucide-react"
 import {
   layer,
   layers,
@@ -21,9 +21,9 @@ import {
   off,
   layerLimit,
   type Layer,
-} from "./shadows";
-import { safe, type Tokens, type Mode, type Theme } from "./editor";
-import "./shadow-editor.css";
+} from "./shadows"
+import { safe, type Tokens, type Mode, type Theme } from "./editor"
+import "./shadow-editor.css"
 
 export const shadowTargets: Record<string, string> = {
   "tm-card-shadow": "Card",
@@ -44,32 +44,32 @@ export const shadowTargets: Record<string, string> = {
   "tm-button-secondary-shadow": "Secondary button",
   "tm-button-outline-shadow": "Outline button",
   "tm-button-destructive-shadow": "Destructive button",
-};
+}
 
-const axes = ["x", "y", "blur", "spread"] as const;
+const axes = ["x", "y", "blur", "spread"] as const
 const labels = {
   x: "X",
   y: "Y",
   blur: "Blur",
   spread: "Spread",
   alpha: "opacity",
-};
+}
 
 function Measure({
   kind,
   value,
   change,
 }: {
-  kind: keyof typeof labels;
-  value: number;
-  change: (v: number) => void;
+  kind: keyof typeof labels
+  value: number
+  change: (v: number) => void
 }) {
-  const [draft, setDraft] = useState<string>();
-  const min = kind === "blur" || kind === "alpha" ? 0 : -96;
-  const max = kind === "blur" ? 160 : kind === "alpha" ? 100 : 96;
+  const [draft, setDraft] = useState<string>()
+  const min = kind === "blur" || kind === "alpha" ? 0 : -96
+  const max = kind === "blur" ? 160 : kind === "alpha" ? 100 : 96
   function parse(s: string) {
-    const n = Number(s.replace(",", "."));
-    if (/^-?(?:\d*[.,])?\d+$/.test(s) && n >= min && n <= max) return n;
+    const n = Number(s.replace(",", "."))
+    if (/^-?(?:\d*[.,])?\d+$/.test(s) && n >= min && n <= max) return n
   }
   return (
     <Input
@@ -80,27 +80,27 @@ function Measure({
       aria-invalid={draft !== undefined && parse(draft) === undefined}
       onFocus={(e) => e.target.select()}
       onChange={(e) => {
-        setDraft(e.target.value);
-        const n = parse(e.target.value);
-        if (n !== undefined) change(n);
+        setDraft(e.target.value)
+        const n = parse(e.target.value)
+        if (n !== undefined) change(n)
       }}
       onBlur={() => setDraft(undefined)}
       onKeyDown={(e) => {
         if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-          e.preventDefault();
-          const step = e.shiftKey ? 10 : e.altKey ? 0.5 : 1;
-          setDraft(undefined);
+          e.preventDefault()
+          const step = e.shiftKey ? 10 : e.altKey ? 0.5 : 1
+          setDraft(undefined)
           change(
             Math.max(
               min,
-              Math.min(max, value + (e.key === "ArrowUp" ? step : -step)),
-            ),
-          );
+              Math.min(max, value + (e.key === "ArrowUp" ? step : -step))
+            )
+          )
         }
-        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur()
       }}
     />
-  );
+  )
 }
 
 function Stack({
@@ -109,17 +109,17 @@ function Stack({
   commit,
   mode,
 }: {
-  value: string;
-  hasPreset: boolean;
-  commit: (s: string) => void;
-  mode: Mode;
+  value: string
+  hasPreset: boolean
+  commit: (s: string) => void
+  mode: Mode
 }) {
-  const [selected, select] = useState(0);
-  const [previous, remember] = useState<Layer[]>();
-  const colorId = useId();
-  const list = useMemo(() => layers(value), [value]);
-  const index = Math.max(0, Math.min(selected, (list?.length ?? 0) - 1));
-  const current = list?.[index];
+  const [selected, select] = useState(0)
+  const [previous, remember] = useState<Layer[]>()
+  const colorId = useId()
+  const list = useMemo(() => layers(value), [value])
+  const index = Math.max(0, Math.min(selected, (list?.length ?? 0) - 1))
+  const current = list?.[index]
   const source =
     value === "initial"
       ? "Auto"
@@ -127,36 +127,34 @@ function Stack({
         ? "None"
         : list
           ? "Layers"
-          : "CSS";
+          : "CSS"
   function save(next: Layer[], focus = index) {
-    select(Math.max(0, focus));
-    if (next.length) commit(encodeLayers(next));
+    select(Math.max(0, focus))
+    if (next.length) commit(encodeLayers(next))
     else {
-      if (list?.length) remember(list);
-      commit(off);
+      if (list?.length) remember(list)
+      commit(off)
     }
   }
   function choose(next: string) {
-    if (next === source) return;
+    if (next === source) return
     if (next === "Layers") {
-      save(previous ?? [layer()], 0);
-      return;
+      save(previous ?? [layer()], 0)
+      return
     }
-    if (list?.length) remember(list);
-    select(0);
-    commit(next === "Auto" ? (hasPreset ? "initial" : "") : off);
+    if (list?.length) remember(list)
+    select(0)
+    commit(next === "Auto" ? (hasPreset ? "initial" : "") : off)
   }
   function patch(values: Partial<Layer>) {
     if (list)
-      save(
-        list.map((item, i) => (i === index ? { ...item, ...values } : item)),
-      );
+      save(list.map((item, i) => (i === index ? { ...item, ...values } : item)))
   }
   function move(delta: number) {
-    if (!list) return;
-    const next = list.slice();
-    next.splice(index + delta, 0, next.splice(index, 1)[0]);
-    save(next, index + delta);
+    if (!list) return
+    const next = list.slice()
+    next.splice(index + delta, 0, next.splice(index, 1)[0])
+    save(next, index + delta)
   }
   return (
     <>
@@ -174,7 +172,7 @@ function Stack({
           title="Add shadow layer"
           disabled={!list || list.length >= layerLimit}
           onClick={() => {
-            if (list) save([...list, layer()], list.length);
+            if (list) save([...list, layer()], list.length)
           }}
         >
           <Plus data-icon="inline-start" /> {list?.length ?? "–"}/{layerLimit}
@@ -198,7 +196,7 @@ function Stack({
               className="w-full flex-col"
               value={[String(index)]}
               onValueChange={([next]) => {
-                if (next) select(Number(next));
+                if (next) select(Number(next))
               }}
             >
               {list.map((item, i) => (
@@ -253,7 +251,7 @@ function Stack({
                 onClick={() =>
                   save(
                     list.filter((_, i) => i !== index),
-                    index - 1,
+                    index - 1
                   )
                 }
               >
@@ -329,7 +327,9 @@ function Stack({
       )}
       <Collapsible defaultOpen={false} className="shadow-css">
         <CollapsibleTrigger
-          render={<Button variant="ghost" size="xs" className="raw-css-trigger" />}
+          render={
+            <Button variant="ghost" size="xs" className="raw-css-trigger" />
+          }
         >
           <ChevronRight data-icon="inline-start" />
           Advanced · Raw CSS
@@ -342,26 +342,26 @@ function Stack({
             spellCheck={false}
             defaultValue={value}
             onBlur={(e) => {
-              const text = e.currentTarget.value.trim();
-              if (text === value) return;
+              const text = e.currentTarget.value.trim()
+              if (text === value) return
               if (!text || text === "initial") {
-                choose("Auto");
-                return;
+                choose("Auto")
+                return
               }
               if (text === "none") {
-                choose("None");
-                return;
+                choose("None")
+                return
               }
               if (safe(text) && CSS.supports("box-shadow", text)) {
-                select(0);
-                commit(text);
-              } else e.currentTarget.value = value;
+                select(0)
+                commit(text)
+              } else e.currentTarget.value = value
             }}
           />
         </CollapsibleContent>
       </Collapsible>
     </>
-  );
+  )
 }
 
 export function ShadowEditor({
@@ -373,45 +373,45 @@ export function ShadowEditor({
   allowedTargets,
   defaultTarget,
 }: {
-  tokens: Tokens;
-  base: Theme;
-  mode: Mode;
-  edit: (k: string, v: string) => void;
-  reset: (k: string) => ReactNode;
-  allowedTargets?: readonly string[];
-  defaultTarget?: string;
+  tokens: Tokens
+  base: Theme
+  mode: Mode
+  edit: (k: string, v: string) => void
+  reset: (k: string) => ReactNode
+  allowedTargets?: readonly string[]
+  defaultTarget?: string
 }) {
   const keys = useMemo(
     () =>
       allowedTargets?.length
         ? allowedTargets.filter((k) => Object.hasOwn(shadowTargets, k))
         : Object.keys(shadowTargets),
-    [allowedTargets],
-  );
+    [allowedTargets]
+  )
   const [selected, setSelected] = useState(
     defaultTarget && keys.includes(defaultTarget)
       ? defaultTarget
-      : (keys[0] ?? "tm-card-shadow"),
-  );
+      : (keys[0] ?? "tm-card-shadow")
+  )
   const target = keys.includes(selected)
     ? selected
-    : (keys[0] ?? "tm-card-shadow");
-  const single = keys.length === 1;
+    : (keys[0] ?? "tm-card-shadow")
+  const single = keys.length === 1
   const shared = useMemo(
     () =>
       ["card", "menu", "dialog"].filter((slot) => {
-        const v = tokens["tm-" + slot + "-shadow"];
-        return !v || v === "initial" || v === "var(--tm-surface-shadow)";
+        const v = tokens["tm-" + slot + "-shadow"]
+        return !v || v === "initial" || v === "var(--tm-surface-shadow)"
       }),
-    [tokens],
-  );
+    [tokens]
+  )
   const items = useMemo(
     () => keys.map((value) => ({ value, label: shadowTargets[value] })),
-    [keys],
-  );
+    [keys]
+  )
   const preset =
-    (mode === "dark" ? base.dark[target] : undefined) ?? base.light[target];
-  const hasPreset = Boolean(preset && preset !== "initial");
+    (mode === "dark" ? base.dark[target] : undefined) ?? base.light[target]
+  const hasPreset = Boolean(preset && preset !== "initial")
   return (
     <div className="shadow-editor">
       <div className="shadow-top">
@@ -443,5 +443,5 @@ export function ShadowEditor({
         commit={(v) => edit(target, v)}
       />
     </div>
-  );
+  )
 }

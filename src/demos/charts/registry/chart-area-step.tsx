@@ -68,7 +68,8 @@ export function ChartAreaStep() {
               cursor={false}
               content={<ChartTooltipContent hideLabel />}
             />
-            <Area isAnimationActive={false}
+            <Area
+              isAnimationActive={false}
               dataKey="desktop"
               type="step"
               fill="var(--color-desktop)"

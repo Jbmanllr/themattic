@@ -1,15 +1,21 @@
-import { useEffect, useEffectEvent, useMemo, useRef, type RefObject } from "react";
-import { Search, X } from "lucide-react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  type RefObject,
+} from "react"
+import { Search, X } from "lucide-react"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-} from "@/components/ui/input-group";
-import { Toggle } from "@/components/ui/toggle";
-import { isColorToken } from "../editor";
-import { TokenField } from "./StudioField";
-import type { InspectorHelpers } from "./types";
+} from "@/components/ui/input-group"
+import { Toggle } from "@/components/ui/toggle"
+import { isColorToken } from "../editor"
+import { TokenField } from "./StudioField"
+import type { InspectorHelpers } from "./types"
 
 const openPopupSelector =
   '[data-slot="dialog-content"]:not([data-closed]),' +
@@ -19,7 +25,7 @@ const openPopupSelector =
   '[data-slot="select-content"]:not([data-closed]),' +
   '[data-slot="dropdown-menu-content"]:not([data-closed]),' +
   '[data-slot="context-menu-content"]:not([data-closed]),' +
-  '[data-slot="popover-content"]:not([data-closed])';
+  '[data-slot="popover-content"]:not([data-closed])'
 
 export function SearchPanel({
   helpers,
@@ -35,71 +41,71 @@ export function SearchPanel({
   onModifiedOnlyChange,
   onClose,
 }: {
-  helpers: InspectorHelpers;
-  frame: RefObject<HTMLIFrameElement | null>;
-  loadTick: number;
-  allKeys: readonly string[];
-  modifiedKeys: ReadonlySet<string>;
-  otherModeModifiedCount: number;
-  hasColorSystemEdits: boolean;
-  term: string;
-  onTermChange: (value: string) => void;
-  modifiedOnly: boolean;
-  onModifiedOnlyChange: (value: boolean) => void;
-  onClose: () => void;
+  helpers: InspectorHelpers
+  frame: RefObject<HTMLIFrameElement | null>
+  loadTick: number
+  allKeys: readonly string[]
+  modifiedKeys: ReadonlySet<string>
+  otherModeModifiedCount: number
+  hasColorSystemEdits: boolean
+  term: string
+  onTermChange: (value: string) => void
+  modifiedOnly: boolean
+  onModifiedOnlyChange: (value: boolean) => void
+  onClose: () => void
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const close = useEffectEvent(onClose);
+  const inputRef = useRef<HTMLInputElement>(null)
+  const close = useEffectEvent(onClose)
 
   useEffect(() => {
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, []);
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [])
 
   useEffect(() => {
-    const child = frame.current?.contentWindow;
+    const child = frame.current?.contentWindow
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented) return
       if (
         document.querySelector(openPopupSelector) ||
         child?.document?.querySelector(openPopupSelector)
       ) {
-        return;
+        return
       }
-      e.preventDefault();
-      close();
+      e.preventDefault()
+      close()
     }
-    window.addEventListener("keydown", onKeyDown);
-    child?.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown)
+    child?.addEventListener("keydown", onKeyDown)
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      child?.removeEventListener("keydown", onKeyDown);
-    };
-  }, [frame, loadTick]);
+      window.removeEventListener("keydown", onKeyDown)
+      child?.removeEventListener("keydown", onKeyDown)
+    }
+  }, [frame, loadTick])
 
-  const query = term.trim().toLowerCase();
+  const query = term.trim().toLowerCase()
   const results = useMemo(() => {
     const base = modifiedOnly
       ? allKeys.filter((k) => modifiedKeys.has(k))
-      : allKeys;
-    if (!query) return base;
-    return base.filter((k) => ("--" + k).includes(query));
-  }, [allKeys, modifiedKeys, modifiedOnly, query]);
+      : allKeys
+    if (!query) return base
+    return base.filter((k) => ("--" + k).includes(query))
+  }, [allKeys, modifiedKeys, modifiedOnly, query])
 
-  const modifiedCount = modifiedKeys.size;
-  const otherMode = helpers.mode === "light" ? "dark" : "light";
+  const modifiedCount = modifiedKeys.size
+  const otherMode = helpers.mode === "light" ? "dark" : "light"
   const otherNotes = [
     otherModeModifiedCount > 0
       ? `${otherModeModifiedCount} in ${otherMode} mode`
       : "",
     hasColorSystemEdits ? "color palette/recipe active" : "",
-  ].filter(Boolean);
+  ].filter(Boolean)
   const modifiedTitle = [
     `Show tokens edited in ${helpers.mode} mode`,
     otherNotes.length > 0 ? `(${otherNotes.join(" · ")})` : "",
   ]
     .filter(Boolean)
-    .join(" ");
+    .join(" ")
 
   return (
     <div className="search-panel">
@@ -116,8 +122,8 @@ export function SearchPanel({
             onChange={(e) => onTermChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
-                e.preventDefault();
-                onClose();
+                e.preventDefault()
+                onClose()
               }
             }}
           />
@@ -171,5 +177,5 @@ export function SearchPanel({
         )}
       </div>
     </div>
-  );
+  )
 }

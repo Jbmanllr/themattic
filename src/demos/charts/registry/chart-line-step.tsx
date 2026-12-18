@@ -65,7 +65,8 @@ export function ChartLineStep() {
               cursor={false}
               content={<ChartTooltipContent hideLabel />}
             />
-            <Line isAnimationActive={false}
+            <Line
+              isAnimationActive={false}
               dataKey="desktop"
               type="step"
               stroke="var(--color-desktop)"

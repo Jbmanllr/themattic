@@ -1,9 +1,15 @@
-import { off, layers } from "../shadows";
-import { parseLayers } from "../gradients";
-import { glassScope, type PaintTarget } from "../paintTargets";
-import { paintTargetByKey, resolvePaint } from "../MaterialPaint";
-import { needsMode, type Mode, type Theme, type Tokens } from "../editor";
-import type { ComponentFamily } from "./types";
+import { off, layers } from "../shadows"
+import { parseLayers } from "../gradients"
+import {
+  glassScope,
+  type Mode,
+  type PaintTarget,
+  type Theme,
+  type Tokens,
+} from "@themattic/theme"
+import { paintTargetByKey, resolvePaint } from "../MaterialPaint"
+import { needsMode } from "../editor"
+import type { ComponentFamily } from "./types"
 
 export const componentFamilyTokens: Record<ComponentFamily, readonly string[]> =
   {
@@ -168,21 +174,21 @@ export const componentFamilyTokens: Record<ComponentFamily, readonly string[]> =
       "tm-progress-image",
       "tm-slider-range-image",
     ],
-  };
+  }
 
 export function activeEditedKeys(edits: Theme, mode: Mode): Set<string> {
-  if (mode === "light") return new Set(Object.keys(edits.light));
+  if (mode === "light") return new Set(Object.keys(edits.light))
   return new Set([
     ...Object.keys(edits.light).filter((k) => !needsMode(k)),
     ...Object.keys(edits.dark),
-  ]);
+  ])
 }
 
 export function familyOverrideMap(
   edits: Theme,
-  mode: Mode,
+  mode: Mode
 ): Record<ComponentFamily, boolean> {
-  const active = activeEditedKeys(edits, mode);
+  const active = activeEditedKeys(edits, mode)
   return {
     buttons: componentFamilyTokens.buttons.some((k) => active.has(k)),
     inputs: componentFamilyTokens.inputs.some((k) => active.has(k)),
@@ -190,123 +196,123 @@ export function familyOverrideMap(
     menus: componentFamilyTokens.menus.some((k) => active.has(k)),
     segmented: componentFamilyTokens.segmented.some((k) => active.has(k)),
     switches: componentFamilyTokens.switches.some((k) => active.has(k)),
-  };
+  }
 }
 
 export function shadowSummary(
   tokens: Tokens,
-  keys: readonly string[],
+  keys: readonly string[]
 ): { label: string; active: boolean } {
-  let maxLayers = 0;
-  let hasCustom = false;
-  let hasNone = false;
-  let anyExplicit = false;
+  let maxLayers = 0
+  let hasCustom = false
+  let hasNone = false
+  let anyExplicit = false
   for (const key of keys) {
-    const val = tokens[key];
-    if (!val || val === "initial") continue;
-    anyExplicit = true;
+    const val = tokens[key]
+    if (!val || val === "initial") continue
+    anyExplicit = true
     if (val === off || val === "none") {
-      hasNone = true;
-      continue;
+      hasNone = true
+      continue
     }
-    const parsed = layers(val);
+    const parsed = layers(val)
     if (parsed && parsed.length > 0) {
-      maxLayers = Math.max(maxLayers, parsed.length);
+      maxLayers = Math.max(maxLayers, parsed.length)
     } else if (!parsed) {
-      hasCustom = true;
+      hasCustom = true
     }
   }
   if (maxLayers > 0) {
     return {
       label: maxLayers === 1 ? "1 layer" : `${maxLayers} layers`,
       active: true,
-    };
+    }
   }
-  if (hasCustom) return { label: "Custom", active: true };
-  if (hasNone && anyExplicit) return { label: "Off", active: false };
-  return { label: "Auto", active: false };
+  if (hasCustom) return { label: "Custom", active: true }
+  if (hasNone && anyExplicit) return { label: "Off", active: false }
+  return { label: "Auto", active: false }
 }
 
 export function paintSummary(
   tokens: Tokens,
   targetKeys: readonly string[],
-  glassPrefixes: readonly string[] = [],
+  glassPrefixes: readonly string[] = []
 ): { label: string; active: boolean } {
   const hasGlass = glassPrefixes.some((prefix) => {
-    const filter = tokens[prefix + "filter"];
-    const opacity = tokens[prefix + "opacity"];
+    const filter = tokens[prefix + "filter"]
+    const opacity = tokens[prefix + "opacity"]
     return (
       (filter && filter !== "none" && filter !== "initial") ||
       (opacity && parseFloat(opacity) < 100)
-    );
-  });
+    )
+  })
 
-  let maxLayers = 0;
-  let anyPaint = false;
+  let maxLayers = 0
+  let anyPaint = false
   for (const key of targetKeys) {
-    const target: PaintTarget | undefined = paintTargetByKey.get(key);
-    if (!target) continue;
-    const own = tokens[key];
-    const resolved = own ? own : resolvePaint(target, tokens).value;
+    const target: PaintTarget | undefined = paintTargetByKey.get(key)
+    if (!target) continue
+    const own = tokens[key]
+    const resolved = own ? own : resolvePaint(target, tokens).value
     if (resolved && resolved !== "none" && resolved !== "initial") {
-      anyPaint = true;
-      const count = parseLayers(resolved).length;
-      if (count > maxLayers) maxLayers = count;
+      anyPaint = true
+      const count = parseLayers(resolved).length
+      if (count > maxLayers) maxLayers = count
     }
   }
 
-  if (hasGlass && anyPaint) return { label: "Glass + Paint", active: true };
-  if (hasGlass) return { label: "Glass", active: true };
+  if (hasGlass && anyPaint) return { label: "Glass + Paint", active: true }
+  if (hasGlass) return { label: "Glass", active: true }
   if (maxLayers > 0) {
     return {
       label: maxLayers === 1 ? "1 layer" : `${maxLayers} layers`,
       active: true,
-    };
+    }
   }
-  if (anyPaint) return { label: "Custom", active: true };
-  return { label: "Auto", active: false };
+  if (anyPaint) return { label: "Custom", active: true }
+  return { label: "Auto", active: false }
 }
 
 export function glassPrefixesForTargets(targetKeys: readonly string[]) {
-  const prefixes: string[] = [];
+  const prefixes: string[] = []
   for (const key of targetKeys) {
-    const target = paintTargetByKey.get(key);
-    if (!target) continue;
-    const scope = glassScope(target);
-    if (scope) prefixes.push(scope.prefix);
+    const target = paintTargetByKey.get(key)
+    if (!target) continue
+    const scope = glassScope(target)
+    if (scope) prefixes.push(scope.prefix)
   }
-  return prefixes;
+  return prefixes
 }
 
 export function ornamentsSummary(
   tokens: Tokens,
-  kind: "card" | "dialog",
+  kind: "card" | "dialog"
 ): { label: string; active: boolean } {
-  const frameVal = tokens[`tm-${kind}-frame`] ?? tokens["tm-finish-frame"];
-  const frameOn = frameVal === "block";
-  const edgeVal = tokens[`tm-${kind}-rule`];
-  const edgeOn = Boolean(edgeVal && edgeVal !== "0px" && edgeVal !== "none");
+  const frameVal = tokens[`tm-${kind}-frame`] ?? tokens["tm-finish-frame"]
+  const frameOn = frameVal === "block"
+  const edgeVal = tokens[`tm-${kind}-rule`]
+  const edgeOn = Boolean(edgeVal && edgeVal !== "0px" && edgeVal !== "none")
   if (kind === "card") {
     const titleOn = Boolean(
       tokens["tm-title-rule-height"] &&
-        parseFloat(tokens["tm-title-rule-height"]) > 0,
-    );
+      parseFloat(tokens["tm-title-rule-height"]) > 0
+    )
     const artOn = Boolean(
-      tokens["tm-action-image"] && tokens["tm-action-image"] !== "none",
-    );
+      tokens["tm-action-image"] && tokens["tm-action-image"] !== "none"
+    )
     const activeParts = [
       frameOn ? "Frame" : "",
       edgeOn ? "Edge" : "",
       titleOn ? "Rule" : "",
       artOn ? "Art" : "",
-    ].filter(Boolean);
-    if (activeParts.length === 0) return { label: "Off", active: false };
-    if (activeParts.length === 1) return { label: activeParts[0], active: true };
-    return { label: `${activeParts.length} active`, active: true };
+    ].filter(Boolean)
+    if (activeParts.length === 0) return { label: "Off", active: false }
+    if (activeParts.length === 1) return { label: activeParts[0], active: true }
+    return { label: `${activeParts.length} active`, active: true }
   }
   const activeParts = [frameOn ? "Frame" : "", edgeOn ? "Edge" : ""].filter(
-    Boolean,
-  );
-  if (activeParts.length === 0) return { label: "Off", active: false };
-  return { label: activeParts.join(" · "), active: true };
+    Boolean
+  )
+  if (activeParts.length === 0) return { label: "Off", active: false }
+  return { label: activeParts.join(" · "), active: true }
 }

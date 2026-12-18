@@ -1,29 +1,29 @@
-import { useId, useState } from "react";
+import { useId, useState } from "react"
 import {
   ArrowDownRight,
   ArrowUpLeft,
   Ellipsis,
   Focus,
   RotateCcw,
-} from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+} from "lucide-react"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Switch } from "@/components/ui/switch"
+import { Label } from "@/components/ui/label"
+import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@/components/ui/tooltip";
+} from "@/components/ui/tooltip"
 import {
   Card,
   CardAction,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@/components/ui/card"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -31,13 +31,13 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import "./motifs.css";
+} from "@/components/ui/dropdown-menu"
+import "./motifs.css"
 
-const series = (count: number) => Array.from({ length: count }, (_, i) => i);
+const series = (count: number) => Array.from({ length: count }, (_, i) => i)
 
 function Waves({ count }: { count: number }) {
-  const id = useId();
+  const id = useId()
   return (
     <>
       <defs>
@@ -49,7 +49,7 @@ function Waves({ count }: { count: number }) {
         </linearGradient>
       </defs>
       {series(count).map((i) => {
-        const t = i / (count - 1);
+        const t = i / (count - 1)
         return (
           <path
             key={i}
@@ -59,14 +59,14 @@ function Waves({ count }: { count: number }) {
             stroke="var(--spark)"
             strokeWidth="1.5"
           />
-        );
+        )
       })}
     </>
-  );
+  )
 }
 
 function Folds({ count }: { count: number }) {
-  const id = useId();
+  const id = useId()
   return (
     <>
       <defs>
@@ -92,7 +92,7 @@ function Folds({ count }: { count: number }) {
         ))}
       </g>
     </>
-  );
+  )
 }
 
 const orbs = [
@@ -103,10 +103,10 @@ const orbs = [
   [379, 194, 64],
   [24, 46, 32],
   [219, 182, 45],
-];
+]
 
 function Orbs({ count }: { count: number }) {
-  const id = useId();
+  const id = useId()
   return (
     <>
       <defs>
@@ -129,11 +129,11 @@ function Orbs({ count }: { count: number }) {
         </g>
       ))}
     </>
-  );
+  )
 }
 
 function Flutes({ count }: { count: number }) {
-  const id = useId();
+  const id = useId()
   return (
     <>
       <defs>
@@ -146,8 +146,8 @@ function Flutes({ count }: { count: number }) {
       </defs>
       <g transform="rotate(-24 230 100)">
         {series(count).map((i) => {
-          const t = (i + 0.5) / count;
-          const length = 36 + 276 * Math.sin(t * Math.PI);
+          const t = (i + 0.5) / count
+          const length = 36 + 276 * Math.sin(t * Math.PI)
           return (
             <rect
               key={i}
@@ -158,11 +158,11 @@ function Flutes({ count }: { count: number }) {
               fill={`url(#${id})`}
               rx={230 / count}
             />
-          );
+          )
         })}
       </g>
     </>
-  );
+  )
 }
 
 const prints = [
@@ -170,12 +170,12 @@ const prints = [
   { title: "Folds", sizes: [2, 4, 6], Drawing: Folds },
   { title: "Orbs", sizes: [1, 3, orbs.length], Drawing: Orbs },
   { title: "Flutes", sizes: [8, 16, 32], Drawing: Flutes },
-];
+]
 
 function Print({ title, sizes, Drawing }: (typeof prints)[number]) {
-  const [count, setCount] = useState(sizes[1]);
-  const [mirror, setMirror] = useState(false);
-  const [invert, setInvert] = useState(false);
+  const [count, setCount] = useState(sizes[1])
+  const [mirror, setMirror] = useState(false)
+  const [invert, setInvert] = useState(false)
   return (
     <Card>
       <CardHeader>
@@ -211,9 +211,9 @@ function Print({ title, sizes, Drawing }: (typeof prints)[number]) {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => {
-                  setMirror(false);
-                  setInvert(false);
-                  setCount(sizes[1]);
+                  setMirror(false)
+                  setInvert(false)
+                  setCount(sizes[1])
                 }}
               >
                 <RotateCcw /> Reset
@@ -248,7 +248,7 @@ function Print({ title, sizes, Drawing }: (typeof prints)[number]) {
         </div>
       </CardContent>
     </Card>
-  );
+  )
 }
 
 const periods = [
@@ -267,7 +267,7 @@ const periods = [
     total: "5,107",
     heights: [37, 58, 70, 46, 40, 60, 48, 60, 93, 78, 70, 52, 44, 71, 91, 77],
   },
-];
+]
 
 function Summary({ period }: { period: (typeof periods)[number] }) {
   return (
@@ -282,19 +282,19 @@ function Summary({ period }: { period: (typeof periods)[number] }) {
         ))}
       </div>
     </div>
-  );
+  )
 }
 
 function PeriodExample({
   kind,
   shared,
 }: {
-  kind: "ButtonGroup" | "ToggleGroup" | "Tabs";
-  shared: boolean;
+  kind: "ButtonGroup" | "ToggleGroup" | "Tabs"
+  shared: boolean
 }) {
-  const [value, setValue] = useState("7d");
-  const selected = periods.find((p) => p.label === value) ?? periods[0];
-  const label = kind + " period";
+  const [value, setValue] = useState("7d")
+  const selected = periods.find((p) => p.label === value) ?? periods[0]
+  const label = kind + " period"
   const choice =
     kind === "ButtonGroup" ? (
       <ButtonGroup aria-label={label} data-tm-segmented={shared}>
@@ -317,7 +317,7 @@ function PeriodExample({
         size="sm"
         value={[value]}
         onValueChange={([next]) => {
-          if (next) setValue(next);
+          if (next) setValue(next)
         }}
       >
         {periods.map(({ label }) => (
@@ -334,7 +334,7 @@ function PeriodExample({
           </TabsTrigger>
         ))}
       </TabsList>
-    );
+    )
 
   const card = (
     <Card>
@@ -356,18 +356,18 @@ function PeriodExample({
         )}
       </CardContent>
     </Card>
-  );
+  )
   return kind === "Tabs" ? (
     <Tabs value={value} onValueChange={setValue}>
       {card}
     </Tabs>
   ) : (
     card
-  );
+  )
 }
 
 function SegmentedExamples() {
-  const [shared, setShared] = useState(true);
+  const [shared, setShared] = useState(true)
   return (
     <section className="segment-examples" aria-label="Segmented controls">
       <header>
@@ -383,17 +383,17 @@ function SegmentedExamples() {
         ))}
       </div>
     </section>
-  );
+  )
 }
 
 const positions = [
   { value: "start", label: "Top left", Icon: ArrowUpLeft },
   { value: "center", label: "Center", Icon: Focus },
   { value: "end", label: "Bottom right", Icon: ArrowDownRight },
-];
+]
 
 export function Motifs() {
-  const [position, setPosition] = useState("end");
+  const [position, setPosition] = useState("end")
   return (
     <main className="motifs" data-position={position}>
       <h1 className="sr-only">Motifs and segmented controls</h1>
@@ -407,7 +407,7 @@ export function Motifs() {
           size="sm"
           value={[position]}
           onValueChange={([next]) => {
-            if (next) setPosition(next);
+            if (next) setPosition(next)
           }}
         >
           {positions.map(({ value, label, Icon }) => (
@@ -426,5 +426,5 @@ export function Motifs() {
         <Print key={print.title} {...print} />
       ))}
     </main>
-  );
+  )
 }

@@ -28,8 +28,8 @@ import {
   Sparkles,
   Type,
   type LucideIcon,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
 import {
   Select,
   SelectContent,
@@ -38,7 +38,7 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@/components/ui/select"
 
 export const labPages = [
   "Overview",
@@ -47,9 +47,9 @@ export const labPages = [
   "Colors",
   "Motifs",
   "Overrides",
-];
+]
 
-type Screen = { value: string; label: string; icon: LucideIcon };
+type Screen = { value: string; label: string; icon: LucideIcon }
 
 const groups = [
   {
@@ -127,21 +127,21 @@ const groups = [
       { value: "Application", label: "Application", icon: Blocks },
     ],
   },
-] satisfies { title: string; items: Screen[] }[];
+] satisfies { title: string; items: Screen[] }[]
 
-const examples = groups.flatMap((group) => group.items);
-export const pages = [...labPages, ...examples.map((t) => t.value)];
+const examples = groups.flatMap((group) => group.items)
+export const pages = [...labPages, ...examples.map((t) => t.value)]
 
 export function DemoNavigation({
   page,
   navigate,
 }: {
-  page: string;
-  navigate: (page: string) => void;
+  page: string
+  navigate: (page: string) => void
 }) {
-  const index = examples.findIndex((x) => x.value === page);
-  const selected = examples[index];
-  const Glyph = selected?.icon ?? Boxes;
+  const index = examples.findIndex((x) => x.value === page)
+  const selected = examples[index]
+  const Glyph = selected?.icon ?? Boxes
 
   return (
     <div className="nav-pages">
@@ -164,7 +164,7 @@ export function DemoNavigation({
         items={examples}
         value={selected?.value ?? null}
         onValueChange={(next) => {
-          if (next) navigate(next);
+          if (next) navigate(next)
         }}
       >
         <SelectTrigger
@@ -205,7 +205,7 @@ export function DemoNavigation({
             title="Previous example"
             onClick={() =>
               navigate(
-                examples[(index + examples.length - 1) % examples.length].value,
+                examples[(index + examples.length - 1) % examples.length].value
               )
             }
           >
@@ -228,5 +228,5 @@ export function DemoNavigation({
         </div>
       )}
     </div>
-  );
+  )
 }

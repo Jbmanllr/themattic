@@ -1,8 +1,8 @@
-import { shared, fadedAction } from "./directions.mjs";
-import { control, gx, gy, px, py, times } from "./spacing.mjs";
+import { shared, fadedAction } from "./directions.mjs"
+import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
-const grid = (n) => times("var(--spacing)", n);
-const inset = (n) => times(py, n) + " " + times(px, n);
+const grid = (n) => times("var(--spacing)", n)
+const inset = (n) => times(py, n) + " " + times(px, n)
 
 function palette(t) {
   return {
@@ -22,7 +22,7 @@ function palette(t) {
     "tm-field-hover-border": t.primary,
     "tm-tooltip-fill": t.popover,
     "tm-tooltip-foreground": t.foreground,
-  };
+  }
 }
 
 // Let light collect along the curved lips of the four overlapping petals.
@@ -34,7 +34,7 @@ function petals(rose, apricot, plum, pearl) {
     `radial-gradient(ellipse 60% 66% at -17% 111%, ${plum} 48%, ${rose} 79%, ${apricot} 96%, ${pearl} 99.7%, ${plum} 100%, transparent 112%)`,
     `radial-gradient(ellipse 79% 62% at 16% 131%, ${rose} 58%, ${plum} 81%, ${apricot} 96%, ${pearl} 99.6%, ${rose} 100%, transparent 116%)`,
     `linear-gradient(133deg, ${apricot}, transparent 44%, ${plum} 85%, ${rose} 113%)`,
-  ].join(", ");
+  ].join(", ")
 }
 
 // The shorter folds sit behind the date choices, away from the card title.
@@ -43,7 +43,7 @@ function bloom(rose, plum, pearl) {
     `radial-gradient(ellipse 39% 92% at 101% -20%, ${rose}, ${pearl} 99%, ${plum} 100%, transparent 132%)`,
     `radial-gradient(ellipse 76% 67% at 106% -9%, ${plum} 33%, ${rose} 79%, ${pearl} 99%, ${rose} 100%, transparent 130%)`,
     `radial-gradient(ellipse 73% 48% at 92% -14%, ${rose} 67%, ${pearl} 99%, ${plum} 100%, transparent 121%)`,
-  ].join(", ");
+  ].join(", ")
 }
 
 const Glass = {
@@ -174,13 +174,13 @@ const Glass = {
       "rgb(255 110 158 / 29%)",
       "rgb(255 181 111 / 33%)",
       "rgb(154 88 184 / 29%)",
-      "rgb(255 255 253 / 88%)",
+      "rgb(255 255 253 / 88%)"
     ),
     ...fadedAction,
     "tm-action-image": bloom(
       "rgb(238 89 141 / 22%)",
       "rgb(155 77 178 / 26%)",
-      "rgb(255 255 255 / 90%)",
+      "rgb(255 255 255 / 90%)"
     ),
     "tm-surface-blur": "22px",
     "tm-surface-filter": "blur(var(--tm-surface-blur, 13px)) saturate(145%)",
@@ -317,12 +317,12 @@ const Glass = {
       "rgb(236 43 119 / 18%)",
       "rgb(255 140 99 / 13%)",
       "rgb(134 74 195 / 25%)",
-      "rgb(255 192 207 / 17%)",
+      "rgb(255 192 207 / 17%)"
     ),
     "tm-action-image": bloom(
       "rgb(233 76 137 / 26%)",
       "rgb(167 111 236 / 24%)",
-      "rgb(255 211 200 / 37%)",
+      "rgb(255 211 200 / 37%)"
     ),
     "tm-surface-border": "rgb(251 198 235 / 27%)",
     "tm-surface-image":
@@ -378,6 +378,6 @@ const Glass = {
     "tm-segment-shadow":
       "inset 0px 0px 0px 1px rgb(255 206 217 / 28%), 0px 2px 7px -2px rgb(16 2 11 / 59%)",
   },
-};
+}
 
-export default { Glass };
+export default { Glass }

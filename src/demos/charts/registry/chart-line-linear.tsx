@@ -65,7 +65,8 @@ export function ChartLineLinear() {
               cursor={false}
               content={<ChartTooltipContent hideLabel />}
             />
-            <Line isAnimationActive={false}
+            <Line
+              isAnimationActive={false}
               dataKey="desktop"
               type="linear"
               stroke="var(--color-desktop)"

@@ -1,26 +1,27 @@
-import { useState } from "react";
-import { Download } from "lucide-react";
-import { cn } from "cn";
-import { buttonVariants } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Picker } from "./Picker";
-import { css, type Theme } from "./editor";
+import { useState } from "react"
+import { Download } from "lucide-react"
+import { cn } from "cn"
+import { buttonVariants } from "@/components/ui/button"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import { Picker } from "./Picker"
+import { css, type Theme } from "./editor"
 import {
   dtcg,
   fitSrgb,
+  flatten,
   checks,
   roles,
   clipped,
   matrix,
   zones,
   surfaces,
+  type Plans,
   type Surface,
-} from "./chroma";
-import { flatten, type Plans } from "./colorTheme";
+} from "@themattic/theme"
 
 function FileLink({ file, data }: { file: string; data: string }) {
-  const mime = file.endsWith(".json") ? "application/json" : "text/css";
+  const mime = file.endsWith(".json") ? "application/json" : "text/css"
   return (
     <a
       className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
@@ -30,7 +31,7 @@ function FileLink({ file, data }: { file: string; data: string }) {
       <Download data-icon="inline-start" />
       {file}
     </a>
-  );
+  )
 }
 export function ColorFiles({
   theme,
@@ -39,15 +40,15 @@ export function ColorFiles({
   project,
   overrides,
 }: {
-  theme: Theme;
-  plans: Plans | null;
-  selected: Surface;
-  project: string;
-  overrides: boolean;
+  theme: Theme
+  plans: Plans | null
+  selected: Surface
+  project: string
+  overrides: boolean
 }) {
-  const [zone, setZone] = useState(selected);
-  const [reduce, setReduce] = useState(false);
-  const modes = ["light", "dark"] as const;
+  const [zone, setZone] = useState(selected)
+  const [reduce, setReduce] = useState(false)
+  const modes = ["light", "dark"] as const
   return (
     <div className="theme-files">
       <div>
@@ -71,8 +72,8 @@ export function ColorFiles({
               items={zones.map((value) => ({ value, label: surfaces[value] }))}
               value={zone}
               onChange={(v) => {
-                const z = zones.find((x) => x === v);
-                if (z) setZone(z);
+                const z = zones.find((x) => x === v)
+                if (z) setZone(z)
               }}
             />
           )}
@@ -99,15 +100,15 @@ export function ColorFiles({
             </Label>
             <div>
               {modes.map((m) => {
-                const values = Object.values(matrix(plans[m], m));
+                const values = Object.values(matrix(plans[m], m))
                 const audit = values.flatMap((row) => {
                   if (reduce)
-                    for (const role of roles) row[role] = fitSrgb(row[role]);
-                  return checks(row);
-                });
+                    for (const role of roles) row[role] = fitSrgb(row[role])
+                  return checks(row)
+                })
                 const count = Object.values(matrix(plans[m], m))
                   .flatMap((row) => Object.values(row))
-                  .filter(clipped).length;
+                  .filter(clipped).length
                 return (
                   <div key={m}>
                     <FileLink
@@ -126,7 +127,7 @@ export function ColorFiles({
                       unknown
                     </small>
                   </div>
-                );
+                )
               })}
             </div>
           </>
@@ -137,5 +138,5 @@ export function ColorFiles({
         )}
       </div>
     </div>
-  );
+  )
 }

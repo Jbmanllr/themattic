@@ -1,9 +1,9 @@
-import { arc, bars, dots, glass, gradientBars } from "../src/finishes.ts";
-import { control, gx, gy, px, py, times } from "./spacing.mjs";
+import { arc, bars, dots, glass, gradientBars } from "@themattic/theme"
+import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
-const grid = (n) => times("var(--spacing)", n);
-const inset = (n) => times(py, n) + " " + times(px, n);
-const flat = "0 0 #0000";
+const grid = (n) => times("var(--spacing)", n)
+const inset = (n) => times(py, n) + " " + times(px, n)
+const flat = "0 0 #0000"
 
 // The palette engine needs literal colors for every role. Keep ink and accent
 // consistent on surfaces that share the same polarity as the page.
@@ -26,13 +26,13 @@ function palette(tokens) {
     "tm-dialog-fill": tokens.card,
     "tm-tooltip-fill": tokens.foreground,
     "tm-tooltip-foreground": tokens.card,
-  };
+  }
 }
 
 export const fadedAction = {
   "tm-action-height": "clamp(82px, 33cqi, 145px)",
   "tm-action-mask-image": "linear-gradient(black 30%, transparent 84%)",
-};
+}
 
 export const shared = {
   spacing: "0.25rem",
@@ -109,7 +109,7 @@ export const shared = {
   "tm-button-focus-offset": "2px",
   "tm-input-focus-offset": "2px",
   "tm-select-focus-offset": "2px",
-};
+}
 
 const planar = {
   "font-sans": '"Source Sans 3 Variable", "Segoe UI", sans-serif',
@@ -139,7 +139,7 @@ const planar = {
   "tm-tab-shadow": flat,
   "tm-overlay-blur": "0px",
   "tm-button-press": "none",
-};
+}
 
 const Écrin = {
   style: "Art Deco",
@@ -258,7 +258,7 @@ const Écrin = {
     "tm-field-fill": "#141818",
     "tm-overlay-fill": "rgb(3 5 7 / 62%)",
   }),
-};
+}
 
 const Prisme = {
   style: "Optical glass",
@@ -504,7 +504,7 @@ const Prisme = {
     "tm-segment-shadow":
       "inset 0px 1px 1px 0px rgb(150 239 255 / 38%), inset 0px 0px 0px 1px rgb(151 217 255 / 24%), 0px 1px 3px 0px rgb(0 4 24 / 23%), 0px 4px 12px 0px rgb(0 4 24 / 41%)",
   },
-};
+}
 
 // Inversion stays reserved for persistent choices. Neutral steps distinguish
 // transient hover and highlighted rows without borrowing a colored accent.
@@ -537,7 +537,7 @@ function monochrome({ paper, ink, hover, pressed, highlight, veil }) {
     "tm-field-fill": paper,
     "tm-overlay-fill": veil,
     "tm-button-secondary-pressed-hover": pressed,
-  });
+  })
 }
 
 const Bitmap = {
@@ -624,6 +624,6 @@ const Bitmap = {
     highlight: "#474747",
     veil: "rgb(24 24 24 / 64%)",
   }),
-};
+}
 
-export default { Écrin, Prisme, Bitmap };
+export default { Écrin, Prisme, Bitmap }

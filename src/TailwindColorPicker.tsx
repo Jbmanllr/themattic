@@ -1,33 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, LayoutGrid, List, Search, X } from "lucide-react";
-import { cn } from "cn";
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Check, LayoutGrid, List, Search, X } from "lucide-react"
+import { cn } from "cn"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover";
+} from "@/components/ui/popover"
 import {
   findTailwindMatch,
   tailwindFamilies,
   type TailwindSwatch,
-} from "./tailwindColors";
-import "./tailwind-color-picker.css";
+} from "./tailwindColors"
+import "./tailwind-color-picker.css"
 
-type PaletteView = "list" | "grid";
+type PaletteView = "list" | "grid"
 
-const VIEW_STORAGE_KEY = "tm-tw-palette-view";
+const VIEW_STORAGE_KEY = "tm-tw-palette-view"
 
 function loadView(): PaletteView {
   try {
-    return localStorage.getItem(VIEW_STORAGE_KEY) === "grid" ? "grid" : "list";
+    return localStorage.getItem(VIEW_STORAGE_KEY) === "grid" ? "grid" : "list"
   } catch {
-    return "list";
+    return "list"
   }
 }
 
 function saveView(next: PaletteView) {
   try {
-    localStorage.setItem(VIEW_STORAGE_KEY, next);
+    localStorage.setItem(VIEW_STORAGE_KEY, next)
   } catch {
     /* Storage is optional. */
   }
@@ -43,7 +43,7 @@ function TailwindMark({ className }: { className?: string }) {
     >
       <path d="M12.001 4.8c-3.2 0-5.2 1.6-6 4.8 1.2-1.6 2.6-2.2 4.2-1.8.913.228 1.565.89 2.288 1.624C13.666 10.618 15.027 12 18.001 12c3.2 0 5.2-1.6 6-4.8-1.2 1.6-2.6 2.2-4.2 1.8-.913-.228-1.565-.89-2.288-1.624C16.337 6.182 14.976 4.8 12.001 4.8zm-6 7.2c-3.2 0-5.2 1.6-6 4.8 1.2-1.6 2.6-2.2 4.2-1.8.913.228 1.565.89 2.288 1.624 1.177 1.194 2.538 2.576 5.512 2.576 3.2 0 5.2-1.6 6-4.8-1.2 1.6-2.6 2.2-4.2 1.8-.913-.228-1.565-.89-2.288-1.624C10.337 13.382 8.976 12 6.001 12z" />
     </svg>
-  );
+  )
 }
 
 export function TailwindColorPicker({
@@ -52,71 +52,72 @@ export function TailwindColorPicker({
   onSelect,
   className,
 }: {
-  label?: string;
-  value?: string;
-  onSelect: (swatch: TailwindSwatch) => void;
-  className?: string;
+  label?: string
+  value?: string
+  onSelect: (swatch: TailwindSwatch) => void
+  className?: string
 }) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [view, setView] = useState<PaletteView>(loadView);
-  const [hovered, setHovered] = useState<TailwindSwatch | null>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const [view, setView] = useState<PaletteView>(loadView)
+  const [hovered, setHovered] = useState<TailwindSwatch | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
 
-  const active = useMemo(() => findTailwindMatch(value), [value]);
+  const active = useMemo(() => findTailwindMatch(value), [value])
 
   useEffect(() => {
-    if (!open) return;
-    setView(loadView());
-    setHovered(null);
+    if (!open) return
     const id = requestAnimationFrame(() => {
-      searchRef.current?.focus();
-    });
-    return () => cancelAnimationFrame(id);
-  }, [open]);
+      searchRef.current?.focus()
+    })
+    return () => cancelAnimationFrame(id)
+  }, [open])
 
-  const trimmed = query.trim().toLowerCase();
+  const trimmed = query.trim().toLowerCase()
   const filteredFamilies = useMemo(() => {
-    if (!trimmed) return tailwindFamilies;
-    const tokens = trimmed.split(/\s+/).filter(Boolean);
+    if (!trimmed) return tailwindFamilies
+    const tokens = trimmed.split(/\s+/).filter(Boolean)
     return tailwindFamilies
       .map((family) => ({
         ...family,
         swatches: family.swatches.filter((swatch) => {
-          const hay = `${swatch.name} ${swatch.family.toLowerCase()} ${swatch.hex}`;
-          return tokens.every((part) => hay.includes(part));
+          const hay = `${swatch.name} ${swatch.family.toLowerCase()} ${swatch.hex}`
+          return tokens.every((part) => hay.includes(part))
         }),
       }))
-      .filter((family) => family.swatches.length > 0);
-  }, [trimmed]);
+      .filter((family) => family.swatches.length > 0)
+  }, [trimmed])
 
-  const firstMatch = filteredFamilies[0]?.swatches[0];
-  const preview = hovered ?? active ?? firstMatch ?? null;
+  const firstMatch = filteredFamilies[0]?.swatches[0]
+  const preview = hovered ?? active ?? firstMatch ?? null
 
   function choose(swatch: TailwindSwatch) {
-    onSelect(swatch);
-    setOpen(false);
-    setQuery("");
-    setHovered(null);
+    onSelect(swatch)
+    setOpen(false)
+    setQuery("")
+    setHovered(null)
   }
 
   function changeView(next: PaletteView) {
-    setView(next);
-    saveView(next);
+    setView(next)
+    saveView(next)
   }
 
   const triggerLabel = label
     ? `${label} Tailwind palette`
-    : "Tailwind v4 palette";
+    : "Tailwind v4 palette"
 
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
-          setQuery("");
-          setHovered(null);
+        setOpen(next)
+        if (next) {
+          setView(loadView())
+          setHovered(null)
+        } else {
+          setQuery("")
+          setHovered(null)
         }
       }}
     >
@@ -127,7 +128,7 @@ export function TailwindColorPicker({
             className={cn(
               "tw-palette-trigger",
               active && "is-matched",
-              className,
+              className
             )}
             aria-label={triggerLabel}
             title={
@@ -151,7 +152,11 @@ export function TailwindColorPicker({
             <TailwindMark className="tw-mark tw-mark-brand" />
             Tailwind v4
           </span>
-          <div className="tw-palette-views" role="group" aria-label="Palette view">
+          <div
+            className="tw-palette-views"
+            role="group"
+            aria-label="Palette view"
+          >
             <button
               type="button"
               className={cn("tw-view-btn", view === "list" && "is-active")}
@@ -186,8 +191,8 @@ export function TailwindColorPicker({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && firstMatch) {
-                e.preventDefault();
-                choose(firstMatch);
+                e.preventDefault()
+                choose(firstMatch)
               }
             }}
           />
@@ -197,8 +202,8 @@ export function TailwindColorPicker({
               className="tw-search-clear"
               aria-label="Clear color search"
               onClick={() => {
-                setQuery("");
-                searchRef.current?.focus();
+                setQuery("")
+                searchRef.current?.focus()
               }}
             >
               <X />
@@ -208,21 +213,23 @@ export function TailwindColorPicker({
 
         <div className="tw-palette-body">
           {filteredFamilies.length === 0 ? (
-            <p className="tw-palette-empty">No Tailwind colors matching “{query}”.</p>
+            <p className="tw-palette-empty">
+              No Tailwind colors matching “{query}”.
+            </p>
           ) : view === "list" ? (
             filteredFamilies.map((family) => (
               <div className="tw-family" key={family.name}>
                 <div className="tw-family-label">{family.name}</div>
                 <div className="tw-list">
                   {family.swatches.map((swatch) => {
-                    const isSelected = active?.name === swatch.name;
+                    const isSelected = active?.name === swatch.name
                     return (
                       <button
                         type="button"
                         key={swatch.name}
                         className={cn(
                           "tw-list-item",
-                          isSelected && "is-selected",
+                          isSelected && "is-selected"
                         )}
                         aria-label={`${swatch.name} ${swatch.hex}`}
                         onClick={() => choose(swatch)}
@@ -237,10 +244,12 @@ export function TailwindColorPicker({
                         <span className="tw-name">{swatch.name}</span>
                         <span className="tw-meta">
                           <code>{swatch.hex}</code>
-                          {isSelected && <Check className="tw-check" aria-hidden="true" />}
+                          {isSelected && (
+                            <Check className="tw-check" aria-hidden="true" />
+                          )}
                         </span>
                       </button>
-                    );
+                    )
                   })}
                 </div>
               </div>
@@ -251,14 +260,14 @@ export function TailwindColorPicker({
                 <div className="tw-family-label">{family.name}</div>
                 <div className="tw-grid">
                   {family.swatches.map((swatch) => {
-                    const isSelected = active?.name === swatch.name;
+                    const isSelected = active?.name === swatch.name
                     return (
                       <button
                         type="button"
                         key={swatch.name}
                         className={cn(
                           "tw-grid-chip",
-                          isSelected && "is-selected",
+                          isSelected && "is-selected"
                         )}
                         style={{ backgroundColor: swatch.oklch }}
                         aria-label={`${swatch.name} ${swatch.hex}`}
@@ -267,7 +276,7 @@ export function TailwindColorPicker({
                         onMouseEnter={() => setHovered(swatch)}
                         onFocus={() => setHovered(swatch)}
                       />
-                    );
+                    )
                   })}
                 </div>
               </div>
@@ -288,5 +297,5 @@ export function TailwindColorPicker({
         )}
       </PopoverContent>
     </Popover>
-  );
+  )
 }

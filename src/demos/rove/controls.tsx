@@ -1,25 +1,25 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode } from "react"
 import {
   useController,
   type Control,
   type FieldValues,
   type Path,
-} from "react-hook-form";
-import { Field, FieldLabel, FieldError } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+} from "react-hook-form"
+import { Field, FieldLabel, FieldError } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from "@/components/ui/dialog";
-import { Empty, EmptyTitle } from "@/components/ui/empty";
-import type { Rove } from "./model";
-import type { RovePage } from "../../demoRoutes";
+} from "@/components/ui/dialog"
+import { Empty, EmptyTitle } from "@/components/ui/empty"
+import type { Rove } from "./model"
+import type { RovePage } from "../../demoRoutes"
 
-export type ScreenProps = { s: Rove; page: RovePage; detail: string };
+export type ScreenProps = { s: Rove; page: RovePage; detail: string }
 export function TextField<T extends FieldValues>({
   control,
   name,
@@ -27,15 +27,15 @@ export function TextField<T extends FieldValues>({
   multi = false,
   placeholder,
 }: {
-  control: Control<T>;
-  name: Path<T>;
-  label: string;
-  multi?: boolean;
-  placeholder?: string;
+  control: Control<T>
+  name: Path<T>
+  label: string
+  multi?: boolean
+  placeholder?: string
 }) {
-  const id = useId();
-  const { field, fieldState } = useController({ control, name });
-  const Component = multi ? Textarea : Input;
+  const id = useId()
+  const { field, fieldState } = useController({ control, name })
+  const Component = multi ? Textarea : Input
   return (
     <Field data-invalid={fieldState.invalid}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -48,7 +48,7 @@ export function TextField<T extends FieldValues>({
       />
       <FieldError id={id + "-error"} errors={[fieldState.error]} />
     </Field>
-  );
+  )
 }
 export function Modal({
   title,
@@ -56,16 +56,16 @@ export function Modal({
   close,
   children,
 }: {
-  title: string;
-  description: string;
-  close: () => void;
-  children: ReactNode;
+  title: string
+  description: string
+  close: () => void
+  children: ReactNode
 }) {
   return (
     <Dialog
       open
       onOpenChange={(v) => {
-        if (!v) close();
+        if (!v) close()
       }}
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
@@ -76,12 +76,12 @@ export function Modal({
         {children}
       </DialogContent>
     </Dialog>
-  );
+  )
 }
 export function Nothing({ children }: { children: ReactNode }) {
   return (
     <Empty>
       <EmptyTitle>{children}</EmptyTitle>
     </Empty>
-  );
+  )
 }

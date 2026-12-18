@@ -1,19 +1,19 @@
-import { shared, fadedAction } from "./directions.mjs";
-import { control, gx, gy, px, py, times } from "./spacing.mjs";
+import { shared, fadedAction } from "./directions.mjs"
+import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
-const grid = (units) => times("var(--spacing)", units);
-const inset = (units) => times(py, units) + " " + times(px, units);
+const grid = (units) => times("var(--spacing)", units)
+const inset = (units) => times(py, units) + " " + times(px, units)
 
 // The same upper-left light illuminates every moulded edge. Inside the wells
 // the lower-right wall catches the light. Keep all layers editable in Studio.
 function depth(dark) {
-  const key = dark ? "151 198 248" : "255 255 255";
-  const shade = dark ? "3 11 24" : "96 125 164";
-  const edge = dark ? 24 : 92;
-  const shine = dark ? 11 : 88;
-  const cast = dark ? 71 : 44;
-  const light = (alpha) => `rgb(${key} / ${alpha}%)`;
-  const shadow = (alpha) => `rgb(${shade} / ${alpha}%)`;
+  const key = dark ? "151 198 248" : "255 255 255"
+  const shade = dark ? "3 11 24" : "96 125 164"
+  const edge = dark ? 24 : 92
+  const shine = dark ? 11 : 88
+  const cast = dark ? 71 : 44
+  const light = (alpha) => `rgb(${key} / ${alpha}%)`
+  const shadow = (alpha) => `rgb(${shade} / ${alpha}%)`
   const raised = (x, y, blur, spread) =>
     [
       `inset 1px 1px 1px 0px ${light(edge)}`,
@@ -21,22 +21,22 @@ function depth(dark) {
       `1px 2px 3px -1px ${shadow(dark ? 36 : 16)}`,
       `-${x}px -${y}px ${blur}px ${spread}px ${light(shine)}`,
       `${x}px ${y}px ${blur}px ${spread}px ${shadow(cast)}`,
-    ].join(", ");
+    ].join(", ")
   const well = (offset, blur, reflection = shine) =>
     [
       `inset ${offset}px ${offset}px ${blur}px 0px ${shadow(cast)}`,
       `inset -${offset}px -${offset}px ${blur}px 0px ${light(reflection)}`,
       `1px 1px 1px 0px ${light(edge)}`,
-    ].join(", ");
-  const surface = `linear-gradient(137deg, ${light(dark ? 7 : 20)}, transparent 52%, ${shadow(7)})`;
-  const secondary = `linear-gradient(150deg, ${light(dark ? 16 : 65)}, transparent 62%, ${shadow(9)})`;
-  const field = `linear-gradient(170deg, ${shadow(8)}, transparent 45%, ${light(dark ? 5 : 24)})`;
-  const select = `linear-gradient(180deg, ${light(dark ? 12 : 58)}, transparent 78%, ${shadow(10)})`;
-  const thumb = `radial-gradient(circle at 31% 24%, ${light(dark ? 32 : 96)}, transparent 46%, ${shadow(26)} 90%)`;
+    ].join(", ")
+  const surface = `linear-gradient(137deg, ${light(dark ? 7 : 20)}, transparent 52%, ${shadow(7)})`
+  const secondary = `linear-gradient(150deg, ${light(dark ? 16 : 65)}, transparent 62%, ${shadow(9)})`
+  const field = `linear-gradient(170deg, ${shadow(8)}, transparent 45%, ${light(dark ? 5 : 24)})`
+  const select = `linear-gradient(180deg, ${light(dark ? 12 : 58)}, transparent 78%, ${shadow(10)})`
+  const thumb = `radial-gradient(circle at 31% 24%, ${light(dark ? 32 : 96)}, transparent 46%, ${shadow(26)} 90%)`
   const grooves = [9, 25, 41, 57, 73, 89].map(
     (r) =>
-      `transparent ${r - 1}px, ${shadow(15)} ${r}px, ${light(dark ? 13 : 70)} ${r + 1}px, transparent ${r + 2}px`,
-  );
+      `transparent ${r - 1}px, ${shadow(15)} ${r}px, ${light(dark ? 13 : 70)} ${r + 1}px, transparent ${r + 2}px`
+  )
   return {
     "tm-surface-shadow": raised(8, 9, 19, -2),
     "tm-dialog-shadow": raised(13, 17, 32, -6),
@@ -92,7 +92,7 @@ function depth(dark) {
     "tm-selected-tab-image": `linear-gradient(180deg, ${light(dark ? 16 : 47)}, transparent 62%, ${shadow(7)})`,
     "tm-thumb-image": thumb,
     "tm-slider-thumb-image": `radial-gradient(circle, ${shadow(44)} 0 2px, ${light(edge)} 3px, transparent 4px), ${thumb}`,
-  };
+  }
 }
 
 function porcelain(colors) {
@@ -114,13 +114,13 @@ function porcelain(colors) {
     "tm-tooltip-fill": colors.foreground,
     "tm-tooltip-foreground": colors.card,
     "tm-dialog-fill": colors.card,
-  };
+  }
 }
 
 const primary =
-  "linear-gradient(162deg, rgb(255 183 92 / 17%), transparent 47%, rgb(133 28 2 / 16%)), linear-gradient(180deg, rgb(255 67 13 / 24%), transparent)";
+  "linear-gradient(162deg, rgb(255 183 92 / 17%), transparent 47%, rgb(133 28 2 / 16%)), linear-gradient(180deg, rgb(255 67 13 / 24%), transparent)"
 const range =
-  "linear-gradient(180deg, rgb(255 227 161 / 40%), transparent 40%, rgb(130 22 2 / 29%))";
+  "linear-gradient(180deg, rgb(255 227 161 / 40%), transparent 40%, rgb(130 22 2 / 29%))"
 
 const Relief = {
   style: "Neumorphism",
@@ -301,6 +301,6 @@ const Relief = {
     }),
     ...depth(true),
   },
-};
+}
 
-export default { Relief };
+export default { Relief }

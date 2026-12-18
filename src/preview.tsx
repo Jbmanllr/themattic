@@ -1,32 +1,32 @@
-import { rovePages } from "./demoRoutes";
-import { createRoot } from "react-dom/client";
-import { lazy, Suspense } from "react";
-import { Toaster } from "sonner";
-import "./base.css";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { Overview } from "./Overview";
-import { Overrides } from "./Overrides";
+import { rovePages } from "./demoRoutes"
+import { createRoot } from "react-dom/client"
+import { lazy, Suspense } from "react"
+import { Toaster } from "sonner"
+import "./base.css"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { Overview } from "./Overview"
+import { Overrides } from "./Overrides"
 const Primitives = lazy(() =>
-  import("./primitives/Primitives").then((m) => ({ default: m.Primitives })),
-);
+  import("./primitives/Primitives").then((m) => ({ default: m.Primitives }))
+)
 function shopPage(name: "Catalog" | "Product" | "FAQ") {
   return lazy(async () => {
     const Page =
       name === "FAQ"
         ? (await import("./demos/help")).default
-        : (await import("./demos/shop"))[name];
+        : (await import("./demos/shop"))[name]
     return {
       default: () => (
         <Page
           onNavigate={(screen: "Catalog" | "Product" | "FAQ") => {
-            if (window.parent === window) location.search = screen;
+            if (window.parent === window) location.search = screen
             else
-              window.parent.postMessage({ shopPage: screen }, location.origin);
+              window.parent.postMessage({ shopPage: screen }, location.origin)
           }}
         />
       ),
-    };
-  });
+    }
+  })
 }
 const views: Record<string, React.ComponentType> = {
   Overview,
@@ -56,16 +56,16 @@ const views: Record<string, React.ComponentType> = {
   Mail: lazy(() => import("./demos/mail")),
   Application: lazy(() => import("./demos/application")),
   Marketing: lazy(() => import("./demos/marketing")),
-};
-const [name, detail] = location.search.slice(1).split("/");
-const rove = rovePages.find((p) => p === name);
-const Rove = lazy(() => import("./demos/rove"));
-const Charts = lazy(() => import("./demos/charts"));
+}
+const [name, detail] = location.search.slice(1).split("/")
+const rove = rovePages.find((p) => p === name)
+const Rove = lazy(() => import("./demos/rove"))
+const Charts = lazy(() => import("./demos/charts"))
 const Page = rove
   ? () => <Rove page={rove} detail={detail} />
   : name === "Charts"
     ? () => <Charts initialCategory={detail} />
-    : (views[name] ?? Overview);
+    : (views[name] ?? Overview)
 if (location.search !== "?Colors")
   createRoot(document.getElementById("root")!).render(
     <TooltipProvider>
@@ -75,5 +75,5 @@ if (location.search !== "?Colors")
         </Suspense>
       </div>
       <Toaster />
-    </TooltipProvider>,
-  );
+    </TooltipProvider>
+  )

@@ -1,27 +1,27 @@
-import { shared, fadedAction } from "./directions.mjs";
-import { control, gx, gy, px, py, times } from "./spacing.mjs";
+import { shared, fadedAction } from "./directions.mjs"
+import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
-const grid = (steps) => times("var(--spacing)", steps);
-const inset = (steps) => times(py, steps) + " " + times(px, steps);
+const grid = (steps) => times("var(--spacing)", steps)
+const inset = (steps) => times(py, steps) + " " + times(px, steps)
 
-const layers = (...images) => images.join(", ");
+const layers = (...images) => images.join(", ")
 
 // Keep the brightest reflections outside the label. A tilt moves them
 // across opposite edges, a press reverses the curve of the lens.
 const glint = (x) =>
-  `radial-gradient(ellipse 38% 16% at ${x}% 2%, white, rgb(225 253 255 / 58%) 33%, transparent)`;
+  `radial-gradient(ellipse 38% 16% at ${x}% 2%, white, rgb(225 253 255 / 58%) 33%, transparent)`
 const caustic = (x) =>
-  `radial-gradient(ellipse 54% 29% at ${x}% 113%, transparent 36%, rgb(102 255 251 / 78%) 49%, rgb(30 217 255 / 37%) 72%, transparent)`;
+  `radial-gradient(ellipse 54% 29% at ${x}% 113%, transparent 36%, rgb(102 255 251 / 78%) 49%, rgb(30 217 255 / 37%) 72%, transparent)`
 const dome =
-  "linear-gradient(177deg, rgb(142 232 255 / 26%), transparent 34%, rgb(0 42 143 / 10%) 68%, rgb(53 219 255 / 26%))";
+  "linear-gradient(177deg, rgb(142 232 255 / 26%), transparent 34%, rgb(0 42 143 / 10%) 68%, rgb(53 219 255 / 26%))"
 const well =
-  "linear-gradient(184deg, rgb(0 24 75 / 29%), transparent 45%, rgb(124 240 255 / 23%))";
+  "linear-gradient(184deg, rgb(0 24 75 / 29%), transparent 45%, rgb(124 240 255 / 23%))"
 
 function panels(dark) {
-  const light = dark ? "rgb(190 245 255 / 52%)" : "white";
-  const ripple = dark ? "rgb(107 236 255 / 16%)" : "rgb(255 255 255 / 75%)";
-  const water = dark ? "rgb(0 146 223 / 19%)" : "rgb(0 175 232 / 18%)";
-  const sun = dark ? "rgb(255 190 117 / 14%)" : "rgb(255 221 135 / 55%)";
+  const light = dark ? "rgb(190 245 255 / 52%)" : "white"
+  const ripple = dark ? "rgb(107 236 255 / 16%)" : "rgb(255 255 255 / 75%)"
+  const water = dark ? "rgb(0 146 223 / 19%)" : "rgb(0 175 232 / 18%)"
+  const sun = dark ? "rgb(255 190 117 / 14%)" : "rgb(255 221 135 / 55%)"
   return {
     "tm-surface-image": layers(
       `radial-gradient(ellipse 39% 8px at 27% 0%, ${light}, transparent)`,
@@ -29,99 +29,99 @@ function panels(dark) {
       `radial-gradient(ellipse 57% 42% at 106% 122%, transparent 55%, ${water} 64%, ${ripple} 66%, transparent 69%)`,
       dark
         ? "linear-gradient(146deg, rgb(135 226 255 / 10%), transparent 42%, rgb(9 226 244 / 5%))"
-        : "linear-gradient(146deg, rgb(255 255 255 / 45%), transparent 42%, rgb(84 223 255 / 8%))",
+        : "linear-gradient(146deg, rgb(255 255 255 / 45%), transparent 42%, rgb(84 223 255 / 8%))"
     ),
     "tm-dialog-image": layers(
       `radial-gradient(ellipse 41% 12px at 32% 0%, ${light}, transparent)`,
       `radial-gradient(ellipse 54% 75% at 110% -10%, ${sun} 35%, ${ripple} 59%, transparent 62%)`,
       `radial-gradient(ellipse 82% 50% at 19% 137%, ${water} 70%, ${ripple} 81%, transparent 83%)`,
-      `linear-gradient(152deg, ${water}, transparent 33%, transparent 74%, ${water})`,
+      `linear-gradient(152deg, ${water}, transparent 33%, transparent 74%, ${water})`
     ),
     "tm-dialog-opacity": dark ? "83%" : "76%",
     "tm-menu-image": layers(
       `radial-gradient(ellipse 60% 9px at 36% 0%, ${light}, transparent)`,
       `radial-gradient(ellipse 8px 52% at 100% 68%, ${ripple}, transparent)`,
-      `linear-gradient(165deg, ${water}, transparent 30%, transparent 78%, ${water})`,
+      `linear-gradient(165deg, ${water}, transparent 30%, transparent 78%, ${water})`
     ),
     "tm-menu-opacity": dark ? "88%" : "81%",
     ...fadedAction,
     "tm-action-image": layers(
       `radial-gradient(ellipse 98% 88% at 108% -9%, ${sun} 51%, ${ripple} 75%, transparent 76%)`,
       `radial-gradient(ellipse 89% 106% at 104% -8%, transparent 56%, ${water} 75%, ${light} 79%, transparent 80%)`,
-      `radial-gradient(ellipse 124% 96% at 115% 1%, transparent 44%, ${water} 70%, ${ripple} 73%, transparent 74%)`,
+      `radial-gradient(ellipse 124% 96% at 115% 1%, transparent 44%, ${water} 70%, ${ripple} 73%, transparent 74%)`
     ),
-  };
+  }
 }
 
 function controls(dark) {
-  const sheen = dark ? "rgb(142 232 255 / 18%)" : "rgb(255 255 255 / 84%)";
-  const edge = dark ? "rgb(109 248 255 / 28%)" : "rgb(49 193 255 / 32%)";
-  const hollow = dark ? "rgb(0 4 24 / 40%)" : "rgb(30 93 170 / 16%)";
-  const pearl = `linear-gradient(169deg, ${sheen}, transparent 51%, ${edge})`;
-  const pool = `linear-gradient(180deg, ${hollow}, transparent 41%, transparent 80%, ${sheen})`;
+  const sheen = dark ? "rgb(142 232 255 / 18%)" : "rgb(255 255 255 / 84%)"
+  const edge = dark ? "rgb(109 248 255 / 28%)" : "rgb(49 193 255 / 32%)"
+  const hollow = dark ? "rgb(0 4 24 / 40%)" : "rgb(30 93 170 / 16%)"
+  const pearl = `linear-gradient(169deg, ${sheen}, transparent 51%, ${edge})`
+  const pool = `linear-gradient(180deg, ${hollow}, transparent 41%, transparent 80%, ${sheen})`
   return {
     "tm-secondary-image": layers(glint(25), pearl),
     "tm-button-secondary-hover-image": layers(glint(58), caustic(27), pearl),
     "tm-button-secondary-pressed-image": layers(caustic(49), well),
     "tm-button-outline-image": layers(
       `radial-gradient(ellipse 61% 36% at 21% -9%, ${sheen}, transparent)`,
-      `radial-gradient(ellipse 42% 34% at 78% 109%, ${edge}, transparent)`,
+      `radial-gradient(ellipse 42% 34% at 78% 109%, ${edge}, transparent)`
     ),
     "tm-button-outline-hover-image": layers(
       glint(66),
-      `linear-gradient(145deg, ${edge}, transparent 41%, ${sheen})`,
+      `linear-gradient(145deg, ${edge}, transparent 41%, ${sheen})`
     ),
     "tm-button-outline-pressed-image": layers(
       `radial-gradient(ellipse 67% 24% at 38% 103%, ${sheen}, transparent)`,
-      pool,
+      pool
     ),
     "tm-button-outline-opacity": dark ? "60%" : "42%",
     "tm-field-image": layers(
       `radial-gradient(ellipse 53% 14% at 69% 100%, ${sheen}, transparent)`,
-      pool,
+      pool
     ),
     "tm-input-group-image": layers(
       `radial-gradient(ellipse 58px 130% at 0% 85%, ${edge}, transparent)`,
       `radial-gradient(ellipse 32% 20% at 88% 100%, ${sheen}, transparent)`,
-      pool,
+      pool
     ),
     "tm-textarea-image": layers(
       `radial-gradient(ellipse 41% 31px at 92% 114%, ${edge}, transparent)`,
-      `linear-gradient(180deg, ${hollow}, transparent 12px)`,
+      `linear-gradient(180deg, ${hollow}, transparent 12px)`
     ),
     "tm-textarea-opacity": dark ? "90%" : "82%",
     "tm-select-image": layers(
       glint(24),
       `radial-gradient(ellipse 42px 140% at 100% 80%, ${edge}, transparent)`,
-      pearl,
+      pearl
     ),
     "tm-native-select-image": layers(
       `radial-gradient(ellipse 36px 60% at 100% 95%, ${edge}, transparent)`,
-      `linear-gradient(176deg, ${sheen}, transparent 47%, ${hollow})`,
+      `linear-gradient(176deg, ${sheen}, transparent 47%, ${hollow})`
     ),
     "tm-selected-toggle-image": layers(
       `radial-gradient(ellipse 73% 43% at 37% -13%, ${sheen}, transparent)`,
       `radial-gradient(ellipse 102% 47% at 50% 120%, ${edge}, transparent)`,
-      dome,
+      dome
     ),
     "tm-selected-tab-image": layers(
       glint(53),
-      `linear-gradient(180deg, ${sheen}, transparent 24%, transparent 79%, ${edge})`,
+      `linear-gradient(180deg, ${sheen}, transparent 24%, transparent 79%, ${edge})`
     ),
-  };
+  }
 }
 
 function reflections(dark) {
-  const rim = dark ? "190 237 255 / 46%" : "255 255 255 / 98%";
-  const bounce = dark ? "68 216 255 / 25%" : "187 251 255 / 94%";
-  const sea = dark ? "0 2 19 / 48%" : "4 65 130 / 22%";
+  const rim = dark ? "190 237 255 / 46%" : "255 255 255 / 98%"
+  const bounce = dark ? "68 216 255 / 25%" : "187 251 255 / 94%"
+  const sea = dark ? "0 2 19 / 48%" : "4 65 130 / 22%"
   const glass = (lift, spread) =>
     [
       `inset 1px 1px 0px 0px rgb(${rim})`,
       `inset -1px -1px 1px 0px rgb(${bounce})`,
       `0px 1px 3px 0px rgb(${sea})`,
       `0px ${lift}px ${lift * 2}px -${spread}px rgb(${sea})`,
-    ].join(", ");
+    ].join(", ")
   return {
     "tm-surface-shadow": glass(20, 13),
     "tm-dialog-shadow": glass(32, 14),
@@ -143,7 +143,7 @@ function reflections(dark) {
     "tm-pressed-shadow": `inset 0px 2px 5px 0px rgb(${sea}), inset 0px -1px 1px 0px rgb(${bounce}), 0px 1px 2px 0px rgb(${sea})`,
     "tm-switch-shadow": `inset 0px 2px 4px 0px rgb(${sea}), 0px 1px 1px 0px rgb(${rim})`,
     "tm-thumb-shadow": `inset 1px 1px 1px 0px rgb(${rim}), inset -1px -2px 3px 0px rgb(${bounce}), 0px 2px 5px 0px rgb(0 25 62 / 44%)`,
-  };
+  }
 }
 
 function palette(colors) {
@@ -166,7 +166,7 @@ function palette(colors) {
     "tm-tooltip-fill": colors.popover,
     "tm-tooltip-foreground": colors.foreground,
     "tm-dialog-fill": colors.card,
-  };
+  }
 }
 
 const Liquid = {
@@ -273,11 +273,11 @@ const Liquid = {
     "tm-chart-image": layers(
       "radial-gradient(ellipse 60% 6px at 34% 1px, rgb(234 255 255 / 48%), transparent)",
       "linear-gradient(90deg, transparent, rgb(132 255 253 / 17%) 28%, transparent 70%, rgb(0 48 139 / 20%))",
-      "linear-gradient(178deg, var(--chart-2), var(--chart-1) 74%)",
+      "linear-gradient(178deg, var(--chart-2), var(--chart-1) 74%)"
     ),
     "tm-chart-alt-fill": layers(
       "radial-gradient(ellipse 60% 6px at 34% 1px, rgb(255 244 212 / 52%), transparent)",
-      "linear-gradient(177deg, color-mix(in srgb, var(--chart-3) 80%, gold), var(--chart-3) 68%)",
+      "linear-gradient(177deg, color-mix(in srgb, var(--chart-3) 80%, gold), var(--chart-3) 68%)"
     ),
     "tm-chart-alt-opacity": "100%",
     "tm-tabs-padding": inset(1),
@@ -333,31 +333,31 @@ const Liquid = {
       glint(61),
       caustic(26),
       "radial-gradient(ellipse 12% 75% at 100% 70%, rgb(59 255 245 / 55%), transparent)",
-      dome,
+      dome
     ),
     "tm-button-primary-pressed-image": layers(
       "radial-gradient(ellipse 48% 15% at 51% 97%, rgb(214 255 255 / 86%), transparent)",
-      well,
+      well
     ),
     "tm-selected-image": layers(glint(38), caustic(58), dome),
     "tm-switch-image": layers(
       "radial-gradient(ellipse 63% 18% at 50% 103%, rgb(136 255 240 / 61%), transparent)",
-      "linear-gradient(180deg, rgb(0 44 113 / 22%), transparent 57%, rgb(149 253 255 / 24%))",
+      "linear-gradient(180deg, rgb(0 44 113 / 22%), transparent 57%, rgb(149 253 255 / 24%))"
     ),
     "tm-thumb-image": layers(
       "radial-gradient(ellipse 28% 19% at 32% 17%, white 12%, transparent)",
       "radial-gradient(ellipse 65% 49% at 68% 108%, rgb(56 245 248 / 76%), transparent)",
-      "linear-gradient(142deg, rgb(255 255 255 / 32%), transparent 53%, rgb(0 150 255 / 47%))",
+      "linear-gradient(142deg, rgb(255 255 255 / 32%), transparent 53%, rgb(0 150 255 / 47%))"
     ),
     "tm-slider-thumb-image": layers(glint(36), caustic(75), dome),
     "tm-range-image": layers(
       "linear-gradient(180deg, rgb(188 251 255 / 43%), transparent 55%, rgb(0 32 122 / 24%))",
-      "linear-gradient(90deg, var(--primary), var(--chart-2))",
+      "linear-gradient(90deg, var(--primary), var(--chart-2))"
     ),
     "tm-progress-image": layers(
       "radial-gradient(ellipse 19px 110% at 99% 8%, rgb(235 255 255 / 82%), transparent)",
       "linear-gradient(180deg, rgb(151 240 255 / 41%), transparent 50%, rgb(0 41 108 / 22%))",
-      "linear-gradient(104deg, var(--chart-2), var(--primary) 78%, var(--chart-2))",
+      "linear-gradient(104deg, var(--chart-2), var(--primary) 78%, var(--chart-2))"
     ),
   },
   dark: {
@@ -401,6 +401,6 @@ const Liquid = {
     "tm-control-opacity": "77%",
     "tm-finish-opacity": "81%",
   },
-};
+}
 
-export default { Liquid };
+export default { Liquid }

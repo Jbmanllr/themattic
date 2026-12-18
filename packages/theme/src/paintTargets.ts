@@ -1,33 +1,33 @@
 // The inspector and the packaged CSS use the same parent chain.
 // A missing declaration falls back. An explicit "none" stops inheritance.
 export type PaintTarget = {
-  key: string;
-  label: string;
-  family: string;
-  parent?: string;
-  selector?: string;
-  state?: "hover" | "pressed";
-};
+  key: string
+  label: string
+  family: string
+  parent?: string
+  selector?: string
+  state?: "hover" | "pressed"
+}
 
-const image = (name: string) => "tm-" + name + "-image";
+const image = (name: string) => "tm-" + name + "-image"
 
 type Scope = {
-  name: string;
-  label: string;
-  selector: string;
-  parent?: string;
-  state?: PaintTarget["state"];
-};
+  name: string
+  label: string
+  selector: string
+  parent?: string
+  state?: PaintTarget["state"]
+}
 
 function family(
   name: string,
   label: string,
   scopes: Scope[] = [],
-  selector?: string,
+  selector?: string
 ): PaintTarget[] {
-  const key = image(name);
+  const key = image(name)
   const parent =
-    name === "canvas" || name === "material" ? undefined : image("material");
+    name === "canvas" || name === "material" ? undefined : image("material")
   return [
     { key, label, family: key, parent, selector },
     ...scopes.map(({ name: target, label, selector, parent, state }) => ({
@@ -38,18 +38,18 @@ function family(
       selector,
       state,
     })),
-  ];
+  ]
 }
 
 function buttonStates(
   variant: "primary" | "secondary" | "outline",
-  label = "",
+  label = ""
 ): Scope[] {
-  const name = "button-" + variant;
-  const parent = variant === "primary" ? "primary" : name;
+  const name = "button-" + variant
+  const parent = variant === "primary" ? "primary" : name
   // Persistent choices are painted in the selected family, even on pointer down.
   const button =
-    ".tm-" + variant + ':not(:disabled,[aria-disabled="true"],[aria-pressed])';
+    ".tm-" + variant + ':not(:disabled,[aria-disabled="true"],[aria-pressed])'
   return [
     {
       name: name + "-hover",
@@ -65,7 +65,7 @@ function buttonStates(
       parent,
       state: "pressed",
     },
-  ];
+  ]
 }
 
 export const paintTargets: PaintTarget[] = [
@@ -80,7 +80,7 @@ export const paintTargets: PaintTarget[] = [
     "primary",
     "Primary buttons",
     buttonStates("primary"),
-    ".tm-primary",
+    ".tm-primary"
   ),
   ...family("secondary", "Secondary & outline", [
     { name: "button-secondary", label: "Secondary", selector: ".tm-secondary" },
@@ -168,12 +168,12 @@ export const paintTargets: PaintTarget[] = [
     family: image(name),
     label,
   })),
-];
+]
 
 // These are the elements whose existing fills support backdrop filtering.
 // The menu shares its default with segmented choices, independently of panels.
 export function glassScope(t: PaintTarget) {
-  if (!t.selector || t.state) return;
+  if (!t.selector || t.state) return
   const parent =
     t.key === image("menu")
       ? "finish"
@@ -181,10 +181,10 @@ export function glassScope(t: PaintTarget) {
         ? "surface"
         : [image("field"), image("secondary")].includes(t.family)
           ? "control"
-          : undefined;
-  if (!parent) return;
-  const prefix = t.key.slice(0, -"image".length);
-  const base = "tm-" + parent + "-";
+          : undefined
+  if (!parent) return
+  const prefix = t.key.slice(0, -"image".length)
+  const base = "tm-" + parent + "-"
   return {
     prefix,
     base,
@@ -194,5 +194,5 @@ export function glassScope(t: PaintTarget) {
       "blur, var(--" +
       base +
       "blur, 13px))) saturate(135%)",
-  };
+  }
 }

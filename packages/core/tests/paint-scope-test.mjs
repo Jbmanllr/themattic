@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
-import { chromium, webkit } from "playwright";
-import assert from "node:assert/strict";
-const css = readFileSync("package/core.css", "utf8");
+import { readFileSync } from "node:fs"
+import { chromium, webkit } from "playwright"
+import assert from "node:assert/strict"
+const css = readFileSync(new URL("../core.css", import.meta.url), "utf8")
 const items = {
   card: '<div class="tm-card"></div>',
   menu: '<div class="tm-menu"></div>',
@@ -29,20 +29,20 @@ const items = {
     '<div data-slot="toggle-group" data-tm-segmented="true"><button data-slot="toggle-group-item" class="tm-toggle tm-action" aria-pressed="true">C</button></div>',
   tabs: '<div data-slot="tabs-list" data-variant="default"><button data-slot="tabs-trigger" data-active>D</button></div>',
   line: '<div data-slot="tabs-list" data-variant="line"><button data-slot="tabs-trigger" data-active>E</button></div>',
-};
-const engine = process.argv[2] || "chromium";
-const browser = await { chromium, webkit }[engine].launch();
+}
+const engine = process.argv[2] || "chromium"
+const browser = await { chromium, webkit }[engine].launch()
 try {
-  const page = await browser.newPage();
-  page.setDefaultTimeout(4000);
+  const page = await browser.newPage()
+  page.setDefaultTimeout(4000)
   await page.setContent(
     "<style>@layer components,utilities;</style><style>" +
       css +
       "</style><style>@layer utilities{.local{background-image:none}}</style>" +
       Object.entries(items)
         .map(([k, v]) => v.replace(" ", " id=" + k + " "))
-        .join(""),
-  );
+        .join("")
+  )
   const set = async (k) =>
     page.evaluate((k) => {
       for (const [name, v] of Object.entries(k))
@@ -52,21 +52,21 @@ try {
             ? "none"
             : v === null
               ? ""
-              : "linear-gradient(" + v + "deg,red,blue)",
-        );
-    }, k);
+              : "linear-gradient(" + v + "deg,red,blue)"
+        )
+    }, k)
   const check = async (k) => {
     for (const [name, v] of Object.entries(k)) {
       const i = await page
         .locator("#" + name)
-        .evaluate((el) => getComputedStyle(el).backgroundImage);
+        .evaluate((el) => getComputedStyle(el).backgroundImage)
       assert.ok(
         v === null ? i === "none" : i.includes(v + "deg"),
-        name + " expected " + v + " got " + i,
-      );
+        name + " expected " + v + " got " + i
+      )
     }
-  };
-  await set({ material: 1 });
+  }
+  await set({ material: 1 })
   await check({
     card: 1,
     menu: 1,
@@ -75,7 +75,7 @@ try {
     "group [aria-pressed=false]": null,
     "line button": null,
     "container input": null,
-  });
+  })
   await set({
     surface: 2,
     card: 3,
@@ -92,7 +92,7 @@ try {
     selected: 14,
     "selected-toggle": 15,
     "selected-tab": 16,
-  });
+  })
   await check({
     card: 3,
     menu: 2,
@@ -113,25 +113,25 @@ try {
     "toggles button": 15,
     "tabs button": 16,
     "line button": null,
-  });
+  })
   await set({
     "button-outline-hover": 17,
     "button-outline-pressed": 18,
     "selected-button": 19,
     card: "none",
     menu: null,
-  });
-  await check({ card: null, menu: 2, "group [aria-pressed=true]": 19 });
-  await page.hover("#outline");
-  await check({ outline: 17 });
-  await page.mouse.down();
-  await check({ outline: 18 });
-  await page.mouse.up();
-  await page.hover("#group [aria-pressed=false]");
-  await check({ "group [aria-pressed=false]": null });
-  await page.locator("#outline").evaluate((el) => el.classList.add("local"));
-  await page.hover("#outline");
-  await check({ outline: null });
+  })
+  await check({ card: null, menu: 2, "group [aria-pressed=true]": 19 })
+  await page.hover("#outline")
+  await check({ outline: 17 })
+  await page.mouse.down()
+  await check({ outline: 18 })
+  await page.mouse.up()
+  await page.hover("#group [aria-pressed=false]")
+  await check({ "group [aria-pressed=false]": null })
+  await page.locator("#outline").evaluate((el) => el.classList.add("local"))
+  await page.hover("#outline")
+  await check({ outline: null })
   await set({
     dialog: 21,
     menu: 22,
@@ -141,7 +141,7 @@ try {
     "switch-thumb": 26,
     "slider-range": 27,
     switch: 28,
-  });
+  })
   await check({
     dialog: 21,
     menu: 22,
@@ -155,7 +155,7 @@ try {
     progress: 13,
     native: 9,
     "container input": null,
-  });
+  })
   for (const [id, rest] of [
     ["primary", 1],
     ["secondary", 23],
@@ -163,22 +163,22 @@ try {
     await set({
       ["button-" + id + "-hover"]: 29,
       ["button-" + id + "-pressed"]: 30,
-    });
-    await page.hover("#" + id);
-    await check({ [id]: 29 });
-    await page.mouse.down();
-    await check({ [id]: 30 });
-    await page.mouse.up();
-    await page.mouse.move(0, 0);
-    await check({ [id]: rest });
+    })
+    await page.hover("#" + id)
+    await check({ [id]: 29 })
+    await page.mouse.down()
+    await check({ [id]: 30 })
+    await page.mouse.up()
+    await page.mouse.move(0, 0)
+    await check({ [id]: rest })
     await page.locator("#" + id).evaluate((el) => {
-      el.disabled = true;
-    });
-    await page.hover("#" + id);
-    await check({ [id]: rest });
+      el.disabled = true
+    })
+    await page.hover("#" + id)
+    await check({ [id]: rest })
   }
   await page.evaluate(() => {
-    const card = document.getElementById("card");
+    const card = document.getElementById("card")
     for (const id of [
       "group",
       "menu",
@@ -188,8 +188,8 @@ try {
       "native",
       "container",
     ])
-      card.append(document.getElementById(id));
-    const rule = document.documentElement.style;
+      card.append(document.getElementById(id))
+    const rule = document.documentElement.style
     for (const [name, size] of Object.entries({
       surface: 1,
       control: 2,
@@ -204,10 +204,10 @@ try {
       "button-outline": 11,
       "button-secondary": 12,
     })) {
-      rule.setProperty("--tm-" + name + "-filter", "blur(" + size + "px)");
-      rule.setProperty("--tm-" + name + "-opacity", size + 20 + "%");
+      rule.setProperty("--tm-" + name + "-filter", "blur(" + size + "px)")
+      rule.setProperty("--tm-" + name + "-opacity", size + 20 + "%")
     }
-  });
+  })
   for (const [id, n] of Object.entries({
     card: 4,
     dialog: 1,
@@ -224,35 +224,35 @@ try {
   })) {
     const filter = await page
       .locator("#" + id)
-      .evaluate((el) => getComputedStyle(el).backdropFilter);
-    assert.equal(filter, n ? "blur(" + n + "px)" : "none", id);
+      .evaluate((el) => getComputedStyle(el).backdropFilter)
+    assert.equal(filter, n ? "blur(" + n + "px)" : "none", id)
   }
   await page
     .locator("#card")
-    .evaluate((el) => el.style.setProperty("--tm-input-filter", "initial"));
+    .evaluate((el) => el.style.setProperty("--tm-input-filter", "initial"))
   assert.equal(
     await page
       .locator("#field")
       .evaluate((el) => getComputedStyle(el).backdropFilter),
-    "blur(2px)",
-  );
-  await set({ card: null });
-  await check({ card: 2 });
-  await set({ surface: null });
-  await check({ card: 1 });
-  await set({ material: null });
-  await check({ card: null });
+    "blur(2px)"
+  )
+  await set({ card: null })
+  await check({ card: 2 })
+  await set({ surface: null })
+  await check({ card: 1 })
+  await set({ material: null })
+  await check({ card: null })
   if (engine === "chromium") {
-    await page.emulateMedia({ forcedColors: "active" });
-    await check({ "tabs button": null, field: null, slider: null });
+    await page.emulateMedia({ forcedColors: "active" })
+    await check({ "tabs button": null, field: null, slider: null })
   }
   console.log(
     "PASS",
     engine,
-    "component paint, interactive states, local precedence, nested glass",
-  );
+    "component paint, interactive states, local precedence, nested glass"
+  )
   // Only core.css is loaded. No recipe should be needed for a plain frame.
-  await page.emulateMedia({ forcedColors: "none" });
+  await page.emulateMedia({ forcedColors: "none" })
   await page.setContent(`<style>${css}</style>
     <style>:root {
       --primary: navy;
@@ -263,41 +263,41 @@ try {
     }</style>
     <div data-slot="card"><div data-slot="card-title">Title</div></div>
     <div data-slot="dialog-content"></div>
-    <div data-slot="alert-dialog-content"></div>`);
-  const panels = page.locator("body > div");
+    <div data-slot="alert-dialog-content"></div>`)
+  const panels = page.locator("body > div")
   const geometry = () =>
     panels.evaluateAll((els) =>
       els.map((el) => {
-        const frame = getComputedStyle(el, "::after");
-        return [frame.borderTopLeftRadius, frame.clipPath, frame.display];
-      }),
-    );
+        const frame = getComputedStyle(el, "::after")
+        return [frame.borderTopLeftRadius, frame.clipPath, frame.display]
+      })
+    )
   assert.deepEqual(await geometry(), [
     ["18px", "none", "block"],
     ["9px", "none", "block"],
     ["9px", "none", "block"],
-  ]);
+  ])
   assert.equal(
     await page
       .locator('[data-slot="card-title"]')
       .evaluate((el) => getComputedStyle(el, "::after").backgroundImage),
-    "none",
-  );
+    "none"
+  )
   await page.addStyleTag({
     content: `
     :root { --tm-finish-inset: 20px; }
     [data-slot="alert-dialog-content"] { --tm-dialog-frame: none; }`,
-  });
+  })
   assert.deepEqual(await geometry(), [
     ["4px", "none", "block"],
     ["0px", "none", "block"],
     ["0px", "none", "none"],
-  ]);
+  ])
   console.log(
     "PASS",
     engine,
-    "unthemed frames, local overrides and plain title rule",
-  );
+    "unthemed frames, local overrides and plain title rule"
+  )
 } finally {
-  await browser.close();
+  await browser.close()
 }

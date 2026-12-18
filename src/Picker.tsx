@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode } from "react"
 import {
   Select,
   SelectContent,
@@ -6,13 +6,13 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@/components/ui/select"
 
 export function choices(values: string[]) {
-  return values.map((value) => ({ value, label: value }));
+  return values.map((value) => ({ value, label: value }))
 }
 
-type Choice = { value: string; label: string; icon?: ReactNode };
+type Choice = { value: string; label: string; icon?: ReactNode }
 
 export function Picker({
   id,
@@ -25,22 +25,22 @@ export function Picker({
   placeholder,
   title,
 }: {
-  id?: string;
-  label: string;
-  value: string | null;
-  items: Choice[];
-  onChange: (value: string) => void;
-  className?: string;
-  children?: ReactNode;
-  placeholder?: string;
-  title?: string;
+  id?: string
+  label: string
+  value: string | null
+  items: Choice[]
+  onChange: (value: string) => void
+  className?: string
+  children?: ReactNode
+  placeholder?: string
+  title?: string
 }) {
   return (
     <Select
       items={items}
       value={value}
       onValueChange={(next) => {
-        if (next !== null) onChange(next);
+        if (next !== null) onChange(next)
       }}
     >
       <SelectTrigger
@@ -56,7 +56,7 @@ export function Picker({
       <SelectContent
         align="start"
         alignItemWithTrigger={false}
-        className="w-max min-w-(--anchor-width) max-w-[calc(100vw-2rem)] max-h-[min(20rem,var(--available-height))]"
+        className="max-h-[min(20rem,var(--available-height))] w-max max-w-[calc(100vw-2rem)] min-w-(--anchor-width)"
       >
         <SelectGroup>
           {items.map((item) => (
@@ -68,5 +68,5 @@ export function Picker({
         </SelectGroup>
       </SelectContent>
     </Select>
-  );
+  )
 }
