@@ -101,6 +101,18 @@ export default {
       })
     }
 
+    const contentType = assetResponse.headers.get("Content-Type") ?? ""
+    if (!/^(?:video|audio)\//i.test(contentType)) {
+      await assetResponse.body?.cancel()
+      return new Response(isHead ? null : "Not Found", {
+        status: 404,
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      })
+    }
+
     if (!rangeHeader && !isHead) {
       const headers = buildMediaHeaders(assetResponse.headers)
       const contentLength = assetResponse.headers.get("Content-Length")

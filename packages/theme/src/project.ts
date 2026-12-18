@@ -63,12 +63,16 @@ export const projectFileSchema = z.strictObject({
 })
 export type ProjectFile = z.infer<typeof projectFileSchema>
 
+const FORBIDDEN_TOKEN_KEYS = new Set(["__proto__", "constructor", "prototype"])
+
 /**
  * Valid public CSS custom-property name (stripped of leading `--`).
- * Rejects Core-internal `_tm-*` (contains `_`) and Studio-only `studio-*` keys.
+ * Rejects Core-internal `_tm-*` (contains `_`), Studio-only `studio-*` keys,
+ * and Object prototype keys (`__proto__`, `constructor`, `prototype`).
  */
 export function isValidTokenKey(key: string): boolean {
   return (
+    !FORBIDDEN_TOKEN_KEYS.has(key) &&
     /^[a-z0-9-]+$/.test(key) &&
     !key.startsWith("studio-") &&
     !key.startsWith("_tm-")

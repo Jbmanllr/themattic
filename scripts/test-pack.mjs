@@ -174,7 +174,11 @@ try {
   assert.equal(packedPkg.private, false)
   assert.equal(packedPkg.publishConfig?.access, "public")
   assert.equal(packedPkg.engines?.node, ">=20.18.0")
-  assert.equal(packedPkg.bin?.themattic, "./dist/cli.mjs")
+  assert.equal(packedPkg.bin?.themattic, "dist/cli.mjs")
+  assert.equal(
+    packedPkg.repository?.url,
+    "git+https://github.com/Jbmanllr/themattic.git"
+  )
   assert.equal(packedPkg.style, "./core.css")
   assert.deepEqual(packedPkg.exports["."], {
     style: "./core.css",

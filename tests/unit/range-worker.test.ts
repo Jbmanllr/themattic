@@ -239,4 +239,71 @@ describe("RFC 7233 byte-range media Worker", () => {
     assert.equal(post.headers.get("Allow"), "GET, HEAD")
     assert.equal(calls.length, 1)
   })
+
+  it("returns 404 with nosniff and no-store when ASSETS falls back to 200 text/html SPA shell", async () => {
+    const calls: Request[] = []
+    let cancelCount = 0
+    const spaHtml = new TextEncoder().encode(
+      "<!doctype html><html><body>SPA fallback</body></html>"
+    )
+    const env: RangeWorkerEnv = {
+      ASSETS: {
+        async fetch(input) {
+          const request = input instanceof Request ? input : new Request(input)
+          calls.push(request)
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(spaHtml)
+              controller.close()
+            },
+            cancel() {
+              cancelCount += 1
+            },
+          })
+          return new Response(body, {
+            status: 200,
+            headers: {
+              "Content-Type": "text/html; charset=utf-8",
+              "Content-Length": String(spaHtml.byteLength),
+            },
+          })
+        },
+      },
+    }
+
+    const plainGet = await worker.fetch(
+      new Request("https://themattic.example/screens/video/missing.mp4"),
+      env
+    )
+    assert.equal(plainGet.status, 404)
+    assert.equal(plainGet.headers.get("X-Content-Type-Options"), "nosniff")
+    assert.equal(plainGet.headers.get("Cache-Control"), "no-store")
+    assert.doesNotMatch(await plainGet.text(), /<!doctype|<html/i)
+
+    const rangeGet = await worker.fetch(
+      new Request("https://themattic.example/screens/video/missing.mp4", {
+        headers: { Range: "bytes=0-10" },
+      }),
+      env
+    )
+    assert.equal(rangeGet.status, 404)
+    assert.equal(rangeGet.headers.get("X-Content-Type-Options"), "nosniff")
+    assert.equal(rangeGet.headers.get("Cache-Control"), "no-store")
+    assert.doesNotMatch(await rangeGet.text(), /<!doctype|<html/i)
+
+    const headMissing = await worker.fetch(
+      new Request("https://themattic.example/screens/music/missing.mp3", {
+        method: "HEAD",
+        headers: { Range: "bytes=0-10" },
+      }),
+      env
+    )
+    assert.equal(headMissing.status, 404)
+    assert.equal(headMissing.headers.get("X-Content-Type-Options"), "nosniff")
+    assert.equal(headMissing.headers.get("Cache-Control"), "no-store")
+    assert.equal((await headMissing.arrayBuffer()).byteLength, 0)
+
+    assert.equal(calls.length, 3)
+    assert.equal(cancelCount, 3)
+  })
 })

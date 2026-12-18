@@ -84,6 +84,9 @@ describe("@themattic/theme storage constants & safe CSS validation", () => {
     assert.equal(isValidTokenKey("studio-chrome-bg"), false)
     assert.equal(isValidTokenKey("Primary"), false)
     assert.equal(isValidTokenKey("bad key"), false)
+    assert.equal(isValidTokenKey("__proto__"), false)
+    assert.equal(isValidTokenKey("constructor"), false)
+    assert.equal(isValidTokenKey("prototype"), false)
   })
 
   it("validates safe CSS values and rejects injection / url() / unbalanced delimiters", () => {
@@ -234,6 +237,105 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       parseProjectFile(emptyImported, { knownThemes, knownPalettes }).ok,
       false
     )
+  })
+
+  it("rejects prototype-polluting token keys (constructor, prototype, __proto__) in project files and sanitizes them in stored drafts", () => {
+    const valid = sampleDraft()
+
+    for (const key of ["constructor", "prototype"]) {
+      const editsRaw = JSON.stringify({
+        format: PROJECT_FORMAT,
+        version: PROJECT_SCHEMA_VERSION,
+        draft: {
+          ...valid,
+          edits: {
+            light: { primary: "#2563eb", [key]: "#ff0000" },
+            dark: {},
+          },
+        },
+      })
+      const editsRes = parseProjectFile(editsRaw, {
+        knownThemes,
+        knownPalettes,
+      })
+      assert.equal(editsRes.ok, false, `expected edits.${key} to be rejected`)
+
+      const customRaw = JSON.stringify({
+        format: PROJECT_FORMAT,
+        version: PROJECT_SCHEMA_VERSION,
+        draft: {
+          ...valid,
+          name: "Imported",
+          palette: "",
+          edits: { light: {}, dark: {} },
+          custom: {
+            light: { primary: "#2563eb", [key]: "#ff0000" },
+            dark: {},
+          },
+        },
+      })
+      const customRes = parseProjectFile(customRaw, {
+        knownThemes,
+        knownPalettes,
+      })
+      assert.equal(customRes.ok, false, `expected custom.${key} to be rejected`)
+    }
+
+    const protoRaw = `{"format":"themattic.project","version":1,"draft":{"name":"Linear","palette":"","mode":"light","edits":{"light":{"__proto__":"#ff0000","primary":"#2563eb"},"dark":{}},"custom":null}}`
+    const protoRes = parseProjectFile(protoRaw, { knownThemes, knownPalettes })
+    if (protoRes.ok) {
+      assert.equal(
+        Object.prototype.hasOwnProperty.call(
+          protoRes.draft.edits.light,
+          "__proto__"
+        ),
+        false
+      )
+    }
+
+    const storedRaw = JSON.stringify({
+      version: DRAFT_SCHEMA_VERSION,
+      draft: {
+        name: "Linear",
+        palette: "",
+        mode: "light",
+        edits: {
+          light: {
+            primary: "#2563eb",
+            constructor: "#ff0000",
+            prototype: "#00ff00",
+          },
+          dark: {},
+        },
+        custom: null,
+      },
+    })
+    const storedRes = parseStoredDraft(storedRaw, {
+      knownThemes,
+      knownPalettes,
+    })
+    assert.equal(storedRes.kind, "sanitized")
+    if (storedRes.kind === "sanitized") {
+      assert.deepEqual(storedRes.draft.edits.light, { primary: "#2563eb" })
+      assert.equal(
+        Object.prototype.hasOwnProperty.call(
+          storedRes.draft.edits.light,
+          "constructor"
+        ),
+        false
+      )
+      assert.equal(
+        Object.prototype.hasOwnProperty.call(
+          storedRes.draft.edits.light,
+          "prototype"
+        ),
+        false
+      )
+      assert.deepEqual([...storedRes.prunedTokens].sort(), [
+        "constructor",
+        "prototype",
+      ])
+    }
   })
 })
 

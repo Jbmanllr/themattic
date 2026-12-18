@@ -141,6 +141,33 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
       expect(invalidRange.headers()["x-content-type-options"]).toBe("nosniff")
     }
 
+    // 5b. Nonexistent media paths must return 404 (never 200/206 SPA HTML fallback)
+    for (const missingPath of [
+      "/screens/video/missing.mp4",
+      "/screens/music/missing.mp3",
+    ]) {
+      const plainMissing = await request.get(missingPath, { maxRedirects: 0 })
+      expect(plainMissing.status(), `${missingPath} plain 404`).toBe(404)
+      expect(plainMissing.headers()["x-content-type-options"]).toBe("nosniff")
+      expect(plainMissing.headers()["cache-control"]).toBe("no-store")
+      expect(await plainMissing.text()).not.toMatch(/<!doctype|<html/i)
+
+      const rangeMissing = await request.get(missingPath, {
+        headers: { Range: "bytes=0-10" },
+        maxRedirects: 0,
+      })
+      expect(rangeMissing.status(), `${missingPath} range 404`).toBe(404)
+      expect(rangeMissing.headers()["x-content-type-options"]).toBe("nosniff")
+      expect(rangeMissing.headers()["cache-control"]).toBe("no-store")
+      expect(await rangeMissing.text()).not.toMatch(/<!doctype|<html/i)
+
+      const headMissing = await request.head(missingPath, { maxRedirects: 0 })
+      expect(headMissing.status(), `${missingPath} HEAD 404`).toBe(404)
+      expect(headMissing.headers()["x-content-type-options"]).toBe("nosniff")
+      expect(headMissing.headers()["cache-control"]).toBe("no-store")
+      expect((await headMissing.body()).byteLength).toBe(0)
+    }
+
     // 6. Zero first-paint dark flash on / (default Light chrome #f5f5f5)
     await page.goto("/")
     await page.frameLocator("iframe").locator("#workspace").waitFor()
