@@ -41,7 +41,7 @@
   "tm-control-height-sm": "calc(var(--_tm-control-unit) * 7)",
   "tm-action-size-sm": "0.8rem",
   "tm-control-height-lg": "calc(var(--_tm-control-unit) * 9)",
-  "tm-select-radius-sm": "min(10px, max(0px, calc(var(--radius) - 2px)))",
+  "tm-select-base-radius-sm": "min(10px, max(0px, calc(var(--radius) - 2px)))",
   "tm-switch-radius": "9999px",
   "tm-switch-width-sm": "24px",
   "tm-switch-height-sm": "14px",

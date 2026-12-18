@@ -157,7 +157,6 @@ const Glass = {
     "tm-slider-thumb-width": grid(4.5),
     "tm-slider-thumb-height": grid(4.5),
     "tm-slider-track-thickness": grid(1.5),
-    "tm-switch-on-fill": "var(--primary)",
     "tm-switch-shadow":
       "inset 0px 2px 4px -1px rgb(45 8 39 / 48%), 0px 1px 1px 0px rgb(255 248 240 / 47%)",
     "tm-slider-shadow":

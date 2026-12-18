@@ -61,7 +61,7 @@
   --tm-input-gap: calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * 1.5);
   --tm-field-size: 0.875rem;
   --tm-field-leading: 1.25rem;
-  --tm-select-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 3);
+  --tm-select-base-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 3);
   --tm-card-radius: min(24px, calc(var(--radius) * 2.6));
   --tm-card-steps: 5;
   --tm-card-steps-sm: 4;
@@ -86,7 +86,7 @@
   --tm-field-fill: color-mix(in oklab, var(--input) 50%, transparent);
   --tm-badge-radius: calc(var(--radius) * 1.8);
   --tm-native-select-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 2.5);
-  --tm-select-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 3);
+  --tm-select-base-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 3);
   --tm-native-select-padding-y-sm: var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)));
   --tm-field-disabled-fill: var(--tm-field-fill);
   --tm-action-leading-sm: var(--tm-action-leading);

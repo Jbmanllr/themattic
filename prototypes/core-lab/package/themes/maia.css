@@ -86,7 +86,7 @@
   --tm-addon-padding-y: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * 3);
   --tm-textarea-radius: var(--radius-xl);
   --tm-field-fill: color-mix(in oklab, var(--input) 30%, transparent);
-  --tm-select-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 3);
+  --tm-select-base-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 3);
   --tm-textarea-padding-y: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * 3);
   --tm-native-select-padding-y-sm: var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)));
   --tm-field-disabled-fill: var(--tm-field-fill);

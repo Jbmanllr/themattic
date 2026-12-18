@@ -1241,6 +1241,8 @@ function Studio() {
           {searchOpen ? (
             <SearchPanel
               helpers={helpers}
+              frame={frame}
+              loadTick={loadTick}
               allKeys={allKeys}
               modifiedKeys={modifiedKeys}
               otherModeModifiedCount={otherModeModifiedCount}

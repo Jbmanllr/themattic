@@ -167,7 +167,10 @@
   .tm-select {
     --_tm-leading: var(--tm-select-leading, var(--tm-field-leading, 20px));
     --_tm-type: var(--tm-select-size, var(--tm-field-size, var(--text-sm)));
-    --_tm-field-radius: var(--tm-select-radius, var(--tm-control-radius));
+    --_tm-field-radius: var(
+      --tm-select-radius,
+      var(--tm-select-base-radius, var(--tm-control-radius))
+    );
     --_tm-select-height: var(
       --tm-select-height,
       var(
@@ -175,10 +178,16 @@
         var(--tm-select-base-height, var(--tm-control-base-height))
       )
     );
-    --_tm-select-start: var(--tm-select-padding, var(--tm-field-padding));
+    --_tm-select-start: var(
+      --tm-select-padding,
+      var(--tm-select-base-padding, var(--tm-field-padding))
+    );
     --_tm-select-end: var(
       --tm-select-padding-end,
-      calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2)
+      var(
+        --tm-select-base-padding-end,
+        calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2)
+      )
     );
     /* Leave room inside the specified border box even at high density. */
     --_tm-select-y: min(
@@ -221,24 +230,45 @@
     );
     --_tm-field-radius: var(
       --tm-select-radius-sm,
-      var(--tm-select-radius, var(--tm-control-radius))
+      var(
+        --tm-select-radius,
+        var(
+          --tm-select-base-radius-sm,
+          var(--tm-select-base-radius, var(--tm-control-radius))
+        )
+      )
     );
     --_tm-select-start: var(
       --tm-select-padding-sm,
-      var(--tm-select-padding, var(--tm-field-padding))
+      var(
+        --tm-select-padding,
+        var(
+          --tm-select-base-padding-sm,
+          var(--tm-select-base-padding, var(--tm-field-padding))
+        )
+      )
     );
     --_tm-select-end: var(
       --tm-select-padding-end-sm,
       var(
         --tm-select-padding-end,
-        calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2)
+        var(
+          --tm-select-base-padding-end-sm,
+          var(
+            --tm-select-base-padding-end,
+            calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2)
+          )
+        )
       )
     );
   }
   select.tm-select {
     --_tm-select-start: var(
       --tm-native-select-padding,
-      var(--tm-select-padding, var(--tm-field-padding))
+      var(
+        --tm-select-padding,
+        var(--tm-select-base-padding, var(--tm-field-padding))
+      )
     );
     --_tm-select-inset: var(
       --tm-native-select-padding-y,
@@ -250,7 +280,13 @@
       --tm-native-select-padding,
       var(
         --tm-select-padding-sm,
-        var(--tm-select-padding, var(--tm-field-padding))
+        var(
+          --tm-select-padding,
+          var(
+            --tm-select-base-padding-sm,
+            var(--tm-select-base-padding, var(--tm-field-padding))
+          )
+        )
       )
     );
     --_tm-type: var(
@@ -356,7 +392,10 @@
         --_tm-segment-border,
         var(
           --tm-outline-edge,
-          var(--_tm-zone-border, var(--_tm-outline-border))
+          var(
+            --_tm-zone-outline-edge,
+            var(--_tm-zone-border, var(--_tm-outline-border))
+          )
         )
       )
     );

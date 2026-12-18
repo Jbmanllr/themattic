@@ -167,7 +167,10 @@
   .tm-select {
     --_tm-leading: var(--tm-select-leading, var(--tm-field-leading, 20px));
     --_tm-type: var(--tm-select-size, var(--tm-field-size, var(--text-sm)));
-    --_tm-field-radius: var(--tm-select-radius, var(--tm-control-radius));
+    --_tm-field-radius: var(
+      --tm-select-radius,
+      var(--tm-select-base-radius, var(--tm-control-radius))
+    );
     --_tm-select-height: var(
       --tm-select-height,
       var(
@@ -175,10 +178,16 @@
         var(--tm-select-base-height, var(--tm-control-base-height))
       )
     );
-    --_tm-select-start: var(--tm-select-padding, var(--tm-field-padding));
+    --_tm-select-start: var(
+      --tm-select-padding,
+      var(--tm-select-base-padding, var(--tm-field-padding))
+    );
     --_tm-select-end: var(
       --tm-select-padding-end,
-      calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2)
+      var(
+        --tm-select-base-padding-end,
+        calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2)
+      )
     );
     /* Leave room inside the specified border box even at high density. */
     --_tm-select-y: min(
@@ -221,24 +230,45 @@
     );
     --_tm-field-radius: var(
       --tm-select-radius-sm,
-      var(--tm-select-radius, var(--tm-control-radius))
+      var(
+        --tm-select-radius,
+        var(
+          --tm-select-base-radius-sm,
+          var(--tm-select-base-radius, var(--tm-control-radius))
+        )
+      )
     );
     --_tm-select-start: var(
       --tm-select-padding-sm,
-      var(--tm-select-padding, var(--tm-field-padding))
+      var(
+        --tm-select-padding,
+        var(
+          --tm-select-base-padding-sm,
+          var(--tm-select-base-padding, var(--tm-field-padding))
+        )
+      )
     );
     --_tm-select-end: var(
       --tm-select-padding-end-sm,
       var(
         --tm-select-padding-end,
-        calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2)
+        var(
+          --tm-select-base-padding-end-sm,
+          var(
+            --tm-select-base-padding-end,
+            calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2)
+          )
+        )
       )
     );
   }
   select.tm-select {
     --_tm-select-start: var(
       --tm-native-select-padding,
-      var(--tm-select-padding, var(--tm-field-padding))
+      var(
+        --tm-select-padding,
+        var(--tm-select-base-padding, var(--tm-field-padding))
+      )
     );
     --_tm-select-inset: var(
       --tm-native-select-padding-y,
@@ -250,7 +280,13 @@
       --tm-native-select-padding,
       var(
         --tm-select-padding-sm,
-        var(--tm-select-padding, var(--tm-field-padding))
+        var(
+          --tm-select-padding,
+          var(
+            --tm-select-base-padding-sm,
+            var(--tm-select-base-padding, var(--tm-field-padding))
+          )
+        )
       )
     );
     --_tm-type: var(
@@ -356,7 +392,10 @@
         --_tm-segment-border,
         var(
           --tm-outline-edge,
-          var(--_tm-zone-border, var(--_tm-outline-border))
+          var(
+            --_tm-zone-outline-edge,
+            var(--_tm-zone-border, var(--_tm-outline-border))
+          )
         )
       )
     );
@@ -509,7 +548,7 @@
     --switch-inner-edge: var(--tm-switch-edge, 1px);
     --_tm-switch-off: color-mix(
       in oklab,
-      var(--input) var(--tm-switch-off-opacity),
+      var(--_tm-zone-field-edge, var(--input)) var(--tm-switch-off-opacity),
       transparent
     );
   }
@@ -1126,6 +1165,7 @@
     --_tm-zone-action-hover: var(--tm-zone-page-action-hover);
     --_tm-zone-field: var(--tm-zone-page-field);
     --_tm-zone-field-hover: var(--tm-zone-page-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-page-outline-edge);
   }
   :where([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="drawer-content"], [data-slot="sheet-content"]):not([data-tm-surface]),
   [data-tm-surface="dialog"] {
@@ -1144,6 +1184,7 @@
     --_tm-zone-action-hover: var(--tm-zone-dialog-action-hover);
     --_tm-zone-field: var(--tm-zone-dialog-field);
     --_tm-zone-field-hover: var(--tm-zone-dialog-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-dialog-outline-edge);
   }
   :where([data-slot="select-content"], [data-slot="popover-content"], [data-slot="combobox-content"], [data-slot="hover-card-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"], [data-slot="menubar-content"], [data-slot="menubar-sub-content"], [data-slot="navigation-menu-content"], .tm-navigation-popup):not([data-tm-surface]),
   [data-tm-surface="menu"] {
@@ -1162,6 +1203,7 @@
     --_tm-zone-action-hover: var(--tm-zone-menu-action-hover);
     --_tm-zone-field: var(--tm-zone-menu-field);
     --_tm-zone-field-hover: var(--tm-zone-menu-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-menu-outline-edge);
   }
   :where([data-slot="card"]):not([data-tm-surface]),
   [data-tm-surface="card"] {
@@ -1180,6 +1222,7 @@
     --_tm-zone-action-hover: var(--tm-zone-card-action-hover);
     --_tm-zone-field: var(--tm-zone-card-field);
     --_tm-zone-field-hover: var(--tm-zone-card-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-card-outline-edge);
   }
   :where([data-slot="sidebar"], [data-slot="sidebar-inner"]):not([data-tm-surface]),
   [data-tm-surface="sidebar"] {
@@ -1198,6 +1241,7 @@
     --_tm-zone-action-hover: var(--tm-zone-sidebar-action-hover);
     --_tm-zone-field: var(--tm-zone-sidebar-field);
     --_tm-zone-field-hover: var(--tm-zone-sidebar-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-sidebar-outline-edge);
   }
   :where([data-slot="table-row"][data-state="selected"]):not([data-tm-surface]),
   [data-tm-surface="selected"] {
@@ -1216,6 +1260,7 @@
     --_tm-zone-action-hover: var(--tm-zone-selected-action-hover);
     --_tm-zone-field: var(--tm-zone-selected-field);
     --_tm-zone-field-hover: var(--tm-zone-selected-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-selected-outline-edge);
   }
   :where([data-slot="tooltip-content"]):not([data-tm-surface]),
   [data-tm-surface="tooltip"] {
@@ -1234,6 +1279,7 @@
     --_tm-zone-action-hover: var(--tm-zone-tooltip-action-hover);
     --_tm-zone-field: var(--tm-zone-tooltip-field);
     --_tm-zone-field-hover: var(--tm-zone-tooltip-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-tooltip-outline-edge);
   }
   [data-tm-surface="custom"] {
     --_tm-zone-text: var(--tm-zone-custom-text);
@@ -1251,6 +1297,7 @@
     --_tm-zone-action-hover: var(--tm-zone-custom-action-hover);
     --_tm-zone-field: var(--tm-zone-custom-field);
     --_tm-zone-field-hover: var(--tm-zone-custom-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-custom-outline-edge);
   }
   :where([data-tm-surface]) {
     background-color: var(--_tm-zone-surface, transparent);

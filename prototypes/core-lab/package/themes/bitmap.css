@@ -73,7 +73,7 @@
   --tm-control-height-sm: calc(var(--_tm-control-unit)*8.5);
   --tm-action-size-sm: 0.875rem;
   --tm-control-height-lg: calc(var(--_tm-control-unit)*10.5);
-  --tm-select-radius-sm: var(--radius);
+  --tm-select-base-radius-sm: var(--radius);
   --tm-switch-radius: var(--radius);
   --tm-switch-width-sm: calc(var(--spacing)*7);
   --tm-switch-height-sm: calc(var(--spacing)*4);
@@ -95,7 +95,7 @@
   --tm-field-invalid-border: var(--destructive);
   --tm-select-size: var(--text-sm);
   --tm-select-weight: 500;
-  --tm-select-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*3);
+  --tm-select-base-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*3);
   --tm-select-padding-y: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*1);
   --tm-label-weight: 600;
   --tm-button-clip: border-box;
@@ -103,7 +103,6 @@
   --tm-button-secondary-pressed-fill: var(--primary);
   --tm-button-secondary-pressed-foreground: var(--primary-foreground);
   --tm-button-secondary-pressed-hover: #424242;
-  --tm-outline-edge: var(--input);
   --tm-button-outline-hover-border: var(--primary);
   --tm-link-decoration: underline;
   --tm-badge-height: calc(var(--spacing)*5.5);
@@ -131,7 +130,6 @@
   --tm-tab-height: 100%;
   --tm-tab-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*2.5);
   --tm-tab-vertical-inset: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*1.5);
-  --tm-switch-off-fill: var(--input);
   --tm-switch-edge: calc(var(--spacing)*0.5);
   --tm-thumb-fill: var(--primary-foreground);
   --tm-slider-fill: var(--card);
@@ -191,7 +189,7 @@
   --tm-sidebar-weight: 600;
   --tm-control-base-height: calc(var(--_tm-control-unit)*9);
   --tm-input-radius: var(--radius);
-  --tm-select-radius: var(--radius);
+  --tm-select-base-radius: var(--radius);
   --tm-group-radius: var(--radius);
   --tm-region-gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing)))*4) calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing)))*4);
   --tm-card-footer-inset: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*3.5);
@@ -314,6 +312,13 @@
   --tm-zone-tooltip-field-hover: lch(98.272025% 0 0);
   --tm-zone-tooltip-ring: lch(98.272025% 0 0);
   --tm-zone-tooltip-active: lch(30.159511% 0 0);
+  --tm-zone-page-outline-edge: var(--tm-zone-page-field-edge);
+  --tm-zone-dialog-outline-edge: var(--tm-zone-dialog-field-edge);
+  --tm-zone-menu-outline-edge: var(--tm-zone-menu-field-edge);
+  --tm-zone-card-outline-edge: var(--tm-zone-card-field-edge);
+  --tm-zone-sidebar-outline-edge: var(--tm-zone-sidebar-field-edge);
+  --tm-zone-selected-outline-edge: var(--tm-zone-selected-field-edge);
+  --tm-zone-tooltip-outline-edge: var(--tm-zone-tooltip-field-edge);
 }
 .dark {
   --background: lch(8.248186% 0 0);
@@ -459,4 +464,11 @@
   --tm-zone-tooltip-field-hover: lch(8.248186% 0 0);
   --tm-zone-tooltip-ring: lch(8.248186% 0 0);
   --tm-zone-tooltip-active: lch(83.123585% 0 0);
+  --tm-zone-page-outline-edge: var(--tm-zone-page-field-edge);
+  --tm-zone-dialog-outline-edge: var(--tm-zone-dialog-field-edge);
+  --tm-zone-menu-outline-edge: var(--tm-zone-menu-field-edge);
+  --tm-zone-card-outline-edge: var(--tm-zone-card-field-edge);
+  --tm-zone-sidebar-outline-edge: var(--tm-zone-sidebar-field-edge);
+  --tm-zone-selected-outline-edge: var(--tm-zone-selected-field-edge);
+  --tm-zone-tooltip-outline-edge: var(--tm-zone-tooltip-field-edge);
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { parse } from "culori";
 import { ChevronRight, Plus } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -65,7 +66,12 @@ export function TokenField({
   ].join(" · ");
 
   if (kind === "color") {
-    const swatchHex = hex((colorKey && actual[colorKey]) || raw);
+    const resolvedColor = (colorKey && actual[colorKey]) || raw;
+    const swatchHex = hex(resolvedColor);
+    const parsedColor = parse(resolvedColor);
+    const isTransparent = Boolean(
+      parsedColor && (parsedColor.alpha ?? 1) === 0,
+    );
     return (
       <div
         className="line color-line"
@@ -82,13 +88,20 @@ export function TokenField({
           )}
         </Label>
         <div className="color-pill">
-          <Input
-            type="color"
-            className="color-swatch-input"
-            aria-label={label + " picker"}
-            value={swatchHex}
-            onChange={(e) => edit(token, e.target.value)}
-          />
+          <span
+            className={cn(
+              "color-swatch-wrap",
+              isTransparent && "is-transparent",
+            )}
+          >
+            <Input
+              type="color"
+              className="color-swatch-input"
+              aria-label={label + " picker"}
+              value={swatchHex}
+              onChange={(e) => edit(token, e.target.value)}
+            />
+          </span>
           <Input
             type="text"
             className={cn("color-text-input", shared && "inherited")}
@@ -234,7 +247,7 @@ export function ChoiceField({
           }
           const matchesDefault =
             (v === "initial" && (!preset || preset === "initial")) ||
-            (v === fallback && (!preset || preset === fallback));
+            (preset ? v === preset : v === fallback);
           edit(token, matchesDefault ? "" : v);
         }}
       />

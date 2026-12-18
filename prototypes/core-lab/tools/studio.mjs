@@ -113,7 +113,7 @@ const Studio = {
     "tm-checkbox-radius": "calc(var(--radius) * 0.5)",
     "tm-control-radius": "var(--radius)",
     "tm-input-radius": "var(--radius)",
-    "tm-select-radius": "var(--radius)",
+    "tm-select-base-radius": "var(--radius)",
     "tm-group-radius": "var(--radius)",
     "tm-region-gap": times(gy, 5.5) + " " + times(gx, 5.5),
     "tm-card-steps": "5",

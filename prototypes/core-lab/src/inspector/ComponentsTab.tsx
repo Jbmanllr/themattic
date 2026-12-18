@@ -281,13 +281,30 @@ export function ComponentsTab({
   const fieldPadding = "tm-" + fieldPart + "-padding" + fieldUnit;
   const selectEndPadding = "tm-select-padding-end" + fieldUnit;
   const fieldCornerFallback =
-    actual["tm-" + fieldPart + "-radius"] ||
-    actual["tm-control-radius"] ||
-    "var(--tm-control-radius)";
+    inputKind === "Select"
+      ? (selectSize === "sm"
+          ? actual["tm-select-radius"] || actual["tm-select-base-radius-sm"]
+          : "") ||
+        actual["tm-select-base-radius"] ||
+        actual["tm-control-radius"] ||
+        "var(--tm-control-radius)"
+      : actual["tm-control-radius"] || "var(--tm-control-radius)";
   const fieldPadFallback =
-    (inputKind === "Select" && actual["tm-select-padding"]) ||
-    actual["tm-field-padding"] ||
-    "var(--tm-field-padding)";
+    inputKind === "Select"
+      ? (selectSize === "sm"
+          ? actual["tm-select-padding"] || actual["tm-select-base-padding-sm"]
+          : "") ||
+        actual["tm-select-base-padding"] ||
+        actual["tm-field-padding"] ||
+        "var(--tm-field-padding)"
+      : actual["tm-field-padding"] || "var(--tm-field-padding)";
+  const selectEndPadFallback =
+    (selectSize === "sm"
+      ? actual["tm-select-padding-end"] ||
+        actual["tm-select-base-padding-end-sm"]
+      : "") ||
+    actual["tm-select-base-padding-end"] ||
+    "calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 2)";
 
   // Button glass resolution (supports Rest / Hover / Pressed states neatly)
   const buttonBaseTarget = buttonPaint.state
@@ -307,10 +324,12 @@ export function ComponentsTab({
   // Card glass & frames
   const cardTarget = paintTargetByKey.get("tm-card-image")!;
   const cardGlass = glassScope(cardTarget)!;
-  const frameShape =
-    actual["tm-frame-shape"] ?? (actual["tm-finish-cut"] ? "cut" : "auto");
+  const defaultFrameShape = actual["tm-finish-cut"] ? "cut" : "auto";
+  const frameShape = actual["tm-frame-shape"] ?? defaultFrameShape;
   const cardFrameEnabled =
     (actual["tm-card-frame"] ?? actual["tm-finish-frame"]) === "block" ||
+    (actual["tm-dialog-frame"] ?? actual["tm-finish-frame"]) === "block";
+  const dialogFrameEnabled =
     (actual["tm-dialog-frame"] ?? actual["tm-finish-frame"]) === "block";
   const gradientFrame =
     Boolean(actual["tm-frame-image"]) && actual["tm-frame-image"] !== "none";
@@ -549,10 +568,7 @@ export function ComponentsTab({
                 helpers={helpers}
                 label="Right padding"
                 token={selectEndPadding}
-                fallback={
-                  actual["tm-select-padding-end"] ||
-                  "calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 2)"
-                }
+                fallback={selectEndPadFallback}
                 kind="length"
                 limit={40}
               />
@@ -758,104 +774,13 @@ export function ComponentsTab({
               fallback="initial"
             />
             {cardFrameEnabled && (
-              <>
-                <ChoiceField
-                  helpers={helpers}
-                  label="Frame shape"
-                  token="tm-frame-shape"
-                  options={{
-                    Auto: "auto",
-                    Square: "square",
-                    Rounded: "rounded",
-                    Cut: "cut",
-                  }}
-                  fallback={frameShape}
-                />
-                {frameShape === "auto" && (
-                  <small className="hint">
-                    Follows each panel’s radius minus the inset.
-                  </small>
-                )}
-                {frameShape === "rounded" && (
-                  <TokenField
-                    helpers={helpers}
-                    label="Frame radius"
-                    token="tm-frame-radius"
-                    fallback={actual.radius ?? "0px"}
-                    kind="length"
-                    limit={48}
-                  />
-                )}
-                {frameShape === "cut" && (
-                  <TokenField
-                    helpers={helpers}
-                    label="Corner cut"
-                    token="tm-finish-cut"
-                    fallback={actual["tm-finish-inset"] ?? "6px"}
-                    kind="length"
-                    limit={32}
-                  />
-                )}
-                <TokenField
-                  helpers={helpers}
-                  label="Inset"
-                  token="tm-finish-inset"
-                  fallback="6px"
-                  kind="length"
-                  limit={24}
-                />
-                <TokenField
-                  helpers={helpers}
-                  label="Stroke"
-                  token="tm-finish-width"
-                  fallback="1px"
-                  kind="length"
-                  limit={8}
-                />
-                {!gradientFrame && (
-                  <ChoiceField
-                    helpers={helpers}
-                    label="Stroke style"
-                    token="tm-frame-style"
-                    options={{
-                      Solid: "solid",
-                      Dashed: "dashed",
-                      Dotted: "dotted",
-                      Double: "double",
-                    }}
-                    fallback="solid"
-                  />
-                )}
-                {!gradientFrame && (
-                  <TokenField
-                    helpers={helpers}
-                    label="Frame color"
-                    token="tm-frame-color"
-                    fallback={actual["tm-finish-color"] ?? "var(--primary)"}
-                    kind="color"
-                  />
-                )}
-                <TokenField
-                  helpers={helpers}
-                  label="Opacity"
-                  token="tm-frame-opacity"
-                  fallback="100%"
-                  kind="length"
-                  limit={100}
-                />
-                {gradientFrame && (
-                  <small className="hint">
-                    The gradient paints a continuous line. Turn it off to use a
-                    stroke style.
-                  </small>
-                )}
-                <InlinePaintDisclosure
-                  helpers={helpers}
-                  themeName={themeName}
-                  targetKey="tm-frame-image"
-                  title="Frame gradient"
-                />
-              </>
+              <FrameStyleControls
+                helpers={helpers}
+                themeName={themeName}
+                frameShape={frameShape}
+                defaultFrameShape={defaultFrameShape}
+                gradientFrame={gradientFrame}
+              />
             )}
 
             <div className="studio-subgroup">
@@ -1017,6 +942,15 @@ export function ComponentsTab({
               options={{ Inherit: "initial", On: "block", Off: "none" }}
               fallback="initial"
             />
+            {dialogFrameEnabled && (
+              <FrameStyleControls
+                helpers={helpers}
+                themeName={themeName}
+                frameShape={frameShape}
+                defaultFrameShape={defaultFrameShape}
+                gradientFrame={gradientFrame}
+              />
+            )}
             <ChoiceField
               helpers={helpers}
               label="Dialog edge"
@@ -1235,5 +1169,121 @@ export function ComponentsTab({
         </div>
       )}
     </div>
+  );
+}
+
+function FrameStyleControls({
+  helpers,
+  themeName,
+  frameShape,
+  defaultFrameShape,
+  gradientFrame,
+}: {
+  helpers: InspectorHelpers;
+  themeName: string;
+  frameShape: string;
+  defaultFrameShape: string;
+  gradientFrame: boolean;
+}) {
+  const { actual } = helpers;
+  return (
+    <>
+      <ChoiceField
+        helpers={helpers}
+        label="Frame shape"
+        token="tm-frame-shape"
+        options={{
+          Auto: "auto",
+          Square: "square",
+          Rounded: "rounded",
+          Cut: "cut",
+        }}
+        fallback={defaultFrameShape}
+      />
+      {frameShape === "auto" && (
+        <small className="hint">
+          Follows each panel’s radius minus the inset.
+        </small>
+      )}
+      {frameShape === "rounded" && (
+        <TokenField
+          helpers={helpers}
+          label="Frame radius"
+          token="tm-frame-radius"
+          fallback={actual.radius ?? "0px"}
+          kind="length"
+          limit={48}
+        />
+      )}
+      {frameShape === "cut" && (
+        <TokenField
+          helpers={helpers}
+          label="Corner cut"
+          token="tm-finish-cut"
+          fallback={actual["tm-finish-inset"] ?? "6px"}
+          kind="length"
+          limit={32}
+        />
+      )}
+      <TokenField
+        helpers={helpers}
+        label="Inset"
+        token="tm-finish-inset"
+        fallback="6px"
+        kind="length"
+        limit={24}
+      />
+      <TokenField
+        helpers={helpers}
+        label="Stroke"
+        token="tm-finish-width"
+        fallback="1px"
+        kind="length"
+        limit={8}
+      />
+      {!gradientFrame && (
+        <ChoiceField
+          helpers={helpers}
+          label="Stroke style"
+          token="tm-frame-style"
+          options={{
+            Solid: "solid",
+            Dashed: "dashed",
+            Dotted: "dotted",
+            Double: "double",
+          }}
+          fallback="solid"
+        />
+      )}
+      {!gradientFrame && (
+        <TokenField
+          helpers={helpers}
+          label="Frame color"
+          token="tm-frame-color"
+          fallback={actual["tm-finish-color"] ?? "var(--primary)"}
+          kind="color"
+        />
+      )}
+      <TokenField
+        helpers={helpers}
+        label="Opacity"
+        token="tm-frame-opacity"
+        fallback="100%"
+        kind="length"
+        limit={100}
+      />
+      {gradientFrame && (
+        <small className="hint">
+          The gradient paints a continuous line. Turn it off to use a stroke
+          style.
+        </small>
+      )}
+      <InlinePaintDisclosure
+        helpers={helpers}
+        themeName={themeName}
+        targetKey="tm-frame-image"
+        title="Frame gradient"
+      />
+    </>
   );
 }

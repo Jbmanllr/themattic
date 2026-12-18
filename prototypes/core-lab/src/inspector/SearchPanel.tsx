@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, type RefObject } from "react";
 import { Search, X } from "lucide-react";
 import {
   InputGroup,
@@ -11,8 +11,20 @@ import { isColorToken } from "../editor";
 import { TokenField } from "./StudioField";
 import type { InspectorHelpers } from "./types";
 
+const openPopupSelector =
+  '[data-slot="dialog-content"]:not([data-closed]),' +
+  '[data-slot="alert-dialog-content"]:not([data-closed]),' +
+  '[data-slot="drawer-content"]:not([data-closed]),' +
+  '[data-slot="sheet-content"]:not([data-closed]),' +
+  '[data-slot="select-content"]:not([data-closed]),' +
+  '[data-slot="dropdown-menu-content"]:not([data-closed]),' +
+  '[data-slot="context-menu-content"]:not([data-closed]),' +
+  '[data-slot="popover-content"]:not([data-closed])';
+
 export function SearchPanel({
   helpers,
+  frame,
+  loadTick,
   allKeys,
   modifiedKeys,
   otherModeModifiedCount,
@@ -24,6 +36,8 @@ export function SearchPanel({
   onClose,
 }: {
   helpers: InspectorHelpers;
+  frame: RefObject<HTMLIFrameElement | null>;
+  loadTick: number;
   allKeys: readonly string[];
   modifiedKeys: ReadonlySet<string>;
   otherModeModifiedCount: number;
@@ -43,12 +57,12 @@ export function SearchPanel({
   }, []);
 
   useEffect(() => {
+    const child = frame.current?.contentWindow;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (
-        document.querySelector(
-          '[data-slot="dialog-content"],[data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="popover-content"]',
-        )
+        document.querySelector(openPopupSelector) ||
+        child?.document?.querySelector(openPopupSelector)
       ) {
         return;
       }
@@ -56,8 +70,12 @@ export function SearchPanel({
       close();
     }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    child?.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      child?.removeEventListener("keydown", onKeyDown);
+    };
+  }, [frame, loadTick]);
 
   const query = term.trim().toLowerCase();
   const results = useMemo(() => {

@@ -73,7 +73,7 @@
   --tm-control-height-sm: calc(var(--_tm-control-unit)*8);
   --tm-action-size-sm: 0.875rem;
   --tm-control-height-lg: calc(var(--_tm-control-unit)*12);
-  --tm-select-radius-sm: min(10px, max(0px, calc(var(--radius) - 2px)));
+  --tm-select-base-radius-sm: min(10px, max(0px, calc(var(--radius) - 2px)));
   --tm-switch-radius: var(--radius);
   --tm-switch-width-sm: calc(var(--spacing)*7);
   --tm-switch-height-sm: calc(var(--spacing)*4);

@@ -62,7 +62,7 @@
   --tm-field-size: 0.875rem;
   --tm-field-leading: 1.25rem;
   --tm-input-radius: calc(var(--radius) * 2.2);
-  --tm-select-radius: calc(var(--radius) * 2.2);
+  --tm-select-base-radius: calc(var(--radius) * 2.2);
   --tm-toggle-radius: calc(var(--radius) * 2.2);
   --tm-card-radius: calc(var(--radius) * 2.6);
   --tm-card-steps: 6;
@@ -92,7 +92,7 @@
   --tm-badge-radius: calc(var(--radius) * 2.2);
   --tm-textarea-radius: calc(var(--radius) * 1.8);
   --tm-group-radius: calc(var(--radius) * 2.6);
-  --tm-select-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 3);
+  --tm-select-base-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 3);
   --tm-textarea-padding-y: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * 3);
   --tm-native-select-padding-y-sm: var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)));
   --tm-field-disabled-fill: var(--tm-field-fill);

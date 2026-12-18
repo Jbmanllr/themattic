@@ -201,7 +201,7 @@ const Relief = {
     radius: "0.875rem",
     "tm-control-radius": "var(--radius)",
     "tm-input-radius": "var(--radius)",
-    "tm-select-radius": "var(--radius)",
+    "tm-select-base-radius": "var(--radius)",
     "tm-textarea-radius": "var(--radius)",
     "tm-checkbox-radius": "calc(var(--radius) * 0.4)",
     "tm-checkbox-size": grid(4.5),

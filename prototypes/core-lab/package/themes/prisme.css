@@ -73,7 +73,7 @@
   --tm-control-height-sm: calc(var(--_tm-control-unit)*8.5);
   --tm-action-size-sm: 0.8125rem;
   --tm-control-height-lg: calc(var(--_tm-control-unit)*12);
-  --tm-select-radius-sm: var(--radius-md);
+  --tm-select-base-radius-sm: var(--radius-md);
   --tm-switch-radius: var(--radius);
   --tm-switch-width-sm: calc(var(--spacing)*9);
   --tm-switch-height-sm: calc(var(--spacing)*5);
@@ -95,7 +95,7 @@
   --tm-field-invalid-border: var(--destructive);
   --tm-select-size: var(--text-sm);
   --tm-select-weight: 500;
-  --tm-select-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*3);
+  --tm-select-base-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*3);
   --tm-select-padding-y: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*1);
   --tm-label-weight: 600;
   --tm-button-clip: border-box;
@@ -103,7 +103,6 @@
   --tm-button-secondary-pressed-fill: var(--primary);
   --tm-button-secondary-pressed-foreground: var(--primary-foreground);
   --tm-button-secondary-pressed-hover: color-mix(in srgb, var(--primary) 88%, var(--primary-foreground));
-  --tm-outline-edge: var(--input);
   --tm-button-outline-hover-border: var(--primary);
   --tm-link-decoration: underline;
   --tm-badge-height: calc(var(--spacing)*5.5);
@@ -131,7 +130,6 @@
   --tm-tab-height: 100%;
   --tm-tab-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*2.5);
   --tm-tab-vertical-inset: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*1.5);
-  --tm-switch-off-fill: color-mix(in srgb, var(--input) 82%, var(--foreground));
   --tm-switch-edge: calc(var(--spacing)*0.5);
   --tm-thumb-fill: var(--primary-foreground);
   --tm-slider-fill: var(--card);
@@ -223,11 +221,12 @@
   --tm-sidebar-radius: var(--radius);
   --tm-input-radius: var(--radius);
   --tm-textarea-radius: var(--radius);
-  --tm-select-radius: var(--radius);
+  --tm-select-base-radius: var(--radius);
   --tm-group-radius: var(--radius);
   --tm-badge-radius: var(--tm-control-radius);
   --tm-checkbox-radius: calc(var(--radius) * 0.5);
   --tm-switch-image: linear-gradient(116deg, color-mix(in srgb, var(--chart-4) 17%, transparent), transparent 55%, color-mix(in srgb, var(--tm-glint-color) 17%, transparent));
+  --tm-switch-off-fill: color-mix(in srgb, var(--input) 82%, var(--foreground));
   --tm-switch-shadow: inset 0px 1px 3px 0px rgb(3 19 64 / 28%);
   --tm-thumb-image: linear-gradient(116deg, color-mix(in srgb, var(--tm-glint-color) 34%, transparent), transparent 43%, transparent 70%, color-mix(in srgb, var(--chart-3) 22%, transparent));
   --tm-slider-thumb-image: radial-gradient(circle at 50% 50%, var(--primary) 23%, transparent 30%), linear-gradient(116deg, transparent 48%, color-mix(in srgb, var(--tm-glint-color) 48%, transparent));
@@ -355,6 +354,13 @@
   --tm-zone-tooltip-field-hover: lch(83.789541% 30.427853 230.010149);
   --tm-zone-tooltip-ring: lch(91.023122% 36.350099 189.278948);
   --tm-zone-tooltip-active: lch(31.097713% 35.151343 272.169238);
+  --tm-zone-page-outline-edge: var(--tm-zone-page-field-edge);
+  --tm-zone-dialog-outline-edge: var(--tm-zone-dialog-field-edge);
+  --tm-zone-menu-outline-edge: var(--tm-zone-menu-field-edge);
+  --tm-zone-card-outline-edge: var(--tm-zone-card-field-edge);
+  --tm-zone-sidebar-outline-edge: var(--tm-zone-sidebar-field-edge);
+  --tm-zone-selected-outline-edge: var(--tm-zone-selected-field-edge);
+  --tm-zone-tooltip-outline-edge: var(--tm-zone-tooltip-field-edge);
 }
 .dark {
   --background: lch(5.044177% 19.681042 280.179348);
@@ -508,4 +514,11 @@
   --tm-zone-tooltip-field-hover: lch(34.548468% 75.890621 288.890308);
   --tm-zone-tooltip-ring: lch(22.81725% 71.003701 292.619314);
   --tm-zone-tooltip-active: lch(90.831244% 18.167171 267.439968);
+  --tm-zone-page-outline-edge: var(--tm-zone-page-field-edge);
+  --tm-zone-dialog-outline-edge: var(--tm-zone-dialog-field-edge);
+  --tm-zone-menu-outline-edge: var(--tm-zone-menu-field-edge);
+  --tm-zone-card-outline-edge: var(--tm-zone-card-field-edge);
+  --tm-zone-sidebar-outline-edge: var(--tm-zone-sidebar-field-edge);
+  --tm-zone-selected-outline-edge: var(--tm-zone-selected-field-edge);
+  --tm-zone-tooltip-outline-edge: var(--tm-zone-tooltip-field-edge);
 }

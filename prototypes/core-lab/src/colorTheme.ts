@@ -135,15 +135,23 @@ const neutralHoverTargets = [
 
 const tokenOverrideTargets: Record<
   string,
-  readonly { key: string; mode?: Mode }[]
+  readonly { key: string; mode?: Mode; any?: boolean }[]
 > = {
+  primary: [
+    { key: "tm-action-primary-hover" },
+    { key: "tm-switch-on-fill" },
+  ],
+  secondary: [{ key: "tm-action-secondary-hover" }],
+  destructive: [{ key: "tm-action-destructive-hover" }],
   input: [
     { key: "tm-field-border" },
     { key: "tm-select-border" },
     { key: "tm-checkbox-border" },
+    { key: "tm-switch-off-fill" },
     { key: "tm-outline-edge", mode: "dark" },
   ],
   border: [
+    { key: "tm-surface-border", any: true },
     { key: "tm-card-border" },
     { key: "tm-menu-border" },
     { key: "tm-dialog-border" },
@@ -210,24 +218,84 @@ function pickFlatToken(value: string | undefined): string | undefined {
     : undefined;
 }
 
+const surfaceBorderZones = ["card", "dialog", "menu"] as const;
+
 export function resolveTheme(base: Theme, edits: Theme, plans: Plans | null) {
   const result: Theme = { light: { ...base.light }, dark: { ...base.dark } };
+  const synthesizedLight = new Set<string>();
   for (const m of modes) {
     const tokens = result[m];
     const modeBase =
       m === "dark" ? { ...base.light, ...base.dark } : base.light;
     if (plans) {
+      const overrides = plans[m].overrides;
       for (const key of zoneDefaults) {
         if (shouldStripZoneDefault(key, modeBase)) delete tokens[key];
       }
       Object.assign(tokens, compile(plans[m], m));
+
+      const allBorder = Boolean(
+        overrides["all/border"] ||
+          (edits[m].border && edits[m].border !== "initial"),
+      );
+      if (
+        modeBase["tm-surface-border"] !== undefined &&
+        !edits[m]["tm-surface-border"]
+      ) {
+        if (allBorder) {
+          clearPresetToken(result, base, m, "tm-surface-border");
+        } else {
+          for (const z of surfaceBorderZones) {
+            const key = "tm-" + z + "-border";
+            if (overrides[z + "/border"] && !edits[m][key]) {
+              tokens[key] = "var(--tm-zone-" + z + "-border)";
+              if (m === "light") synthesizedLight.add(key);
+            }
+          }
+        }
+      }
+
+      if (!edits[m]["tm-outline-edge"]) {
+        if (modeBase["tm-outline-edge"] === "var(--border)") {
+          clearPresetToken(result, base, m, "tm-outline-edge");
+        } else if (modeBase["tm-outline-edge"] === "var(--input)") {
+          clearPresetToken(result, base, m, "tm-outline-edge");
+          const allField = Boolean(
+            overrides["all/fieldEdge"] ||
+              (edits[m].input && edits[m].input !== "initial"),
+          );
+          for (const z of zones) {
+            const zoneBorder = Boolean(overrides[z + "/border"]);
+            const zoneField = Boolean(overrides[z + "/fieldEdge"]);
+            const useFieldEdge =
+              zoneField || (!zoneBorder && (!allBorder || allField));
+            if (useFieldEdge) {
+              const key = "tm-zone-" + z + "-outline-edge";
+              tokens[key] = "var(--tm-zone-" + z + "-field-edge)";
+              if (m === "light") synthesizedLight.add(key);
+            }
+          }
+        }
+      }
+
+      if (
+        isLiteralOverride(modeBase["tm-switch-on-fill"]) &&
+        !edits[m]["tm-switch-on-fill"] &&
+        (overrides["all/primary"] ||
+          (edits[m].primary && edits[m].primary !== "initial"))
+      ) {
+        clearPresetToken(result, base, m, "tm-switch-on-fill");
+      }
     } else {
       for (const [source, targets] of Object.entries(tokenOverrideTargets)) {
         const edited = edits[m][source];
         if (!edited || edited === "initial") continue;
-        for (const { key, mode } of targets) {
+        for (const { key, mode, any } of targets) {
           if (mode && mode !== m) continue;
-          if (!edits[m][key] && isLiteralOverride(modeBase[key])) {
+          const matches = any
+            ? modeBase[key] !== undefined
+            : isLiteralOverride(modeBase[key]);
+          if (!edits[m][key] && matches) {
             clearPresetToken(result, base, m, key);
           }
         }
@@ -251,6 +319,11 @@ export function resolveTheme(base: Theme, edits: Theme, plans: Plans | null) {
   for (const key of isolatedDirectOverrides) {
     if (Object.hasOwn(result.light, key) && !Object.hasOwn(result.dark, key)) {
       result.dark[key] = base.light[key] || "initial";
+    }
+  }
+  for (const key of synthesizedLight) {
+    if (Object.hasOwn(result.light, key) && !Object.hasOwn(result.dark, key)) {
+      result.dark[key] = "initial";
     }
   }
   return result;

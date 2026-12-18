@@ -93,7 +93,7 @@
   --tm-field-bottom-border: var(--input);
   --tm-field-fill: transparent;
   --tm-select-dark-hover: transparent;
-  --tm-select-padding-end: 0px;
+  --tm-select-base-padding-end: 0px;
   --tm-native-select-padding-y: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * 2);
   --tm-native-select-padding-y-sm: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * 2);
   --tm-field-invalid-width: 0px;

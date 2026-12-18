@@ -18,12 +18,12 @@ export function fieldTheme(name, light, dark) {
     set("control-radius", "var(--radius)");
     set("button-radius-xs", "min(10px, " + md + ")");
     set("button-radius-sm", "min(12px, " + md + ")");
-    set("select-radius-sm", "min(10px, " + md + ")");
+    set("select-base-radius-sm", "min(10px, " + md + ")");
   }
   if (name === "Mira" || name === "Vega") set("control-radius", md);
   if (["Nova", "Vega", "Linear"].includes(name)) set("card-radius", xl);
   if (name === "Linear") {
-    set("select-radius", "var(--radius)");
+    set("select-base-radius", "var(--radius)");
     set("toggle-radius", "var(--radius)");
   }
   if (compact) {
@@ -76,7 +76,9 @@ export function fieldTheme(name, light, dark) {
   if (name === "Luma") {
     set("control-radius", x4);
     set("card-radius", x4);
-    for (const k of ["input", "select", "toggle"]) set(k + "-radius", x3);
+    set("input-radius", x3);
+    set("select-base-radius", x3);
+    set("toggle-radius", x3);
     set("textarea-radius", x2);
     set("group-radius", x4);
   }
@@ -86,7 +88,7 @@ export function fieldTheme(name, light, dark) {
     set("textarea-radius", xl);
     set("field-fill", mix(30));
   }
-  if (soft || name === "Maia") set("select-padding-end", step(3));
+  if (soft || name === "Maia") set("select-base-padding-end", step(3));
   if (["Luma", "Maia", "Sera"].includes(name))
     set("textarea-padding-y", step(3));
   if (["Vega", "Rhea", "Luma", "Maia"].includes(name))
@@ -97,7 +99,7 @@ export function fieldTheme(name, light, dark) {
     set("field-bottom-border", "var(--input)");
     set("field-fill", "transparent");
     set("select-dark-hover", "transparent");
-    set("select-padding-end", "0px");
+    set("select-base-padding-end", "0px");
     set("native-select-padding-y", step(2));
     set("native-select-padding-y-sm", step(2));
     set("field-invalid-width", "0px");

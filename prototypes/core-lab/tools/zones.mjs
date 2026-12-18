@@ -39,6 +39,7 @@ const roles = [
     "action-hover",
     "field",
     "field-hover",
+    "outline-edge",
   ]),
 ];
 

@@ -762,7 +762,7 @@ function ContrastAudit({
   const { tests, locked } = auditRow(row, zone, edits);
   const blocked = new Set(tests.filter((t) => t.pinned).map((t) => t.fg));
   const failed = tests.filter((t) => !t.unknown && t.score < t.target);
-  const unknown = tests.some((t) => t.unknown);
+  const unknownCount = tests.filter((t) => t.unknown).length;
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<{
     before: Plan;
@@ -802,11 +802,13 @@ function ContrastAudit({
       >
         <ChevronRight data-icon="inline-start" /> Contrast checks
         <code>
-          {failed.length
-            ? failed.length + " below target"
-            : unknown
-              ? "Backdrop needed"
-              : "All passed"}
+          {failed.length && unknownCount
+            ? `${failed.length} below · ${unknownCount} unknown`
+            : failed.length
+              ? `${failed.length} below target`
+              : unknownCount
+                ? "Backdrop needed"
+                : "All passed"}
         </code>
       </CollapsibleTrigger>
       <CollapsibleContent>

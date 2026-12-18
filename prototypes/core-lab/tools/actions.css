@@ -45,7 +45,7 @@
     --switch-inner-edge: var(--tm-switch-edge, 1px);
     --_tm-switch-off: color-mix(
       in oklab,
-      var(--input) var(--tm-switch-off-opacity),
+      var(--_tm-zone-field-edge, var(--input)) var(--tm-switch-off-opacity),
       transparent
     );
   }

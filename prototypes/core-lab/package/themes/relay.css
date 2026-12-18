@@ -73,7 +73,7 @@
   --tm-control-height-sm: calc(var(--_tm-control-unit)*7);
   --tm-action-size-sm: var(--text-xs);
   --tm-control-height-lg: calc(var(--_tm-control-unit)*9);
-  --tm-select-radius-sm: var(--radius);
+  --tm-select-base-radius-sm: var(--radius);
   --tm-switch-radius: var(--radius);
   --tm-switch-width-sm: calc(var(--spacing)*7);
   --tm-switch-height-sm: calc(var(--spacing)*4);
@@ -99,7 +99,6 @@
   --tm-button-secondary-shadow: var(--tm-field-shadow);
   --tm-button-secondary-border: #915700;
   --tm-button-secondary-hover-border: #6d3903;
-  --tm-outline-edge: var(--input);
   --tm-button-outline-hover-border: var(--primary);
   --tm-badge-secondary-fill: #ffce62;
   --tm-badge-secondary-foreground: #392507;
@@ -291,6 +290,13 @@
   --tm-zone-tooltip-field-hover: lch(32.339029% 26.740229 177.082756);
   --tm-zone-tooltip-ring: lch(40.778869% 64.11535 53.703488);
   --tm-zone-tooltip-active: lch(89.515609% 16.501446 174.759125);
+  --tm-zone-page-outline-edge: var(--tm-zone-page-field-edge);
+  --tm-zone-dialog-outline-edge: var(--tm-zone-dialog-field-edge);
+  --tm-zone-menu-outline-edge: var(--tm-zone-menu-field-edge);
+  --tm-zone-card-outline-edge: var(--tm-zone-card-field-edge);
+  --tm-zone-sidebar-outline-edge: var(--tm-zone-sidebar-field-edge);
+  --tm-zone-selected-outline-edge: var(--tm-zone-selected-field-edge);
+  --tm-zone-tooltip-outline-edge: var(--tm-zone-tooltip-field-edge);
 }
 .dark {
   --background: lch(8.984098% 8.328903 224.034014);
@@ -454,4 +460,11 @@
   --tm-zone-tooltip-field-hover: lch(89.524273% 46.468089 175.473356);
   --tm-zone-tooltip-ring: lch(80.670074% 66.525467 73.96346);
   --tm-zone-tooltip-active: lch(35.07062% 19.884907 185.697724);
+  --tm-zone-page-outline-edge: var(--tm-zone-page-field-edge);
+  --tm-zone-dialog-outline-edge: var(--tm-zone-dialog-field-edge);
+  --tm-zone-menu-outline-edge: var(--tm-zone-menu-field-edge);
+  --tm-zone-card-outline-edge: var(--tm-zone-card-field-edge);
+  --tm-zone-sidebar-outline-edge: var(--tm-zone-sidebar-field-edge);
+  --tm-zone-selected-outline-edge: var(--tm-zone-selected-field-edge);
+  --tm-zone-tooltip-outline-edge: var(--tm-zone-tooltip-field-edge);
 }

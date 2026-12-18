@@ -213,15 +213,15 @@ function switchClasses(s) {
   return s
     .replace(
       "bg-background",
-      "bg-[color:var(--tm-thumb-fill,var(--background))]",
+      "bg-[color:var(--tm-thumb-fill,var(--_tm-zone-surface,var(--background)))]",
     )
     .replace(
       "dark:data-unchecked:bg-foreground",
-      "dark:data-unchecked:bg-[color:var(--tm-thumb-fill,var(--foreground))]",
+      "dark:data-unchecked:bg-[color:var(--tm-thumb-fill,var(--_tm-zone-text,var(--foreground)))]",
     )
     .replace(
       "dark:data-checked:bg-primary-foreground",
-      "dark:data-checked:bg-[color:var(--tm-thumb-fill,var(--primary-foreground))]",
+      "dark:data-checked:bg-[color:var(--tm-thumb-fill,var(--_tm-zone-on-primary,var(--primary-foreground)))]",
     )
     .replace("rounded-full", "rounded-[" + v("switch-radius", "9999px") + "]")
     .replace(
@@ -234,11 +234,11 @@ function switchClasses(s) {
     )
     .replace(
       "data-checked:bg-primary ",
-      "data-checked:bg-[color:var(--tm-switch-on-fill,var(--primary))] ",
+      "data-checked:bg-[color:var(--tm-switch-on-fill,var(--_tm-zone-primary,var(--primary)))] ",
     )
     .replace(
       "data-unchecked:bg-input dark:data-unchecked:bg-input/80",
-      "tm-switch data-unchecked:bg-[color:var(--tm-switch-off-fill,var(--_tm-switch-off,var(--input)))]",
+      "tm-switch data-unchecked:bg-[color:var(--tm-switch-off-fill,var(--_tm-switch-off,var(--_tm-zone-field-edge,var(--input))))]",
     )
     .replace(
       /(default|sm)\]:(h|w)-\[[\d.]+px\]/g,

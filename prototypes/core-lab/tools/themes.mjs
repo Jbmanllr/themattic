@@ -45,7 +45,7 @@ for (const [name, m] of Object.entries(matrix)) {
   function add(key, value, fallback) {
     if (value === fallback) return;
     if (
-      /^(control-height|action-padding|field-padding|select-padding)/.test(
+      /^(control-height|action-padding|field-padding|select-base-padding|select-padding)/.test(
         key,
       ) &&
       parseFloat(value) > 0
@@ -70,9 +70,9 @@ for (const [name, m] of Object.entries(matrix)) {
   add("select-leading", sel[5], f[5]);
   add("select-weight", sel[4], "400");
   add("input-radius", f[2], a[2]);
-  add("select-radius", sel[2], a[2]);
+  add("select-base-radius", sel[2], a[2]);
   add("select-size", sel[3], f[3]);
-  add("select-padding", sel[1], f[1]);
+  add("select-base-padding", sel[1], f[1]);
   add("toggle-radius", m.toggle[1][2], a[2]);
   add("tab-radius", light["radius-tab"], "initial");
   add("card-radius", m.card[1][2]);
@@ -89,7 +89,7 @@ for (const [name, m] of Object.entries(matrix)) {
     add("action-size" + suffix, b[3], a[3]);
     add("action-leading" + suffix, b[5], a[5]);
   }
-  add("select-radius-sm", m.select[0][2], sel[2]);
+  add("select-base-radius-sm", m.select[0][2], sel[2]);
   add(
     "switch-radius",
     m.switch[1][2].includes("e+") ? "9999px" : m.switch[1][2],

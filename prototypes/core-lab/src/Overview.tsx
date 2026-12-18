@@ -242,9 +242,9 @@ export function Overview() {
                 />
               </div>
               <div className="grid gap-2">
-                <Label>Default branch</Label>
+                <Label htmlFor="default-branch">Default branch</Label>
                 <Select defaultValue="main" onValueChange={() => save(false)}>
-                  <SelectTrigger aria-label="Default branch">
+                  <SelectTrigger id="default-branch" aria-label="Default branch">
                     <GitBranch />
                     <SelectValue />
                   </SelectTrigger>

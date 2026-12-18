@@ -73,7 +73,7 @@
   --tm-control-height-sm: calc(var(--_tm-control-unit)*8);
   --tm-action-size-sm: 0.875rem;
   --tm-control-height-lg: calc(var(--_tm-control-unit)*11);
-  --tm-select-radius-sm: min(10px, max(0px, calc(var(--radius) - 2px)));
+  --tm-select-base-radius-sm: min(10px, max(0px, calc(var(--radius) - 2px)));
   --tm-switch-radius: 9999px;
   --tm-switch-width-sm: calc(var(--spacing)*7);
   --tm-switch-height-sm: calc(var(--spacing)*4);
@@ -121,7 +121,7 @@
   --tm-action-padding-sm: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*3);
   --tm-action-padding-lg: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*5);
   --tm-button-gap: calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing)))*2);
-  --tm-select-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*3);
+  --tm-select-base-padding-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*3);
   --tm-badge-height: calc(var(--spacing)*5.5);
   --tm-sidebar-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*3);
   --tm-sidebar-gap: calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing)))*2.5);
@@ -138,7 +138,6 @@
   --tm-control-shadow: 0 0 #0000;
   --tm-button-secondary-border: var(--primary);
   --tm-button-secondary-shadow: inset 2px 0px 0px 0px var(--primary);
-  --tm-outline-edge: var(--input);
   --tm-button-outline-hover-border: var(--primary);
   --tm-link-decoration: underline;
   --tm-tabs-padding: 0px;
@@ -157,7 +156,6 @@
   --tm-sidebar-radius: var(--radius);
   --tm-switch-edge: calc(var(--spacing)*0.5);
   --tm-thumb-fill: var(--primary-foreground);
-  --tm-switch-off-fill: var(--input);
   --tm-slider-track-thickness: calc(var(--spacing)*0.5);
   --tm-slider-track-fill: var(--input);
   --tm-slider-thumb-width: calc(var(--spacing)*3.5);
@@ -277,6 +275,13 @@
   --tm-zone-tooltip-field-hover: lch(79.638597% 27.517782 341.087133);
   --tm-zone-tooltip-ring: lch(83.935174% 33.031273 181.936847);
   --tm-zone-tooltip-active: lch(30.632023% 18.152212 336.498463);
+  --tm-zone-page-outline-edge: var(--tm-zone-page-field-edge);
+  --tm-zone-dialog-outline-edge: var(--tm-zone-dialog-field-edge);
+  --tm-zone-menu-outline-edge: var(--tm-zone-menu-field-edge);
+  --tm-zone-card-outline-edge: var(--tm-zone-card-field-edge);
+  --tm-zone-sidebar-outline-edge: var(--tm-zone-sidebar-field-edge);
+  --tm-zone-selected-outline-edge: var(--tm-zone-selected-field-edge);
+  --tm-zone-tooltip-outline-edge: var(--tm-zone-tooltip-field-edge);
 }
 .dark {
   --background: lch(6.770871% 6.228102 314.820069);
@@ -422,4 +427,11 @@
   --tm-zone-tooltip-field-hover: lch(25.163538% 35.089149 338.553005);
   --tm-zone-tooltip-ring: lch(38.232403% 27.889831 187.54585);
   --tm-zone-tooltip-active: lch(90.416328% 8.222773 331.175528);
+  --tm-zone-page-outline-edge: var(--tm-zone-page-field-edge);
+  --tm-zone-dialog-outline-edge: var(--tm-zone-dialog-field-edge);
+  --tm-zone-menu-outline-edge: var(--tm-zone-menu-field-edge);
+  --tm-zone-card-outline-edge: var(--tm-zone-card-field-edge);
+  --tm-zone-sidebar-outline-edge: var(--tm-zone-sidebar-field-edge);
+  --tm-zone-selected-outline-edge: var(--tm-zone-selected-field-edge);
+  --tm-zone-tooltip-outline-edge: var(--tm-zone-tooltip-field-edge);
 }

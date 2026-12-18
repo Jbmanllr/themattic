@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import themes from "../src/themes.json" with { type: "json" };
 import collection from "../src/collection.json" with { type: "json" };
 import profiles from "../src/profiles.json" with { type: "json" };
-import { seedPlans } from "../src/colorTheme.ts";
+import { resolveTheme, seedPlans } from "../src/colorTheme.ts";
 import * as engine from "../src/chroma.ts";
 
 const linear = (mode) =>
@@ -263,6 +263,84 @@ assert.equal(fitColor.hex, "#0082ad");
 assert.equal(fitColor.alpha, 0.3);
 assert.notEqual(fitColor.hex, clipExport.menu.control.$value.hex);
 assert.deepEqual(engine.matrix(vividPlan, "dark").menu.control, vivid);
+
+// resolveTheme cascade & scope invariants (F1, F2, F5)
+const glassPlans = seedPlans(themes.Glass, profiles.Glass);
+const glassRest = resolveTheme(themes.Glass, { light: {}, dark: {} }, glassPlans);
+assert.equal(glassRest.light["tm-surface-border"], themes.Glass.light["tm-surface-border"]);
+assert.equal(glassRest.dark["tm-surface-border"], themes.Glass.dark["tm-surface-border"]);
+const glassCardBorder = resolveTheme(
+  themes.Glass,
+  { light: {}, dark: {} },
+  {
+    light: engine.setRule(glassPlans.light, "card", "border", {
+      kind: "fixed",
+      value: [56, 83, 357, 1],
+    }),
+    dark: glassPlans.dark,
+  },
+);
+assert.equal(glassCardBorder.light["tm-card-border"], "var(--tm-zone-card-border)");
+assert.equal(glassCardBorder.light["tm-dialog-border"], undefined);
+assert.equal(glassCardBorder.dark["tm-card-border"], "initial");
+assert.equal(glassCardBorder.dark["tm-surface-border"], themes.Glass.dark["tm-surface-border"]);
+
+const ecrinTokensBorder = resolveTheme(
+  themes["Écrin"],
+  { light: { border: "#ff1493" }, dark: {} },
+  null,
+);
+assert.equal(ecrinTokensBorder.light["tm-surface-border"], undefined);
+assert.equal(ecrinTokensBorder.dark["tm-surface-border"], "var(--primary)");
+
+const clayTokensHover = resolveTheme(
+  themes.Clay,
+  {
+    light: { primary: "#ff1493", secondary: "#00aa44", destructive: "#ff6600" },
+    dark: {},
+  },
+  null,
+);
+assert.equal(clayTokensHover.light["tm-action-primary-hover"], undefined);
+assert.equal(clayTokensHover.light["tm-action-secondary-hover"], undefined);
+assert.equal(clayTokensHover.light["tm-action-destructive-hover"], undefined);
+assert.equal(
+  clayTokensHover.dark["tm-action-primary-hover"],
+  themes.Clay.dark["tm-action-primary-hover"],
+);
+
+const clayPlans = seedPlans(themes.Clay, profiles.Clay);
+const clayRest = resolveTheme(themes.Clay, { light: {}, dark: {} }, clayPlans);
+assert.equal(clayRest.light["tm-outline-edge"], undefined);
+assert.equal(clayRest.light["tm-zone-card-outline-edge"], "var(--tm-zone-card-field-edge)");
+const clayCardBorder = resolveTheme(
+  themes.Clay,
+  { light: {}, dark: {} },
+  {
+    light: engine.setRule(clayPlans.light, "card", "border", {
+      kind: "fixed",
+      value: [56, 83, 357, 1],
+    }),
+    dark: clayPlans.dark,
+  },
+);
+assert.equal(clayCardBorder.light["tm-zone-card-outline-edge"], undefined);
+assert.equal(
+  clayCardBorder.light["tm-zone-dialog-outline-edge"],
+  "var(--tm-zone-dialog-field-edge)",
+);
+assert.equal(
+  clayCardBorder.dark["tm-zone-card-outline-edge"],
+  "var(--tm-zone-card-field-edge)",
+);
+const linearRest = resolveTheme(
+  themes.Linear,
+  { light: {}, dark: {} },
+  seedPlans(themes.Linear, profiles.Linear),
+);
+assert.equal(linearRest.light["tm-outline-edge"], themes.Linear.light["tm-outline-edge"]);
+assert.equal(linearRest.dark["tm-outline-edge"], themes.Linear.dark["tm-outline-edge"]);
+
 console.log(
-  "PASS chroma · 23 presets × 2 modes × 7 surfaces × 15 roles, LCH, aliases, cycles, resets, alpha, contrast, CSS, DTCG with sRGB gamut mapping",
+  "PASS chroma · 23 presets × 2 modes × 7 surfaces × 15 roles, LCH, aliases, cycles, resets, alpha, contrast, CSS, DTCG with sRGB gamut mapping, resolveTheme scope/cascade",
 );
