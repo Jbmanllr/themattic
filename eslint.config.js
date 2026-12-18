@@ -6,9 +6,21 @@ import tseslint from "typescript-eslint"
 import { defineConfig, globalIgnores } from "eslint/config"
 
 export default defineConfig([
-  globalIgnores(["dist", "prototypes/core-lab/**"]),
+  globalIgnores([
+    "dist",
+    ".cloudflare",
+    "fixture",
+    ".tmp",
+    "test-results",
+    "playwright-report",
+    "src/components/ui/**",
+    "src/generated/**",
+    "packages/core/stock/**",
+    "packages/core/reference/**",
+    "packages/core/themes/**",
+  ]),
   {
-    files: ["**/*.{ts,tsx}"],
+    files: ["src/**/*.{ts,tsx}"],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
@@ -20,6 +32,49 @@ export default defineConfig([
     },
     rules: {
       "react-refresh/only-export-components": "off",
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { varsIgnorePattern: "^_", argsIgnorePattern: "^_" },
+      ],
+    },
+  },
+  {
+    files: ["packages/theme/src/**/*.ts"],
+    extends: [js.configs.recommended, tseslint.configs.recommended],
+    languageOptions: {
+      globals: globals.es2023,
+    },
+  },
+  {
+    files: ["worker/**/*.ts"],
+    extends: [js.configs.recommended, tseslint.configs.recommended],
+    languageOptions: {
+      globals: globals.serviceworker,
+    },
+  },
+  {
+    files: [
+      "vite.config.ts",
+      "cloudflare.config.ts",
+      "tests/unit/*.test.ts",
+      "scripts/**/*.mjs",
+      "packages/core/*.mjs",
+      "packages/core/gen/**/*.mjs",
+      "packages/core/tests/cli-test.mjs",
+    ],
+    extends: [js.configs.recommended, tseslint.configs.recommended],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+  {
+    files: [
+      "packages/core/tests/paint-scope-test.mjs",
+      "packages/core/tests/utilities.mjs",
+    ],
+    extends: [js.configs.recommended, tseslint.configs.recommended],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
     },
   },
   {

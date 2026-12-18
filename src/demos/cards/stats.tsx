@@ -115,7 +115,7 @@ export function CardsStats() {
           </CardTitle>
           <CardDescription>+180.1% from last month</CardDescription>
         </CardHeader>
-        <CardContent className="relative mt-auto flex-1 [--card-spacing:0px]">
+        <CardContent className="relative mt-auto flex-1 [--card-inline:0px] [--card-spacing:0px]">
           <ChartContainer
             config={chartConfig}
             className="relative h-[90px] w-full"

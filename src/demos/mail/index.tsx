@@ -328,7 +328,7 @@ export default function Mail() {
   return (
     <div
       ref={root}
-      className="h-full min-h-[calc(26rem*var(--preview-scale,1))] overflow-hidden rounded-lg border"
+      className="h-full min-h-[calc(26rem*var(--preview-scale,1))] overflow-hidden"
     >
       {wide ? (
         <ResizablePanelGroup orientation="horizontal">

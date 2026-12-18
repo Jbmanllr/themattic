@@ -1,0 +1,134 @@
+import { cn } from "cn"
+import { chromium, webkit } from "playwright"
+import assert from "node:assert/strict"
+
+// Exercise the exported package in the consumer without the studio runtime.
+const engine = process.argv[2] || "chromium"
+const browser = await { chromium, webkit }[engine].launch()
+const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
+page.setDefaultTimeout(5000)
+const first = (selector) => page.locator(selector).first()
+const copy = first('[aria-label="Copy workspace link"]')
+const secondary = first('[aria-label="Time range"] .tm-secondary')
+const card = first('[data-slot="card"]')
+const branch = first('[aria-label="Default branch"]')
+const workspace = first("#workspace")
+const away = () => page.mouse.move(0, 0)
+const bg = "backgroundColor"
+
+async function expectColor(locator, prop, key) {
+  const result = await locator.evaluate(
+    (el, { prop, key }) => {
+      const ref = document.createElement("span")
+      ref.style.color = "var(--" + key + ")"
+      document.body.appendChild(ref)
+      const color = getComputedStyle(ref).color
+      const defined = getComputedStyle(ref)
+        .getPropertyValue("--" + key)
+        .trim()
+      ref.remove()
+      return { defined, color, actual: getComputedStyle(el)[prop] }
+    },
+    { prop, key }
+  )
+  assert.ok(result.defined, "Missing --" + key)
+  assert.equal(
+    result.actual,
+    result.color,
+    locator.toString() + " " + prop + " from --" + key
+  )
+}
+try {
+  for (const mode of ["light", "dark"]) {
+    await page.goto("http://127.0.0.1:5200/consumer.html?" + mode)
+    await copy.waitFor()
+    await page.addStyleTag({
+      content: "* { transition:none!important; animation:none!important }",
+    })
+    await away()
+    await expectColor(copy, bg, "tm-zone-page-control")
+    await expectColor(card, bg, "tm-zone-card-surface")
+    await expectColor(secondary, bg, "tm-zone-card-control")
+    await expectColor(secondary, "color", "tm-zone-card-ink")
+    await expectColor(branch, bg, "tm-zone-card-control")
+    await expectColor(workspace, bg, "tm-zone-card-field")
+    await expectColor(workspace, "borderTopColor", "tm-zone-card-field-edge")
+    await workspace.hover()
+    await expectColor(workspace, "borderTopColor", "tm-zone-card-field-hover")
+    await secondary.hover()
+    await expectColor(secondary, bg, "tm-zone-card-hover")
+    await away()
+
+    // A semantic wrapper may deliberately override an automatic slot.
+    for (const name of ["sidebar", "selected", "tooltip"]) {
+      await card.evaluate(
+        (el, n) => el.setAttribute("data-tm-surface", n),
+        name
+      )
+      await expectColor(secondary, bg, "tm-zone-" + name + "-control")
+      await expectColor(card, bg, "tm-zone-" + name + "-surface")
+    }
+    await card.evaluate((el) => el.removeAttribute("data-tm-surface"))
+    await expectColor(secondary, bg, "tm-zone-card-control")
+
+    await branch.click()
+    const menu = first('[data-slot="select-content"]')
+    await menu.waitFor()
+    await expectColor(menu, bg, "tm-zone-menu-surface")
+    await expectColor(menu, "color", "tm-zone-menu-text")
+    assert.equal(
+      await menu.evaluate((el) => !!el.closest('[data-slot="card"]')),
+      false
+    )
+    await page.keyboard.press("Escape")
+    await menu.waitFor({ state: "hidden" })
+
+    await page.getByRole("button", { name: "Invite", exact: true }).click()
+    const dialog = first('[data-slot="dialog-content"]')
+    await dialog.waitFor()
+    await away()
+    await expectColor(dialog, bg, "tm-zone-dialog-surface")
+    await expectColor(first("#email"), bg, "tm-zone-dialog-field")
+    await expectColor(
+      dialog.getByRole("button", { name: "Cancel" }),
+      bg,
+      "tm-zone-dialog-control"
+    )
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "hidden" })
+
+    // Family, component and per-instance overrides are independently removable.
+    await page.addStyleTag({
+      content:
+        ":root { --tm-action-secondary-fill: #010203; --tm-action-secondary-hover: #040506; }",
+    })
+    await expectColor(secondary, bg, "tm-action-secondary-fill")
+    await page.addStyleTag({
+      content: ":root { --tm-button-secondary-fill: #070809; }",
+    })
+    await expectColor(secondary, bg, "tm-button-secondary-fill")
+    const original = await secondary.getAttribute("class")
+    await secondary.evaluate(
+      (el, cls) => (el.className = cls),
+      cn(original, "bg-green-600")
+    )
+    await expectColor(secondary, bg, "color-green-600")
+    await secondary.hover()
+    await expectColor(secondary, bg, "tm-action-secondary-hover")
+    await secondary.evaluate(
+      (el, cls) => (el.className = cls),
+      cn(original, "hover:bg-rose-600")
+    )
+    await expectColor(secondary, bg, "color-rose-600")
+    await away()
+    await expectColor(secondary, bg, "tm-button-secondary-fill")
+    console.log(
+      "PASS",
+      engine,
+      mode,
+      "contextual surfaces, portal, fields, local precedence"
+    )
+  }
+} finally {
+  await browser.close()
+}

@@ -10,6 +10,12 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+.cloudflare/
+*.tgz
+fixture/
+.tmp/
+test-results/
+playwright-report/
 *.local
 
 # Editor directories and files
