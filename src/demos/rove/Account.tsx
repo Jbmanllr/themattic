@@ -23,7 +23,8 @@ import { Badge } from "@/components/ui/badge"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, CardContent } from "@/components/ui/card"
-import { href, portraits, type Rove, type Notice } from "./model"
+import { portraits, type Rove, type Notice } from "./model"
+import { RoveLink } from "./RoveLink"
 import { TextField, Nothing, type ScreenProps } from "./controls"
 import "./account.css"
 
@@ -175,9 +176,9 @@ function Settings({ s, detail }: ScreenProps) {
                   />
                 </div>
               ))}
-              <a className="rv-link" target="_top" href={href("Notifications")}>
+              <RoveLink className="rv-link" page="Notifications">
                 Open notification center
-              </a>
+              </RoveLink>
             </div>
           </TabsContent>
           <TabsContent value="privacy">
@@ -267,14 +268,14 @@ function Notifications({ s }: { s: Rove }) {
             <CheckCheck />
             Mark all as read
           </Button>
-          <a
-            href={href("Settings", "alerts")}
-            target="_top"
+          <RoveLink
+            page="Settings"
+            slug="alerts"
             aria-label="Notification preferences"
             className={buttonVariants({ size: "icon", variant: "ghost" })}
           >
             <Settings2 />
-          </a>
+          </RoveLink>
         </div>
       </div>
       <ToggleGroup
@@ -300,9 +301,9 @@ function Notifications({ s }: { s: Rove }) {
               <div className="rv-symbol">
                 <Icon size={20} />
               </div>
-              <a
-                target="_top"
-                href={href(n.target, n.slug)}
+              <RoveLink
+                page={n.target}
+                slug={n.slug}
                 onClick={() => patch(n, { read: true })}
               >
                 <small>
@@ -310,7 +311,7 @@ function Notifications({ s }: { s: Rove }) {
                 </small>
                 <h3 className="my-1">{n.title}</h3>
                 <span className="rv-muted">{n.body}</span>
-              </a>
+              </RoveLink>
               <div className="rv-wrap">
                 <Button
                   variant="ghost"

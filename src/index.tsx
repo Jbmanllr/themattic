@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -15,7 +17,6 @@ import {
   CodeXml,
   FileUp,
   LayoutGrid,
-  Monitor,
   Moon,
   PanelRight,
   Redo2,
@@ -26,28 +27,15 @@ import {
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { demoRoute } from "./demoRoutes"
-import { DemoNavigation, pages } from "./DemoNavigation"
+import { DemoNavigation } from "./DemoNavigation"
 import { PreviewStage } from "./PreviewStage"
 import { Picker, choices } from "./Picker"
-import { Segments } from "./StudioControls"
-import { ColorDemo, type Selection } from "./ColorDemo"
-import { Collection, featured } from "./Collection"
+import { Segments } from "./Segments"
+import type { Selection } from "./ColorDemo"
 import {
   backdropRules,
-  palettes as paletteData,
   planSchema,
   profilesSchema,
   resolveTheme,
@@ -58,7 +46,7 @@ import {
 } from "@themattic/theme"
 import { useTimeline } from "./useTimeline"
 import {
-  themes,
+  activeEditedKeys,
   css,
   empty,
   fromCss,
@@ -68,11 +56,7 @@ import {
   isAxis,
   type Theme,
 } from "./editor"
-import { FoundationsTab } from "./inspector/FoundationsTab"
-import { ComponentsTab } from "./inspector/ComponentsTab"
-import { SearchPanel } from "./inspector/SearchPanel"
-import { ExportDialog, type ExportTab } from "./inspector/ExportDialog"
-import { activeEditedKeys } from "./inspector/summary"
+import type { ExportTab } from "./inspector/ExportDialog"
 import { useElementInspect } from "./inspector/useElementInspect"
 import type {
   ComponentFamily,
@@ -82,35 +66,110 @@ import type {
   InspectorTab,
   StudioThemePref,
 } from "./inspector/types"
-import keys from "./generated/keys.json"
+import {
+  formatPreviewUrl,
+  formatStudioUrl,
+  parseStudioLocation,
+  parseStudioTarget,
+  studioDocumentTitle,
+  type StudioTarget,
+} from "./routeCodec"
+import { detectDisplayFonts, loadDisplayFonts } from "./themeFonts"
+import { loadPaletteCatalog, loadThemeCatalog } from "./themeCatalog"
+import {
+  defaultTheme,
+  defaultThemeName,
+  paletteNames as bootPaletteNames,
+  themeNames as bootThemeNames,
+  typefaces as bootTypefaces,
+} from "virtual:themattic-bootstrap"
+import collectionMeta from "./generated/collection.json"
 import profileData from "./generated/profiles.json"
 import "./studio.css"
 
-const palettes: Record<string, Theme> = paletteData
-const paletteNames = Object.keys(palettes)
+import { StudioAppearanceMenu } from "./StudioAppearanceMenu"
+const FoundationsTab = lazy(() =>
+  import("./inspector/FoundationsTab").then((m) => ({
+    default: m.FoundationsTab,
+  }))
+)
+const Collection = lazy(() =>
+  import("./Collection").then((m) => ({ default: m.Collection }))
+)
+const ColorDemo = lazy(() =>
+  import("./ColorDemo").then((m) => ({ default: m.ColorDemo }))
+)
+const ComponentsTab = lazy(() =>
+  import("./inspector/ComponentsTab").then((m) => ({
+    default: m.ComponentsTab,
+  }))
+)
+const SearchPanel = lazy(() =>
+  import("./inspector/SearchPanel").then((m) => ({ default: m.SearchPanel }))
+)
+const ExportDialog = lazy(() =>
+  import("./inspector/ExportDialog").then((m) => ({ default: m.ExportDialog }))
+)
+const ImportDialog = lazy(() =>
+  import("./inspector/ImportDialog").then((m) => ({ default: m.ImportDialog }))
+)
+
+const themeNameSet = new Set<string>(bootThemeNames)
+const paletteNames = [...bootPaletteNames]
+const paletteNameSet = new Set<string>(paletteNames)
 const profiles = profilesSchema.parse(profileData)
+const featured = Object.keys(collectionMeta).filter((name) =>
+  themeNameSet.has(name)
+)
 const featuredNames = new Set<string>(featured)
-const originals = Object.keys(themes)
+const originals = bootThemeNames
   .filter((n) => !featuredNames.has(n))
   .sort((a, b) =>
     a === "Linear" ? -1 : b === "Linear" ? 1 : a.localeCompare(b)
   )
-const defaultName = originals[0] ?? featured[0]
-const typefaces = Array.from(
-  new Set(
-    Object.values(themes)
-      .flatMap(({ light }) => [
-        light["font-sans"],
-        light["font-serif"],
-        light["font-mono"],
-        light["tm-heading-font"],
-      ])
-      .filter((v) => v && !v.startsWith("var("))
-  )
-)
+const defaultName = defaultThemeName
+const typefaces = [...bootTypefaces]
 
 const modes = ["light", "dark"] as const
 const STUDIO_THEME_KEY = "themattic.corelab.studioTheme"
+
+const popupSelector =
+  '[data-slot="dialog-content"],' +
+  '[data-slot="alert-dialog-content"],' +
+  '[data-slot="drawer-content"],' +
+  '[data-slot="sheet-content"],' +
+  '[data-slot="select-content"],' +
+  '[data-slot="dropdown-menu-content"],' +
+  '[data-slot="context-menu-content"],' +
+  '[data-slot="popover-content"],' +
+  '[role="dialog"],' +
+  '[role="menu"],' +
+  '[role="listbox"]'
+
+function hasOpenPopup(doc: Document | null | undefined): boolean {
+  if (!doc) return false
+  for (const el of doc.querySelectorAll(popupSelector)) {
+    if (el.closest('[data-closed], [hidden], [aria-hidden="true"]')) continue
+    if (el.getClientRects().length > 0) return true
+  }
+  return false
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (
+    target === null ||
+    typeof target !== "object" ||
+    !("closest" in target) ||
+    typeof target.closest !== "function"
+  ) {
+    return false
+  }
+  return Boolean(
+    target.closest(
+      'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
+    )
+  )
+}
 
 function loadStudioThemePref(): StudioThemePref {
   try {
@@ -125,6 +184,12 @@ function loadStudioThemePref(): StudioThemePref {
 function applyStudioThemeToDom(resolved: "light" | "dark") {
   document.documentElement.dataset.studioTheme = resolved
   document.documentElement.classList.toggle("dark", resolved === "dark")
+  const meta = document.querySelector<HTMLMetaElement>(
+    'meta[name="theme-color"]'
+  )
+  if (meta) {
+    meta.content = resolved === "dark" ? "#232323" : "#f5f5f5"
+  }
 }
 
 const savedTokens = z.record(z.string(), z.string())
@@ -137,7 +202,7 @@ const recipes = z.strictObject({
 const savedDraft = z.strictObject({
   recipes: z
     .record(
-      z.string().refine((k) => k === "default" || Object.hasOwn(palettes, k)),
+      z.string().refine((k) => k === "default" || paletteNameSet.has(k)),
       recipes
     )
     .optional(),
@@ -175,8 +240,8 @@ function importProject(text: string) {
   if (
     (draft.custom
       ? draft.name !== "Imported"
-      : !Object.hasOwn(themes, draft.name)) ||
-    (draft.palette && !Object.hasOwn(palettes, draft.palette))
+      : !themeNameSet.has(draft.name)) ||
+    (draft.palette && !paletteNameSet.has(draft.palette))
   )
     throw Error("Unknown theme or palette.")
   for (const data of [draft.edits, draft.custom]) {
@@ -209,13 +274,10 @@ function load() {
     if (!raw) return { draft: emptyDraft(), message: "" }
     const draft = savedDraft.parse(JSON.parse(raw))
     if (
-      draft.custom
-        ? draft.name !== "Imported"
-        : !Object.hasOwn(themes, draft.name)
+      draft.custom ? draft.name !== "Imported" : !themeNameSet.has(draft.name)
     )
       throw Error("Unknown theme")
-    if (draft.palette && !Object.hasOwn(palettes, draft.palette))
-      draft.palette = ""
+    if (draft.palette && !paletteNameSet.has(draft.palette)) draft.palette = ""
     let message = ""
     for (const theme of [draft.edits, draft.custom]) {
       if (!theme) continue
@@ -239,16 +301,25 @@ function load() {
   }
 }
 
-// Apply initial studio theme synchronously before first render to prevent FOUC.
+// Synchronously normalize clean URL (including legacy #Route redirects) and
+// apply persisted Studio chrome before first render to prevent FOUC/dark flash.
 const bootStudioPref = loadStudioThemePref()
 const bootDraftResult = load()
 applyStudioThemeToDom(
   bootStudioPref === "match" ? bootDraftResult.draft.mode : bootStudioPref
 )
+const bootLocation = parseStudioLocation({
+  pathname: location.pathname,
+  search: location.search,
+  hash: location.hash,
+})
+if (bootLocation.needsReplace) {
+  history.replaceState(null, "", bootLocation.canonicalUrl)
+}
+document.title = studioDocumentTitle(bootLocation.target)
 
-const initialPanel = new URLSearchParams(location.search).get("panel")
-const openSurfaces = initialPanel === "surfaces"
-const openMaterials = initialPanel === "materials"
+const openSurfaces = bootLocation.panel === "surfaces"
+const openMaterials = bootLocation.panel === "materials"
 
 function Studio() {
   const [initial] = useState(() => bootDraftResult)
@@ -281,9 +352,20 @@ function Studio() {
   const [pixels, setPixels] = useState<Record<string, number>>({})
   const historyByTheme = useRef(new Map<string, Draft>())
   const [hasImportedHistory, setHasImportedHistory] = useState(false)
-  const [browsing, browse] = useState(location.hash === "#Themes")
-  const [route, show] = useState(() => demoRoute(location.hash.slice(1), pages))
+  const [browsing, browse] = useState(bootLocation.target.kind === "themes")
+  const [route, show] = useState(() =>
+    bootLocation.target.kind === "demo" ? bootLocation.target.route : "Overview"
+  )
+  const syncedRouteRef = useRef(route)
   const page = route.split("/")[0]
+
+  useEffect(() => {
+    syncedRouteRef.current = route
+  }, [route])
+
+  useEffect(() => {
+    document.title = studioDocumentTitle(browsing ? "Themes" : route)
+  }, [browsing, route])
 
   // Inspector state: 2 tabs (Foundations | Components) + inline search
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>(() => {
@@ -331,13 +413,50 @@ function Studio() {
 
   const [exportPanelTab, setExportPanelTab] = useState<ExportTab>("CSS")
   const [exportOpen, setExportOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [error, warn] = useState(initial.message)
+  const [statusMessage, announce] = useState("")
 
   const frame = useRef<HTMLIFrameElement>(null)
   const file = useRef<HTMLInputElement>(null)
+  const toggleInspectorRef = useRef<HTMLButtonElement>(null)
 
-  const source = custom || themes[name]
-  const colors = palettes[draft.palette]
+  const [themeCatalog, setThemeCatalog] = useState<Record<string, Theme>>(
+    () => ({
+      [defaultThemeName]: defaultTheme,
+    })
+  )
+  const [paletteCatalog, setPaletteCatalog] = useState<Record<string, Theme>>(
+    {}
+  )
+
+  useEffect(() => {
+    if (!custom && !Object.hasOwn(themeCatalog, name)) {
+      let active = true
+      void loadThemeCatalog().then((all) => {
+        if (active) setThemeCatalog(all)
+      })
+      return () => {
+        active = false
+      }
+    }
+  }, [custom, name, themeCatalog])
+
+  useEffect(() => {
+    if (draft.palette && !Object.hasOwn(paletteCatalog, draft.palette)) {
+      let active = true
+      void loadPaletteCatalog().then((all) => {
+        if (active) setPaletteCatalog(all)
+      })
+      return () => {
+        active = false
+      }
+    }
+  }, [draft.palette, paletteCatalog])
+
+  const source = custom || themeCatalog[name] || defaultTheme
+  const colors = draft.palette ? paletteCatalog[draft.palette] : undefined
   const recipeId = draft.palette || "default"
   const recipe = draft.recipes?.[recipeId]
   const otherMode = mode === "light" ? "dark" : "light"
@@ -413,6 +532,31 @@ function Studio() {
     [t, mode]
   )
 
+  const neededDisplayFonts = useMemo(
+    () =>
+      detectDisplayFonts([
+        actual["font-sans"],
+        actual["font-serif"],
+        actual["font-mono"],
+        actual["tm-heading-font"],
+      ]),
+    [actual]
+  )
+
+  const sendPreviewFonts = useCallback(() => {
+    if (!neededDisplayFonts.length) return
+    frame.current?.contentWindow?.postMessage(
+      { studioFonts: neededDisplayFonts },
+      location.origin
+    )
+  }, [neededDisplayFonts])
+
+  useEffect(() => {
+    if (!neededDisplayFonts.length) return
+    void loadDisplayFonts(neededDisplayFonts)
+    sendPreviewFonts()
+  }, [neededDisplayFonts, sendPreviewFonts])
+
   const directColors = useMemo(
     () => Object.keys(edits[mode]).filter(isColorToken),
     [edits, mode]
@@ -440,21 +584,8 @@ function Studio() {
     return sheet
   }, [page, original, enabled, base, seeds, plans, sheet, mode, actual])
 
-  const allKeys = useMemo(
-    () =>
-      [
-        ...new Set([
-          ...Object.keys(t.light),
-          ...Object.keys(t.dark),
-          ...keys,
-          "font-sans",
-          "font-serif",
-          "font-mono",
-          "tracking-normal",
-        ]),
-      ]
-        .filter((k) => !k.startsWith("tm-zone-"))
-        .sort(),
+  const themeKeys = useMemo(
+    () => [...new Set([...Object.keys(t.light), ...Object.keys(t.dark)])],
     [t]
   )
 
@@ -702,49 +833,134 @@ function Studio() {
     scaleVisible,
   ])
 
-  // Global keyboard shortcuts: Undo/Redo (Cmd+Z / Shift+Cmd+Z) and Find token (Cmd+K)
-  const toggleSearchShortcut = useEffectEvent(() => {
-    if (browsing) return
-    if (hidden) hide(false)
-    setSearchOpen((prev) => {
-      if (prev) {
-        search("")
-        setModifiedOnly(false)
-        return false
+  function closeSearch() {
+    setSearchOpen(false)
+    search("")
+    setModifiedOnly(false)
+  }
+
+  function closeDrawer(restoreFocus = false) {
+    hide(true)
+    if (restoreFocus) {
+      requestAnimationFrame(() => toggleInspectorRef.current?.focus())
+    }
+  }
+
+  const popupOpenAtEscapeRef = useRef(false)
+
+  // Global keyboard shortcuts (Studio shell + preview iframe) and strict
+  // 5-level one-layer-per-keypress Escape dismissal.
+  const handleGlobalKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    const popupWasOpen = popupOpenAtEscapeRef.current
+    popupOpenAtEscapeRef.current = false
+    if (e.defaultPrevented) return
+
+    if (e.key === "Escape") {
+      const child = frame.current?.contentWindow
+      // Level 1: Open popup, menu, select, or dialog (Studio or preview iframe)
+      if (
+        popupWasOpen ||
+        exportOpen ||
+        importOpen ||
+        appearanceOpen ||
+        hasOpenPopup(document) ||
+        hasOpenPopup(child?.document)
+      ) {
+        return
       }
-      return true
-    })
+      // Level 2: Element inspect mode
+      if (inspecting) {
+        e.preventDefault()
+        setInspecting(false)
+        announce("Exited element inspect mode.")
+        return
+      }
+      // Level 3: Inline token search
+      if (searchOpen) {
+        e.preventDefault()
+        closeSearch()
+        announce("Closed token search.")
+        return
+      }
+      // Level 4: Mobile/tablet inspector drawer
+      if (window.innerWidth <= 820 && !hidden && !browsing) {
+        e.preventDefault()
+        closeDrawer(true)
+        announce("Closed inspector.")
+        return
+      }
+      // Level 5: Fullscreen preview
+      if (expanded) {
+        e.preventDefault()
+        enlarge(false)
+        announce("Exited full screen preview.")
+      }
+      return
+    }
+
+    if (e.altKey) return
+    const mod = e.metaKey || e.ctrlKey
+    if (!mod) return
+    if (isEditableTarget(e.target)) return
+
+    const lower = e.key.toLowerCase()
+    if (lower === "k") {
+      e.preventDefault()
+      if (browsing) navigate(syncedRouteRef.current)
+      if (expanded) enlarge(false)
+      if (hidden) hide(false)
+      setSearchOpen(true)
+      requestAnimationFrame(() => {
+        const input = document.querySelector<HTMLInputElement>(
+          '[data-studio-search="true"]'
+        )
+        input?.focus()
+        input?.select()
+      })
+      return
+    }
+    if (lower === "z") {
+      e.preventDefault()
+      if (e.shiftKey) {
+        if (redo) {
+          redo()
+          announce("Redid change.")
+        }
+      } else if (undo) {
+        undo()
+        announce("Undid change.")
+      }
+      return
+    }
+    if (e.ctrlKey && !e.metaKey && !e.shiftKey && lower === "y") {
+      e.preventDefault()
+      if (redo) {
+        redo()
+        announce("Redid change.")
+      }
+    }
   })
 
   useEffect(() => {
-    function shortcut(e: KeyboardEvent) {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented) return
-      const lower = e.key.toLowerCase()
-      if (lower === "k") {
-        e.preventDefault()
-        toggleSearchShortcut()
-        return
-      }
-      if (lower !== "z") return
-      if (
-        e.target !== null &&
-        typeof e.target === "object" &&
-        "closest" in e.target &&
-        typeof e.target.closest === "function" &&
-        e.target.closest("input,textarea,[contenteditable=true]")
-      )
-        return
-      e.preventDefault()
-      ;(e.shiftKey ? redo : undo)?.()
+    const onCaptureKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      const child = frame.current?.contentWindow
+      popupOpenAtEscapeRef.current =
+        hasOpenPopup(document) || hasOpenPopup(child?.document)
     }
-    window.addEventListener("keydown", shortcut)
+    const onKeyDown = (e: KeyboardEvent) => handleGlobalKeyDown(e)
+    window.addEventListener("keydown", onCaptureKeyDown, true)
+    window.addEventListener("keydown", onKeyDown)
     const child = frame.current?.contentWindow
-    child?.addEventListener("keydown", shortcut)
+    child?.addEventListener("keydown", onCaptureKeyDown, true)
+    child?.addEventListener("keydown", onKeyDown)
     return () => {
-      window.removeEventListener("keydown", shortcut)
-      child?.removeEventListener("keydown", shortcut)
+      window.removeEventListener("keydown", onCaptureKeyDown, true)
+      window.removeEventListener("keydown", onKeyDown)
+      child?.removeEventListener("keydown", onCaptureKeyDown, true)
+      child?.removeEventListener("keydown", onKeyDown)
     }
-  }, [undo, redo, host, loadTick])
+  }, [host, loadTick])
 
   useEffect(() => {
     if (initial.message && draft === initial.draft) return
@@ -776,6 +992,7 @@ function Studio() {
         setSelectSize(match.size)
       }
     }
+    announce(`Inspecting ${match.label}.`)
   }, [])
 
   const handleInspectCancel = useCallback(() => {
@@ -791,65 +1008,136 @@ function Studio() {
     onCancel: handleInspectCancel,
   })
 
-  function navigate(p: string) {
+  function applyTarget(
+    target: StudioTarget,
+    historyMode: "push" | "replace" | "none" = "push"
+  ) {
     setInspecting(false)
-    browse(p === "Themes")
-    if (p !== (location.hash.slice(1) || "Overview"))
-      history.pushState(null, "", "#" + p)
-    if (p === "Themes") return
-    if (p !== route) mount(null)
-    if (p === "Motifs") {
+    const nextUrl = formatStudioUrl(target, location.search)
+    const currentUrl = location.pathname + location.search + location.hash
+    if (historyMode === "push" && nextUrl !== currentUrl) {
+      history.pushState(null, "", nextUrl)
+    } else if (historyMode === "replace" && nextUrl !== currentUrl) {
+      history.replaceState(null, "", nextUrl)
+    }
+
+    if (target.kind === "themes") {
+      browse(true)
+      return
+    }
+    browse(false)
+    const nextRoute = target.route
+    if (nextRoute !== route) mount(null)
+    if (target.page === "Motifs") {
       setInspectorTab("components")
       setComponentFamily("segmented")
-      setSearchOpen(false)
-      search("")
+      closeSearch()
     }
-    if (p === "Colors") {
+    if (target.page === "Colors") {
       setInspectorTab("foundations")
       setFoundationSection("colors")
       setSurfaceOverridesOpen(true)
-      setSearchOpen(false)
-      search("")
+      closeSearch()
       if (innerWidth > 820) hide(false)
     }
-    show(p)
+    show(nextRoute)
   }
 
-  const followPage = useEffectEvent((next: string) => navigate(next))
-  useEffect(() => {
-    function restorePage() {
-      const id = location.hash.slice(1)
-      followPage(id === "Themes" ? id : demoRoute(id, pages))
+  function navigate(
+    raw: string,
+    historyMode: "push" | "replace" | "none" = "push"
+  ) {
+    const target = parseStudioTarget(raw) ?? {
+      kind: "demo" as const,
+      page: "Overview" as const,
+      route: "Overview",
     }
+    applyTarget(target, historyMode)
+  }
+
+  const syncFromLocation = useEffectEvent(() => {
+    const parsed = parseStudioLocation({
+      pathname: location.pathname,
+      search: location.search,
+      hash: location.hash,
+    })
+    applyTarget(parsed.target, parsed.needsReplace ? "replace" : "none")
+  })
+
+  const followEmbeddedRoute = useEffectEvent((raw: string) => {
+    const parsed = parseStudioTarget(raw)
+    if (parsed) applyTarget(parsed, "push")
+  })
+
+  const syncEmbeddedUrl = useEffectEvent((raw: string) => {
+    const parsed = parseStudioTarget(raw)
+    if (!parsed || parsed.kind !== "demo") return
+    syncedRouteRef.current = parsed.route
+    const nextUrl = formatStudioUrl(parsed, location.search)
+    if (nextUrl !== location.pathname + location.search + location.hash) {
+      history.replaceState(null, "", nextUrl)
+    }
+    document.title = studioDocumentTitle(parsed)
+  })
+
+  useEffect(() => {
     function pick(e: MessageEvent) {
       if (
         e.origin !== location.origin ||
         e.source !== frame.current?.contentWindow
       )
         return
-      if (["Product", "Catalog", "FAQ"].includes(e.data?.shopPage)) {
-        followPage(e.data.shopPage)
+      const data = e.data as {
+        studioRoute?: unknown
+        studioSyncUrl?: unknown
+        shopPage?: unknown
+        size?: unknown
+      } | null
+      if (!data || typeof data !== "object") return
+      if (typeof data.studioRoute === "string") {
+        followEmbeddedRoute(data.studioRoute)
         return
       }
-      if (!["xs", "sm", "default", "lg"].includes(e.data?.size)) return
-      setButtonSize(e.data.size)
-      setInspectorTab("components")
-      setComponentFamily("buttons")
-      hide(false)
-      setSearchOpen(false)
-      search("")
+      if (typeof data.studioSyncUrl === "string") {
+        syncEmbeddedUrl(data.studioSyncUrl)
+        return
+      }
+      if (
+        typeof data.shopPage === "string" &&
+        ["Product", "Catalog", "FAQ"].includes(data.shopPage)
+      ) {
+        followEmbeddedRoute(data.shopPage)
+        return
+      }
+      if (
+        data.size === "xs" ||
+        data.size === "sm" ||
+        data.size === "default" ||
+        data.size === "lg"
+      ) {
+        setButtonSize(data.size)
+        setInspectorTab("components")
+        setComponentFamily("buttons")
+        hide(false)
+        closeSearch()
+      }
     }
     window.addEventListener("message", pick)
-    window.addEventListener("hashchange", restorePage)
+    window.addEventListener("popstate", syncFromLocation)
+    window.addEventListener("hashchange", syncFromLocation)
     return () => {
       window.removeEventListener("message", pick)
-      window.removeEventListener("hashchange", restorePage)
+      window.removeEventListener("popstate", syncFromLocation)
+      window.removeEventListener("hashchange", syncFromLocation)
     }
   }, [])
 
   function changeTheme(next: string) {
-    if (browsing) navigate(route)
+    if (browsing) navigate(syncedRouteRef.current)
     if (next === name) return
+    if (next !== "Imported" && !Object.hasOwn(themeCatalog, next)) {
+      void loadThemeCatalog().then((all) => setThemeCatalog(all))
+    }
     compare(false)
     historyByTheme.current.set(name, draft)
     if (name === "Imported") setHasImportedHistory(true)
@@ -858,12 +1146,7 @@ function Studio() {
       mode,
       name: next,
     })
-  }
-
-  function closeSearch() {
-    setSearchOpen(false)
-    search("")
-    setModifiedOnly(false)
+    announce(`Applied ${next} theme.`)
   }
 
   const themeChoices = useMemo(
@@ -876,12 +1159,7 @@ function Studio() {
     [custom, hasImportedHistory]
   )
 
-  const StudioThemeIcon =
-    studioThemePref === "dark"
-      ? Moon
-      : studioThemePref === "match"
-        ? Monitor
-        : Sun
+  const homeHref = formatStudioUrl("Overview", location.search)
 
   return (
     <div
@@ -892,9 +1170,63 @@ function Studio() {
         (expanded ? "full" : "")
       }
     >
+      <div className="skip-links">
+        <a
+          className="skip-link"
+          href="#studio-preview"
+          onClick={(e) => {
+            e.preventDefault()
+            document.getElementById("studio-preview")?.focus()
+          }}
+        >
+          Skip to preview
+        </a>
+        <a
+          className="skip-link"
+          href="#studio-inspector"
+          onClick={(e) => {
+            e.preventDefault()
+            if (browsing) navigate(syncedRouteRef.current)
+            if (expanded) enlarge(false)
+            if (hidden) hide(false)
+            requestAnimationFrame(() => {
+              document.getElementById("studio-inspector")?.focus()
+            })
+          }}
+        >
+          Skip to inspector
+        </a>
+      </div>
+
+      <div
+        className="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {statusMessage}
+      </div>
+
       <header className="top">
         <div className="top-left">
-          <div className="brand">
+          <a
+            href={homeHref}
+            className="brand"
+            aria-label="Themattic — Overview"
+            onClick={(e) => {
+              if (
+                e.button !== 0 ||
+                e.metaKey ||
+                e.ctrlKey ||
+                e.shiftKey ||
+                e.altKey
+              ) {
+                return
+              }
+              e.preventDefault()
+              navigate("Overview")
+            }}
+          >
             <svg
               width="20"
               height="20"
@@ -913,7 +1245,7 @@ function Studio() {
               />
             </svg>
             <strong>Themattic</strong>
-          </div>
+          </a>
           <Picker
             label="Theme"
             value={name}
@@ -933,7 +1265,9 @@ function Studio() {
             aria-label="Browse themes"
             title="Browse all themes"
             pressed={browsing}
-            onPressedChange={(open) => navigate(open ? "Themes" : route)}
+            onPressedChange={(open) =>
+              navigate(open ? "Themes" : syncedRouteRef.current)
+            }
           >
             <LayoutGrid aria-hidden="true" />
             <span className="themes-label">Themes</span>
@@ -944,8 +1278,10 @@ function Studio() {
             aria-label="Color mode"
             value={[mode]}
             onValueChange={([next]) => {
-              if (next === "light" || next === "dark")
+              if (next === "light" || next === "dark") {
                 setDraft({ ...draft, mode: next })
+                announce(`Switched preview to ${next} mode.`)
+              }
             }}
           >
             {modes.map((m) => (
@@ -969,7 +1305,12 @@ function Studio() {
               className="icon"
               aria-label="Undo"
               title="Undo (⌘Z)"
-              onClick={undo}
+              onClick={() => {
+                if (undo) {
+                  undo()
+                  announce("Undid change.")
+                }
+              }}
               disabled={!undo}
             >
               <Undo2 />
@@ -979,8 +1320,13 @@ function Studio() {
               variant="ghost"
               className="icon"
               aria-label="Redo"
-              title="Redo (⇧⌘Z)"
-              onClick={redo}
+              title="Redo (⇧⌘Z / Ctrl+Y)"
+              onClick={() => {
+                if (redo) {
+                  redo()
+                  announce("Redid change.")
+                }
+              }}
               disabled={!redo}
             >
               <Redo2 />
@@ -991,14 +1337,15 @@ function Studio() {
               className="reset-btn"
               disabled={!count}
               title="Reset edits"
-              onClick={() =>
+              onClick={() => {
                 setDraft({
                   ...draft,
                   edits: empty(),
                   palette: "",
                   recipes: undefined,
                 })
-              }
+                announce("Reset edits to preset defaults.")
+              }}
             >
               <RotateCcw data-icon="inline-start" />
               <span className="reset-label">Reset</span>
@@ -1008,55 +1355,12 @@ function Studio() {
 
           <span className="header-sep" aria-hidden="true" />
 
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  className="icon"
-                  aria-label="Studio theme"
-                  title={
-                    "Studio theme: " +
-                    (studioThemePref === "match"
-                      ? "Match preview"
-                      : studioThemePref === "dark"
-                        ? "Dark"
-                        : "Light")
-                  }
-                />
-              }
-            >
-              <StudioThemeIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Studio theme</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={studioThemePref}
-                  onValueChange={(next) => {
-                    if (
-                      next === "light" ||
-                      next === "dark" ||
-                      next === "match"
-                    ) {
-                      setStudioThemePref(next)
-                    }
-                  }}
-                >
-                  <DropdownMenuRadioItem value="light" closeOnClick>
-                    Light
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="dark" closeOnClick>
-                    Dark
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="match" closeOnClick>
-                    Match preview
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <StudioAppearanceMenu
+            open={appearanceOpen}
+            onOpenChange={setAppearanceOpen}
+            studioThemePref={studioThemePref}
+            onChange={setStudioThemePref}
+          />
 
           <Button
             size="icon-sm"
@@ -1064,11 +1368,11 @@ function Studio() {
             className="icon"
             aria-label="Import theme CSS"
             title="Import a CSS theme or Themattic JSON project"
-            onClick={() => file.current?.click()}
+            onClick={() => setImportOpen(true)}
           >
             <FileUp />
           </Button>
-          <Input
+          <input
             hidden
             className="hidden"
             aria-label="Theme CSS file"
@@ -1095,7 +1399,8 @@ function Studio() {
                 setDraft(incoming)
                 compare(false)
                 warn("")
-                if (browsing) navigate(route)
+                announce(`Imported ${f.name}.`)
+                if (browsing) navigate(syncedRouteRef.current)
               } catch (err) {
                 warn(String(err))
               }
@@ -1115,6 +1420,7 @@ function Studio() {
             <span className="cta-label">Export</span>
           </Button>
           <Toggle
+            ref={toggleInspectorRef}
             size="sm"
             className="icon"
             aria-label="Toggle inspector"
@@ -1132,7 +1438,7 @@ function Studio() {
         navigation={
           <DemoNavigation
             page={browsing ? "Themes" : page}
-            navigate={navigate}
+            navigate={(next) => navigate(next)}
           />
         }
         expanded={expanded}
@@ -1145,6 +1451,8 @@ function Studio() {
             <Button
               variant="ghost"
               size="sm"
+              role="alert"
+              aria-live="assertive"
               className="studio-notice"
               onClick={() => warn("")}
             >
@@ -1154,13 +1462,19 @@ function Studio() {
         }
         collection={
           browsing && (
-            <Collection
-              mode={mode}
-              current={name}
-              onPick={changeTheme}
-              originals={originals}
-              page={page}
-            />
+            <Suspense
+              fallback={
+                <div className="collection-loading">Loading themes…</div>
+              }
+            >
+              <Collection
+                mode={mode}
+                current={name}
+                onPick={changeTheme}
+                originals={originals}
+                page={page}
+              />
+            </Suspense>
           )
         }
       >
@@ -1170,6 +1484,7 @@ function Studio() {
           ref={frame}
           onLoad={(event) => {
             apply()
+            sendPreviewFonts()
             setLoadTick((n) => n + 1)
             if (page === "Colors")
               mount(
@@ -1177,33 +1492,43 @@ function Studio() {
                   null
               )
           }}
-          src={"/preview.html?" + route}
+          src={formatPreviewUrl(route)}
         />
         {page === "Colors" &&
           host &&
           createPortal(
-            <ColorDemo
-              mode={mode}
-              plan={plans[mode]}
-              initial={seeds[mode]}
-              selection={selection}
-              select={inspectColor}
-              original={original}
-              compare={compare}
-              enabled={enabled}
-              enable={() => colorChange({ enabled: true })}
-              other={plans[otherMode]}
-              otherSeed={seeds[otherMode]}
-              switchMode={() => setDraft({ ...draft, mode: otherMode })}
-              current={actual}
-              edits={edits[mode]}
-              directColors={directColors}
-            />,
+            <Suspense fallback={<div className="p-4">Loading colors…</div>}>
+              <ColorDemo
+                mode={mode}
+                plan={plans[mode]}
+                initial={seeds[mode]}
+                selection={selection}
+                select={inspectColor}
+                original={original}
+                compare={compare}
+                enabled={enabled}
+                enable={() => colorChange({ enabled: true })}
+                other={plans[otherMode]}
+                otherSeed={seeds[otherMode]}
+                switchMode={() => setDraft({ ...draft, mode: otherMode })}
+                current={actual}
+                edits={edits[mode]}
+                directColors={directColors}
+              />
+            </Suspense>,
             host
           )}
       </PreviewStage>
 
-      <aside aria-label="Theme inspector">
+      {!hidden && !browsing && !expanded && (
+        <div
+          className="drawer-scrim"
+          aria-hidden="true"
+          onClick={() => closeDrawer(true)}
+        />
+      )}
+
+      <aside id="studio-inspector" tabIndex={-1} aria-label="Theme inspector">
         <div className="inspector">
           <Segments
             label="Inspector tabs"
@@ -1236,7 +1561,7 @@ function Studio() {
             size="icon-sm"
             aria-label="Close inspector"
             className="mobileClose"
-            onClick={() => hide(true)}
+            onClick={() => closeDrawer(window.innerWidth <= 820)}
             title="Close inspector"
           >
             <X />
@@ -1245,90 +1570,147 @@ function Studio() {
 
         <div className="scroll">
           {searchOpen ? (
-            <SearchPanel
-              helpers={helpers}
-              frame={frame}
-              loadTick={loadTick}
-              allKeys={allKeys}
-              modifiedKeys={modifiedKeys}
-              otherModeModifiedCount={otherModeModifiedCount}
-              hasColorSystemEdits={Boolean(colors || activeRecipeEdited)}
-              term={term}
-              onTermChange={search}
-              modifiedOnly={modifiedOnly}
-              onModifiedOnlyChange={setModifiedOnly}
-              onClose={closeSearch}
-            />
+            <Suspense
+              fallback={
+                <div className="fields">
+                  <small className="hint">Loading token search…</small>
+                </div>
+              }
+            >
+              <SearchPanel
+                helpers={helpers}
+                themeKeys={themeKeys}
+                modifiedKeys={modifiedKeys}
+                otherModeModifiedCount={otherModeModifiedCount}
+                hasColorSystemEdits={Boolean(colors || activeRecipeEdited)}
+                term={term}
+                onTermChange={search}
+                modifiedOnly={modifiedOnly}
+                onModifiedOnlyChange={setModifiedOnly}
+                onClose={closeSearch}
+              />
+            </Suspense>
           ) : inspectorTab === "foundations" ? (
-            <FoundationsTab
-              helpers={helpers}
-              section={foundationSection}
-              setSection={setFoundationSection}
-              themeName={name}
-              palette={draft.palette || ""}
-              paletteNames={paletteNames}
-              onPaletteChange={(palette) => setDraft({ ...draft, palette })}
-              paletteScore={paletteScore}
-              enabled={enabled}
-              plan={plans[mode]}
-              initialPlan={seeds[mode]}
-              otherPlan={plans[otherMode]}
-              onColorChange={(plan) => colorChange({ [mode]: plan })}
-              onUpdateOther={(plan) => colorChange({ [otherMode]: plan })}
-              onToggleContextual={(nextEnabled) =>
-                colorChange({ enabled: nextEnabled })
+            <Suspense
+              fallback={
+                <div className="fields">
+                  <small className="hint">Loading inspector…</small>
+                </div>
               }
-              selection={selection}
-              onSelectColor={(zone, key) => choose({ zone, key })}
-              page={page}
-              onCompareSurfaces={() => navigate("Colors")}
-              surfaceOverridesOpen={surfaceOverridesOpen}
-              onSurfaceOverridesOpenChange={setSurfaceOverridesOpen}
-              links={draft.links ?? {}}
-              onLinkChange={(group, value) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  links: { ...prev.links, [group]: value },
-                }))
-              }
-              typefaces={typefaces}
-              autoScrollMaterials={openMaterials}
-            />
+            >
+              <FoundationsTab
+                helpers={helpers}
+                section={foundationSection}
+                setSection={setFoundationSection}
+                themeName={name}
+                palette={draft.palette || ""}
+                paletteNames={paletteNames}
+                onPaletteChange={(palette) => {
+                  if (palette && !Object.hasOwn(paletteCatalog, palette)) {
+                    void loadPaletteCatalog().then((all) =>
+                      setPaletteCatalog(all)
+                    )
+                  }
+                  setDraft({ ...draft, palette })
+                }}
+                paletteScore={paletteScore}
+                enabled={enabled}
+                plan={plans[mode]}
+                initialPlan={seeds[mode]}
+                otherPlan={plans[otherMode]}
+                onColorChange={(plan) => colorChange({ [mode]: plan })}
+                onUpdateOther={(plan) => colorChange({ [otherMode]: plan })}
+                onToggleContextual={(nextEnabled) =>
+                  colorChange({ enabled: nextEnabled })
+                }
+                selection={selection}
+                onSelectColor={(zone, key) => choose({ zone, key })}
+                page={page}
+                onCompareSurfaces={() => navigate("Colors")}
+                surfaceOverridesOpen={surfaceOverridesOpen}
+                onSurfaceOverridesOpenChange={setSurfaceOverridesOpen}
+                links={draft.links ?? {}}
+                onLinkChange={(group, value) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    links: { ...prev.links, [group]: value },
+                  }))
+                }
+                typefaces={typefaces}
+                autoScrollMaterials={openMaterials}
+              />
+            </Suspense>
           ) : (
-            <ComponentsTab
-              helpers={helpers}
-              themeName={name}
-              family={componentFamily}
-              setFamily={setComponentFamily}
-              buttonSize={buttonSize}
-              setButtonSize={setButtonSize}
-              inputKind={inputKind}
-              setInputKind={setInputKind}
-              selectSize={selectSize}
-              setSelectSize={setSelectSize}
-              cardsShadowOpen={cardsShadowOpen}
-              setCardsShadowOpen={setCardsShadowOpen}
-            />
+            <Suspense
+              fallback={
+                <div className="fields">
+                  <small className="hint">Loading components…</small>
+                </div>
+              }
+            >
+              <ComponentsTab
+                helpers={helpers}
+                themeName={name}
+                family={componentFamily}
+                setFamily={setComponentFamily}
+                buttonSize={buttonSize}
+                setButtonSize={setButtonSize}
+                inputKind={inputKind}
+                setInputKind={setInputKind}
+                selectSize={selectSize}
+                setSelectSize={setSelectSize}
+                cardsShadowOpen={cardsShadowOpen}
+                setCardsShadowOpen={setCardsShadowOpen}
+              />
+            </Suspense>
           )}
+
+          <footer className="studio-legal-footer inspector-footer">
+            <a href="/NOTICE" target="_blank" rel="noopener noreferrer">
+              Licenses &amp; Notices
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/dependencies.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Dependencies
+            </a>
+          </footer>
         </div>
       </aside>
 
-      <ExportDialog
-        open={exportOpen}
-        onOpenChange={setExportOpen}
-        panel={exportPanelTab}
-        onPanelChange={setExportPanelTab}
-        sheet={sheet}
-        theme={t}
-        plans={enabled ? plans : null}
-        selectedZone={selection.zone}
-        projectJson={project(draft)}
-        hasColorOverrides={modes.some((m) =>
-          Object.keys(edits[m]).some(isColorToken)
-        )}
-        mode={mode}
-        onWarn={warn}
-      />
+      {exportOpen && (
+        <Suspense fallback={null}>
+          <ExportDialog
+            open={exportOpen}
+            onOpenChange={setExportOpen}
+            panel={exportPanelTab}
+            onPanelChange={setExportPanelTab}
+            sheet={sheet}
+            theme={t}
+            plans={enabled ? plans : null}
+            selectedZone={selection.zone}
+            projectJson={project(draft)}
+            hasColorOverrides={modes.some((m) =>
+              Object.keys(edits[m]).some(isColorToken)
+            )}
+            mode={mode}
+            onWarn={warn}
+          />
+        </Suspense>
+      )}
+
+      {importOpen && (
+        <Suspense fallback={null}>
+          <ImportDialog
+            open={importOpen}
+            onOpenChange={setImportOpen}
+            onChooseFile={() => file.current?.click()}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
 import { ChevronRight, Copy, Scan } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -22,13 +22,19 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Picker } from "./Picker"
-import { GradientEditor, swatch } from "./GradientEditor"
+import { paintTargetByKey, resolvePaint, swatch } from "./paintResolve"
 import {
   paintTargets,
   type Mode,
   type PaintTarget,
   type Tokens,
 } from "@themattic/theme"
+
+const GradientEditor = lazy(() =>
+  import("./GradientEditor").then((m) => ({ default: m.GradientEditor }))
+)
+
+export { paintTargetByKey, resolvePaint }
 
 const finishes = [
   { label: "Off", value: "none" },
@@ -53,30 +59,7 @@ const finishes = [
       "repeating-linear-gradient(0deg, rgb(0 0 0 / 3%) 0px 1px, rgb(255 255 255 / 8%) 1px 2px)",
   },
 ]
-export const paintTargetByKey = new Map(paintTargets.map((t) => [t.key, t]))
 const allFamilies = paintTargets.filter((t) => t.key === t.family)
-
-// The editor shows the parent's layers until the first edit. Do not serialize
-// inherited values, or edits to a family would stop reaching its components.
-export function resolvePaint(target: PaintTarget, tokens: Tokens) {
-  let source = target
-  while (!tokens[source.key] && source.parent) {
-    const parent = paintTargetByKey.get(source.parent)
-    if (!parent) break
-    source = parent
-  }
-  let value = tokens[source.key] ?? "none"
-  const seen = new Set([source.key])
-  let reference: string | undefined
-  while (true) {
-    const alias = /^var\(\s*--([\w-]+)\s*\)$/.exec(value)?.[1]
-    if (!alias || seen.has(alias) || !tokens[alias]) break
-    reference ??= alias
-    seen.add(alias)
-    value = tokens[alias]
-  }
-  return { source, value, reference }
-}
 
 // Representative fill only. Contextual colors still resolve in the live preview.
 function previewFill(target: PaintTarget, tokens: Tokens) {
@@ -488,13 +471,17 @@ export function MaterialPaint({
           Separate settings for {overrides.join(", ")}.
         </small>
       )}
-      <GradientEditor
-        key={key}
-        value={value}
-        colors={tokens}
-        baseColor={previewFill(target, tokens)}
-        commit={commit}
-      />
+      <Suspense
+        fallback={<small className="hint">Loading gradient editor…</small>}
+      >
+        <GradientEditor
+          key={key}
+          value={value}
+          colors={tokens}
+          baseColor={previewFill(target, tokens)}
+          commit={commit}
+        />
+      </Suspense>
       <Collapsible defaultOpen={false} className="paint-code">
         <CollapsibleTrigger
           render={

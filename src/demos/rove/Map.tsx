@@ -2,7 +2,8 @@ import { useRef, useState } from "react"
 import { Crosshair, Minus, Plus, X, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { type Home, href, money, photo } from "./model"
+import { type Home, money, photo } from "./model"
+import { RoveLink } from "./RoveLink"
 
 function Coast() {
   return (
@@ -258,10 +259,10 @@ export function RentalMap({
         <Card size="sm" className="rv-map-pop">
           <CardContent>
             <div className="rv-row">
-              <a
-                target="_top"
+              <RoveLink
                 className="rv-row min-w-0 flex-1"
-                href={href("Rental", chosen.id)}
+                page="Rental"
+                slug={chosen.id}
               >
                 <img
                   className="size-16 rounded-lg object-cover"
@@ -278,7 +279,7 @@ export function RentalMap({
                     {money(chosen.rate)} / night
                   </div>
                 </div>
-              </a>
+              </RoveLink>
               <Button
                 size="icon-sm"
                 variant="ghost"

@@ -49,8 +49,10 @@ function CategoryFallback() {
 
 export default function ChartsDemo({
   initialCategory,
+  onCategoryChange,
 }: {
   initialCategory?: string
+  onCategoryChange?: (category: ChartCategoryId) => void
 }) {
   const [category, setCategory] = React.useState<ChartCategoryId>(() =>
     isChartCategoryId(initialCategory) ? initialCategory : "area"
@@ -63,6 +65,7 @@ export default function ChartsDemo({
         onValueChange={(value) => {
           if (typeof value === "string" && isChartCategoryId(value)) {
             setCategory(value)
+            onCategoryChange?.(value)
           }
         }}
         className="min-w-0 gap-6"

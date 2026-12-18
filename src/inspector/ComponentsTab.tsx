@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { lazy, Suspense, useMemo, useState } from "react"
 import { ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -8,10 +8,16 @@ import {
 } from "@/components/ui/collapsible"
 import { Label } from "@/components/ui/label"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { MaterialPaint, paintTargetByKey } from "../MaterialPaint"
+import { paintTargetByKey } from "../paintResolve"
 import { Picker } from "../Picker"
-import { ShadowEditor } from "../ShadowEditor"
 import { Segments } from "../StudioControls"
+
+const MaterialPaint = lazy(() =>
+  import("../MaterialPaint").then((m) => ({ default: m.MaterialPaint }))
+)
+const ShadowEditor = lazy(() =>
+  import("../ShadowEditor").then((m) => ({ default: m.ShadowEditor }))
+)
 import { arc, glassScope, type PaintTarget } from "@themattic/theme"
 import { suffix } from "../editor"
 import {
@@ -146,21 +152,25 @@ function InlinePaintDisclosure({
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="sub-fields">
-          <MaterialPaint
-            key={themeName + mode + targetKey}
-            target={target}
-            choose={() => {}}
-            mode={mode}
-            write={write}
-            tokens={actual}
-            preset={preset}
-            edit={edit}
-            reset={reset(targetKey)}
-            allowedTargets={[targetKey]}
-            labelOverrides={
-              labelOverride ? { [targetKey]: labelOverride } : undefined
-            }
-          />
+          <Suspense
+            fallback={<small className="hint">Loading paint editor…</small>}
+          >
+            <MaterialPaint
+              key={themeName + mode + targetKey}
+              target={target}
+              choose={() => {}}
+              mode={mode}
+              write={write}
+              tokens={actual}
+              preset={preset}
+              edit={edit}
+              reset={reset(targetKey)}
+              allowedTargets={[targetKey]}
+              labelOverrides={
+                labelOverride ? { [targetKey]: labelOverride } : undefined
+              }
+            />
+          </Suspense>
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -449,15 +459,19 @@ export function ComponentsTab({
             badge={summaries.buttonShadows.label}
             active={summaries.buttonShadows.active}
           >
-            <ShadowEditor
-              key={themeName + "-btn-shadows"}
-              tokens={actual}
-              base={base}
-              mode={mode}
-              edit={edit}
-              reset={reset}
-              allowedTargets={buttonShadowKeys}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading shadow editor…</small>}
+            >
+              <ShadowEditor
+                key={themeName + "-btn-shadows"}
+                tokens={actual}
+                base={base}
+                mode={mode}
+                edit={edit}
+                reset={reset}
+                allowedTargets={buttonShadowKeys}
+              />
+            </Suspense>
           </StudioSection>
 
           <StudioSection
@@ -467,18 +481,22 @@ export function ComponentsTab({
             badge={summaries.buttonPaint.label}
             active={summaries.buttonPaint.active}
           >
-            <MaterialPaint
-              key={themeName + mode + "-btn-paint"}
-              target={buttonPaint}
-              choose={setButtonPaint}
-              mode={mode}
-              write={write}
-              tokens={actual}
-              preset={presetOf(buttonPaint.key)}
-              edit={edit}
-              reset={reset(buttonPaint.key)}
-              allowedFamilies={buttonPaintFamilies}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading paint editor…</small>}
+            >
+              <MaterialPaint
+                key={themeName + mode + "-btn-paint"}
+                target={buttonPaint}
+                choose={setButtonPaint}
+                mode={mode}
+                write={write}
+                tokens={actual}
+                preset={presetOf(buttonPaint.key)}
+                edit={edit}
+                reset={reset(buttonPaint.key)}
+                allowedFamilies={buttonPaintFamilies}
+              />
+            </Suspense>
             {buttonLocalGlass ? (
               <LocalGlassControls
                 helpers={helpers}
@@ -608,15 +626,19 @@ export function ComponentsTab({
             badge={summaries.inputShadows.label}
             active={summaries.inputShadows.active}
           >
-            <ShadowEditor
-              key={themeName + "-input-shadows"}
-              tokens={actual}
-              base={base}
-              mode={mode}
-              edit={edit}
-              reset={reset}
-              allowedTargets={inputShadowKeys}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading shadow editor…</small>}
+            >
+              <ShadowEditor
+                key={themeName + "-input-shadows"}
+                tokens={actual}
+                base={base}
+                mode={mode}
+                edit={edit}
+                reset={reset}
+                allowedTargets={inputShadowKeys}
+              />
+            </Suspense>
           </StudioSection>
 
           <StudioSection
@@ -626,18 +648,22 @@ export function ComponentsTab({
             badge={summaries.inputPaint.label}
             active={summaries.inputPaint.active}
           >
-            <MaterialPaint
-              key={themeName + mode + "-input-paint"}
-              target={inputPaint}
-              choose={setInputPaint}
-              mode={mode}
-              write={write}
-              tokens={actual}
-              preset={presetOf(inputPaint.key)}
-              edit={edit}
-              reset={reset(inputPaint.key)}
-              allowedFamilies={inputPaintFamilies}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading paint editor…</small>}
+            >
+              <MaterialPaint
+                key={themeName + mode + "-input-paint"}
+                target={inputPaint}
+                choose={setInputPaint}
+                mode={mode}
+                write={write}
+                tokens={actual}
+                preset={presetOf(inputPaint.key)}
+                edit={edit}
+                reset={reset(inputPaint.key)}
+                allowedFamilies={inputPaintFamilies}
+              />
+            </Suspense>
             {inputLocalGlass ? (
               <LocalGlassControls
                 helpers={helpers}
@@ -714,15 +740,19 @@ export function ComponentsTab({
             badge={summaries.cardShadows.label}
             active={summaries.cardShadows.active}
           >
-            <ShadowEditor
-              key={themeName + "-card-shadow"}
-              tokens={actual}
-              base={base}
-              mode={mode}
-              edit={edit}
-              reset={reset}
-              allowedTargets={cardShadowKeys}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading shadow editor…</small>}
+            >
+              <ShadowEditor
+                key={themeName + "-card-shadow"}
+                tokens={actual}
+                base={base}
+                mode={mode}
+                edit={edit}
+                reset={reset}
+                allowedTargets={cardShadowKeys}
+              />
+            </Suspense>
           </StudioSection>
 
           <StudioSection
@@ -732,18 +762,22 @@ export function ComponentsTab({
             badge={summaries.cardPaint.label}
             active={summaries.cardPaint.active}
           >
-            <MaterialPaint
-              key={themeName + mode + "-card-paint"}
-              target={cardTarget}
-              choose={() => {}}
-              mode={mode}
-              write={write}
-              tokens={actual}
-              preset={presetOf(cardTarget.key)}
-              edit={edit}
-              reset={reset(cardTarget.key)}
-              allowedTargets={cardPaintKeys}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading paint editor…</small>}
+            >
+              <MaterialPaint
+                key={themeName + mode + "-card-paint"}
+                target={cardTarget}
+                choose={() => {}}
+                mode={mode}
+                write={write}
+                tokens={actual}
+                preset={presetOf(cardTarget.key)}
+                edit={edit}
+                reset={reset(cardTarget.key)}
+                allowedTargets={cardPaintKeys}
+              />
+            </Suspense>
             <LocalGlassControls
               helpers={helpers}
               label="Card"
@@ -887,15 +921,19 @@ export function ComponentsTab({
             badge={summaries.menuShadows.label}
             active={summaries.menuShadows.active}
           >
-            <ShadowEditor
-              key={themeName + "-menu-shadows"}
-              tokens={actual}
-              base={base}
-              mode={mode}
-              edit={edit}
-              reset={reset}
-              allowedTargets={menuShadowKeys}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading shadow editor…</small>}
+            >
+              <ShadowEditor
+                key={themeName + "-menu-shadows"}
+                tokens={actual}
+                base={base}
+                mode={mode}
+                edit={edit}
+                reset={reset}
+                allowedTargets={menuShadowKeys}
+              />
+            </Suspense>
           </StudioSection>
 
           <StudioSection
@@ -905,18 +943,22 @@ export function ComponentsTab({
             badge={summaries.menuPaint.label}
             active={summaries.menuPaint.active}
           >
-            <MaterialPaint
-              key={themeName + mode + "-menu-paint"}
-              target={menuPaint}
-              choose={setMenuPaint}
-              mode={mode}
-              write={write}
-              tokens={actual}
-              preset={presetOf(menuPaint.key)}
-              edit={edit}
-              reset={reset(menuPaint.key)}
-              allowedTargets={menuPaintKeys}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading paint editor…</small>}
+            >
+              <MaterialPaint
+                key={themeName + mode + "-menu-paint"}
+                target={menuPaint}
+                choose={setMenuPaint}
+                mode={mode}
+                write={write}
+                tokens={actual}
+                preset={presetOf(menuPaint.key)}
+                edit={edit}
+                reset={reset(menuPaint.key)}
+                allowedTargets={menuPaintKeys}
+              />
+            </Suspense>
             {menuLocalGlass && (
               <LocalGlassControls
                 helpers={helpers}
@@ -1061,15 +1103,19 @@ export function ComponentsTab({
             badge={summaries.segmentedShadows.label}
             active={summaries.segmentedShadows.active}
           >
-            <ShadowEditor
-              key={themeName + "-seg-shadows"}
-              tokens={actual}
-              base={base}
-              mode={mode}
-              edit={edit}
-              reset={reset}
-              allowedTargets={segmentedShadowKeys}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading shadow editor…</small>}
+            >
+              <ShadowEditor
+                key={themeName + "-seg-shadows"}
+                tokens={actual}
+                base={base}
+                mode={mode}
+                edit={edit}
+                reset={reset}
+                allowedTargets={segmentedShadowKeys}
+              />
+            </Suspense>
           </StudioSection>
 
           <StudioSection
@@ -1079,18 +1125,22 @@ export function ComponentsTab({
             badge={summaries.segmentedPaint.label}
             active={summaries.segmentedPaint.active}
           >
-            <MaterialPaint
-              key={themeName + mode + "-seg-paint"}
-              target={segmentedPaint}
-              choose={setSegmentedPaint}
-              mode={mode}
-              write={write}
-              tokens={actual}
-              preset={presetOf(segmentedPaint.key)}
-              edit={edit}
-              reset={reset(segmentedPaint.key)}
-              allowedFamilies={segmentedPaintFamilies}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading paint editor…</small>}
+            >
+              <MaterialPaint
+                key={themeName + mode + "-seg-paint"}
+                target={segmentedPaint}
+                choose={setSegmentedPaint}
+                mode={mode}
+                write={write}
+                tokens={actual}
+                preset={presetOf(segmentedPaint.key)}
+                edit={edit}
+                reset={reset(segmentedPaint.key)}
+                allowedFamilies={segmentedPaintFamilies}
+              />
+            </Suspense>
             <div className="studio-subgroup">
               <small className="hint">
                 Menus and segmented choices share this backdrop. Lower Tint
@@ -1135,15 +1185,19 @@ export function ComponentsTab({
             badge={summaries.switchShadows.label}
             active={summaries.switchShadows.active}
           >
-            <ShadowEditor
-              key={themeName + "-switch-shadows"}
-              tokens={actual}
-              base={base}
-              mode={mode}
-              edit={edit}
-              reset={reset}
-              allowedTargets={switchShadowKeys}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading shadow editor…</small>}
+            >
+              <ShadowEditor
+                key={themeName + "-switch-shadows"}
+                tokens={actual}
+                base={base}
+                mode={mode}
+                edit={edit}
+                reset={reset}
+                allowedTargets={switchShadowKeys}
+              />
+            </Suspense>
           </StudioSection>
 
           <StudioSection
@@ -1153,18 +1207,22 @@ export function ComponentsTab({
             badge={summaries.switchPaint.label}
             active={summaries.switchPaint.active}
           >
-            <MaterialPaint
-              key={themeName + mode + "-switch-paint"}
-              target={switchPaint}
-              choose={setSwitchPaint}
-              mode={mode}
-              write={write}
-              tokens={actual}
-              preset={presetOf(switchPaint.key)}
-              edit={edit}
-              reset={reset(switchPaint.key)}
-              allowedFamilies={switchPaintFamilies}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading paint editor…</small>}
+            >
+              <MaterialPaint
+                key={themeName + mode + "-switch-paint"}
+                target={switchPaint}
+                choose={setSwitchPaint}
+                mode={mode}
+                write={write}
+                tokens={actual}
+                preset={presetOf(switchPaint.key)}
+                edit={edit}
+                reset={reset(switchPaint.key)}
+                allowedFamilies={switchPaintFamilies}
+              />
+            </Suspense>
           </StudioSection>
         </div>
       )}

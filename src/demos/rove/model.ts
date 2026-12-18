@@ -8,6 +8,7 @@ import {
   format,
 } from "date-fns"
 import type { RovePage } from "../../demoRoutes"
+import { formatPreviewUrl, formatStudioUrl } from "../../routeCodec"
 import { mediaUrl } from "@/lib/media"
 import p1 from "../assets/avatars/person-1.webp"
 import p2 from "../assets/avatars/person-2.webp"
@@ -20,11 +21,32 @@ export const portraits = [p1, p2, p3, p4, p5, p6]
 export function photo(n: number) {
   return mediaUrl(`/screens/rove/${n}.webp`)
 }
+function parentSearch(): string {
+  try {
+    return window.parent.location.search
+  } catch {
+    return ""
+  }
+}
+
+export function roveRoute(page: RovePage, slug?: string) {
+  return slug ? `${page}/${slug}` : page
+}
+
 export function href(page: RovePage, slug?: string) {
-  const route = page + (slug ? "/" + slug : "")
+  const route = roveRoute(page, slug)
   return window.parent === window
-    ? "/preview.html?" + route
-    : "/" + window.parent.location.search + "#" + route
+    ? formatPreviewUrl(route)
+    : formatStudioUrl(route, parentSearch())
+}
+
+export function navigateRove(page: RovePage, slug?: string) {
+  const route = roveRoute(page, slug)
+  if (window.parent === window) {
+    location.assign(formatPreviewUrl(route))
+    return
+  }
+  window.parent.postMessage({ studioRoute: route }, location.origin)
 }
 
 export const homes = [

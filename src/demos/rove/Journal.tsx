@@ -6,7 +6,8 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group"
-import { href, photo, portraits, toggle, type Rove } from "./model"
+import { photo, portraits, toggle, type Rove } from "./model"
+import { RoveLink } from "./RoveLink"
 import { Nothing, type ScreenProps } from "./controls"
 import "./journal.css"
 
@@ -188,30 +189,29 @@ function Mark({ s, story }: { s: Rove; story: Story }) {
 }
 function Topic({ story }: { story: Story }) {
   return (
-    <a
-      target="_top"
+    <RoveLink
       className="rv-link"
-      href={href("Category", story.topic.toLowerCase())}
+      page="Category"
+      slug={story.topic.toLowerCase()}
     >
       {story.topic}
-    </a>
+    </RoveLink>
   )
 }
 function Tile({ s, story }: { s: Rove; story: Story }) {
-  const url = href("Post", story.id)
   return (
     <article className="rv-story">
-      <a target="_top" href={url}>
+      <RoveLink page="Post" slug={story.id}>
         <img src={photo(story.image)} alt={story.title} />
-      </a>
+      </RoveLink>
       <div className="rv-between my-2">
         <Topic story={story} />
         <Mark s={s} story={story} />
       </div>
       <h3>
-        <a target="_top" href={url}>
+        <RoveLink page="Post" slug={story.id}>
           {story.title}
-        </a>
+        </RoveLink>
       </h3>
       <small>
         {story.author} · {story.date}
@@ -223,10 +223,10 @@ function Post({ s, story }: { s: Rove; story: Story }) {
   return (
     <main className="rove-content rv-post">
       <div className="rv-between">
-        <a target="_top" className="rv-row" href={href("Blog")}>
+        <RoveLink className="rv-row" page="Blog">
           <ArrowLeft size={16} />
           The Journal
-        </a>
+        </RoveLink>
         <Mark s={s} story={story} />
       </div>
       <header className="rv-stack">
@@ -311,42 +311,40 @@ export default function Journal({ s, page, detail }: ScreenProps) {
       </div>
       <nav aria-label="Categories" className="rv-wrap">
         {["All", "Places", "Design", "Food"].map((t) => (
-          <a
-            target="_top"
+          <RoveLink
             key={t}
             aria-current={topic === t ? "page" : undefined}
-            href={
-              t === "All" ? href("Blog") : href("Category", t.toLowerCase())
-            }
+            page={t === "All" ? "Blog" : "Category"}
+            slug={t === "All" ? undefined : t.toLowerCase()}
           >
             {t}
-          </a>
+          </RoveLink>
         ))}
       </nav>
       {hero && (
         <article className="rv-hero">
-          <a target="_top" href={href("Post", hero.id)}>
+          <RoveLink page="Post" slug={hero.id}>
             <img
               className="rv-photo"
               src={photo(hero.image)}
               alt={hero.title}
             />
-          </a>
+          </RoveLink>
           <div className="rv-stack">
             <div className="rv-between">
               <Topic story={hero} />
               <Mark s={s} story={hero} />
             </div>
             <h2>
-              <a href={href("Post", hero.id)} target="_top">
+              <RoveLink page="Post" slug={hero.id}>
                 {hero.title}
-              </a>
+              </RoveLink>
             </h2>
             <p>{hero.intro}</p>
             <Credit story={hero} />
-            <a target="_top" className="rv-row" href={href("Post", hero.id)}>
+            <RoveLink className="rv-row" page="Post" slug={hero.id}>
               Read story <ArrowUpRight size={16} />
-            </a>
+            </RoveLink>
           </div>
         </article>
       )}

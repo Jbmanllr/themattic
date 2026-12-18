@@ -1,25 +1,14 @@
 import {
-  foundation,
   glassScope,
   paintTargets,
-  palettes,
   type Mode,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
 import { off } from "./shadows"
-import data from "./generated/themes.json"
 import { formatHex, parse } from "culori"
 
 export type { Mode, Theme, Tokens }
-export const themes: Record<string, Theme> = Object.keys(data).length
-  ? data
-  : {
-      Untitled: {
-        light: { ...palettes.Neutral.light, ...foundation },
-        dark: palettes.Neutral.dark,
-      },
-    }
 export const empty = (): Theme => ({ light: {}, dark: {} })
 export const suffix = (s: string) => (s === "default" ? "" : "-" + s)
 export function css(t: Theme) {
@@ -82,6 +71,14 @@ export function needsMode(k: string) {
     /-shadow$|^tm-(surface|control)-(opacity|filter|blur)$/.test(k)
   )
 }
+export function activeEditedKeys(edits: Theme, mode: Mode): Set<string> {
+  if (mode === "light") return new Set(Object.keys(edits.light))
+  return new Set([
+    ...Object.keys(edits.light).filter((k) => !needsMode(k)),
+    ...Object.keys(edits.dark),
+  ])
+}
+
 export function isColorToken(k: string) {
   return /^(tm-zone-|background|foreground|primary|secondary|accent|muted|card|popover|destructive|input|border|ring|chart|sidebar)|-(hover|border|fill|foreground|primary|color)$|^tm-outline-(base|edge|focus)$/.test(
     k
