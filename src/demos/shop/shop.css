@@ -278,7 +278,7 @@
   }
 }
 @media (max-width: 480px) {
-  .al-header .al-icons {
+  .al-shop .al-header .al-icons {
     gap: 0;
   }
   .al-header > button {
@@ -314,6 +314,17 @@
 @media (max-width: 370px) {
   .al-header {
     column-gap: 0;
+  }
+  .al-header .al-icons [data-slot="toggle"],
+  .al-header .al-icons > button:last-child {
+    padding-inline: calc(2.5 * var(--spacing));
+  }
+  .al-header [data-slot="toggle-group"] {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .al-header [data-slot="toggle-group-item"] {
+    padding-inline: calc(1 * var(--spacing));
   }
   .al-bag-label {
     display: none;

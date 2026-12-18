@@ -1,5 +1,11 @@
 import { readdirSync, writeFileSync } from "node:fs"
-import { expect, test, type Locator } from "@playwright/test"
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test"
 import { options, pick } from "../helpers/pickers.ts"
 import { attachErrorListeners, settleNode } from "../helpers/studio.ts"
 
@@ -187,15 +193,23 @@ interface AuditResult {
   components?: string[]
 }
 
+test.describe.configure({ mode: "parallel" })
+
 test.use({
   viewport: desktop,
   reducedMotion: "reduce",
 })
 
-test("All 8 direction Presets × light/dark pass layout, slot coverage, portals, and WCAG contrast", async ({
+async function auditDirectionPreset({
   page,
-}, testInfo) => {
-  test.setTimeout(420_000)
+  testInfo,
+  theme,
+}: {
+  page: Page
+  testInfo: TestInfo
+  theme: (typeof themes)[number]
+}) {
+  test.setTimeout(240_000)
   const collector = attachErrorListeners(page)
   const frame = page.frameLocator("iframe")
   const row = (name: string) =>
@@ -571,94 +585,99 @@ test("All 8 direction Presets × light/dark pass layout, slot coverage, portals,
   const available = await options(page, "Theme")
   expect(themes.filter((t) => !available.includes(t))).toEqual([])
 
-  for (const theme of themes) {
-    for (const mode of ["light", "dark"] as const) {
-      await page.setViewportSize(desktop)
-      await page.reload()
-      await row("Button").waitFor()
-      await pick(page, "Theme", theme)
-      await page.getByRole("button", { name: mode, exact: true }).click()
-      await frame
-        .locator(mode === "dark" ? "html.dark" : "html:not(.dark)")
-        .waitFor()
-      await page.mouse.move(1, 1)
+  for (const mode of ["light", "dark"] as const) {
+    await page.setViewportSize(desktop)
+    await page.reload()
+    await row("Button").waitFor()
+    await pick(page, "Theme", theme)
+    await page.getByRole("button", { name: mode, exact: true }).click()
+    await frame
+      .locator(mode === "dark" ? "html.dark" : "html:not(.dark)")
+      .waitFor()
+    await page.mouse.move(1, 1)
 
-      const result: AuditResult = {
-        theme,
-        mode,
-        layouts: [],
-        portals: [],
-        checks: [],
+    const result: AuditResult = {
+      theme,
+      mode,
+      layouts: [],
+      portals: [],
+      checks: [],
+    }
+    results.push(result)
+
+    for (const width of [320, 390, desktop.width]) {
+      await page.setViewportSize({ width, height: desktop.height })
+      const layout = await inventory()
+      result.layouts.push(layout)
+      if (layout.scroll > 1 || layout.overflow.length > 0) {
+        auditErrors.push([
+          theme,
+          mode,
+          width,
+          "overflow",
+          layout.scroll,
+          layout.overflow,
+        ])
       }
-      results.push(result)
+    }
 
-      for (const width of [320, 390, desktop.width]) {
-        await page.setViewportSize({ width, height: desktop.height })
-        const layout = await inventory()
-        result.layouts.push(layout)
-        if (layout.scroll > 1 || layout.overflow.length > 0) {
-          auditErrors.push([
-            theme,
-            mode,
-            width,
-            "overflow",
-            layout.scroll,
-            layout.overflow,
-          ])
-        }
+    if (mode === "dark") {
+      const light = results.find(
+        (r) => r.theme === theme && r.mode === "light"
+      )!
+      for (const [index, layout] of result.layouts.entries()) {
+        const ref = light.layouts[index]!
+        expect(
+          layout.samples,
+          `${theme} size changed in dark mode at ${layout.width}`
+        ).toEqual(ref.samples)
+        expect(
+          layout.rows,
+          `${theme} row changed in dark mode at ${layout.width}`
+        ).toEqual(ref.rows)
       }
+    }
 
-      if (mode === "dark") {
-        const light = results.find(
-          (r) => r.theme === theme && r.mode === "light"
-        )!
-        for (const [index, layout] of result.layouts.entries()) {
-          const ref = light.layouts[index]!
-          expect(
-            layout.samples,
-            `${theme} size changed in dark mode at ${layout.width}`
-          ).toEqual(ref.samples)
-          expect(
-            layout.rows,
-            `${theme} row changed in dark mode at ${layout.width}`
-          ).toEqual(ref.rows)
-        }
-      }
-
-      result.checks.push(
-        await frame.locator(".primitive-examples").evaluateAll(measure)
+    result.checks.push(
+      await frame.locator(".primitive-examples").evaluateAll(measure)
+    )
+    expect(
+      result.checks[0]!.ratios.filter(
+        (r) => r.name === "Chart" && r.text === "Bar"
       )
-      expect(
-        result.checks[0]!.ratios.filter(
-          (r) => r.name === "Chart" && r.text === "Bar"
+    ).toHaveLength(24)
+
+    await interactions(result)
+    expect(result.portals).toHaveLength(17)
+
+    const allSlots = new Set(result.checks.flatMap((c) => c.slots))
+    const missing = modules.filter(
+      (module) =>
+        ![...allSlots].some(
+          (slotName) => slotName === module || slotName.startsWith(module + "-")
         )
-      ).toHaveLength(24)
-
-      await interactions(result)
-      expect(result.portals).toHaveLength(17)
-
-      const allSlots = new Set(result.checks.flatMap((c) => c.slots))
-      const missing = modules.filter(
-        (module) =>
-          ![...allSlots].some(
-            (slotName) =>
-              slotName === module || slotName.startsWith(module + "-")
-          )
-      )
-      result.components = modules.filter((module) => !missing.includes(module))
-      const overflow = result.checks.flatMap((c) => c.overflow)
-      const ratios = result.checks.flatMap((c) => c.ratios)
-      const low = ratios.filter((r) => r.ratio < r.min)
-      if (missing.length || low.length || overflow.length) {
-        auditErrors.push({ theme, mode, missing, low, overflow })
-      }
+    )
+    result.components = modules.filter((module) => !missing.includes(module))
+    const overflow = result.checks.flatMap((c) => c.overflow)
+    const ratios = result.checks.flatMap((c) => c.ratios)
+    const low = ratios.filter((r) => r.ratio < r.min)
+    if (missing.length || low.length || overflow.length) {
+      auditErrors.push({ theme, mode, missing, low, overflow })
     }
   }
 
   writeFileSync(
-    testInfo.outputPath("audit.json"),
+    testInfo.outputPath(`${theme.toLowerCase()}-audit.json`),
     JSON.stringify({ results, errors: auditErrors }, null, 2)
   )
   expect(auditErrors).toEqual([])
   collector.assertNoErrors()
-})
+}
+
+for (const theme of themes) {
+  test(`${theme} light/dark pass layout, slot coverage, portals, and WCAG contrast`, async ({
+    page,
+  }, testInfo) => {
+    await auditDirectionPreset({ page, testInfo, theme })
+  })
+}
