@@ -14,6 +14,7 @@ import { Picker } from "../Picker";
 import { Scale } from "../StudioControls";
 import { dots, frost, glass } from "../finishes";
 import { hex } from "../editor";
+import { TailwindColorPicker } from "../TailwindColorPicker";
 import type { InspectorHelpers } from "./types";
 
 export function TokenField({
@@ -125,6 +126,11 @@ export function TokenField({
               e.target.value = display;
               if (value !== (actual[token] || "")) edit(token, value);
             }}
+          />
+          <TailwindColorPicker
+            label={label}
+            value={resolvedColor}
+            onSelect={(swatch) => edit(token, swatch.oklch)}
           />
           {reset(token)}
         </div>

@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { ChevronRight, Pipette, RotateCcw } from "lucide-react";
+import { cn } from "cn";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Picker } from "./Picker";
 import { Scale } from "./StudioControls";
+import { TailwindColorPicker } from "./TailwindColorPicker";
 import { StudioSubsection } from "./inspector/StudioField";
 import type { Mode, Tokens } from "./editor";
 import { auditRow } from "./colorTheme";
@@ -247,33 +249,60 @@ function CssColor({
         setError("Could not sample a color. Enter a CSS color instead.");
     }
   }
+  const swatchHex = hex(value).slice(0, 7);
+  function pickNative(nextHex: string) {
+    const color = fromCss(nextHex);
+    if (!color) return;
+    setError("");
+    setDraft(undefined);
+    change([color[0], color[1], color[2], value[3] === 0 ? 1 : value[3]]);
+  }
   return (
     <Field className="cp-css" data-invalid={invalid}>
       <FieldLabel htmlFor={id}>CSS</FieldLabel>
-      <Input
-        id={id}
-        type="text"
-        aria-label={name + " CSS"}
-        aria-invalid={invalid}
-        aria-describedby={invalid ? id + "-error" : undefined}
-        value={draft ?? cssVal(value)}
-        title="Paste a CSS color, including HEX, LCH or OKLCH"
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => {
-          setError("");
-          setDraft(e.currentTarget.value);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            setDraft(undefined);
+      <div className="cp-css-pill">
+        <span
+          className={cn("color-swatch-wrap", value[3] === 0 && "is-transparent")}
+        >
+          <Input
+            type="color"
+            className="color-swatch-input"
+            aria-label={name + " color picker"}
+            value={swatchHex}
+            onChange={(e) => pickNative(e.target.value)}
+          />
+        </span>
+        <Input
+          id={id}
+          type="text"
+          className="color-text-input"
+          aria-label={name + " CSS"}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? id + "-error" : undefined}
+          value={draft ?? cssVal(value)}
+          title="Paste a CSS color, including HEX, LCH or OKLCH"
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => {
             setError("");
-          } else if (e.key === "Enter" && !invalid) e.currentTarget.blur();
-        }}
-        onBlur={() => {
-          if (draft !== undefined) apply(draft);
-        }}
-      />
+            setDraft(e.currentTarget.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setDraft(undefined);
+              setError("");
+            } else if (e.key === "Enter" && !invalid) e.currentTarget.blur();
+          }}
+          onBlur={() => {
+            if (draft !== undefined) apply(draft);
+          }}
+        />
+        <TailwindColorPicker
+          label={name}
+          value={swatchHex}
+          onSelect={(swatch) => apply(swatch.oklch)}
+        />
+      </div>
       {canSample && (
         <Button
           variant="ghost"
@@ -306,18 +335,51 @@ function Seed({
   initial: Color;
   change: EditColor;
 }) {
+  const [open, setOpen] = useState(false);
+  const swatchHex = hex(value).slice(0, 7);
+  function applyQuick(css: string) {
+    const color = fromCss(css);
+    if (color) change(color);
+  }
+  function pickQuick(nextHex: string) {
+    const color = fromCss(nextHex);
+    if (color) change([color[0], color[1], color[2], value[3] === 0 ? 1 : value[3]]);
+  }
   return (
-    <Collapsible>
+    <Collapsible open={open} onOpenChange={setOpen}>
       <div className="cp-row">
+        {!open && (
+          <span
+            className={cn(
+              "color-swatch-wrap cp-seed-swatch",
+              value[3] === 0 && "is-transparent",
+            )}
+          >
+            <Input
+              type="color"
+              className="color-swatch-input"
+              aria-label={name + " color picker"}
+              value={swatchHex}
+              onChange={(e) => pickQuick(e.target.value)}
+            />
+          </span>
+        )}
         <CollapsibleTrigger
           aria-label={name + " color"}
           render={<Button className="cp-seed" variant="ghost" size="sm" />}
         >
-          <Swatch color={value} />
+          {open && <Swatch color={value} />}
           {name}
           <code>{hex(value)}</code>
           <ChevronRight data-icon="inline-end" />
         </CollapsibleTrigger>
+        {!open && (
+          <TailwindColorPicker
+            label={name}
+            value={swatchHex}
+            onSelect={(swatch) => applyQuick(swatch.oklch)}
+          />
+        )}
         <Reset
           label={"Reset " + name.toLowerCase() + " color"}
           disabled={initial.every((n, i) => n === value[i])}

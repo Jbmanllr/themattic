@@ -11,7 +11,8 @@ import {
 } from "@/components/ui/collapsible";
 import { Picker } from "./Picker";
 import { Scale, Segments } from "./StudioControls";
-import { useMemo, useState, type ReactNode } from "react";
+import { TailwindColorPicker } from "./TailwindColorPicker";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2 } from "lucide-react";
 import {
   layer,
@@ -115,6 +116,7 @@ function Stack({
 }) {
   const [selected, select] = useState(0);
   const [previous, remember] = useState<Layer[]>();
+  const colorId = useId();
   const list = useMemo(() => layers(value), [value]);
   const index = Math.max(0, Math.min(selected, (list?.length ?? 0) - 1));
   const current = list?.[index];
@@ -271,18 +273,24 @@ function Stack({
               ))}
             </div>
             <div className="line">
-              <Label>
-                Color
+              <div className="shadow-color-field">
+                <Label htmlFor={colorId}>Color</Label>
                 <span className="shadow-color-pill">
                   <Input
+                    id={colorId}
                     type="color"
                     aria-label="Shadow color"
                     value={current.color}
                     onChange={(e) => patch({ color: e.target.value })}
                   />
                   <code>{current.color}</code>
+                  <TailwindColorPicker
+                    label="Shadow color"
+                    value={current.color}
+                    onSelect={(swatch) => patch({ color: swatch.hex })}
+                  />
                 </span>
-              </Label>
+              </div>
               <Label className="shadow-inset-toggle">
                 <Checkbox
                   aria-label="Inset shadow"

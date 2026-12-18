@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Scale } from "./StudioControls";
 import { Picker } from "./Picker";
+import { TailwindColorPicker } from "./TailwindColorPicker";
 import { safe } from "./editor";
 import {
   parseLayers,
@@ -433,6 +434,11 @@ function Stops({
           type="color"
           value={pickerColor ? formatHex(pickerColor) : "#ffffff"}
           onChange={(e) => tint(e.target.value, opacity || 100)}
+        />
+        <TailwindColorPicker
+          label="Stop color"
+          value={pickerColor ? formatHex(pickerColor) : s.color}
+          onSelect={(swatch) => tint(swatch.hex, opacity || 100)}
         />
         <Value
           label="Stop color"
