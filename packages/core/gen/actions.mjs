@@ -326,7 +326,7 @@ function switchClasses(plan) {
       size +
       "]/switch:data-checked:translate-x-[calc(" +
       v("switch-width" + (size === "sm" ? "-sm" : "")) +
-      "_-_100%_-_2*" +
+      "_-_100%_-_2_*_" +
       border +
       "_-_" +
       inset +

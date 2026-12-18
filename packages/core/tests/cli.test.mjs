@@ -11,8 +11,13 @@ import {
   writeFileSync,
 } from "node:fs"
 import { join, resolve } from "node:path"
+import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { spawnSync } from "node:child_process"
+import { compile } from "tailwindcss"
+
+const require = createRequire(import.meta.url)
+const tailwindThemeCssPath = require.resolve("tailwindcss/theme.css")
 
 const coreRoot = resolve(import.meta.dirname, "..")
 const cliPath = join(coreRoot, "dist/cli.mjs")
@@ -426,6 +431,76 @@ describe("themattic CLI", () => {
       } finally {
         currentWs.cleanup()
       }
+    } finally {
+      ws.cleanup()
+    }
+  })
+
+  it("compiles synced switch.tsx and all rules.json arbitrary utilities cleanly with Tailwind v4", async () => {
+    const ws = makeTempWorkspace()
+    try {
+      copyFileSync(join(stockDir, "switch.tsx"), join(ws.src, "switch.tsx"))
+      const res = runCli(["sync", "--from", ws.src, "--out", ws.out])
+      assert.equal(res.status, 0, res.stderr)
+
+      const syncedSwitch = readFileSync(join(ws.out, "switch.tsx"), "utf8")
+      const thumbClassMatch = syncedSwitch.match(/className="([^"]+)"/)
+      assert.ok(
+        thumbClassMatch,
+        "Expected static thumb className in switch.tsx"
+      )
+      const thumbCandidates = thumbClassMatch[1].trim().split(/\s+/)
+
+      const compiler = await compile(
+        [
+          readFileSync(tailwindThemeCssPath, "utf8"),
+          readFileSync(join(coreRoot, "core.css"), "utf8"),
+          "@tailwind utilities;",
+        ].join("\n")
+      )
+
+      const switchCss = compiler.build(thumbCandidates)
+      assert.equal(
+        /var\(--\s/.test(switchCss),
+        false,
+        "Compiled switch.tsx CSS must not contain corrupted var(-- ...) custom properties"
+      )
+      assert.ok(
+        switchCss.includes(
+          "--tw-translate-x: calc(var(--tm-switch-width) - 100% - 2 * var(--_tm-switch-inner-edge) - var(--tm-switch-inset,0px));"
+        ),
+        "Default checked switch thumb must preserve var(--_tm-switch-inner-edge) in --tw-translate-x"
+      )
+      assert.ok(
+        switchCss.includes(
+          "--tw-translate-x: calc(var(--tm-switch-width-sm) - 100% - 2 * var(--_tm-switch-inner-edge) - var(--tm-switch-inset,0px));"
+        ),
+        "Small checked switch thumb must preserve var(--_tm-switch-inner-edge) in --tw-translate-x"
+      )
+
+      // Guard every arbitrary utility emitted by rules.json against Tailwind v4 var(--_...) decoding bugs
+      const rules = JSON.parse(
+        readFileSync(join(coreRoot, "rules.json"), "utf8")
+      )
+      const allRuleTokens = new Set()
+      for (const list of Object.values(rules.files)) {
+        for (const rule of list) {
+          for (const value of Object.values(rule.replace ?? {})) {
+            for (const token of Array.isArray(value) ? value : [value]) {
+              allRuleTokens.add(token)
+            }
+          }
+          for (const token of rule.add ?? []) {
+            allRuleTokens.add(token)
+          }
+        }
+      }
+      const allRulesCss = compiler.build([...allRuleTokens])
+      assert.equal(
+        /var\(--\s/.test(allRulesCss),
+        false,
+        "Compiled rules.json utilities must not contain corrupted var(-- ...) custom properties"
+      )
     } finally {
       ws.cleanup()
     }

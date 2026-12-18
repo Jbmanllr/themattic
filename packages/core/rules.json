@@ -2626,10 +2626,10 @@
             "group-data-[size=sm]/switch:w-[var(--tm-thumb-width-sm,var(--tm-thumb-sm))]"
           ],
           "group-data-[size=default]/switch:data-checked:translate-x-[calc(100%-2px)]": [
-            "group-data-[size=default]/switch:data-checked:translate-x-[calc(var(--tm-switch-width)_-_100%_-_2*var(--_tm-switch-inner-edge)_-_var(--tm-switch-inset,0px))]"
+            "group-data-[size=default]/switch:data-checked:translate-x-[calc(var(--tm-switch-width)_-_100%_-_2_*_var(--_tm-switch-inner-edge)_-_var(--tm-switch-inset,0px))]"
           ],
           "group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)]": [
-            "group-data-[size=sm]/switch:data-checked:translate-x-[calc(var(--tm-switch-width-sm)_-_100%_-_2*var(--_tm-switch-inner-edge)_-_var(--tm-switch-inset,0px))]"
+            "group-data-[size=sm]/switch:data-checked:translate-x-[calc(var(--tm-switch-width-sm)_-_100%_-_2_*_var(--_tm-switch-inner-edge)_-_var(--tm-switch-inset,0px))]"
           ],
           "dark:data-checked:bg-primary-foreground": [
             "dark:data-checked:bg-[color:var(--tm-thumb-fill,var(--_tm-zone-on-primary,var(--primary-foreground)))]"
