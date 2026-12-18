@@ -1,0 +1,46 @@
+name: Upstream Watch
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+    inputs:
+      include_ignored:
+        description: "Include ignored upstream components in Tier C reporting"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    name: Check upstream shadcn/ui Base Nova drift
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @themattic/core CLI
+        run: pnpm --filter @themattic/core run build:cli
+
+      - name: Run upstream drift check and reconcile rolling issue
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          INCLUDE_IGNORED: ${{ inputs.include_ignored || 'false' }}
+        run: node packages/core/gen/upstream-watch.mjs

@@ -22,8 +22,9 @@ import type { Mode, Plans, Surface, Theme } from "@themattic/theme"
 import rules from "@themattic/core/rules.json"
 
 const coverage: Record<string, number> = Object.fromEntries(
-  Object.entries(rules).map(([file, list]) => [file, list.length])
+  Object.entries(rules.files).map(([file, list]) => [file, list.length])
 )
+const totalStockFiles = Object.keys(rules.upstream.components).length
 const install =
   "pnpm add -D @themattic/core\npnpm exec themattic sync --from stock --out src/components/ui\npnpm exec themattic sync --check"
 const intro =
@@ -178,7 +179,8 @@ export function ExportDialog({
               <CollapsibleContent>
                 <div className="sub-fields">
                   <p>
-                    58 TSX files · {Object.keys(coverage).length} adapted ·{" "}
+                    {totalStockFiles} TSX files · {Object.keys(coverage).length}{" "}
+                    adapted ·{" "}
                     {Object.values(coverage).reduce((a, b) => a + b, 0)} class
                     lists
                   </p>

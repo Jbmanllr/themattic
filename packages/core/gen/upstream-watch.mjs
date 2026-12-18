@@ -1,0 +1,407 @@
+import { createHash } from "node:crypto"
+import { spawnSync } from "node:child_process"
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { pathToFileURL } from "node:url"
+import { createUpstreamSession } from "./upstream-fetch.mjs"
+
+const DRIFT_LABEL = "upstream-drift"
+const DRIFT_ISSUE_TITLE = "Upstream shadcn/ui Base Nova drift"
+
+function sha256Hex(value) {
+  return createHash("sha256").update(value, "utf8").digest("hex")
+}
+
+function parseSyncErrors(errors, mode) {
+  return errors.map((line) => {
+    const match = /^([a-z0-9-]+\.tsx)\s+\(/i.exec(line.trim())
+    return {
+      file: match ? match[1] : "unknown",
+      mode,
+      detail: line.trim(),
+    }
+  })
+}
+
+export function classifyDrift({
+  trackedComponents,
+  ignored = {},
+  upstreamUiNames,
+  canonicalDigests,
+  canonicalSyncErrors = [],
+  rtlSyncErrors = [],
+  includeIgnored = false,
+}) {
+  const tierA = [
+    ...parseSyncErrors(canonicalSyncErrors, "canonical"),
+    ...parseSyncErrors(rtlSyncErrors, "rtl"),
+  ].sort(
+    (a, b) =>
+      a.file.localeCompare(b.file) ||
+      a.mode.localeCompare(b.mode) ||
+      a.detail.localeCompare(b.detail)
+  )
+
+  const tierAFiles = new Set(tierA.map((entry) => entry.file))
+
+  const tierB = Object.entries(trackedComponents)
+    .filter(([file, expectedDigest]) => {
+      if (tierAFiles.has(file)) return false
+      const actualDigest = canonicalDigests[file]
+      return actualDigest !== undefined && actualDigest !== expectedDigest
+    })
+    .map(([file]) => file)
+    .sort()
+
+  const trackedNames = new Set(
+    Object.keys(trackedComponents).map((file) => file.replace(/\.tsx$/, ""))
+  )
+  const ignoredSet = new Set(Object.keys(ignored))
+
+  const tierC = upstreamUiNames
+    .filter((name) => {
+      if (trackedNames.has(name)) return false
+      if (!includeIgnored && ignoredSet.has(name)) return false
+      return true
+    })
+    .sort()
+
+  return {
+    tierA,
+    tierB,
+    tierC,
+    hasDrift: tierA.length > 0 || tierB.length > 0 || tierC.length > 0,
+  }
+}
+
+export function buildDriftReport({ drift, upstreamMeta }) {
+  const fingerprint = sha256Hex(
+    JSON.stringify({
+      tierA: drift.tierA,
+      tierB: drift.tierB,
+      tierC: drift.tierC,
+    })
+  )
+  const acFingerprint = sha256Hex(
+    JSON.stringify({
+      tierA: drift.tierA,
+      tierC: drift.tierC,
+    })
+  )
+
+  const lines = [
+    `<!-- drift-fingerprint: ${fingerprint} -->`,
+    `<!-- drift-ac-fingerprint: ${acFingerprint} -->`,
+    `## Upstream shadcn/ui Base Nova drift report`,
+    ``,
+    `- **Repository:** \`${upstreamMeta.repo}\` (\`${upstreamMeta.style}\`)`,
+    `- **Pinned commit:** \`${upstreamMeta.commit}\``,
+    `- **Latest upstream commit:** \`${upstreamMeta.latestCommit ?? "unknown"}\``,
+    ``,
+    `### Tier A — Breaking sync drift (${drift.tierA.length})`,
+    drift.tierA.length > 0
+      ? drift.tierA
+          .map((e) => `- \`${e.file}\` (${e.mode}): \`${e.detail}\``)
+          .join("\n")
+      : "_None_",
+    ``,
+    `### Tier B — Non-breaking digest drift (${drift.tierB.length})`,
+    drift.tierB.length > 0
+      ? drift.tierB.map((file) => `- \`${file}\``).join("\n")
+      : "_None_",
+    ``,
+    `### Tier C — New upstream components (${drift.tierC.length})`,
+    drift.tierC.length > 0
+      ? drift.tierC.map((name) => `- \`${name}\``).join("\n")
+      : "_None_",
+    ``,
+    `See \`docs/upstream-maintenance.md\` for the maintainer refresh runbook. Run \`pnpm --filter @themattic/core stock:update --dry-run\` to inspect changes locally.`,
+  ]
+
+  const acSummaryLines = []
+  if (drift.tierA.length > 0) {
+    acSummaryLines.push(
+      `**Tier A (breaking sync):** ${drift.tierA.map((e) => `\`${e.file}\` (${e.mode})`).join(", ")}`
+    )
+  }
+  if (drift.tierC.length > 0) {
+    acSummaryLines.push(
+      `**Tier C (new components):** ${drift.tierC.map((n) => `\`${n}\``).join(", ")}`
+    )
+  }
+
+  return {
+    fingerprint,
+    acFingerprint,
+    hasDrift: drift.hasDrift,
+    hasTierAC: drift.tierA.length > 0 || drift.tierC.length > 0,
+    title: DRIFT_ISSUE_TITLE,
+    body: lines.join("\n") + "\n",
+    acComment:
+      `Upstream drift update (\`${fingerprint.slice(0, 12)}\`):\n\n` +
+      acSummaryLines.map((line) => `- ${line}`).join("\n") +
+      "\n",
+  }
+}
+
+function extractMarker(body, name) {
+  const match = new RegExp(`<!--\\s*${name}:\\s*([a-f0-9]{64})\\s*-->`).exec(
+    body ?? ""
+  )
+  return match ? match[1] : null
+}
+
+export async function reconcileDriftIssue({ report, issueClient }) {
+  const existing = await issueClient.findOpenDriftIssue()
+
+  if (!report.hasDrift) {
+    if (existing) {
+      await issueClient.commentIssue(
+        existing.number,
+        "Upstream drift resolved against pinned `@themattic/core` rules. Auto-closing rolling issue."
+      )
+      await issueClient.closeIssue(existing.number)
+      return { action: "closed", issueNumber: existing.number }
+    }
+    return { action: "noop-clean" }
+  }
+
+  if (!existing) {
+    const created = await issueClient.createIssue({
+      title: report.title,
+      body: report.body,
+      labels: [DRIFT_LABEL],
+    })
+    return { action: "created", issueNumber: created.number }
+  }
+
+  const prevFingerprint = extractMarker(existing.body, "drift-fingerprint")
+  if (prevFingerprint === report.fingerprint) {
+    return { action: "noop-unchanged", issueNumber: existing.number }
+  }
+
+  const prevAcFingerprint = extractMarker(existing.body, "drift-ac-fingerprint")
+  await issueClient.updateIssue(existing.number, { body: report.body })
+
+  if (report.hasTierAC && prevAcFingerprint !== report.acFingerprint) {
+    await issueClient.commentIssue(existing.number, report.acComment)
+    return { action: "updated-and-commented", issueNumber: existing.number }
+  }
+
+  return { action: "updated-quietly", issueNumber: existing.number }
+}
+
+function runCliSyncVerification(cliPath, filesMap) {
+  const dir = mkdtempSync(join(tmpdir(), "tm-watch-sync-"))
+  try {
+    const src = join(dir, "stock")
+    const out = join(dir, "out")
+    mkdirSync(src, { recursive: true })
+    for (const [file, content] of filesMap.entries()) {
+      writeFileSync(join(src, file), content)
+    }
+
+    const writeRes = spawnSync(
+      process.execPath,
+      [cliPath, "sync", "--from", src, "--out", out],
+      { encoding: "utf8" }
+    )
+    if (writeRes.status !== 0) {
+      return writeRes.stderr
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith("Warning (deprecated):"))
+    }
+
+    const checkRes = spawnSync(
+      process.execPath,
+      [cliPath, "sync", "--from", src, "--out", out, "--check"],
+      { encoding: "utf8" }
+    )
+    if (checkRes.status !== 0) {
+      return checkRes.stderr
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith("Warning (deprecated):"))
+    }
+    return []
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+export function createGitHubIssueClient({ repo, token }) {
+  const baseUrl = `https://api.github.com/repos/${repo}`
+  const headers = {
+    Accept: "application/vnd.github+json",
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+    "User-Agent": "themattic-core-upstream-watch",
+  }
+
+  async function request(path, init = {}) {
+    const res = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers: { ...headers, ...init.headers },
+    })
+    if (!res.ok) {
+      const text = await res.text()
+      throw new Error(
+        `GitHub API ${init.method ?? "GET"} ${path} failed (${res.status}): ${text}`
+      )
+    }
+    return res.json()
+  }
+
+  return {
+    async findOpenDriftIssue() {
+      const issues = await request(
+        `/issues?state=open&labels=${encodeURIComponent(DRIFT_LABEL)}&per_page=10`
+      )
+      return issues.find((issue) => !issue.pull_request) ?? null
+    },
+    async createIssue({ title, body, labels }) {
+      // Ensure label exists (ignore 422 if already present).
+      await fetch(`${baseUrl}/labels`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          name: DRIFT_LABEL,
+          color: "fbca04",
+          description: "Automated upstream shadcn/ui Base Nova drift tracking",
+        }),
+      }).catch(() => {})
+      return request("/issues", {
+        method: "POST",
+        body: JSON.stringify({ title, body, labels }),
+      })
+    },
+    async updateIssue(number, { body }) {
+      return request(`/issues/${number}`, {
+        method: "PATCH",
+        body: JSON.stringify({ body }),
+      })
+    },
+    async commentIssue(number, body) {
+      return request(`/issues/${number}/comments`, {
+        method: "POST",
+        body: JSON.stringify({ body }),
+      })
+    },
+    async closeIssue(number) {
+      return request(`/issues/${number}`, {
+        method: "PATCH",
+        body: JSON.stringify({ state: "closed" }),
+      })
+    },
+  }
+}
+
+export async function runUpstreamWatch({
+  coreRoot = resolve(import.meta.dirname, ".."),
+  adapter,
+  issueClient,
+  includeIgnored = false,
+  syncVerifier,
+  maxAttempts = 3,
+  baseDelayMs = 1000,
+  sleep,
+} = {}) {
+  const upstreamConfig = JSON.parse(
+    readFileSync(join(coreRoot, "gen/upstream.json"), "utf8")
+  )
+  const rulesDoc = JSON.parse(
+    readFileSync(join(coreRoot, "rules.json"), "utf8")
+  )
+  const cliPath = join(coreRoot, "dist/cli.mjs")
+
+  const session = createUpstreamSession({
+    adapter,
+    upstreamConfig,
+    maxAttempts,
+    baseDelayMs,
+    sleep,
+  })
+
+  // Fetch all upstream state BEFORE touching GitHub issues so transient errors
+  // never mutate or close an open rolling issue.
+  const upstreamUiNames = await session.getUiComponentNames()
+  const trackedNames = Object.keys(rulesDoc.upstream.components)
+    .map((file) => file.replace(/\.tsx$/, ""))
+    .sort()
+
+  const canonical = await session.materialize(trackedNames, { rtl: false })
+  const rtl = await session.materialize(trackedNames, { rtl: true })
+  let latestCommit = upstreamConfig.commit
+  try {
+    const commitInfo = await session.getLatestCommit()
+    latestCommit = commitInfo.sha
+  } catch {
+    // Non-fatal: commit SHA display falls back to pinned commit.
+  }
+
+  const verify =
+    syncVerifier ?? ((filesMap) => runCliSyncVerification(cliPath, filesMap))
+  const canonicalSyncErrors = verify(canonical.files)
+  const rtlSyncErrors = verify(rtl.files)
+
+  const drift = classifyDrift({
+    trackedComponents: rulesDoc.upstream.components,
+    ignored: upstreamConfig.ignored ?? {},
+    upstreamUiNames,
+    canonicalDigests: canonical.digests,
+    canonicalSyncErrors,
+    rtlSyncErrors,
+    includeIgnored,
+  })
+
+  const report = buildDriftReport({
+    drift,
+    upstreamMeta: {
+      repo: upstreamConfig.repo,
+      style: upstreamConfig.style,
+      commit: upstreamConfig.commit,
+      latestCommit,
+    },
+  })
+
+  const reconciliation = issueClient
+    ? await reconcileDriftIssue({ report, issueClient })
+    : { action: "report-only" }
+
+  return { drift, report, reconciliation }
+}
+
+async function main() {
+  const includeIgnored = process.env.INCLUDE_IGNORED === "true"
+  const token = process.env.GITHUB_TOKEN
+  const repo = process.env.GITHUB_REPOSITORY
+  const issueClient =
+    token && repo ? createGitHubIssueClient({ repo, token }) : null
+
+  const { drift, report, reconciliation } = await runUpstreamWatch({
+    includeIgnored,
+    issueClient,
+  })
+
+  console.log(
+    `upstream-watch: tierA=${drift.tierA.length} tierB=${drift.tierB.length} tierC=${drift.tierC.length} fingerprint=${report.fingerprint.slice(0, 12)} action=${reconciliation.action}`
+  )
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exitCode = 1
+  })
+}

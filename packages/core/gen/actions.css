@@ -39,10 +39,13 @@
     );
   }
   .tm-switch[data-size="sm"] {
-    --switch-inner-edge: var(--tm-switch-edge-sm, var(--tm-switch-edge, 1px));
+    --_tm-switch-inner-edge: var(
+      --tm-switch-edge-sm,
+      var(--tm-switch-edge, 1px)
+    );
   }
   .tm-switch {
-    --switch-inner-edge: var(--tm-switch-edge, 1px);
+    --_tm-switch-inner-edge: var(--tm-switch-edge, 1px);
     --_tm-switch-off: color-mix(
       in oklab,
       var(--_tm-zone-field-edge, var(--input)) var(--tm-switch-off-opacity),

@@ -1,0 +1,433 @@
+import { describe, it } from "node:test"
+import assert from "node:assert/strict"
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
+import { join, resolve } from "node:path"
+import { tmpdir } from "node:os"
+import { spawnSync } from "node:child_process"
+
+const coreRoot = resolve(import.meta.dirname, "..")
+const cliPath = join(coreRoot, "dist/cli.mjs")
+const stockDir = join(coreRoot, "stock")
+const pkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
+
+function runCli(args, options = {}) {
+  return spawnSync(process.execPath, [cliPath, ...args], {
+    encoding: "utf8",
+    ...options,
+  })
+}
+
+function makeTempWorkspace(prefix = "tm-cli-") {
+  const root = mkdtempSync(join(tmpdir(), prefix))
+  const src = join(root, "stock")
+  const out = join(root, "out")
+  mkdirSync(src, { recursive: true })
+  return {
+    root,
+    src,
+    out,
+    cleanup() {
+      rmSync(root, { recursive: true, force: true })
+    },
+  }
+}
+
+describe("themattic CLI", () => {
+  it("supports --help, -h, --version, -v, and exit code 2 on usage errors", () => {
+    for (const flag of ["--help", "-h"]) {
+      const res = runCli([flag])
+      assert.equal(res.status, 0, `${flag} should exit 0`)
+      assert.match(res.stdout, /themattic sync/)
+      assert.match(res.stdout, /--prune/)
+      assert.match(res.stdout, /--check/)
+    }
+
+    for (const flag of ["--version", "-v"]) {
+      const res = runCli([flag])
+      assert.equal(res.status, 0, `${flag} should exit 0`)
+      assert.equal(res.stdout.trim(), pkg.version)
+    }
+
+    const unknownCmd = runCli(["bogus"])
+    assert.equal(unknownCmd.status, 2)
+    assert.equal(unknownCmd.stderr.includes("    at "), false)
+
+    const unknownFlag = runCli(["sync", "--not-a-flag"])
+    assert.equal(unknownFlag.status, 2)
+    assert.equal(unknownFlag.stderr.includes("    at "), false)
+
+    const missingSource = runCli([
+      "sync",
+      "--from",
+      join(tmpdir(), "definitely-does-not-exist-themattic"),
+    ])
+    assert.equal(missingSource.status, 2)
+    assert.equal(missingSource.stderr.includes("    at "), false)
+  })
+
+  it("rejects output equal to source and symlinked outputs with exit 2", () => {
+    const ws = makeTempWorkspace()
+    try {
+      copyFileSync(join(stockDir, "card.tsx"), join(ws.src, "card.tsx"))
+      const sameDir = runCli(["sync", "--from", ws.src, "--out", ws.src])
+      assert.equal(sameDir.status, 2)
+      assert.equal(sameDir.stderr.includes("    at "), false)
+
+      mkdirSync(ws.out, { recursive: true })
+      const target = join(ws.root, "external.tsx")
+      writeFileSync(target, "export const x = 1\n")
+      symlinkSync(target, join(ws.out, "card.tsx"))
+      const symlinkRes = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        ws.out,
+        "--replace",
+      ])
+      assert.equal(symlinkRes.status, 2)
+      assert.equal(symlinkRes.stderr.includes("    at "), false)
+    } finally {
+      ws.cleanup()
+    }
+  })
+
+  it("handles dry run, sync write, unknown files, local JSX, idempotency, and protected output", () => {
+    const ws = makeTempWorkspace()
+    try {
+      const original = readFileSync(join(stockDir, "button.tsx"), "utf8")
+      const user =
+        '\nconst demo = <Button className="h-8 rounded-lg hover:bg-primary/80" />\n'
+      const buttonPath = join(ws.src, "button.tsx")
+      writeFileSync(buttonPath, original + user)
+      copyFileSync(join(stockDir, "card.tsx"), join(ws.src, "card.tsx"))
+      writeFileSync(join(ws.src, "user.tsx"), user)
+
+      const dry = runCli(["sync", "--from", ws.src, "--out", ws.out, "--check"])
+      assert.equal(dry.status, 1)
+      assert.equal(existsSync(ws.out), false)
+
+      const writeRes = runCli(["sync", "--from", ws.src, "--out", ws.out])
+      assert.equal(writeRes.status, 0, writeRes.stderr)
+      assert.ok(readFileSync(join(ws.out, "button.tsx"), "utf8").endsWith(user))
+      assert.ok(readFileSync(join(ws.out, "user.tsx"), "utf8").endsWith(user))
+      assert.equal(readFileSync(buttonPath, "utf8"), original + user)
+
+      const idem = runCli(["sync", "--from", ws.src, "--out", ws.out])
+      assert.equal(idem.status, 0)
+      assert.match(idem.stdout, /0 written/)
+
+      const clean = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        ws.out,
+        "--check",
+      ])
+      assert.equal(clean.status, 0)
+
+      // Hand-authored output file is protected even with --replace and fails --check
+      writeFileSync(join(ws.out, "card.tsx"), user)
+      const checkProtected = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        ws.out,
+        "--check",
+      ])
+      assert.equal(checkProtected.status, 1)
+      const replaceProtected = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        ws.out,
+        "--replace",
+      ])
+      assert.equal(replaceProtected.status, 1)
+      assert.equal(readFileSync(join(ws.out, "card.tsx"), "utf8"), user)
+    } finally {
+      ws.cleanup()
+    }
+  })
+
+  it("preserves reordered tokens, unrelated utilities, RTL logical utilities, template literals, and arbitrary cn import paths", () => {
+    const ws = makeTempWorkspace()
+    try {
+      const stockButton = readFileSync(join(stockDir, "button.tsx"), "utf8")
+      // 1. Change cn import path
+      // 2. Reorder tokens + add custom unrelated utility in variant/default
+      // 3. Convert variant/secondary string literal to NoSubstitutionTemplateLiteral
+      // 4. Convert size/default physical pr-2/pl-2 to logical RTL pe-2/ps-2 + extra custom utility
+      const modified = stockButton
+        .replace('import { cn } from "cn"', 'import { cn } from "@/lib/utils"')
+        .replace(
+          'default: "bg-primary text-primary-foreground hover:bg-primary/80",',
+          'default: "cursor-pointer hover:bg-primary/80 text-primary-foreground bg-primary tracking-tight",'
+        )
+        .replace(
+          '"bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",',
+          "`bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground`,"
+        )
+        .replace(
+          '"h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",',
+          '"h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2 rtl:flex-row-reverse",'
+        )
+      writeFileSync(join(ws.src, "button.tsx"), modified)
+
+      // Also verify tabs.tsx with all 4 cn() leading literals
+      copyFileSync(join(stockDir, "tabs.tsx"), join(ws.src, "tabs.tsx"))
+
+      const res = runCli(["sync", "--from", ws.src, "--out", ws.out])
+      assert.equal(res.status, 0, res.stderr)
+
+      const syncedButton = readFileSync(join(ws.out, "button.tsx"), "utf8")
+      assert.ok(syncedButton.includes('import { cn } from "@/lib/utils"'))
+      assert.ok(syncedButton.includes("cursor-pointer"))
+      assert.ok(syncedButton.includes("tracking-tight"))
+      assert.ok(syncedButton.includes("rtl:flex-row-reverse"))
+      assert.ok(syncedButton.includes("has-data-[icon=inline-end]:pe-["))
+      assert.ok(syncedButton.includes("has-data-[icon=inline-start]:ps-["))
+      assert.ok(syncedButton.includes("tm-secondary"))
+      assert.ok(syncedButton.includes("--_tm-raised-border"))
+      assert.ok(syncedButton.includes("--_tm-action-outer"))
+
+      const syncedTabs = readFileSync(join(ws.out, "tabs.tsx"), "utf8")
+      assert.ok(syncedTabs.includes("--tm-tab-active-fill"))
+      assert.ok(syncedTabs.includes("--tm-tab-height"))
+    } finally {
+      ws.cleanup()
+    }
+  })
+
+  it("fails closed with exit 1 and a concise token-level diff (zero stack trace) when a required token is missing", () => {
+    const ws = makeTempWorkspace()
+    try {
+      const original = readFileSync(join(stockDir, "button.tsx"), "utf8")
+      writeFileSync(
+        join(ws.src, "button.tsx"),
+        original.replace("hover:bg-primary/80", "hover:bg-rose-900")
+      )
+      writeFileSync(join(ws.src, "extra.tsx"), "export const extra = 1\n")
+
+      const res = runCli(["sync", "--from", ws.src, "--out", ws.out])
+      assert.equal(res.status, 1)
+      assert.equal(existsSync(join(ws.out, "extra.tsx")), false)
+      assert.match(res.stderr, /button\.tsx/)
+      assert.match(res.stderr, /buttonVariants\/variant\/default/)
+      assert.match(res.stderr, /hover:bg-primary\/80/)
+      assert.equal(res.stderr.includes("    at "), false)
+    } finally {
+      ws.cleanup()
+    }
+  })
+
+  it("detects stale banner-marked orphans on --check and deletes only banner-marked orphans on --prune", () => {
+    const ws = makeTempWorkspace()
+    try {
+      copyFileSync(join(stockDir, "button.tsx"), join(ws.src, "button.tsx"))
+      copyFileSync(join(stockDir, "card.tsx"), join(ws.src, "card.tsx"))
+
+      assert.equal(
+        runCli(["sync", "--from", ws.src, "--out", ws.out]).status,
+        0
+      )
+
+      // Add a hand-authored file in out/ that does not exist in stock/
+      const handAuthored = join(ws.out, "custom-helper.tsx")
+      writeFileSync(handAuthored, "export const custom = true\n")
+
+      // Remove card.tsx from stock/ so out/card.tsx becomes a banner-marked orphan
+      rmSync(join(ws.src, "card.tsx"))
+
+      // --check must fail with exit 1 due to banner-marked orphan card.tsx
+      const checkOrphan = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        ws.out,
+        "--check",
+      ])
+      assert.equal(checkOrphan.status, 1)
+      assert.match(checkOrphan.stderr, /orphan/i)
+      assert.match(checkOrphan.stderr, /card\.tsx/)
+
+      // Sync without --prune leaves orphan untouched
+      const syncNoPrune = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        ws.out,
+        "--replace",
+      ])
+      assert.equal(syncNoPrune.status, 0)
+      assert.equal(existsSync(join(ws.out, "card.tsx")), true)
+
+      // Sync with --prune deletes ONLY banner-marked orphan card.tsx and preserves hand-authored file
+      const syncPrune = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        ws.out,
+        "--replace",
+        "--prune",
+      ])
+      assert.equal(syncPrune.status, 0, syncPrune.stderr)
+      assert.equal(existsSync(join(ws.out, "card.tsx")), false)
+      assert.equal(existsSync(handAuthored), true)
+      assert.equal(
+        readFileSync(handAuthored, "utf8"),
+        "export const custom = true\n"
+      )
+
+      // Now --check passes cleanly (hand-authored file without banner is NOT a generated orphan)
+      const checkClean = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        ws.out,
+        "--check",
+      ])
+      assert.equal(checkClean.status, 0, checkClean.stderr)
+    } finally {
+      ws.cleanup()
+    }
+  })
+
+  it("supports bounded alternatives with deduplicated stderr deprecation warnings and exit 0", () => {
+    const ws = makeTempWorkspace()
+    try {
+      const rules = JSON.parse(
+        readFileSync(join(coreRoot, "rules.json"), "utf8")
+      )
+      const secondaryRule = rules.files["button.tsx"].find(
+        (r) => r.key === "buttonVariants/variant/secondary"
+      )
+      assert.ok(secondaryRule)
+
+      // Create a custom rules file with 2 reverse-chronological alternatives
+      const legacyHoverKey =
+        "hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]"
+      const altReplace = { ...secondaryRule.replace }
+      const hoverOutput = altReplace[legacyHoverKey]
+      delete altReplace[legacyHoverKey]
+      altReplace["hover:bg-secondary/80"] = hoverOutput
+
+      secondaryRule.alternatives = [
+        {
+          deprecatedIn: "0.1.1",
+          removeIn: "0.2.0",
+          note: "Prior Base Nova secondary hover class",
+          replace: altReplace,
+        },
+        {
+          deprecatedIn: "0.1.0",
+          removeIn: "0.2.0",
+          note: "Older secondary hover class",
+          replace: {
+            ...altReplace,
+            "hover:bg-secondary/70": hoverOutput,
+          },
+        },
+      ]
+      // Remove hover:bg-secondary/80 from older alt so only 0.1.0 matches /70
+      delete secondaryRule.alternatives[1].replace["hover:bg-secondary/80"]
+
+      // Stage a completely isolated copy of the package (dist/cli.mjs + package.json
+      // + custom rules.json) with zero node_modules and zero typescript installed.
+      const isolatedPkg = join(ws.root, "isolated-core")
+      mkdirSync(join(isolatedPkg, "dist"), { recursive: true })
+      copyFileSync(cliPath, join(isolatedPkg, "dist/cli.mjs"))
+      copyFileSync(
+        join(coreRoot, "package.json"),
+        join(isolatedPkg, "package.json")
+      )
+      writeFileSync(
+        join(isolatedPkg, "rules.json"),
+        JSON.stringify(rules, null, 2)
+      )
+      const isolatedCli = join(isolatedPkg, "dist/cli.mjs")
+      const runIsolated = (args) =>
+        spawnSync(process.execPath, [isolatedCli, ...args], {
+          encoding: "utf8",
+          cwd: ws.root,
+        })
+
+      const stockButton = readFileSync(join(stockDir, "button.tsx"), "utf8")
+      const legacyButton = stockButton.replace(
+        legacyHoverKey,
+        "hover:bg-secondary/80"
+      )
+
+      // Sync current stock button via primary rule
+      const currentWs = makeTempWorkspace("tm-cur-")
+      try {
+        writeFileSync(join(currentWs.src, "button.tsx"), stockButton)
+        const primaryRes = runIsolated([
+          "sync",
+          "--from",
+          currentWs.src,
+          "--out",
+          currentWs.out,
+        ])
+        assert.equal(primaryRes.status, 0, primaryRes.stderr)
+        assert.equal(primaryRes.stderr.trim(), "")
+
+        // Sync legacy button via alternative rule
+        writeFileSync(join(ws.src, "button.tsx"), legacyButton)
+        const legacyRes = runIsolated([
+          "sync",
+          "--from",
+          ws.src,
+          "--out",
+          ws.out,
+        ])
+        assert.equal(legacyRes.status, 0, legacyRes.stderr)
+        assert.match(legacyRes.stderr, /deprecated/i)
+        assert.match(legacyRes.stderr, /button\.tsx/)
+        assert.match(legacyRes.stderr, /0\.2\.0/)
+
+        // Output equivalence between legacy synced via alternative and current synced via primary
+        assert.equal(
+          readFileSync(join(ws.out, "button.tsx"), "utf8"),
+          readFileSync(join(currentWs.out, "button.tsx"), "utf8")
+        )
+
+        // --check on synced legacy output also exits 0 with one deduplicated deprecation warning
+        const checkLegacy = runIsolated([
+          "sync",
+          "--from",
+          ws.src,
+          "--out",
+          ws.out,
+          "--check",
+        ])
+        assert.equal(checkLegacy.status, 0, checkLegacy.stderr)
+        const warnLines = checkLegacy.stderr
+          .trim()
+          .split("\n")
+          .filter((l) => /deprecated/i.test(l))
+        assert.equal(warnLines.length, 1)
+      } finally {
+        currentWs.cleanup()
+      }
+    } finally {
+      ws.cleanup()
+    }
+  })
+})
