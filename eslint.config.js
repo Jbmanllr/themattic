@@ -58,9 +58,9 @@ export default defineConfig([
       "cloudflare.config.ts",
       "tests/unit/*.test.ts",
       "scripts/**/*.mjs",
-      "packages/core/*.mjs",
+      "packages/core/src/**/*.mjs",
       "packages/core/gen/**/*.mjs",
-      "packages/core/tests/cli-test.mjs",
+      "packages/core/tests/*.test.mjs",
     ],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
@@ -69,6 +69,7 @@ export default defineConfig([
   },
   {
     files: [
+      "scripts/test-pack.mjs",
       "packages/core/tests/paint-scope-test.mjs",
       "packages/core/tests/utilities.mjs",
     ],

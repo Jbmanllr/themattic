@@ -1,98 +1,157 @@
-# @themattic/core · local preview
+# @themattic/core
 
-For the pinned shadcn Base Nova TSX with cn, Tailwind 4 and TypeScript. Keep the stock files in stock/ with their original @/components/ui imports. Run pnpm exec themattic sync --from stock --out src/components/ui before compiling. This directory must be dedicated to generated files. Use --check for drift. After reviewing the diff use --replace for previously generated files only. Remove obsolete outputs separately. Unknown files are copied as-is, a changed recognized class list stops the batch.
+Standalone CSS token layer, built-in theme presets, and component-sync CLI for [shadcn/ui](https://ui.shadcn.com) Base Nova projects using Tailwind CSS v4.
 
-Keep the existing Tailwind, tw-animate-css and shadcn/tailwind.css imports. Then import "@themattic/core" and either "@themattic/core/themes/linear.css" or your exported theme.css. Ensure Tailwind scans the output directory. Set .dark on html for dark mode. Fonts are supplied by the app. No runtime or editor dependency. The eight shadcn presets capture selected measurements, not every upstream style difference.
+- **Zero runtime dependencies and zero `peerDependencies`** (works with TypeScript 5, 6, 7, or no TypeScript installed).
+- **Requires Node.js `>=20.18.0`**.
+- **Ships zero font binaries** — consumers load only the `@fontsource*` packages needed for their chosen theme.
 
-## Sizing
+## Quickstart
 
-Set theme variables on the document root. `--tm-scale` is a root font percentage, default 100%. The standard Tailwind `--spacing` works alone. Optional `--tm-spacing-x` and `--tm-spacing-y` split the grid. Numeric margin utilities use those axes. Padding uses `--tm-padding-x` and `--tm-padding-y`. Gap and space use `--tm-gap-x` and `--tm-gap-y`. Missing values inherit the corresponding axis, then the native step. Arbitrary lengths retain their own units.
+Keep unmodified shadcn/ui Base Nova **Stock components** in a separate source directory (such as `stock/`) while keeping your application's existing `@/components/ui` imports pointed at a dedicated generated output directory (`src/components/ui/`).
 
-`--tm-control-scale` is a multiplier, default 1. It multiplies the Y step used by control height formulas. Family size tokens like `--tm-control-height-sm` can replace those formulas. A component token like `--tm-button-height-sm` takes precedence for that size. Ordinary local height utilities still work. Global formulas resolve where declared, so set a component token for subtree overrides. Import the generated theme after the core stylesheet and use .dark on html.
-
-## Linear
-
-Linear uses the native 3.5px spacing unit at 100%. The default control, input and select derive 28, 32 and 30px from their base-height tokens. An explicit --tm-control-height unifies them. Component heights and local classes still have priority. --tm-control-ring-width and --tm-control-outline-width let controls use a solid offset outline while preserving the component shadow. --tm-button-focus-offset, --tm-select-focus-offset and --tm-input-focus-offset control the geometry. The compact switch uses its own edge thickness. See the accompanying Linear audit for sampled states and limitations.
-
-## Contextual colors
-
-Import the exported theme after core. The optional `--tm-zone-{surface}-{role}` values are CSS colors. The compiled classes use the nearest page, card, dialog, menu, sidebar, selected table row or tooltip. Portal contents start their own context at the shadcn slot. Set the theme on the document root so the portal sees the same palette. A custom wrapper can opt in with `data-tm-surface="selected"` or another surface name. For a custom palette use `data-tm-surface="custom"` with `--tm-zone-custom-*` on the wrapper.
-
-A secondary button uses `--tm-button-secondary-fill`, then `--tm-action-secondary-fill`, then the context's `control` color and finally `--secondary`. Its hover follows an independent chain ending in the original shadcn hover. A local `bg-*` or `hover:bg-*` class replaces only the matching utility through cn. Set zone variables at the surface boundary or above it. For isolated controls use a component token or a local utility.
-
-## Collection
-
-Each file includes light mode, dark mode and all seven surface palettes. Use one theme import, e.g. `@import "@themattic/core/themes/folio.css";`. Load the corresponding fonts in the consumer before the theme. The lab's src/fonts.css contains the exact Fontsource imports.
-
-| CSS name   | Body                    | Display                    |
-| ---------- | ----------------------- | -------------------------- |
-| clay       | Nunito Variable         | Same                       |
-| relief     | Nunito Variable         | Same                       |
-| studio     | Archivo Variable        | Same                       |
-| glass      | Source Sans 3 Variable  | Newsreader Variable        |
-| liquid     | system-ui               | Same                       |
-| blockprint | Space Grotesk Variable  | Same                       |
-| velocity   | Barlow (400–700)        | Barlow Condensed (600–800) |
-| folio      | Source Sans 3 Variable  | Newsreader Variable        |
-| raster     | Archivo Variable        | Same                       |
-| relay      | IBM Plex Mono (400–700) | Same                       |
-| mochi      | Nunito Variable         | Same                       |
-| ecrin      | Source Sans 3 Variable  | Josefin Sans (400–700)     |
-| prisme     | Inter Variable          | Same                       |
-| bitmap     | Source Sans 3 Variable  | Jersey 10 (400)            |
-
-Heading tokens target headings and titled slots. The region gap, chart radius and large figure size are hooks for the Overview example. Additional chart and figure hooks are shown in src/overview.css. A consumer's explicit font, size or transition utilities still take priority.
-
-## Finishes
-
-Import core and one theme, or export the lab's CSS. Use the same stock shadcn components and sync command. Each effect is independent of the theme name.
-
-- Enable an inset frame with `--tm-finish-frame: block`. `--tm-card-frame` and `--tm-dialog-frame` accept `block`, `none` or `initial` to follow the shared setting. The default is off.
-- Set `--tm-frame-shape` to `auto` (default), `square`, `rounded` or `cut`. Auto subtracts `--tm-finish-inset` (6px by default) from the card or dialog radius token, clamped at zero. Rounded uses `--tm-frame-radius`. Cut uses `--tm-finish-cut`. An existing CSS export declaring only a cut length still opts into cut corners. An explicit shape always takes precedence.
-- Choose a `--tm-frame-style` of `solid`, `dashed`, `dotted` or `double`. Set `--tm-finish-width`, `--tm-frame-color` and `--tm-frame-opacity` independently. A gradient on `--tm-frame-image` paints a continuous stroke. Set the image to `none` to recover the stored style. Shape and gradient controls use CSS style queries. Browsers without them keep the automatic frame. Non-solid cut strokes require native `corner-shape` for bevels.
-- `--tm-card-rule` and `--tm-dialog-rule` take CSS border widths in top, right, bottom, left order. `--tm-finish-color` colors these edges and supplies the fallback frame color. These layers preserve the geometry and shadow stack.
-- `--tm-title-rule-height` enables a solid title line. Use `--tm-title-rule-image` for stripes or other gradients. `--tm-page-image` and `--tm-page-period` control the background pattern. A card action with a group of pressed choices uses `--tm-action-image`, `--tm-action-height` and `--tm-action-mask-image`. Its default height is 100% with no fade.
-- `--tm-finish-filter` and `--tm-finish-opacity` control backdrop blur and tint opacity on menus and groups of buttons with aria-pressed. An explicit menu fill wins. Set the filter to `none` and opacity to `100%` for a solid tint. Reduced transparency and unsupported backdrop filters select the solid fallback. Use `--tm-segment-{fill,gap,padding,radius,shadow,cut}` to style grouped choices without changing ordinary joined buttons.
-
-## Materials
-
-Each material is a CSS `background-image` value. The first layer is on top. The editor and the package use the same ordered fallbacks. A setting on the element overrides its family. The family falls back to `--tm-material-image`. Set `none` to block inheritance and `initial` to restore the fallback even when the preset sets a value. Local utilities still win.
-
-| Family                 | Per-component values                                                                                                                    |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `--tm-surface-image`   | `--tm-card-image`, `--tm-dialog-image`, `--tm-menu-image`                                                                               |
-| `--tm-primary-image`   | `--tm-button-primary-hover-image`, `--tm-button-primary-pressed-image`                                                                  |
-| `--tm-secondary-image` | `--tm-button-secondary-image`, `--tm-button-outline-image`, each with optional `-hover-image` and `-pressed-image` in place of `-image` |
-| `--tm-field-image`     | `--tm-input-image`, `--tm-textarea-image`, `--tm-input-group-image`, `--tm-select-image`, `--tm-native-select-image`                    |
-| `--tm-selected-image`  | `--tm-selected-button-image`, `--tm-selected-toggle-image`, `--tm-selected-tab-image`                                                   |
-| `--tm-thumb-image`     | `--tm-switch-thumb-image`, `--tm-slider-thumb-image`                                                                                    |
-| `--tm-range-image`     | `--tm-progress-image`, `--tm-slider-range-image`                                                                                        |
-| `--tm-switch-image`    | Switch track                                                                                                                            |
-
-Hover and pressed each fall back directly to rest. A persistent selection uses the selected family. The input group paints its container once. The viewport backdrop (`--tm-canvas-image`), repeating texture (`--tm-page-image`), card illustration (`--tm-action-image`) and example chart (`--tm-chart-image`) remain independent. These are CSS images. No canvas element or drawing library is needed.
-
-```css
-:root {
-  --tm-surface-image: linear-gradient(155deg, #fff4, transparent 45%);
-  --tm-card-image: radial-gradient(ellipse at 20% 0%, #98f5, transparent 60%);
-  --tm-card-filter: blur(var(--tm-card-blur, 12px)) saturate(135%);
-  --tm-card-opacity: 71%;
-  --tm-button-outline-hover-image: linear-gradient(180deg, #fff2, transparent);
-}
-.dark {
-  --tm-card-image: initial;
-  --tm-button-outline-hover-image: none;
-}
+```bash
+pnpm add -D @themattic/core
+pnpm exec themattic sync --from stock --out src/components/ui
+pnpm exec themattic sync --check
 ```
 
-Panel and control tint percentages use `--tm-surface-opacity` and `--tm-control-opacity`. Each can use its own `--tm-surface-filter` or `--tm-control-filter` with a blur length in `--tm-surface-blur` or `--tm-control-blur`. Card, dialog, menu, secondary and outline buttons and the five field types also accept the same three suffixes on their component name. Menus inherit the `--tm-finish-*` backdrop shared with segmented choices. A blur length takes effect when the filter references it. An opaque tint can hide the filter. Reduced transparency, increased contrast and unsupported filters fall back to the underlying fills.
+Import the stylesheet layers in canonical order in your application's global CSS entry:
 
-Set `--tm-pressed-shadow` for physical button presses, `--tm-switch-on-fill` and `--tm-switch-off-fill` for the two tracks, and `--tm-thumb-fill` for the moving switch. Use `--tm-tab-line-foreground` to keep text readable on a transparent active line tab when a filled tab uses inverted text. The liquid finish approximates a lens with gradients, blur and highlights.
+```css
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@themattic/core";
+@import "@themattic/core/themes/linear.css"; /* or your exported ./theme.css */
+```
 
-## Segmented controls
+For strict SSR or bundler setups that require an explicit CSS subpath (such as Next.js Turbopack configurations), use `"@themattic/core/core.css"` in place of `"@themattic/core"`.
 
-Set `data-tm-segmented={true}` on a horizontal `ButtonGroup`, a single-choice `ToggleGroup` with default variant and spacing, or a default `TabsList`. Use size `sm` for the buttons and toggle group to match the compact tabs. The marker stays the same across themes. Keep the original selection semantics. The ButtonGroup example uses `aria-pressed` with secondary and outline variants. ToggleGroup uses its selected value. Tabs uses tabs and associated panels.
+Toggle dark mode by adding the `.dark` class to `<html>`.
 
-A ButtonGroup with pressed choices still picks up the group's background and finish automatically. An explicit `false` disables the shared finish for that group. Unmarked toggles and tabs retain their existing recipes. The demo switch only affects the three comparison cards.
+## Tailwind CSS v4 `@source` configuration
 
-Set `--tm-segment-active-fill` and `--tm-segment-active-foreground` on the theme or a local scope. For one branch use `--tm-segment-button-active-fill`, `--tm-segment-toggle-active-fill` or `--tm-segment-tab-active-fill`, with the same names ending in `foreground` for text. The branch value wins. Reset it to restore the shared selection. The selected hover uses `--tm-segment-active-hover` or a mix of the resolved background and text. The CSS exported by the lab includes the changes. The consumer needs the updated core CSS and synced adapters.
+Tailwind must scan your generated **Synced adapters** (`src/components/ui`) and should exclude the unmodified `stock/` template directory so unused stock utility classes are not emitted into your bundle:
+
+```css
+@import "tailwindcss";
+@source not "../stock";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@themattic/core";
+@import "./theme.css";
+```
+
+Adjust the relative `@source not` path to match where your global CSS file lives relative to `stock/`.
+
+## Stock workflow & `themattic sync` guarantees
+
+`themattic sync` parses `.tsx` Stock components with a bundled pure-JS `@babel/parser` and applies token-level semantic transforms from `@themattic/core/rules.json`:
+
+- **Dedicated output directory:** Generated files start with the banner `// Generated by themattic sync. Edit the source directory instead.`
+- **Protected hand-authored files:** Any file in `--out` without the Themattic banner is never overwritten or deleted — even with `--replace` or `--prune`.
+- **Token-level resilience:** Reordered classes (e.g. Prettier sorting), unrelated consumer utilities, arbitrary `cn` import paths, no-substitution template literals, and `rtl: true` logical utilities (`ps-*`, `pe-*`, `ms-*`, `me-*`, `rounded-s-*`, `rounded-e-*`, `border-s-*`, `border-e-*`) are preserved cleanly.
+- **Fail-closed safety:** If any required target token is missing or a class-list site is ambiguous, the entire batch aborts before writing any files and prints a concise per-`(file, site key)` token diff to stderr.
+- **Unknown `.tsx` files:** Non-adapted `.tsx` files in `--from` are copied verbatim with the generated banner.
+- **Orphan cleanup:** `--check` fails if `--out` contains stale banner-marked `.tsx` files whose Stock component was removed from `--from`. Pass `--prune` to remove only banner-marked orphans without touching hand-authored files.
+
+### CLI options and exit codes
+
+```text
+themattic sync [--from stock] [--out src/components/ui] [--check] [--replace] [--prune]
+themattic --help | -h
+themattic --version | -v
+```
+
+| Flag           | Behavior                                                                                                       |
+| -------------- | -------------------------------------------------------------------------------------------------------------- |
+| `--from <dir>` | Source directory of unmodified Base Nova Stock components (default: `stock`).                                  |
+| `--out <dir>`  | Destination directory for Synced adapters (default: `src/components/ui`).                                      |
+| `--check`      | Dry-run drift check; fails on pending writes, protected conflicts, mismatches, or stale banner-marked orphans. |
+| `--replace`    | Allow overwriting previously generated (banner-marked) files in `--out`.                                       |
+| `--prune`      | Delete stale banner-marked orphan files in `--out` whose source file was removed from `--from`.                |
+
+| Exit code | Meaning                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------ |
+| `0`       | Clean or written successfully (warnings from deprecated transition alternatives still exit `0`).                   |
+| `1`       | Drift (`--check`), missing/ambiguous token mismatch, protected hand-authored output, or stale orphans (`--check`). |
+| `2`       | Invalid arguments, missing source directory, `--out` equal to `--from`, or unsafe symlink/hardlink output.         |
+
+## Built-in presets & consumer-owned fonts
+
+`@themattic/core` ships 23 built-in theme stylesheets under `@themattic/core/themes/<name>.css` (each containing light mode, dark mode, and all contextual Surface palettes) and **zero font binaries**. Install and import the matching `@fontsource*` package(s) in your app before importing the theme stylesheet.
+
+### Measured shadcn/ui presets
+
+| Theme import                        | Recommended fonts                                                   |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| `@themattic/core/themes/nova.css`   | `@fontsource-variable/geist`, `@fontsource-variable/jetbrains-mono` |
+| `@themattic/core/themes/vega.css`   | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
+| `@themattic/core/themes/mira.css`   | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
+| `@themattic/core/themes/lyra.css`   | `@fontsource-variable/jetbrains-mono`                               |
+| `@themattic/core/themes/maia.css`   | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
+| `@themattic/core/themes/luma.css`   | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
+| `@themattic/core/themes/rhea.css`   | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
+| `@themattic/core/themes/sera.css`   | `@fontsource-variable/source-serif-4`, `@fontsource-variable/inter` |
+| `@themattic/core/themes/linear.css` | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
+
+### Curated collection presets
+
+| Theme import                            | Body font package                         | Display font package                         |
+| --------------------------------------- | ----------------------------------------- | -------------------------------------------- |
+| `@themattic/core/themes/clay.css`       | `@fontsource-variable/nunito`             | Same                                         |
+| `@themattic/core/themes/relief.css`     | `@fontsource-variable/nunito`             | Same                                         |
+| `@themattic/core/themes/mochi.css`      | `@fontsource-variable/nunito`             | Same                                         |
+| `@themattic/core/themes/studio.css`     | `@fontsource-variable/archivo`            | Same                                         |
+| `@themattic/core/themes/raster.css`     | `@fontsource-variable/archivo`            | Same                                         |
+| `@themattic/core/themes/glass.css`      | `@fontsource-variable/source-sans-3`      | `@fontsource-variable/newsreader`            |
+| `@themattic/core/themes/folio.css`      | `@fontsource-variable/source-sans-3`      | `@fontsource-variable/newsreader`            |
+| `@themattic/core/themes/liquid.css`     | `system-ui` (no package needed)           | Same                                         |
+| `@themattic/core/themes/blockprint.css` | `@fontsource-variable/space-grotesk`      | Same                                         |
+| `@themattic/core/themes/velocity.css`   | `@fontsource/barlow` (`400`–`700`)        | `@fontsource/barlow-condensed` (`600`–`800`) |
+| `@themattic/core/themes/relay.css`      | `@fontsource/ibm-plex-mono` (`400`–`700`) | Same                                         |
+| `@themattic/core/themes/ecrin.css`      | `@fontsource-variable/source-sans-3`      | `@fontsource/josefin-sans` (`400`–`700`)     |
+| `@themattic/core/themes/prisme.css`     | `@fontsource-variable/inter`              | Same                                         |
+| `@themattic/core/themes/bitmap.css`     | `@fontsource-variable/source-sans-3`      | `@fontsource/jersey-10` (`400`)              |
+
+## Public HTML hooks
+
+Consumers interact with two public data attributes:
+
+- **`data-tm-surface`**: Opt any wrapper element into a named contextual **Surface** palette. Supported values: `"page"`, `"dialog"`, `"menu"`, `"card"`, `"sidebar"`, `"selected"`, `"tooltip"`, and `"custom"` (paired with local `--tm-zone-custom-*` variables on the wrapper).
+- **`data-tm-segmented`**: Opt a horizontal `ButtonGroup`, single-choice `ToggleGroup`, or `TabsList` into shared segmented-control styling (`data-tm-segmented="true"`), or disable implicit segmented styling on a pressed `ButtonGroup` (`data-tm-segmented="false"`).
+
+## Public `--tm-*` tokens
+
+All public theme tokens use the `--tm-*` namespace alongside standard shadcn/ui variables (`--background`, `--foreground`, `--primary`, `--radius`, `--spacing`, etc.). Any `--_tm-*` custom properties are Core-private internals and may change without notice.
+
+### Sizing, spacing, and control scale
+
+- `--tm-scale` sets the root font-size percentage (default `100%`).
+- `--spacing` drives Tailwind's default spacing grid; optional `--tm-spacing-x` / `--tm-spacing-y` split horizontal and vertical axes, with finer overrides `--tm-padding-x`, `--tm-padding-y`, `--tm-gap-x`, and `--tm-gap-y`.
+- `--tm-control-scale` multiplies the vertical step used by control height formulas (`--tm-control-height-xs`, `--tm-control-height-sm`, `--tm-control-base-height`, `--tm-control-height-lg`). Component tokens (e.g. `--tm-button-height-sm`) override family tokens, and local utility classes passed via `className` always win through `cn`.
+
+### Contextual surfaces
+
+Optional `--tm-zone-{surface}-{role}` tokens define surface-specific foreground, control, border, hover, active, and focus colors. Controls resolve against their nearest ancestor Surface (`page`, `card`, `dialog`, `menu`, `sidebar`, `selected`, `tooltip`, or `custom`). Portaled content starts a clean surface context at its shadcn `data-slot`, inheriting root theme variables automatically.
+
+### Finishes and materials
+
+- **Inset frames & edge rules:** `--tm-finish-frame`, `--tm-card-frame`, `--tm-dialog-frame`, `--tm-frame-shape` (`auto`, `square`, `rounded`, `cut`), `--tm-frame-style`, `--tm-frame-image`, `--tm-card-rule`, `--tm-dialog-rule`, and `--tm-title-rule-height` / `--tm-title-rule-image`.
+- **Materials & glass:** CSS `background-image` layers inherit from `--tm-material-image` → family (`--tm-surface-image`, `--tm-primary-image`, `--tm-secondary-image`, `--tm-field-image`, `--tm-selected-image`, `--tm-thumb-image`, `--tm-range-image`, `--tm-switch-image`) → per-component (`--tm-card-image`, `--tm-button-outline-hover-image`, etc.). Set `none` to block inheritance or `initial` to restore the fallback. Surface and control glass filters (`--tm-surface-filter`, `--tm-surface-opacity`, `--tm-control-filter`, `--tm-control-opacity`, and per-component equivalents) degrade gracefully under `prefers-reduced-transparency`, `prefers-contrast: more`, and `forced-colors: active`.
+- **Segmented controls:** Configure `--tm-segment-fill`, `--tm-segment-gap`, `--tm-segment-padding`, `--tm-segment-radius`, `--tm-segment-shadow`, `--tm-segment-cut`, `--tm-segment-active-fill`, `--tm-segment-active-foreground`, and branch-specific `--tm-segment-{button,toggle,tab}-active-{fill,foreground}`.
+
+## Package exports
+
+| Export                         | Target                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------- |
+| `@themattic/core`              | `./core.css` (`style` and `default` conditions)                                        |
+| `@themattic/core/core.css`     | Explicit CSS subpath escape hatch                                                      |
+| `@themattic/core/themes/*.css` | 23 standalone light/dark theme stylesheets                                             |
+| `@themattic/core/rules.json`   | Structured `schemaVersion: 1` token-level rule catalog and upstream Base Nova metadata |
+| `@themattic/core/package.json` | Package metadata                                                                       |
+
+## License
+
+MIT — see [`LICENSE`](./LICENSE), [`NOTICE`](./NOTICE), and [`notices/`](./notices/).

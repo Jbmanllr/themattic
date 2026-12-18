@@ -416,17 +416,17 @@
     );
   }
   .tm-raised {
-    --raised-border: var(--_tm-stroke);
-    --raised-shadow: var(--_tm-press-depth, var(--_tm-depth));
+    --_tm-raised-border: var(--_tm-stroke);
+    --_tm-raised-shadow: var(--_tm-press-depth, var(--_tm-depth));
   }
   /* cn removes the width, color or shadow utility on a local override. The
      remaining utility paints directly, without a second contour. */
   .tm-raised:where(
-      [class~="border-[length:var(--tm-control-edge,1px)]"][class~="border-(color:--raised-border)"][class~="shadow-(shadow:--raised-shadow)"]
+      [class~="border-[length:var(--tm-control-edge,1px)]"][class~="border-(color:--_tm-raised-border)"][class~="shadow-(shadow:--_tm-raised-shadow)"]
     ):not([aria-invalid="true"]) {
     position: relative;
-    --raised-border: var(--tm-layer-base-border, var(--_tm-stroke));
-    --raised-shadow: var(
+    --_tm-raised-border: var(--tm-layer-base-border, var(--_tm-stroke));
+    --_tm-raised-shadow: var(
       --tm-layer-base-shadow,
       var(--_tm-press-depth, var(--_tm-depth))
     );
@@ -543,10 +543,13 @@
     );
   }
   .tm-switch[data-size="sm"] {
-    --switch-inner-edge: var(--tm-switch-edge-sm, var(--tm-switch-edge, 1px));
+    --_tm-switch-inner-edge: var(
+      --tm-switch-edge-sm,
+      var(--tm-switch-edge, 1px)
+    );
   }
   .tm-switch {
-    --switch-inner-edge: var(--tm-switch-edge, 1px);
+    --_tm-switch-inner-edge: var(--tm-switch-edge, 1px);
     --_tm-switch-off: color-mix(
       in oklab,
       var(--_tm-zone-field-edge, var(--input)) var(--tm-switch-off-opacity),
@@ -847,8 +850,8 @@
       [data-slot="dialog-content"],
       [data-slot="alert-dialog-content"]
     )::after {
-      --c: min(var(--tm-finish-cut, var(--_tm-inset)), 45%);
-      border-radius: var(--c);
+      --_tm-c: min(var(--tm-finish-cut, var(--_tm-inset)), 45%);
+      border-radius: var(--_tm-c);
       corner-shape: bevel;
     }
 
@@ -858,35 +861,35 @@
         [data-slot="dialog-content"],
         [data-slot="alert-dialog-content"]
       )::after {
-        --w: var(--_tm-stroke);
+        --_tm-w: var(--_tm-stroke);
         border: 0;
         border-radius: 0;
         mask: none;
         background: var(--_tm-frame-gradient, var(--_tm-ink));
-        --x: calc(100% - var(--c));
-        --i: calc(var(--c) + 0.414214 * var(--w));
-        --j: calc(100% - var(--i));
-        --e: calc(100% - var(--w));
+        --_tm-x: calc(100% - var(--_tm-c));
+        --_tm-i: calc(var(--_tm-c) + 0.414214 * var(--_tm-w));
+        --_tm-j: calc(100% - var(--_tm-i));
+        --_tm-e: calc(100% - var(--_tm-w));
         clip-path: polygon(
           evenodd,
-          var(--c) 0,
-          var(--x) 0,
-          100% var(--c),
-          100% var(--x),
-          var(--x) 100%,
-          var(--c) 100%,
-          0 var(--x),
-          0 var(--c),
-          var(--c) 0,
-          var(--i) var(--w),
-          var(--j) var(--w),
-          var(--e) var(--i),
-          var(--e) var(--j),
-          var(--j) var(--e),
-          var(--i) var(--e),
-          var(--w) var(--j),
-          var(--w) var(--i),
-          var(--i) var(--w)
+          var(--_tm-c) 0,
+          var(--_tm-x) 0,
+          100% var(--_tm-c),
+          100% var(--_tm-x),
+          var(--_tm-x) 100%,
+          var(--_tm-c) 100%,
+          0 var(--_tm-x),
+          0 var(--_tm-c),
+          var(--_tm-c) 0,
+          var(--_tm-i) var(--_tm-w),
+          var(--_tm-j) var(--_tm-w),
+          var(--_tm-e) var(--_tm-i),
+          var(--_tm-e) var(--_tm-j),
+          var(--_tm-j) var(--_tm-e),
+          var(--_tm-i) var(--_tm-e),
+          var(--_tm-w) var(--_tm-j),
+          var(--_tm-w) var(--_tm-i),
+          var(--_tm-i) var(--_tm-w)
         );
       }
     }

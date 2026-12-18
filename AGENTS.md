@@ -26,6 +26,8 @@ Run workspace commands from the repository root (`Node >= 24`, pinned in `.node-
 - `pnpm lint` — run workspace ESLint checks
 - `pnpm typecheck` — run TypeScript project-reference checks (`tsc -b`)
 - `pnpm test:unit` / `pnpm test` — run unit and CLI test suites
+- `pnpm test:pack` — pack `@themattic/core` into `os.tmpdir()` and verify an isolated external Vite + Tailwind v4 consumer (zero `typescript`, Chromium + WebKit)
+- `pnpm --filter @themattic/core stock:update` — refresh tracked Base Nova **Stock components** from upstream (see `docs/upstream-maintenance.md`)
 - `pnpm check` — run `format:check`, `lint`, `typecheck`, `gen:check`, and `test:unit`
 
 ## Generated-file rules

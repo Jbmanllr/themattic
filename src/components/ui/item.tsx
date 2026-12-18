@@ -36,7 +36,7 @@ function ItemSeparator({
 }
 
 const itemVariants = cva(
-  "tm-focus group/item flex w-full flex-wrap items-center rounded-lg border text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[length:var(--tm-compact-focus-width,var(--tm-focus-width))] focus-visible:ring-[color:var(--tm-compact-focus-color,var(--_tm-focus))] [a]:transition-colors [a]:hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]",
+  "group/item flex w-full flex-wrap items-center rounded-lg border text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[length:var(--tm-compact-focus-width,var(--tm-focus-width))] focus-visible:ring-[color:var(--tm-compact-focus-color,var(--_tm-focus))] [a]:transition-colors [a]:hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))] tm-focus",
   {
     variants: {
       variant: {

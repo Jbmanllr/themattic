@@ -11,12 +11,12 @@ const radius = (role) => v(role + "-radius", v("control-radius"))
 const svg = "[&_svg:not([class*='size-'])]:size-"
 const step = (x) => "calc(var(--spacing)*" + x + ")"
 
-function hover(s, role, variant) {
+function hover(plan, role, variant) {
   const id = role === "toggle" ? role : "button-" + variant
   const family = ["outline", "ghost", undefined].includes(variant)
     ? "neutral"
     : variant
-  return s.replace(/hover:(bg|text)-([^ ]+)/g, (_, prop, color) => {
+  plan.replace(/(^|.*:)hover:(bg|text)-([^\s]+)$/, (_, prefix, prop, color) => {
     const [base, alpha] = color.split("/")
     const fallback = color.startsWith("[")
       ? color.slice(1, -1)
@@ -30,6 +30,7 @@ function hover(s, role, variant) {
         ? "var(--_tm-pressed-hover," + contextual + ")"
         : contextual
     return (
+      prefix +
       "hover:" +
       prop +
       "-[color:" +
@@ -39,7 +40,7 @@ function hover(s, role, variant) {
   })
 }
 
-function actionSize(role, kind) {
+function actionSize(role, kind, plan) {
   const button = role === "button"
   const icon = kind.startsWith("icon")
   const size = kind.replace(/^icon-?|^default$/, "")
@@ -59,20 +60,39 @@ function actionSize(role, kind) {
     "radius",
     v(role + "-radius", v(role + "-group-radius", v("control-radius")))
   )
-  const classes = [
-    (icon ? "size" : "h") + "-[" + height + "]",
-    "rounded-[" + corner + "]",
-    "[--action-outer:" + outer + "]",
-  ]
-  if (button && compact)
-    classes.push(
+
+  const heightClass = (icon ? "size" : "h") + "-[" + height + "]"
+  if (!plan.replace(icon ? /^size-\d+$/ : /^h-\d+$/, heightClass)) {
+    plan.add(heightClass)
+  }
+
+  const radiusClass = "rounded-[" + corner + "]"
+  if (
+    !plan.replace(/^rounded-\[min\(var\(--radius-md\),\d+px\)\]$/, radiusClass)
+  ) {
+    plan.add(radiusClass)
+  }
+
+  plan.add("[--_tm-action-outer:" + outer + "]")
+
+  if (button && compact) {
+    const groupRadiusClass =
       "in-data-[slot=button-group]:rounded-[" +
-        select(
-          "radius",
-          v("button-radius", v("group-radius" + suffix, "var(--action-outer)"))
-        ) +
-        "]"
-    )
+      select(
+        "radius",
+        v(
+          "button-radius",
+          v("group-radius" + suffix, "var(--_tm-action-outer)")
+        )
+      ) +
+      "]"
+    if (
+      !plan.replace("in-data-[slot=button-group]:rounded-lg", groupRadiusClass)
+    ) {
+      plan.add(groupRadiusClass)
+    }
+  }
+
   const iconKind = icon ? "icon" : role
   const iconSize = v(
     iconKind + "-svg" + suffix,
@@ -88,8 +108,17 @@ function actionSize(role, kind) {
             : 4
     )
   )
-  classes.push(svg + "[" + iconSize + "]")
-  if (icon) return classes.join(" ")
+  const svgClass = svg + "[" + iconSize + "]"
+  if (
+    !plan.replace(
+      /^\[&_svg:not\(\[class\*='size-'\]\)\]:size-[\d.]+$/,
+      svgClass
+    )
+  ) {
+    plan.add(svgClass)
+  }
+
+  if (icon) return
 
   const family = (key, fallback) =>
     suffix ? v("action-" + key + suffix, fallback) : fallback
@@ -102,25 +131,47 @@ function actionSize(role, kind) {
   )
   const cut = v("action-inset" + suffix, times(px, size === "sm" ? 1 : 0.5))
   const edge = "max(0px,calc(" + pad + "_-_" + cut + "))"
-  classes.push(
-    "px-[" + pad + "]",
-    "has-data-[icon=inline-end]:pr-[" + edge + "]",
-    "has-data-[icon=inline-start]:pl-[" + edge + "]"
-  )
-  if (button)
-    classes.push(
-      compact ? "gap-1" : "gap-[" + v("button-gap", times(gx, 1.5)) + "]"
+
+  if (!plan.replace(/^px-[\d.]+$/, "px-[" + pad + "]")) {
+    plan.add("px-[" + pad + "]")
+  }
+  if (
+    !plan.replace(
+      /^has-data-\[icon=inline-end\]:pr-[\d.]+$/,
+      "has-data-[icon=inline-end]:pr-[" + edge + "]"
     )
-  else
-    classes.push(
-      "min-w-[" + height + "]",
-      "[--joined-padding:" +
+  ) {
+    plan.add("has-data-[icon=inline-end]:pr-[" + edge + "]")
+  }
+  if (
+    !plan.replace(
+      /^has-data-\[icon=inline-start\]:pl-[\d.]+$/,
+      "has-data-[icon=inline-start]:pl-[" + edge + "]"
+    )
+  ) {
+    plan.add("has-data-[icon=inline-start]:pl-[" + edge + "]")
+  }
+
+  if (button) {
+    if (!compact) {
+      const gapClass = "gap-[" + v("button-gap", times(gx, 1.5)) + "]"
+      if (!plan.replace(/^gap-[\d.]+$/, gapClass)) plan.add(gapClass)
+    } else if (!plan.has("gap-1")) {
+      plan.add("gap-1")
+    }
+  } else {
+    const minWClass = "min-w-[" + height + "]"
+    if (!plan.replace(/^min-w-\d+$/, minWClass)) plan.add(minWClass)
+    plan.add(
+      "[--_tm-joined-padding:" +
         select(
           "padding",
           v("toggle-padding", v("toggle-group-padding", times(px, 2)))
         ) +
         "]"
     )
+  }
+
   if (suffix) {
     const metric = (key, local) =>
       select(key, v(role + "-" + key, family(key, "var(--_tm-" + local + ")")))
@@ -138,295 +189,327 @@ function actionSize(role, kind) {
           )
         )
       : metric("leading", "leading")
-    classes.push(type(metric("size", "type"), leading))
+    const typeClass = type(metric("size", "type"), leading)
+    if (!plan.replace(/^text-(?:xs|\[0\.8rem\])$/, typeClass)) {
+      plan.add(typeClass)
+    }
   }
-  return classes.join(" ")
 }
 
-function groupClasses(role, key, s) {
+function groupClasses(role, key, plan) {
   const base = radius(role)
-  const outer = "var(--action-outer," + base + ")"
+  const outer = "var(--_tm-action-outer," + base + ")"
   if (key === "ButtonGroupText/cn") {
-    return (
-      s
-        .replace("rounded-lg", "rounded-[" + base + "]")
-        .replace(
-          "bg-muted",
-          "bg-[color:var(--tm-button-group-fill,var(--muted))]"
-        )
-        .replace(
-          "text-sm",
-          type(v("action-size", "var(--text-sm)"), v("action-leading", "20px"))
-        )
-        .replace("font-medium", "font-[number:var(--tm-action-weight,500)]")
-        .replace(svg + "4", svg + "[" + v("button-svg", step(4)) + "]") +
-      " [text-transform:var(--tm-action-case,none)] border-[color:var(--tm-button-group-border,var(--_tm-zone-border,var(--border)))] border-b-[color:var(--tm-button-group-bottom,var(--tm-button-group-border,var(--_tm-zone-border,var(--border))))] " +
+    plan.replace("rounded-lg", "rounded-[" + base + "]")
+    plan.replace(
+      "bg-muted",
+      "bg-[color:var(--tm-button-group-fill,var(--muted))]"
+    )
+    plan.replace(
+      "text-sm",
+      type(v("action-size", "var(--text-sm)"), v("action-leading", "20px"))
+    )
+    plan.replace("font-medium", "font-[number:var(--tm-action-weight,500)]")
+    plan.replace(svg + "4", svg + "[" + v("button-svg", step(4)) + "]")
+    plan.add(
+      "[text-transform:var(--tm-action-case,none)]",
+      "border-[color:var(--tm-button-group-border,var(--_tm-zone-border,var(--border)))]",
+      "border-b-[color:var(--tm-button-group-bottom,var(--tm-button-group-border,var(--_tm-zone-border,var(--border))))]",
       shadow("action-outline")
     )
+    return
   }
   if (key === "ToggleGroup/cn") {
     const rest = "var(--_tm-group-radius," + base + ")"
-    return (
-      s
-        .replace(
-          "gap-[--spacing(var(--gap))]",
-          "gap-[var(--_tm-segment-gap," +
-            times(gy, "var(--gap)") +
-            "_" +
-            times(gx, "var(--gap)") +
-            ")]"
-        )
-        .replace("rounded-lg", "tm-toggle-group rounded-[" + rest + "]")
-        .replace(
-          "rounded-[min(var(--radius-md),10px)]",
-          "rounded-[" +
-            v(
-              "toggle-radius-sm",
-              v("toggle-radius", v("action-radius-sm", rest))
-            ) +
-            "]"
-        ) +
-      " data-[spacing=0]:data-[variant=outline]:" +
-      shadow("action-outline")
+    plan.replace(
+      "gap-[--spacing(var(--gap))]",
+      "gap-[var(--_tm-segment-gap," +
+        times(gy, "var(--gap)") +
+        "_" +
+        times(gx, "var(--gap)") +
+        ")]"
     )
+    plan.replace("rounded-lg", ["tm-toggle-group", "rounded-[" + rest + "]"])
+    plan.replace(
+      /^(.*)rounded-\[min\(var\(--radius-md\),10px\)\]$/,
+      "$1rounded-[" +
+        v("toggle-radius-sm", v("toggle-radius", v("action-radius-sm", rest))) +
+        "]"
+    )
+    plan.add(
+      "data-[spacing=0]:data-[variant=outline]:" + shadow("action-outline")
+    )
+    return
   }
   if (key === "ToggleGroupItem/cn") {
     const edge =
-      "max(0px,calc(var(--joined-padding)_-_" +
+      "max(0px,calc(var(--_tm-joined-padding)_-_" +
       v("toggle-group-inset", times(px, 0.5)) +
       "))"
-    s =
-      s
-        .replace(":px-2", ":px-[var(--joined-padding)]")
-        .replace(/:(pl|pr)-1\.5/g, ":$1-[" + edge + "]") +
-      " group-data-[spacing=0]/toggle-group:shadow-none"
+    plan.replace(/:px-2$/, ":px-[var(--_tm-joined-padding)]")
+    plan.replace(/:(pl|pr)-1\.5$/, ":$1-[" + edge + "]")
+    plan.add("group-data-[spacing=0]/toggle-group:shadow-none")
   }
-  return s
-    .replace(/rounded-([lrtb])-lg/g, "rounded-$1-[" + outer + "]")
-    .replace(/rounded-([lrtb])-none/g, "rounded-$1-[var(--_tm-join,0px)]")
-    .replace(/border-([lt])-0/g, "border-$1-[length:var(--_tm-seam,0px)]")
+  plan.replace(/rounded-([lrtb])-lg(!?)$/, "rounded-$1-[" + outer + "]$2")
+  plan.replace(/rounded-([lrtb])-none$/, "rounded-$1-[var(--_tm-join,0px)]")
+  plan.replace(/border-([lt])-0$/, "border-$1-[length:var(--_tm-seam,0px)]")
 }
 
-function switchClasses(s) {
-  const border = "var(--switch-inner-edge)",
+function switchClasses(plan) {
+  const border = "var(--_tm-switch-inner-edge)",
     inset = v("switch-inset", "0px")
-  return s
-    .replace(
-      "bg-background",
-      "bg-[color:var(--tm-thumb-fill,var(--_tm-zone-surface,var(--background)))]"
+  plan.replace(
+    "bg-background",
+    "bg-[color:var(--tm-thumb-fill,var(--_tm-zone-surface,var(--background)))]"
+  )
+  plan.replace(
+    "dark:data-unchecked:bg-foreground",
+    "dark:data-unchecked:bg-[color:var(--tm-thumb-fill,var(--_tm-zone-text,var(--foreground)))]"
+  )
+  plan.replace(
+    "dark:data-checked:bg-primary-foreground",
+    "dark:data-checked:bg-[color:var(--tm-thumb-fill,var(--_tm-zone-on-primary,var(--primary-foreground)))]"
+  )
+  plan.replace("rounded-full", "rounded-[" + v("switch-radius", "9999px") + "]")
+  if (plan.has("border") && plan.has("border-transparent")) {
+    plan.replace("border", "border-[length:" + border + "]")
+    plan.add(
+      "data-checked:border-[color:var(--tm-switch-on-border,transparent)]",
+      "data-unchecked:border-[color:var(--tm-switch-off-border,transparent)]",
+      shadow("switch")
     )
-    .replace(
-      "dark:data-unchecked:bg-foreground",
-      "dark:data-unchecked:bg-[color:var(--tm-thumb-fill,var(--_tm-zone-text,var(--foreground)))]"
+  }
+  plan.replace(
+    "data-checked:bg-primary",
+    "data-checked:bg-[color:var(--tm-switch-on-fill,var(--_tm-zone-primary,var(--primary)))]"
+  )
+  if (
+    plan.has("data-unchecked:bg-input") &&
+    plan.has("dark:data-unchecked:bg-input/80")
+  ) {
+    plan.replace("data-unchecked:bg-input", [
+      "tm-switch",
+      "data-unchecked:bg-[color:var(--tm-switch-off-fill,var(--_tm-switch-off,var(--_tm-zone-field-edge,var(--input))))]",
+    ])
+    plan.remove("dark:data-unchecked:bg-input/80")
+  }
+  plan.replace(
+    /^(.*)(default|sm)\]:(h|w)-\[[\d.]+px\]$/,
+    (_, prefix, size, axis) =>
+      prefix +
+      size +
+      "]:" +
+      axis +
+      "-[" +
+      v(
+        "switch-" +
+          (axis === "h" ? "height" : "width") +
+          (size === "sm" ? "-sm" : "")
+      ) +
+      "]"
+  )
+  plan.replace(
+    /^(group-data-\[size=(default|sm)\]\/switch:)size-[34]$/,
+    (_, prefix, size) => {
+      const suffix = size === "sm" ? "-sm" : "",
+        thumb = v("thumb" + suffix)
+      return [
+        prefix + "h-[" + thumb + "]",
+        prefix + "w-[" + v("thumb-width" + suffix, thumb) + "]",
+      ]
+    }
+  )
+  plan.replace(
+    /^(.*)(default|sm)\]\/switch:data-checked:translate-x-\[calc\(100%-2px\)\]$/,
+    (_, prefix, size) =>
+      prefix +
+      size +
+      "]/switch:data-checked:translate-x-[calc(" +
+      v("switch-width" + (size === "sm" ? "-sm" : "")) +
+      "_-_100%_-_2*" +
+      border +
+      "_-_" +
+      inset +
+      ")]"
+  )
+  plan.replace(
+    /^(.*)data-unchecked:translate-x-0$/,
+    "$1data-unchecked:translate-x-[" + inset + "]"
+  )
+  if (plan.has("ring-0") && plan.has("transition-transform")) {
+    plan.add(
+      "shrink-0",
+      "not-dark:[background-clip:var(--tm-thumb-clip,border-box)]",
+      shadow("thumb")
     )
-    .replace(
-      "dark:data-checked:bg-primary-foreground",
-      "dark:data-checked:bg-[color:var(--tm-thumb-fill,var(--_tm-zone-on-primary,var(--primary-foreground)))]"
-    )
-    .replace("rounded-full", "rounded-[" + v("switch-radius", "9999px") + "]")
-    .replace(
-      " border border-transparent ",
-      " border-[length:" +
-        border +
-        "] border-transparent data-checked:border-[color:var(--tm-switch-on-border,transparent)] data-unchecked:border-[color:var(--tm-switch-off-border,transparent)] " +
-        shadow("switch") +
-        " "
-    )
-    .replace(
-      "data-checked:bg-primary ",
-      "data-checked:bg-[color:var(--tm-switch-on-fill,var(--_tm-zone-primary,var(--primary)))] "
-    )
-    .replace(
-      "data-unchecked:bg-input dark:data-unchecked:bg-input/80",
-      "tm-switch data-unchecked:bg-[color:var(--tm-switch-off-fill,var(--_tm-switch-off,var(--_tm-zone-field-edge,var(--input))))]"
-    )
-    .replace(
-      /(default|sm)\]:(h|w)-\[[\d.]+px\]/g,
-      (_, size, axis) =>
-        size +
-        "]:" +
-        axis +
-        "-[" +
-        v(
-          "switch-" +
-            (axis === "h" ? "height" : "width") +
-            (size === "sm" ? "-sm" : "")
-        ) +
-        "]"
-    )
-    .replace(
-      /(group-data-\[size=(default|sm)\]\/switch:)size-[34]/g,
-      (_, prefix, size) => {
-        const suffix = size === "sm" ? "-sm" : "",
-          thumb = v("thumb" + suffix)
-        return (
-          prefix +
-          "h-[" +
-          thumb +
-          "] " +
-          prefix +
-          "w-[" +
-          v("thumb-width" + suffix, thumb) +
-          "]"
-        )
-      }
-    )
-    .replace(
-      /(default|sm)\]\/switch:data-checked:translate-x-\[calc\(100%-2px\)\]/g,
-      (_, size) =>
-        size +
-        "]/switch:data-checked:translate-x-[calc(" +
-        v("switch-width" + (size === "sm" ? "-sm" : "")) +
-        "_-_100%_-_2*" +
-        border +
-        "_-_" +
-        inset +
-        ")]"
-    )
-    .replaceAll(
-      "data-unchecked:translate-x-0",
-      "data-unchecked:translate-x-[" + inset + "]"
-    )
-    .replace(
-      "ring-0 transition-transform",
-      "shrink-0 not-dark:[background-clip:var(--tm-thumb-clip,border-box)] ring-0 " +
-        shadow("thumb") +
-        " transition-transform"
-    )
+  }
 }
 
-export function actionClasses(file, key, s) {
+export function actionClasses(file, key, plan) {
   const role = file.replace(".tsx", "")
   if (role === "switch" || role === "button")
-    s = s.replace(
+    plan.replace(
       "aria-invalid:ring-3",
       "aria-invalid:ring-[length:var(--tm-action-invalid-width,3px)]"
     )
-  if (role === "switch") return switchClasses(s)
-  if (role.endsWith("-group")) return groupClasses(role.split("-")[0], key, s)
+  if (role === "switch") {
+    switchClasses(plan)
+    return
+  }
+  if (role.endsWith("-group")) {
+    groupClasses(role.split("-")[0], key, plan)
+    return
+  }
   const [, part, kind] = key.split("/")
-  if (part === "size") return actionSize(role, kind)
+  if (part === "size") {
+    actionSize(role, kind, plan)
+    return
+  }
   const button = role === "button"
   if (part === "base") {
-    if (button)
-      s = s
-        .replace(
-          " border border-transparent",
-          " border-[length:var(--tm-control-edge,1px)] border-transparent"
-        )
-        .replace("translate-y-px", "[translate:var(--tm-button-press,0_1px)]")
-        .replace(
-          "focus-visible:border-ring",
-          "focus-visible:border-[color:var(--tm-button-focus-border,var(--_tm-zone-ring,var(--ring)))]"
-        )
-    s =
-      (button ? "tm-action " : "tm-action tm-toggle ") +
-      s
-        .replace("rounded-lg ", "")
-        .replace("text-sm", type("var(--_tm-type)", "var(--_tm-leading)"))
-        .replace("font-medium", "font-[number:var(--tm-action-weight,500)]")
-        .replace(
-          "bg-clip-padding",
-          "[background-clip:var(--tm-button-clip,padding-box)]"
-        )
-        .replace(" " + svg + "4", "")
-        .replace("gap-1 ", "gap-[var(--tm-toggle-gap," + gx + ")] ")
-    s +=
-      " [text-transform:var(--tm-action-case,none)] tracking-[var(--tm-action-tracking,normal)]"
+    if (button) {
+      if (plan.has("border") && plan.has("border-transparent")) {
+        plan.replace("border", "border-[length:var(--tm-control-edge,1px)]")
+      }
+      plan.replace(
+        /^(.*)translate-y-px$/,
+        "$1[translate:var(--tm-button-press,0_1px)]"
+      )
+      plan.replace(
+        "focus-visible:border-ring",
+        "focus-visible:border-[color:var(--tm-button-focus-border,var(--_tm-zone-ring,var(--ring)))]"
+      )
+    }
+    plan.add(button ? "tm-action" : ["tm-action", "tm-toggle"])
+    plan.remove("rounded-lg")
+    plan.replace("text-sm", type("var(--_tm-type)", "var(--_tm-leading)"))
+    plan.replace("font-medium", "font-[number:var(--tm-action-weight,500)]")
+    plan.replace(
+      "bg-clip-padding",
+      "[background-clip:var(--tm-button-clip,padding-box)]"
+    )
+    plan.remove(svg + "4")
+    plan.replace("gap-1", "gap-[var(--tm-toggle-gap," + gx + ")]")
+    plan.add(
+      "[text-transform:var(--tm-action-case,none)]",
+      "tracking-[var(--tm-action-tracking,normal)]"
+    )
   }
   const variant = kind === "default" ? "primary" : kind
   if (button && part === "variant") {
-    if (["primary", "destructive"].includes(variant))
-      s +=
-        (variant === "primary" ? " tm-primary" : "") +
-        " shadow-[shadow:var(--_tm-press-depth," +
-        v("button-" + variant + "-shadow", v("control-shadow", clear)) +
-        ")]"
-    if (["secondary", "outline"].includes(variant))
-      s += " tm-raised shadow-(shadow:--raised-shadow)"
-    if (variant === "secondary")
-      s =
-        s
-          .replaceAll(
-            "bg-secondary",
-            "bg-[color:var(--tm-button-secondary-fill,var(--tm-action-secondary-fill,var(--_tm-pressed-fill,var(--_tm-frost-control,var(--_tm-zone-control,var(--secondary))))))]"
-          )
-          .replaceAll(
-            "text-secondary-foreground",
-            "text-[color:var(--tm-button-secondary-foreground,var(--_tm-pressed-ink,var(--_tm-zone-ink,var(--secondary-foreground))))]"
-          ) + " tm-secondary border-(color:--raised-border)"
-    if (variant === "outline")
-      s +=
-        " text-[color:var(--tm-button-outline-foreground,var(--_tm-zone-ink,inherit))]"
-    if (variant === "ghost")
-      s +=
-        " text-[color:var(--tm-button-ghost-foreground,var(--_tm-zone-muted,inherit))]"
-    if (variant === "primary")
-      s = s.replace(
-        /^bg-primary text-primary-foreground/,
-        "bg-[color:var(--tm-button-primary,var(--_tm-zone-primary,var(--primary)))] text-[color:var(--tm-button-foreground,var(--_tm-zone-on-primary,var(--primary-foreground)))]"
+    if (["primary", "destructive"].includes(variant)) {
+      if (variant === "primary") plan.add("tm-primary")
+      plan.add(
+        "shadow-[shadow:var(--_tm-press-depth," +
+          v("button-" + variant + "-shadow", v("control-shadow", clear)) +
+          ")]"
       )
-    if (variant === "outline")
-      s = s
-        .replace(
-          "border-border bg-background hover:bg-muted",
-          "tm-outline dark:focus-visible:border-[color:var(--tm-outline-focus,var(--_tm-zone-ring,var(--ring)))] border-(color:--raised-border) bg-[color:var(--_tm-segment-rest,var(--_tm-frost-outline,var(--tm-outline-base,var(--_tm-zone-control,var(--_tm-outline-tint,var(--_tm-outline-fill))))))] hover:bg-[var(--_tm-outline-active,var(--_tm-outline-hover))]"
-        )
-        .replace(
-          " dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
-          ""
-        )
-    if (["ghost", "outline"].includes(variant))
-      s = s.replace(
+    }
+    if (["secondary", "outline"].includes(variant)) {
+      plan.add("tm-raised", "shadow-(shadow:--_tm-raised-shadow)")
+    }
+    if (variant === "secondary") {
+      plan.replace(
+        /^(.*)bg-secondary$/,
+        "$1bg-[color:var(--tm-button-secondary-fill,var(--tm-action-secondary-fill,var(--_tm-pressed-fill,var(--_tm-frost-control,var(--_tm-zone-control,var(--secondary))))))]"
+      )
+      plan.replace(
+        /^(.*)text-secondary-foreground$/,
+        "$1text-[color:var(--tm-button-secondary-foreground,var(--_tm-pressed-ink,var(--_tm-zone-ink,var(--secondary-foreground))))]"
+      )
+      plan.add("tm-secondary", "border-(color:--_tm-raised-border)")
+    }
+    if (variant === "outline") {
+      plan.add(
+        "text-[color:var(--tm-button-outline-foreground,var(--_tm-zone-ink,inherit))]"
+      )
+      plan.replace("border-border", "border-(color:--_tm-raised-border)")
+      plan.replace(
+        "bg-background",
+        "bg-[color:var(--_tm-segment-rest,var(--_tm-frost-outline,var(--tm-outline-base,var(--_tm-zone-control,var(--_tm-outline-tint,var(--_tm-outline-fill))))))]"
+      )
+      plan.replace(
+        "hover:bg-muted",
+        "hover:bg-[var(--_tm-outline-active,var(--_tm-outline-hover))]"
+      )
+      plan.add(
+        "tm-outline",
+        "dark:focus-visible:border-[color:var(--tm-outline-focus,var(--_tm-zone-ring,var(--ring)))]"
+      )
+      plan.remove("dark:border-input")
+      plan.remove("dark:bg-input/30")
+      plan.remove("dark:hover:bg-input/50")
+    }
+    if (variant === "ghost") {
+      plan.add(
+        "text-[color:var(--tm-button-ghost-foreground,var(--_tm-zone-muted,inherit))]"
+      )
+      plan.replace("hover:bg-muted", [
+        "tm-ghost",
+        "hover:bg-[var(--_tm-ghost-hover)]",
+      ])
+      plan.remove("dark:hover:bg-muted/50")
+    }
+    if (variant === "primary") {
+      plan.replace(
+        "bg-primary",
+        "bg-[color:var(--tm-button-primary,var(--_tm-zone-primary,var(--primary)))]"
+      )
+      plan.replace(
+        "text-primary-foreground",
+        "text-[color:var(--tm-button-foreground,var(--_tm-zone-on-primary,var(--primary-foreground)))]"
+      )
+    }
+    if (["ghost", "outline"].includes(variant)) {
+      plan.replace(
         "aria-expanded:bg-muted",
         "aria-expanded:bg-[color:var(--tm-button-" +
           variant +
           "-expanded,var(--_tm-zone-active,var(--muted)))]"
       )
-    if (variant === "ghost")
-      s = s
-        .replace(
-          "hover:bg-muted ",
-          "tm-ghost hover:bg-[var(--_tm-ghost-hover)] "
-        )
-        .replace(" dark:hover:bg-muted/50", "")
-    if (variant === "destructive")
-      s = s
-        .replace(
-          "hover:bg-destructive/20 ",
-          "tm-destructive hover:bg-[var(--_tm-destructive-hover)] "
-        )
-        .replace("bg-destructive/10", "bg-[color:var(--_tm-destructive-fill)]")
-        .replace(" dark:bg-destructive/20 dark:hover:bg-destructive/30", "")
-    if (variant === "link")
-      s += " [text-decoration-line:var(--tm-link-decoration,none)]"
+    }
+    if (variant === "destructive") {
+      plan.replace("hover:bg-destructive/20", [
+        "tm-destructive",
+        "hover:bg-[var(--_tm-destructive-hover)]",
+      ])
+      plan.replace(
+        "bg-destructive/10",
+        "bg-[color:var(--_tm-destructive-fill)]"
+      )
+      plan.remove("dark:bg-destructive/20")
+      plan.remove("dark:hover:bg-destructive/30")
+    }
+    if (variant === "link") {
+      plan.add("[text-decoration-line:var(--tm-link-decoration,none)]")
+    }
   }
   if (!button && part === "base") {
-    s = s
-      .replaceAll(
-        ":bg-muted",
-        ":bg-[var(--tm-toggle-active-fill,var(--_tm-zone-active,var(--muted)))]"
-      )
-      .replace(
-        "hover:bg-[var(--tm-toggle-active-fill,var(--_tm-zone-active,var(--muted)))]",
-        "hover:bg-muted"
-      )
-    s +=
-      " text-[color:var(--tm-toggle-foreground,var(--_tm-zone-ink,inherit))] aria-pressed:text-[color:var(--tm-toggle-active-foreground,var(--tm-toggle-foreground,var(--_tm-zone-text,inherit)))]"
+    plan.replace(
+      /^(?!hover:)(.*):bg-muted$/,
+      "$1:bg-[var(--tm-toggle-active-fill,var(--_tm-zone-active,var(--muted)))]"
+    )
+    plan.add(
+      "text-[color:var(--tm-toggle-foreground,var(--_tm-zone-ink,inherit))]",
+      "aria-pressed:text-[color:var(--tm-toggle-active-foreground,var(--tm-toggle-foreground,var(--_tm-zone-text,inherit)))]"
+    )
   }
-  if (!button && part === "variant" && kind === "default")
-    s =
-      s.replace(
-        "bg-transparent",
-        "bg-[color:var(--tm-toggle-fill,var(--_tm-zone-control,transparent))]"
-      ) +
-      " border-[length:var(--tm-toggle-edge,0px)] border-[color:var(--tm-toggle-border,transparent)] " +
-      shadow("toggle") +
-      " aria-pressed:" +
-      shadow("toggle-active", v("toggle-shadow", clear))
-  if (!button && part === "variant" && variant === "outline")
-    s += " " + shadow("action-outline")
-  return hover(s, role, variant)
+  if (!button && part === "variant" && kind === "default") {
+    plan.replace(
+      "bg-transparent",
+      "bg-[color:var(--tm-toggle-fill,var(--_tm-zone-control,transparent))]"
+    )
+    plan.add(
+      "border-[length:var(--tm-toggle-edge,0px)]",
+      "border-[color:var(--tm-toggle-border,transparent)]",
+      shadow("toggle"),
+      "aria-pressed:" + shadow("toggle-active", v("toggle-shadow", clear))
+    )
+  }
+  if (!button && part === "variant" && variant === "outline") {
+    plan.add(shadow("action-outline"))
+  }
+  hover(plan, role, variant)
 }
 
 // Stock differences are resolved when the presets are built, never at render time.
