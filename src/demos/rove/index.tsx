@@ -2,7 +2,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { lazy, Suspense } from "react"
 import { Bell, Compass, Newspaper, MessagesSquare, Luggage } from "lucide-react"
 import type { RovePage } from "../../demoRoutes"
-import { href, portraits, useRove } from "./model"
+import { portraits, useRove } from "./model"
+import { RoveLink } from "./RoveLink"
 import "./rove.css"
 const Travel = lazy(() => import("./Travel"))
 const Journal = lazy(() => import("./Journal"))
@@ -42,12 +43,7 @@ export default function App({
   return (
     <div className="rove" data-page={page}>
       <header className="rove-top">
-        <a
-          href={href("Rentals")}
-          target="_top"
-          className="rv-logo"
-          aria-label="Rove home"
-        >
+        <RoveLink page="Rentals" className="rv-logo" aria-label="Rove home">
           <svg
             width="32"
             height="32"
@@ -62,34 +58,32 @@ export default function App({
             <path d="M4 28 14 7Q18 0 22 7L32 28Q35 36 24 30L10 19Q3 16 4 25Q4 35 13 30L26 19Q33 15 32 26" />
           </svg>
           rove
-        </a>
+        </RoveLink>
         <nav aria-label="Rove">
           {links.map(({ page: id, name, group, icon: Icon }) => (
-            <a
-              target="_top"
+            <RoveLink
               key={id}
-              href={href(id)}
+              page={id}
               aria-current={group.some((p) => p === page) ? "page" : undefined}
               aria-label={name}
             >
               <Icon size={17} />
               <span>{name}</span>
-            </a>
+            </RoveLink>
           ))}
         </nav>
         <div className="rv-row">
-          <a
-            href={href("Notifications")}
-            target="_top"
+          <RoveLink
+            page="Notifications"
             className="rv-bell"
             aria-label={"Notifications, " + unread + " unread"}
           >
             <Bell size={19} />
             {unread > 0 && <i />}
-          </a>
-          <a href={href("Settings")} target="_top" aria-label="User settings">
+          </RoveLink>
+          <RoveLink page="Settings" aria-label="User settings">
             <img src={portraits[s.user.portrait]} className="rv-face" alt="" />
-          </a>
+          </RoveLink>
         </div>
       </header>
       {s.warning && (

@@ -7,8 +7,8 @@ import {
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { paintTargetByKey, resolvePaint } from "../MaterialPaint"
-import { needsMode } from "../editor"
+import { paintTargetByKey, resolvePaint } from "../paintResolve"
+import { activeEditedKeys } from "../editor"
 import type { ComponentFamily } from "./types"
 
 export const componentFamilyTokens: Record<ComponentFamily, readonly string[]> =
@@ -176,13 +176,7 @@ export const componentFamilyTokens: Record<ComponentFamily, readonly string[]> =
     ],
   }
 
-export function activeEditedKeys(edits: Theme, mode: Mode): Set<string> {
-  if (mode === "light") return new Set(Object.keys(edits.light))
-  return new Set([
-    ...Object.keys(edits.light).filter((k) => !needsMode(k)),
-    ...Object.keys(edits.dark),
-  ])
-}
+export { activeEditedKeys }
 
 export function familyOverrideMap(
   edits: Theme,

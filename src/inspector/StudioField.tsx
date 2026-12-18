@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { lazy, Suspense, type ReactNode } from "react"
 import { parse } from "culori"
 import { ChevronRight, Plus } from "lucide-react"
 import { cn } from "cn"
@@ -14,8 +14,13 @@ import { Picker } from "../Picker"
 import { Scale } from "../StudioControls"
 import { dots, frost, glass } from "@themattic/theme"
 import { hex } from "../editor"
-import { TailwindColorPicker } from "../TailwindColorPicker"
 import type { InspectorHelpers } from "./types"
+
+const TailwindColorPicker = lazy(() =>
+  import("../TailwindColorPicker").then((m) => ({
+    default: m.TailwindColorPicker,
+  }))
+)
 
 export function TokenField({
   helpers,
@@ -113,6 +118,8 @@ export function TokenField({
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur()
               if (e.key === "Escape") {
+                e.preventDefault()
+                e.stopPropagation()
                 e.currentTarget.value = actual[token] || ""
                 e.currentTarget.blur()
               }
@@ -123,11 +130,13 @@ export function TokenField({
               if (value !== (actual[token] || "")) edit(token, value)
             }}
           />
-          <TailwindColorPicker
-            label={label}
-            value={resolvedColor}
-            onSelect={(swatch) => edit(token, swatch.oklch)}
-          />
+          <Suspense fallback={null}>
+            <TailwindColorPicker
+              label={label}
+              value={resolvedColor}
+              onSelect={(swatch) => edit(token, swatch.oklch)}
+            />
+          </Suspense>
           {reset(token)}
         </div>
       </div>

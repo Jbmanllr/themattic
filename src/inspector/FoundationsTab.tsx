@@ -1,12 +1,21 @@
-import { useMemo, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { ColorPanel } from "../ColorPanel"
-import { MaterialPaint, paintTargetByKey } from "../MaterialPaint"
+import { paintTargetByKey } from "../paintResolve"
 import { Picker, choices } from "../Picker"
-import { ShadowEditor } from "../ShadowEditor"
 import { Percent, Spacing, type Links } from "../Sizing"
 import { Segments } from "../StudioControls"
+import { loadAllDisplayFonts } from "../themeFonts"
+
+const ColorPanel = lazy(() =>
+  import("../ColorPanel").then((m) => ({ default: m.ColorPanel }))
+)
+const MaterialPaint = lazy(() =>
+  import("../MaterialPaint").then((m) => ({ default: m.MaterialPaint }))
+)
+const ShadowEditor = lazy(() =>
+  import("../ShadowEditor").then((m) => ({ default: m.ShadowEditor }))
+)
 import {
   bars,
   dots,
@@ -298,6 +307,10 @@ export function FoundationsTab({
       paintTargetByKey.get("tm-material-image")!
   )
 
+  useEffect(() => {
+    if (section === "typography") void loadAllDisplayFonts()
+  }, [section])
+
   const sizing = useMemo(
     () => ({ tokens: actual, pixels, reset, write }),
     [actual, pixels, reset, write]
@@ -440,22 +453,26 @@ export function FoundationsTab({
         )}
         {enabled ? (
           <>
-            <ColorPanel
-              edits={edits[mode]}
-              material={hasMaterial}
-              plan={plan}
-              other={otherPlan}
-              updateOther={onUpdateOther}
-              initial={initialPlan}
-              mode={mode}
-              selection={selection}
-              select={onSelectColor}
-              onChange={onColorChange}
-              page={page}
-              onCompareSurfaces={onCompareSurfaces}
-              surfaceOverridesOpen={surfaceOverridesOpen}
-              onSurfaceOverridesOpenChange={onSurfaceOverridesOpenChange}
-            />
+            <Suspense
+              fallback={<small className="hint">Loading color controls…</small>}
+            >
+              <ColorPanel
+                edits={edits[mode]}
+                material={hasMaterial}
+                plan={plan}
+                other={otherPlan}
+                updateOther={onUpdateOther}
+                initial={initialPlan}
+                mode={mode}
+                selection={selection}
+                select={onSelectColor}
+                onChange={onColorChange}
+                page={page}
+                onCompareSurfaces={onCompareSurfaces}
+                surfaceOverridesOpen={surfaceOverridesOpen}
+                onSurfaceOverridesOpenChange={onSurfaceOverridesOpenChange}
+              />
+            </Suspense>
             <StudioSubsection
               title="Charts & Status"
               count={chartsAndStatusCount}
@@ -735,15 +752,21 @@ export function FoundationsTab({
       >
         <div className="studio-subgroup studio-subgroup-first">
           <b className="subgroup-title">Shared shadows</b>
-          <ShadowEditor
-            key={themeName + "-shared-shadows"}
-            tokens={actual}
-            base={base}
-            mode={mode}
-            edit={edit}
-            reset={reset}
-            allowedTargets={sharedShadowKeys}
-          />
+          {section === "materials" && (
+            <Suspense
+              fallback={<small className="hint">Loading shadow editor…</small>}
+            >
+              <ShadowEditor
+                key={themeName + "-shared-shadows"}
+                tokens={actual}
+                base={base}
+                mode={mode}
+                edit={edit}
+                reset={reset}
+                allowedTargets={sharedShadowKeys}
+              />
+            </Suspense>
+          )}
         </div>
 
         <div className="studio-subgroup">
@@ -779,19 +802,25 @@ export function FoundationsTab({
             Styles the Overview activity bars. Chart series colors live in
             Colors.
           </small>
-          <MaterialPaint
-            key={themeName + mode + "-shared-paint"}
-            target={sharedPaint}
-            choose={setSharedPaint}
-            mode={mode}
-            write={write}
-            tokens={actual}
-            preset={presetPaint}
-            edit={edit}
-            reset={reset(sharedPaint.key)}
-            allowedTargets={sharedPaintKeys}
-            labelOverrides={sharedPaintLabels}
-          />
+          {section === "materials" && (
+            <Suspense
+              fallback={<small className="hint">Loading paint editor…</small>}
+            >
+              <MaterialPaint
+                key={themeName + mode + "-shared-paint"}
+                target={sharedPaint}
+                choose={setSharedPaint}
+                mode={mode}
+                write={write}
+                tokens={actual}
+                preset={presetPaint}
+                edit={edit}
+                reset={reset(sharedPaint.key)}
+                allowedTargets={sharedPaintKeys}
+                labelOverrides={sharedPaintLabels}
+              />
+            </Suspense>
+          )}
         </div>
 
         <div className="studio-subgroup">

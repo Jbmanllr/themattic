@@ -1,16 +1,3 @@
-.shell.browsing {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.browsing aside,
-.browsing .preview-area {
-  display: none;
-}
-
-.browsing .stage {
-  min-height: 0;
-}
-
 .collection {
   overflow-y: auto;
   flex: 1;
@@ -135,6 +122,11 @@
   color: var(--studio-ink-primary);
   background: var(--studio-control-bg);
   box-shadow: var(--studio-control-shadow);
+}
+
+.shelf-footer {
+  margin-top: 20px;
+  padding-top: 12px;
 }
 
 .caption > span:first-child {

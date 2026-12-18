@@ -49,6 +49,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Picker, choices } from "../../Picker"
 import { Modal, Nothing, TextField, type ScreenProps } from "./controls"
+import { RoveLink } from "./RoveLink"
 import {
   type Rove,
   type Home,
@@ -58,7 +59,6 @@ import {
   homeById,
   photo,
   portraits,
-  href,
   day,
   money,
   price,
@@ -203,13 +203,9 @@ function Photo({ h }: { h: Home }) {
   const [i, set] = useState(0)
   return (
     <div className="rv-preview">
-      <a
-        href={href("Rental", h.id)}
-        target="_top"
-        aria-label={"View " + h.name}
-      >
+      <RoveLink page="Rental" slug={h.id} aria-label={"View " + h.name}>
         <img src={photo(h.photos[i])} alt={h.name} className="rv-photo" />
-      </a>
+      </RoveLink>
       {[ChevronLeft, ChevronRight].map((Icon, j) => (
         <Button
           key={j}
@@ -341,13 +337,13 @@ function Rentals({ s }: { s: Rove }) {
               >
                 <Photo h={h} />
                 <div className="rv-row mt-2">
-                  <a
-                    href={href("Rental", h.id)}
-                    target="_top"
+                  <RoveLink
+                    page="Rental"
+                    slug={h.id}
                     className="min-w-0 flex-1"
                   >
                     <strong>{h.name}</strong>
-                  </a>
+                  </RoveLink>
                   <span className="inline-flex items-center gap-1">
                     <Star size={12} fill="currentColor" />
                     {h.score}
@@ -565,9 +561,9 @@ function Booking({ h, s }: { h: Home; s: Rove }) {
           }
           close={() => set(null)}
         >
-          <a target="_top" className={buttonVariants()} href={href("Trips")}>
+          <RoveLink className={buttonVariants()} page="Trips">
             View my trips
-          </a>
+          </RoveLink>
         </Modal>
       )}
     </Card>
@@ -579,10 +575,10 @@ function Rental({ s, h }: { s: Rove; h: Home }) {
   return (
     <main className="rove-content rv-stack">
       <div className="rv-between">
-        <a target="_top" href={href("Rentals")} className="rv-row">
+        <RoveLink page="Rentals" className="rv-row">
           <ArrowLeft size={16} />
           All stays
-        </a>
+        </RoveLink>
         <Save s={s} h={h} />
       </div>
       <div className="rv-title">
@@ -717,13 +713,12 @@ function Trips({ s }: { s: Rove }) {
     <main className="rove-content rv-stack">
       <div className="rv-between">
         <h1>My trips</h1>
-        <a
-          target="_top"
+        <RoveLink
           className={buttonVariants({ variant: "outline" })}
-          href={href("Rentals")}
+          page="Rentals"
         >
           Find a stay
-        </a>
+        </RoveLink>
       </div>
       <ToggleGroup
         size="sm"
@@ -743,9 +738,9 @@ function Trips({ s }: { s: Rove }) {
         const h = homeById(t.home)
         return (
           <article className="rv-trip" key={t.id}>
-            <a href={href("Rental", h.id)} target="_top">
+            <RoveLink page="Rental" slug={h.id}>
               <img className="rv-photo" src={photo(h.photos[0])} alt={h.name} />
-            </a>
+            </RoveLink>
             <div className="rv-stack">
               <span className="rv-muted">{h.area}, Porto Sol</span>
               <h2>{h.name}</h2>
@@ -763,13 +758,9 @@ function Trips({ s }: { s: Rove }) {
                 >
                   Reservation details
                 </Button>
-                <a
-                  target="_top"
-                  href={href("Rental", h.id)}
-                  className="rv-link"
-                >
+                <RoveLink page="Rental" slug={h.id} className="rv-link">
                   View home
-                </a>
+                </RoveLink>
               </div>
             </div>
           </article>

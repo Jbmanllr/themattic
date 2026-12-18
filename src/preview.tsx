@@ -1,4 +1,6 @@
 import { rovePages } from "./demoRoutes"
+import { formatPreviewUrl, parsePreviewSearch } from "./routeCodec"
+import { isDisplayFontId, loadDisplayFonts } from "./themeFonts"
 import { createRoot } from "react-dom/client"
 import { lazy, Suspense } from "react"
 import { Toaster } from "sonner"
@@ -19,9 +21,14 @@ function shopPage(name: "Catalog" | "Product" | "FAQ") {
       default: () => (
         <Page
           onNavigate={(screen: "Catalog" | "Product" | "FAQ") => {
-            if (window.parent === window) location.search = screen
-            else
-              window.parent.postMessage({ shopPage: screen }, location.origin)
+            if (window.parent === window) {
+              location.assign(formatPreviewUrl(screen))
+            } else {
+              window.parent.postMessage(
+                { studioRoute: screen },
+                location.origin
+              )
+            }
           }}
         />
       ),
@@ -57,16 +64,44 @@ const views: Record<string, React.ComponentType> = {
   Application: lazy(() => import("./demos/application")),
   Marketing: lazy(() => import("./demos/marketing")),
 }
-const [name, detail] = location.search.slice(1).split("/")
+if (window.parent !== window) {
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin || event.source !== window.parent) {
+      return
+    }
+    const raw = (event.data as { studioFonts?: unknown } | null)?.studioFonts
+    if (Array.isArray(raw)) {
+      const ids = raw.filter(isDisplayFontId)
+      if (ids.length) void loadDisplayFonts(ids)
+    }
+  })
+}
+
+const { page: name, detail } = parsePreviewSearch(location.search)
 const rove = rovePages.find((p) => p === name)
 const Rove = lazy(() => import("./demos/rove"))
 const Charts = lazy(() => import("./demos/charts"))
 const Page = rove
   ? () => <Rove page={rove} detail={detail} />
   : name === "Charts"
-    ? () => <Charts initialCategory={detail} />
+    ? () => (
+        <Charts
+          initialCategory={detail}
+          onCategoryChange={(category) => {
+            const nextRoute = `Charts/${category}`
+            if (window.parent === window) {
+              history.replaceState(null, "", formatPreviewUrl(nextRoute))
+            } else {
+              window.parent.postMessage(
+                { studioSyncUrl: nextRoute },
+                location.origin
+              )
+            }
+          }}
+        />
+      )
     : (views[name] ?? Overview)
-if (location.search !== "?Colors")
+if (name !== "Colors")
   createRoot(document.getElementById("root")!).render(
     <TooltipProvider>
       <div className="demo-surface @container h-dvh overflow-auto">

@@ -315,14 +315,6 @@ export function useElementInspect({
       }
     }
 
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault()
-        event.stopPropagation()
-        onCancel()
-      }
-    }
-
     function onScroll() {
       if (current) updateOverlay(current)
     }
@@ -335,8 +327,6 @@ export function useElementInspect({
     win.addEventListener("mouseup", blockPointer, true)
     win.addEventListener("click", onClick, true)
     doc.addEventListener("scroll", onScroll, true)
-    win.addEventListener("keydown", onKeyDown, true)
-    window.addEventListener("keydown", onKeyDown, true)
 
     return () => {
       doc.removeEventListener("mousemove", onMove, true)
@@ -347,8 +337,6 @@ export function useElementInspect({
       win.removeEventListener("mouseup", blockPointer, true)
       win.removeEventListener("click", onClick, true)
       doc.removeEventListener("scroll", onScroll, true)
-      win.removeEventListener("keydown", onKeyDown, true)
-      window.removeEventListener("keydown", onKeyDown, true)
       if (prevCursor) {
         rootStyle.setProperty("cursor", prevCursor)
       } else {

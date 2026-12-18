@@ -17,7 +17,9 @@ import {
   ChevronRight,
   CircleHelp,
   CircleDot,
+  Code2,
   GalleryVerticalEnd,
+  Layers,
   LayoutDashboard,
   LayoutGrid,
   Mail,
@@ -40,14 +42,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-export const labPages = [
-  "Overview",
-  "Primitives",
-  "Charts",
-  "Colors",
-  "Motifs",
-  "Overrides",
-]
+import { primaryPages } from "./routeCodec"
+
+export const labPages: string[] = [...primaryPages]
 
 type Screen = { value: string; label: string; icon: LucideIcon }
 
@@ -127,6 +124,13 @@ const groups = [
       { value: "Application", label: "Application", icon: Blocks },
     ],
   },
+  {
+    title: "Core checks",
+    items: [
+      { value: "Motifs", label: "Motifs & segmented", icon: Layers },
+      { value: "Overrides", label: "Local overrides", icon: Code2 },
+    ],
+  },
 ] satisfies { title: string; items: Screen[] }[]
 
 const examples = groups.flatMap((group) => group.items)
@@ -171,7 +175,7 @@ export function DemoNavigation({
           aria-label="Examples"
           className={selected ? "choose active" : "choose"}
           size="sm"
-          title="Browse 25 example screens"
+          title="Browse example screens and core checks"
         >
           <Glyph aria-hidden="true" />
           <SelectValue placeholder="Examples" />

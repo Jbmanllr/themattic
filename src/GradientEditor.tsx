@@ -29,7 +29,10 @@ import {
   type Gradient,
   type Stop,
 } from "./gradients"
+import { swatch } from "./paintResolve"
 import "./gradient-editor.css"
+
+export { swatch }
 
 const types = {
   linear: "Linear",
@@ -39,22 +42,6 @@ const types = {
 }
 const round = (n: number) => Number(n.toFixed(3))
 type Preview = { colors: Record<string, string>; baseColor?: string }
-
-// Keep the preview's color variables off the inspector controls.
-export function swatch({ colors, baseColor }: Preview, image: string) {
-  const vars: Record<string, string> = {}
-  const queue = [image, baseColor ?? ""]
-  for (const css of queue) {
-    for (const [, key] of css.matchAll(/var\(\s*--([a-zA-Z_][\w-]*)/g)) {
-      const name = "--" + key
-      if (!(name in vars) && Object.hasOwn(colors, key)) {
-        vars[name] = colors[key]
-        queue.push(colors[key])
-      }
-    }
-  }
-  return { ...vars, backgroundImage: image, backgroundColor: baseColor }
-}
 
 function Value({
   label,

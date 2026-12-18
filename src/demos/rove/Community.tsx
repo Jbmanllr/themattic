@@ -26,7 +26,14 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Picker, choices } from "../../Picker"
 import { mediaUrl } from "@/lib/media"
-import { href, portraits, toggle, type Rove, type Thread } from "./model"
+import {
+  navigateRove,
+  portraits,
+  toggle,
+  type Rove,
+  type Thread,
+} from "./model"
+import { RoveLink } from "./RoveLink"
 import { TextField, Modal, Nothing, type ScreenProps } from "./controls"
 import "./community.css"
 
@@ -91,8 +98,10 @@ function NewThread({
               threads: [t, ...s.threads],
               following: [...s.following, id],
             })
-          )
-            window.parent.location.assign(href("Thread", id))
+          ) {
+            close()
+            navigateRove("Thread", id)
+          }
         })}
       >
         <Picker
@@ -173,10 +182,10 @@ function Conversation({ s, t }: { s: Rove; t: Thread }) {
   return (
     <main className="rove-content rv-conversation rv-stack">
       <div className="rv-between">
-        <a target="_top" href={href("Board")} className="rv-row">
+        <RoveLink page="Board" className="rv-row">
           <ArrowLeft size={16} />
           All discussions
-        </a>
+        </RoveLink>
         <Badge variant="secondary">{t.topic}</Badge>
       </div>
       <h1>{t.title}</h1>
@@ -272,14 +281,14 @@ function Board({ s }: { s: Rove }) {
             <CardContent>
               <div className="rv-stack">
                 <strong>From the journal</strong>
-                <a target="_top" href={href("Post", "west")}>
+                <RoveLink page="Post" slug="west">
                   <img
                     src={mediaUrl("/screens/rove/36.webp")}
                     className="mb-2 aspect-video w-full rounded-lg object-cover"
                     alt=""
                   />
                   A tide line to follow west
-                </a>
+                </RoveLink>
               </div>
             </CardContent>
           </Card>
@@ -313,7 +322,7 @@ function Board({ s }: { s: Rove }) {
                 alt=""
                 className="rv-face"
               />
-              <a target="_top" href={href("Thread", t.id)} className="min-w-0">
+              <RoveLink page="Thread" slug={t.id} className="min-w-0">
                 <h3>{t.title}</h3>
                 <div className="rv-wrap mt-2">
                   <Badge variant="secondary">{t.topic}</Badge>
@@ -322,17 +331,17 @@ function Board({ s }: { s: Rove }) {
                     {t.replies.at(-1)?.mine ? "Just now" : t.time}
                   </small>
                 </div>
-              </a>
+              </RoveLink>
               <div className="rv-wrap">
-                <a
-                  target="_top"
+                <RoveLink
                   className="rv-row rv-muted"
                   aria-label={t.replies.length + " replies to " + t.title}
-                  href={href("Thread", t.id)}
+                  page="Thread"
+                  slug={t.id}
                 >
                   <MessageCircle size={15} />
                   {t.replies.length}
-                </a>
+                </RoveLink>
                 <Vote t={t} s={s} />
               </div>
             </article>
@@ -353,9 +362,9 @@ export default function Community({ s, page, detail }: ScreenProps) {
     <main className="rove-content">
       <Nothing>
         This discussion is no longer available.{" "}
-        <a target="_top" href={href("Board")} className="rv-link">
+        <RoveLink page="Board" className="rv-link">
           All discussions
-        </a>
+        </RoveLink>
       </Nothing>
     </main>
   )

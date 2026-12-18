@@ -1,7 +1,13 @@
+import { useEffect } from "react"
 import { ArrowUpRight, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import collection from "./generated/collection.json"
-import { themes, type Mode, type Tokens } from "./editor"
+import themeData from "./generated/themes.json"
+import type { Mode, Theme, Tokens } from "./editor"
+import { loadAllDisplayFonts } from "./themeFonts"
+import "./collection.css"
+
+const themes: Record<string, Theme> = themeData
 
 const series = (n: number) => Array.from({ length: n }, (_, i) => i)
 type Name = keyof typeof collection
@@ -1061,6 +1067,10 @@ export function Collection({
   originals: string[]
   page: string
 }) {
+  useEffect(() => {
+    void loadAllDisplayFonts()
+  }, [])
+
   return (
     <section className="collection" aria-label="Theme collection">
       <div className="shelf">
@@ -1127,6 +1137,15 @@ export function Collection({
             </Button>
           ))}
         </div>
+        <footer className="studio-legal-footer shelf-footer">
+          <a href="/NOTICE" target="_blank" rel="noopener noreferrer">
+            Licenses &amp; Notices
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/dependencies.md" target="_blank" rel="noopener noreferrer">
+            Dependencies
+          </a>
+        </footer>
       </div>
     </section>
   )

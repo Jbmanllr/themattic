@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  type RefObject,
-} from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { Search, X } from "lucide-react"
 import {
   InputGroup,
@@ -14,24 +8,13 @@ import {
 } from "@/components/ui/input-group"
 import { Toggle } from "@/components/ui/toggle"
 import { isColorToken } from "../editor"
+import generatedKeys from "../generated/keys.json"
 import { TokenField } from "./StudioField"
 import type { InspectorHelpers } from "./types"
 
-const openPopupSelector =
-  '[data-slot="dialog-content"]:not([data-closed]),' +
-  '[data-slot="alert-dialog-content"]:not([data-closed]),' +
-  '[data-slot="drawer-content"]:not([data-closed]),' +
-  '[data-slot="sheet-content"]:not([data-closed]),' +
-  '[data-slot="select-content"]:not([data-closed]),' +
-  '[data-slot="dropdown-menu-content"]:not([data-closed]),' +
-  '[data-slot="context-menu-content"]:not([data-closed]),' +
-  '[data-slot="popover-content"]:not([data-closed])'
-
 export function SearchPanel({
   helpers,
-  frame,
-  loadTick,
-  allKeys,
+  themeKeys,
   modifiedKeys,
   otherModeModifiedCount,
   hasColorSystemEdits,
@@ -42,9 +25,7 @@ export function SearchPanel({
   onClose,
 }: {
   helpers: InspectorHelpers
-  frame: RefObject<HTMLIFrameElement | null>
-  loadTick: number
-  allKeys: readonly string[]
+  themeKeys: readonly string[]
   modifiedKeys: ReadonlySet<string>
   otherModeModifiedCount: number
   hasColorSystemEdits: boolean
@@ -55,33 +36,28 @@ export function SearchPanel({
   onClose: () => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const close = useEffectEvent(onClose)
 
   useEffect(() => {
     inputRef.current?.focus()
     inputRef.current?.select()
   }, [])
 
-  useEffect(() => {
-    const child = frame.current?.contentWindow
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Escape" || e.defaultPrevented) return
-      if (
-        document.querySelector(openPopupSelector) ||
-        child?.document?.querySelector(openPopupSelector)
-      ) {
-        return
-      }
-      e.preventDefault()
-      close()
-    }
-    window.addEventListener("keydown", onKeyDown)
-    child?.addEventListener("keydown", onKeyDown)
-    return () => {
-      window.removeEventListener("keydown", onKeyDown)
-      child?.removeEventListener("keydown", onKeyDown)
-    }
-  }, [frame, loadTick])
+  const allKeys = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...themeKeys,
+          ...generatedKeys,
+          "font-sans",
+          "font-serif",
+          "font-mono",
+          "tracking-normal",
+        ]),
+      ]
+        .filter((k) => !k.startsWith("tm-zone-"))
+        .sort(),
+    [themeKeys]
+  )
 
   const query = term.trim().toLowerCase()
   const results = useMemo(() => {
@@ -116,16 +92,11 @@ export function SearchPanel({
           </InputGroupAddon>
           <InputGroupInput
             ref={inputRef}
+            data-studio-search="true"
             placeholder="Find a token…"
             aria-label="Find a token"
             value={term}
             onChange={(e) => onTermChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault()
-                onClose()
-              }
-            }}
           />
           <InputGroupAddon align="inline-end">
             <InputGroupButton
