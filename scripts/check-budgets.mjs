@@ -147,12 +147,7 @@ export function evaluateBudgets({
       }
     }
 
-    const builtAssetsDir = join(assetsRoot, "assets")
-    const candidateFiles = existsSync(builtAssetsDir)
-      ? walkFiles(builtAssetsDir)
-      : walkFiles(assetsRoot)
-
-    for (const filePath of candidateFiles) {
+    for (const filePath of walkFiles(assetsRoot)) {
       const rel = relative(assetsRoot, filePath).split("\\").join("/")
       if (!FONT_EXT_RE.test(rel)) continue
       const size = statSync(filePath).size

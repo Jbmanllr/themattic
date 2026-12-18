@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { spawnSync } from "node:child_process"
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -20,14 +21,24 @@ function sha256Hex(value) {
 }
 
 function parseSyncErrors(errors, mode) {
-  return errors.map((line) => {
-    const match = /^([a-z0-9-]+\.tsx)\s+\(/i.exec(line.trim())
-    return {
-      file: match ? match[1] : "unknown",
-      mode,
-      detail: line.trim(),
+  const entries = []
+  for (const raw of errors) {
+    for (const line of String(raw).split(/\r?\n/)) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith("Warning (deprecated):")) continue
+      if (/^\s+/.test(line) && entries.length > 0) {
+        entries[entries.length - 1].detail += `; ${trimmed}`
+        continue
+      }
+      const match = /^([a-z0-9-]+\.tsx)\s+\(/i.exec(trimmed)
+      entries.push({
+        file: match ? match[1] : "unknown",
+        mode,
+        detail: trimmed,
+      })
     }
-  })
+  }
+  return entries
 }
 
 export function classifyDrift({
@@ -198,7 +209,54 @@ export async function reconcileDriftIssue({ report, issueClient }) {
   return { action: "updated-quietly", issueNumber: existing.number }
 }
 
+function extractSyncErrorBlocks(stderr) {
+  const blocks = []
+  for (const line of (stderr ?? "").split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith("Warning (deprecated):")) continue
+    if (/^\s+/.test(line) && blocks.length > 0) {
+      blocks[blocks.length - 1] += `\n${line}`
+    } else {
+      blocks.push(trimmed)
+    }
+  }
+  return blocks
+}
+
+function interpretSyncSpawnResult(res, stepLabel) {
+  if (res.error) {
+    throw new Error(
+      `CLI sync (${stepLabel}) failed to spawn: ${res.error.message}`,
+      { cause: res.error }
+    )
+  }
+  if (res.signal) {
+    throw new Error(
+      `CLI sync (${stepLabel}) terminated by signal ${res.signal}`
+    )
+  }
+  if (res.status === 0) return null
+  if (res.status === 1) {
+    const blocks = extractSyncErrorBlocks(res.stderr)
+    if (blocks.length === 0) {
+      throw new Error(
+        `CLI sync (${stepLabel}) exited with code 1 without diagnostic stderr`
+      )
+    }
+    return blocks
+  }
+  const detail = (res.stderr || res.stdout || "").trim()
+  throw new Error(
+    `CLI sync (${stepLabel}) failed with exit code ${res.status}${detail ? `: ${detail}` : ""}`
+  )
+}
+
 function runCliSyncVerification(cliPath, filesMap) {
+  if (!existsSync(cliPath)) {
+    throw new Error(
+      `Missing built CLI at ${cliPath}; run \`pnpm --filter @themattic/core run build:cli\` before upstream-watch.`
+    )
+  }
   const dir = mkdtempSync(join(tmpdir(), "tm-watch-sync-"))
   try {
     const src = join(dir, "stock")
@@ -213,24 +271,17 @@ function runCliSyncVerification(cliPath, filesMap) {
       [cliPath, "sync", "--from", src, "--out", out],
       { encoding: "utf8" }
     )
-    if (writeRes.status !== 0) {
-      return writeRes.stderr
-        .split("\n")
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith("Warning (deprecated):"))
-    }
+    const writeErrors = interpretSyncSpawnResult(writeRes, "write")
+    if (writeErrors !== null) return writeErrors
 
     const checkRes = spawnSync(
       process.execPath,
       [cliPath, "sync", "--from", src, "--out", out, "--check"],
       { encoding: "utf8" }
     )
-    if (checkRes.status !== 0) {
-      return checkRes.stderr
-        .split("\n")
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith("Warning (deprecated):"))
-    }
+    const checkErrors = interpretSyncSpawnResult(checkRes, "check")
+    if (checkErrors !== null) return checkErrors
+
     return []
   } finally {
     rmSync(dir, { recursive: true, force: true })

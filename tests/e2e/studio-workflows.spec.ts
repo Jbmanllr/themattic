@@ -281,6 +281,26 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect(page.locator(".studio-notice-status")).toContainText(
       /recovery storage/i
     )
+    // Live-region wrapper is a non-button container with a real dismiss button inside
+    const statusRegion = page.locator(
+      '.studio-live-region[role="status"][aria-live="polite"]'
+    )
+    expect(await statusRegion.evaluate((el) => el.tagName)).toBe("DIV")
+    const dismissStatusBtn = statusRegion.getByRole("button", {
+      name: "Dismiss status notice",
+      exact: true,
+    })
+    await expect(dismissStatusBtn).toBeVisible()
+    expect(
+      await dismissStatusBtn.evaluate((el) => ({
+        tag: el.tagName,
+        role: el.getAttribute("role"),
+      }))
+    ).toEqual({ tag: "BUTTON", role: null })
+    await dismissStatusBtn.click()
+    await expect(page.locator(".studio-notice-status")).toHaveCount(0)
+    await expect(statusRegion).toHaveCount(1)
+
     expect(
       await page.evaluate(
         (key) => localStorage.getItem(key),
@@ -299,6 +319,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
         page.evaluate((key) => localStorage.getItem(key), STUDIO_DRAFT_KEY)
       )
       .not.toBe(corruptRaw)
+    expect(await readStoredDraft(page)).toMatchObject({ mode: "light" })
     expect(
       await page.evaluate(
         (key) => localStorage.getItem(key),
@@ -306,7 +327,25 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       )
     ).toBe(corruptRaw)
 
-    // 2. Unified Contrast checks in Tokens mode + Fix & Fix all + atomic undo
+    // Undo back to initial.draft after corrupt recovery MUST persist undone state across reload
+    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect
+      .poll(async () => (await readStoredDraft(page))?.mode)
+      .toBe("dark")
+    await page.reload()
+    await page.frameLocator("iframe").locator("#workspace").waitFor()
+    expect(await readStoredDraft(page)).toMatchObject({ mode: "dark" })
+    await expect(
+      page.getByRole("button", { name: "dark", exact: true })
+    ).toHaveAttribute("aria-pressed", "true")
+    expect(
+      await page.evaluate(
+        (key) => localStorage.getItem(key),
+        STUDIO_DRAFT_RECOVERY_KEY
+      )
+    ).toBe(corruptRaw)
+
+    // 2. Unified Contrast checks in Tokens mode + hover-override jump + Fix & Fix all + atomic undo
     await importCssPasteViaDialog(
       page,
       `:root {
@@ -324,6 +363,18 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
         --primary-foreground: #333333;
       }`
     )
+    await importCssPasteViaDialog(
+      page,
+      `:root {
+        --tm-button-outline-hover: #dddddd;
+        --tm-button-ghost-hover: #dddddd;
+      }
+      .dark {
+        --tm-button-outline-hover: #222222;
+        --tm-button-ghost-hover: #222222;
+      }`,
+      { merge: true }
+    )
     await page.getByRole("button", { name: "Foundations", exact: true }).click()
     const colorsFold = page.locator("aside .fold").filter({
       has: page.locator(".fold-title", { hasText: /^Colors$/ }),
@@ -337,6 +388,20 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     })
     await expect(contrastTrigger).toContainText(/below target/i)
     await contrastTrigger.click()
+
+    // Click-to-jump focuses hover override fields (tm-button-outline-hover & tm-button-ghost-hover)
+    for (const [labelRe, tokenId] of [
+      [/outline hover/i, "tm-button-outline-hover"],
+      [/ghost hover/i, "tm-button-ghost-hover"],
+    ] as const) {
+      await page
+        .locator(".cc-pair-jump")
+        .filter({ hasText: labelRe })
+        .first()
+        .click()
+      await expect(page.locator(`#${tokenId}`)).toBeVisible()
+      await expect(page.locator(`#${tokenId}`)).toBeFocused()
+    }
 
     // Preview single Fix does not mutate draft until Apply fix
     const beforeFixDraft = await readStoredDraft(page)
@@ -379,14 +444,13 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       .locator(".cc-pair")
       .getByRole("button", { name: /^Fix / })
       .first()
-    if ((await genFix.count()) > 0) {
-      const beforeGenDraft = await readStoredDraft(page)
-      await genFix.click()
-      await page.getByRole("button", { name: "Apply fix", exact: true }).click()
-      await expect.poll(() => readStoredDraft(page)).not.toEqual(beforeGenDraft)
-      await page.getByRole("button", { name: "Undo", exact: true }).click()
-      await expect.poll(() => readStoredDraft(page)).toEqual(beforeGenDraft)
-    }
+    await expect(genFix).toBeVisible()
+    const beforeGenDraft = await readStoredDraft(page)
+    await genFix.click()
+    await page.getByRole("button", { name: "Apply fix", exact: true }).click()
+    await expect.poll(() => readStoredDraft(page)).not.toEqual(beforeGenDraft)
+    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect.poll(() => readStoredDraft(page)).toEqual(beforeGenDraft)
 
     collector.assertNoErrors()
   })

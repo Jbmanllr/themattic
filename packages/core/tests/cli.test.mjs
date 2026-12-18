@@ -238,6 +238,36 @@ describe("themattic CLI", () => {
     }
   })
 
+  it("does not falsely report RTL logicalized tokens matching required physical tokens in formatMismatchDiff", () => {
+    const ws = makeTempWorkspace()
+    try {
+      const original = readFileSync(join(stockDir, "button.tsx"), "utf8")
+      // Replace physical pr-2/pl-2 with logical RTL pe-2/ps-2 AND break h-8 -> h-9
+      const rtlBroken = original.replace(
+        '"h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",',
+        '"h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2",'
+      )
+      writeFileSync(join(ws.src, "button.tsx"), rtlBroken)
+
+      const res = runCli(["sync", "--from", ws.src, "--out", ws.out])
+      assert.equal(res.status, 1)
+      assert.match(res.stderr, /missing required token\(s\): h-8/)
+      assert.match(res.stderr, /found tokens:.*\bh-9\b/)
+      assert.equal(
+        res.stderr.includes("has-data-[icon=inline-end]:pe-2"),
+        false,
+        `RTL pe-2 token must not be reported as unexpected:\n${res.stderr}`
+      )
+      assert.equal(
+        res.stderr.includes("has-data-[icon=inline-start]:ps-2"),
+        false,
+        `RTL ps-2 token must not be reported as unexpected:\n${res.stderr}`
+      )
+    } finally {
+      ws.cleanup()
+    }
+  })
+
   it("detects stale banner-marked orphans on --check and deletes only banner-marked orphans on --prune", () => {
     const ws = makeTempWorkspace()
     try {

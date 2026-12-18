@@ -307,7 +307,20 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
     await page.keyboard.press("Escape")
     await expect(page.locator(".shell.full")).toHaveCount(0)
 
-    // 5. role="alert" live region on invalid import syntax
+    // 5. Persistent Studio live-region containers (never <button> with status/alert role)
+    // and role="alert" live region on invalid import syntax
+    const studioLiveRegions = await page.evaluate(() =>
+      Array.from(document.querySelectorAll(".studio-live-region"), (el) => ({
+        tag: el.tagName,
+        role: el.getAttribute("role"),
+        live: el.getAttribute("aria-live"),
+      }))
+    )
+    expect(studioLiveRegions).toEqual([
+      { tag: "DIV", role: "status", live: "polite" },
+      { tag: "DIV", role: "alert", live: "assertive" },
+    ])
+
     await page
       .getByRole("button", { name: "Import theme CSS", exact: true })
       .click()
@@ -432,6 +445,9 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
       const isCoarse = await touchPage.evaluate(
         () => window.matchMedia("(pointer: coarse)").matches
       )
+      if (browserName === "chromium") {
+        expect(isCoarse).toBe(true)
+      }
       if (isCoarse) {
         const exportBox = (await touchPage
           .getByRole("button", { name: "Export", exact: true })
@@ -448,7 +464,8 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
         expect(foldBox.height).toBeGreaterThanOrEqual(32)
       }
 
-      // Assistive media preferences: reduced-motion, reduced-transparency, prefers-contrast: more, forced-colors
+      // Assistive media preferences: reduced-motion, prefers-contrast: more,
+      // prefers-reduced-transparency: reduce, forced-colors: active (computed CSS effects)
       await touchPage.emulateMedia({
         reducedMotion: "reduce",
         contrast: "more",
@@ -460,18 +477,68 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
         .evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration))
       expect(reducedDur).toBe(0)
 
+      const moreContrast = await touchPage.evaluate(() => {
+        const root = getComputedStyle(document.documentElement)
+        const probe = document.createElement("span")
+        probe.style.color = "var(--studio-ink-muted)"
+        document.body.appendChild(probe)
+        const mutedRgb = getComputedStyle(probe).color
+        probe.remove()
+        return {
+          inkSecondary: root
+            .getPropertyValue("--studio-ink-secondary")
+            .trim()
+            .toLowerCase(),
+          focusOpacity: root.getPropertyValue("--tm-focus-opacity").trim(),
+          mutedRgb,
+        }
+      })
+      expect(moreContrast.inkSecondary).toBe("#262626")
+      expect(moreContrast.focusOpacity).toBe("100%")
+      expect(moreContrast.mutedRgb).toBe("rgb(51, 51, 51)")
+
       if (browserName === "chromium") {
         const cdp = await touchPage.context().newCDPSession(touchPage)
         await cdp.send("Emulation.setEmulatedMedia", {
           features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
         })
+        await settleFrames(touchPage)
+        const reducedTransparency = await touchPage.evaluate(() => {
+          const root = getComputedStyle(document.documentElement)
+          const probe = document.createElement("span")
+          probe.style.backgroundColor = "var(--studio-accent-soft)"
+          document.body.appendChild(probe)
+          const accentSoftRgb = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return {
+            wellBg: root
+              .getPropertyValue("--studio-well-bg")
+              .trim()
+              .toLowerCase(),
+            accentSoftRgb,
+          }
+        })
+        expect(reducedTransparency.wellBg).toBe("#e7e7e7")
+        expect(reducedTransparency.accentSoftRgb).toBe("rgb(219, 234, 254)")
+
         await touchPage.emulateMedia({ forcedColors: "active" })
         await settleFrames(touchPage)
-        expect(
-          await touchPage.evaluate(
-            () => window.matchMedia("(forced-colors: active)").matches
-          )
-        ).toBe(true)
+        const forcedColorsEffect = await touchPage.evaluate(() => {
+          const swatch = document.querySelector(".themePick i")
+          const topBtn = document.querySelector("header.top button")
+          return {
+            matches: window.matchMedia("(forced-colors: active)").matches,
+            swatchForcedColorAdjust: swatch
+              ? getComputedStyle(swatch).getPropertyValue("forced-color-adjust")
+              : "",
+            topBtnBorderWidth: topBtn
+              ? parseFloat(getComputedStyle(topBtn).borderTopWidth)
+              : 0,
+          }
+        })
+        expect(forcedColorsEffect.matches).toBe(true)
+        expect(forcedColorsEffect.swatchForcedColorAdjust).toBe("none")
+        expect(forcedColorsEffect.topBtnBorderWidth).toBeGreaterThanOrEqual(1)
       }
 
       touchCollector.assertNoErrors()

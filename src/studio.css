@@ -769,13 +769,19 @@ nav,
   font-variant-numeric: tabular-nums;
 }
 
+.studio-live-region {
+  flex-shrink: 0;
+}
+
 .studio-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   width: 100%;
   max-width: 100%;
-  height: auto;
   min-height: 28px;
-  padding: 5px 10px;
-  justify-content: flex-start;
+  padding: 4px 8px 4px 10px;
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: left;
@@ -786,6 +792,16 @@ nav,
   color: var(--studio-danger);
   font-size: 11.5px;
   flex-shrink: 0;
+}
+
+.studio-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.studio-notice-dismiss {
+  flex: none;
+  color: inherit;
 }
 
 .studio-notice-status {

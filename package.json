@@ -13,7 +13,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "gen": "pnpm --filter @themattic/core run build:cli && node packages/core/gen/prepare.mjs && node packages/core/gen/themes.mjs --meta-out src/generated && node scripts/gen-keys.mjs && pnpm run sync",
-    "gen:check": "node packages/core/gen/prepare.mjs --check && node packages/core/gen/themes.mjs --meta-out src/generated --check && node scripts/gen-keys.mjs --check && pnpm --filter @themattic/core run build:cli && node packages/core/dist/cli.mjs sync --from packages/core/stock --out src/components/ui --check",
+    "gen:check": "node packages/core/gen/prepare.mjs --check && node packages/core/gen/themes.mjs --meta-out src/generated --check && node scripts/gen-keys.mjs --check && node packages/core/src/cli.mjs sync --from packages/core/stock --out src/components/ui --check",
     "sync": "pnpm --filter @themattic/core run build:cli && node packages/core/dist/cli.mjs sync --from packages/core/stock --out src/components/ui --replace",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -23,9 +23,10 @@
     "check:budgets": "node scripts/check-budgets.mjs",
     "test": "pnpm run test:unit",
     "test:unit": "pnpm --filter @themattic/theme run test && node --test tests/unit/*.test.ts && node tests/unit/chroma-test.mjs && node tests/unit/gradients-test.mjs && node tests/unit/tailwind-colors-test.mjs && pnpm --filter @themattic/core run test",
-    "test:smoke": "playwright test --project=chromium --grep @smoke",
-    "test:e2e": "playwright test packages/core/tests tests/e2e",
-    "test:audit": "playwright test tests/audit",
+    "test:smoke": "playwright test --project=chromium --grep @smoke --grep-invert @quarantine",
+    "test:e2e": "playwright test packages/core/tests tests/e2e --grep-invert @quarantine",
+    "test:audit": "playwright test tests/audit --grep-invert @quarantine",
+    "test:quarantine": "playwright test --grep @quarantine --pass-with-no-tests",
     "test:pack": "node scripts/test-pack.mjs"
   },
   "dependencies": {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowUpRight, Check, ChevronRight, Copy, Download } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -29,9 +29,10 @@ import { ColorFiles } from "../ColorFiles"
 import { Segments } from "../StudioControls"
 import { css } from "../editor"
 import {
-  EXPORT_COLOR_FORMATS,
+  EXPORT_COLOR_FORMAT_ITEMS,
   EXPORT_COLOR_FORMAT_LABELS,
   formatThemeColors,
+  parseExportColorFormatLabel,
   type ExportColorFormat,
 } from "../exportColorFormat"
 import { deriveFontInstallHints } from "../fontHints"
@@ -64,14 +65,34 @@ const cssImportOrder = [
 const tabs = ["CSS", "Files", "Install", "Stock classes"] as const
 export type ExportTab = (typeof tabs)[number]
 
-const formatItems = EXPORT_COLOR_FORMATS.map(
-  (fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt]
-)
+function useClipboardCopy(onWarn: (message: string) => void) {
+  const [copied, setCopied] = useState(false)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-function parseFormatLabel(label: string): ExportColorFormat | undefined {
-  return EXPORT_COLOR_FORMATS.find(
-    (fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt] === label
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  const copy = useCallback(
+    async (text: string, fallbackMessage: string) => {
+      try {
+        await navigator.clipboard.writeText(text)
+        setCopied(true)
+        if (timerRef.current !== null) clearTimeout(timerRef.current)
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null
+          setCopied(false)
+        }, 1500)
+      } catch {
+        onWarn(fallbackMessage)
+      }
+    },
+    [onWarn]
   )
+
+  return { copied, copy }
 }
 
 function CopyableBlock({
@@ -87,17 +108,7 @@ function CopyableBlock({
   copyLabel: string
   onWarn: (message: string) => void
 }) {
-  const [copied, setCopied] = useState(false)
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    } catch {
-      onWarn("Select the code block to copy manually.")
-    }
-  }
+  const { copied, copy } = useClipboardCopy(onWarn)
 
   return (
     <div className="install-block">
@@ -108,7 +119,9 @@ function CopyableBlock({
           size="xs"
           type="button"
           aria-label={copyLabel}
-          onClick={() => void handleCopy()}
+          onClick={() =>
+            void copy(code, "Select the code block to copy manually.")
+          }
         >
           {copied ? (
             <Check data-icon="inline-start" />
@@ -155,7 +168,7 @@ export function ExportDialog({
   onWarn: (message: string) => void
 }) {
   const [colorFormat, setColorFormat] = useState<ExportColorFormat>("oklch")
-  const [copiedCss, setCopiedCss] = useState(false)
+  const { copied: copiedCss, copy: copyCss } = useClipboardCopy(onWarn)
 
   const formattedCss = useMemo(() => {
     const converted = formatThemeColors(theme, colorFormat)
@@ -231,10 +244,10 @@ export function ExportDialog({
               <span className="export-format-label">Color format</span>
               <Segments
                 label="CSS color format"
-                items={formatItems}
+                items={EXPORT_COLOR_FORMAT_ITEMS}
                 value={EXPORT_COLOR_FORMAT_LABELS[colorFormat]}
                 onChange={(label) => {
-                  const next = parseFormatLabel(label)
+                  const next = parseExportColorFormatLabel(label)
                   if (next) setColorFormat(next)
                 }}
               />
@@ -254,15 +267,12 @@ export function ExportDialog({
                 variant="outline"
                 size="sm"
                 type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(formattedCss.sheet)
-                    setCopiedCss(true)
-                    setTimeout(() => setCopiedCss(false), 1500)
-                  } catch {
-                    onWarn("Select the CSS to copy manually.")
-                  }
-                }}
+                onClick={() =>
+                  void copyCss(
+                    formattedCss.sheet,
+                    "Select the CSS to copy manually."
+                  )
+                }
               >
                 {copiedCss ? (
                   <Check data-icon="inline-start" />

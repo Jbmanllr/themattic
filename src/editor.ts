@@ -160,6 +160,10 @@ function property(k: string) {
     return "padding-left"
 }
 
+// culori.parse accepts bare hex strings without a leading `#` (e.g. "500", "deadbeef"),
+// which are never valid CSS color literals.
+const bareHexPattern = /^[0-9a-f]{3,8}$/i
+
 function isCssColorExpression(v: string): boolean {
   const lower = v.toLowerCase()
   if (
@@ -171,6 +175,7 @@ function isCssColorExpression(v: string): boolean {
     return true
   }
   if (/(?:var|color-mix|light-dark)\s*\(/i.test(v)) return true
+  if (bareHexPattern.test(v)) return false
   return parse(v) !== undefined
 }
 
@@ -243,7 +248,8 @@ export function tokenValue(k: string, raw: string, fromField = false) {
   }
   if (prop === "opacity" && !/^(?:\d*\.)?\d+%$/.test(v)) return
   if (prop === "opacity" && parseFloat(v) > 100) return
-  if (prop === "color" && !isCssColorExpression(v)) return
+  if ((prop === "color" || prop === "border-color") && !isCssColorExpression(v))
+    return
   const cssSupports = browserGlobals().CSS?.supports
   if (prop && typeof cssSupports === "function") {
     if (!cssSupports.call(browserGlobals().CSS, prop, v)) return

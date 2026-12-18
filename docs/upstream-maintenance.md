@@ -46,10 +46,8 @@
    ```bash
    pnpm gen
    pnpm check
-   node packages/core/tests/paint-scope-test.mjs chromium
-   node packages/core/tests/paint-scope-test.mjs webkit
-   node packages/core/tests/utilities.mjs chromium
-   node packages/core/tests/utilities.mjs webkit
+   pnpm build
+   pnpm exec playwright test packages/core/tests
    pnpm test:pack
    ```
 

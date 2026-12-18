@@ -28,10 +28,10 @@ jobs:
       - name: Install dependencies (clean cache)
         run: pnpm install --frozen-lockfile
 
-      - name: Verify Core build, drift check, and unit tests
+      - name: Verify zero drift, Core build, and unit tests
         run: |
-          pnpm --filter @themattic/core run build
           pnpm gen:check
+          pnpm --filter @themattic/core run build
           pnpm --filter @themattic/core run test
 
       - name: Install Playwright browsers (Chromium & WebKit)

@@ -3,7 +3,6 @@ import {
   getRegistry,
   resolveRegistryItems,
 } from "shadcn/registry"
-import { createHash } from "node:crypto"
 import {
   chmodSync,
   existsSync,
@@ -16,6 +15,9 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
+import { sha256Lf } from "./hash.mjs"
+
+export { sha256Lf }
 
 export function normalizeStockContent(content, { rsc = false } = {}) {
   let normalized = content.replace(/\r\n/g, "\n")
@@ -25,11 +27,6 @@ export function normalizeStockContent(content, { rsc = false } = {}) {
     normalized = normalized.replace(/^["']use client["']\n(?:\n)?/, "")
   }
   return normalized
-}
-
-export function sha256Lf(content) {
-  const lf = content.replace(/\r\n/g, "\n")
-  return "sha256:" + createHash("sha256").update(lf, "utf8").digest("hex")
 }
 
 export async function withRetry(

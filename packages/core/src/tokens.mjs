@@ -164,15 +164,17 @@ function formatMismatchDiff(filename, ruleKey, primary, candidates) {
   })
   scored.sort((a, b) => a.missing.length - b.missing.length)
   const best = scored[0]
-  const requiredSet = new Set([
+  const requiredSet = new Set()
+  for (const req of [
     ...(primary.match ?? []),
     ...(primary.remove ?? []),
     ...Object.keys(primary.replace ?? {}),
-  ])
+  ]) {
+    requiredSet.add(req)
+    requiredSet.add(toLogicalToken(req))
+  }
   const missingPreview = best.missing.join(", ")
-  const unexpected = best.tokens.filter(
-    (tok) => !requiredSet.has(tok) && !requiredSet.has(toLogicalToken(tok))
-  )
+  const unexpected = best.tokens.filter((tok) => !requiredSet.has(tok))
   const foundSuffix =
     unexpected.length > 0
       ? `\n  found tokens: ${unexpected.slice(0, 8).join(" ")}${unexpected.length > 8 ? " ..." : ""}`

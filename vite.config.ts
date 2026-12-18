@@ -4,6 +4,16 @@ import { cloudflare } from "@cloudflare/vite-plugin"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig, loadEnv, type Plugin } from "vite"
+import { z } from "zod"
+
+const bootstrapThemesSchema = z.record(
+  z.string(),
+  z.object({
+    light: z.record(z.string(), z.string()),
+    dark: z.record(z.string(), z.string()),
+  })
+)
+const bootstrapPalettesSchema = z.record(z.string(), z.unknown())
 
 function legalNoticesPlugin(): Plugin {
   const rootDir = import.meta.dirname
@@ -93,14 +103,12 @@ function themeBootstrapPlugin(): Plugin {
         return `export default ${readFileSync(palettesPath, "utf8")};`
       }
       if (id !== resolvedBootstrapId) return null
-      const themes = JSON.parse(readFileSync(themesPath, "utf8")) as Record<
-        string,
-        { light: Record<string, string>; dark: Record<string, string> }
-      >
-      const palettes = JSON.parse(readFileSync(palettesPath, "utf8")) as Record<
-        string,
-        unknown
-      >
+      const themes = bootstrapThemesSchema.parse(
+        JSON.parse(readFileSync(themesPath, "utf8"))
+      )
+      const palettes = bootstrapPalettesSchema.parse(
+        JSON.parse(readFileSync(palettesPath, "utf8"))
+      )
       const themeNames = Object.keys(themes)
       const defaultThemeName = Object.hasOwn(themes, "Linear")
         ? "Linear"

@@ -44,7 +44,7 @@ import {
 
 import { primaryPages } from "./routeCodec"
 
-export const labPages: string[] = [...primaryPages]
+export const stagePages: string[] = [...primaryPages]
 
 type Screen = { value: string; label: string; icon: LucideIcon }
 
@@ -134,7 +134,7 @@ const groups = [
 ] satisfies { title: string; items: Screen[] }[]
 
 const examples = groups.flatMap((group) => group.items)
-export const pages = [...labPages, ...examples.map((t) => t.value)]
+export const pages = [...stagePages, ...examples.map((t) => t.value)]
 
 export function DemoNavigation({
   page,
@@ -150,7 +150,7 @@ export function DemoNavigation({
   return (
     <div className="nav-pages">
       <div className="nav-tabs">
-        {labPages.map((p) => (
+        {stagePages.map((p) => (
           <Button
             key={p}
             variant="ghost"

@@ -239,4 +239,50 @@ describe("postcss + culori CSS import parser", () => {
     assert.equal(imported.dark.background, "oklch(0.12 0 0)")
     assert.equal(imported.dark.primary, undefined)
   })
+
+  it("maps @media (prefers-color-scheme: dark) :root rules to dark mode and skips unsupported @media blocks without overwriting light", () => {
+    const mediaCss = `
+      :root {
+        --background: #ffffff;
+        --foreground: #111111;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --background: #09090b;
+          --foreground: #fafafa;
+          --primary: #60a5fa;
+        }
+      }
+      @media (min-width: 768px) {
+        :root {
+          --background: #ff0000;
+          --radius: 1.5rem;
+        }
+      }
+      @media print {
+        :root {
+          --foreground: #000000;
+        }
+      }
+    `
+    const result = parseCssImport(mediaCss)
+    assert.equal(result.ok, true)
+    if (result.ok) {
+      assert.equal(result.theme.light.background, "#ffffff")
+      assert.equal(result.theme.light.foreground, "#111111")
+      assert.equal(result.theme.light.radius, undefined)
+      assert.equal(result.theme.dark.background, "#09090b")
+      assert.equal(result.theme.dark.foreground, "#fafafa")
+      assert.equal(result.theme.dark.primary, "#60a5fa")
+      assert.equal(result.skippedCount, 3)
+      assert.ok(
+        result.skippedGroups.some((g) => /@media.*min-width/i.test(g.reason)),
+        `Expected skipped @media (min-width) reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@media.*print/i.test(g.reason)),
+        `Expected skipped @media print reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+    }
+  })
 })

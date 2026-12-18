@@ -51,6 +51,10 @@ jobs:
           pnpm test:audit
           node scripts/ci-gate-integrity.mjs --check-reports
 
+      - name: Run quarantined tests (non-blocking)
+        continue-on-error: true
+        run: pnpm test:quarantine
+
       - name: Run dependency security audit
         run: pnpm audit
 

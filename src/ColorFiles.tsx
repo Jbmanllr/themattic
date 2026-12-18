@@ -8,9 +8,10 @@ import { Picker } from "./Picker"
 import { Segments } from "./StudioControls"
 import { css, type Theme } from "./editor"
 import {
-  EXPORT_COLOR_FORMATS,
+  EXPORT_COLOR_FORMAT_ITEMS,
   EXPORT_COLOR_FORMAT_LABELS,
   formatThemeColors,
+  parseExportColorFormatLabel,
   type ExportColorFormat,
 } from "./exportColorFormat"
 import {
@@ -38,16 +39,6 @@ function FileLink({ file, data }: { file: string; data: string }) {
       <Download data-icon="inline-start" />
       {file}
     </a>
-  )
-}
-
-const formatItems = EXPORT_COLOR_FORMATS.map(
-  (fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt]
-)
-
-function parseFormatLabel(label: string): ExportColorFormat | undefined {
-  return EXPORT_COLOR_FORMATS.find(
-    (fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt] === label
   )
 }
 
@@ -130,10 +121,10 @@ export function ColorFiles({
           <span className="export-format-label">Color format</span>
           <Segments
             label="shadcn CSS color format"
-            items={formatItems}
+            items={EXPORT_COLOR_FORMAT_ITEMS}
             value={EXPORT_COLOR_FORMAT_LABELS[colorFormat]}
             onChange={(label) => {
-              const next = parseFormatLabel(label)
+              const next = parseExportColorFormatLabel(label)
               if (next) onColorFormatChange(next)
             }}
           />

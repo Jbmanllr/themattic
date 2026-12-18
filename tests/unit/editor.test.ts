@@ -1,0 +1,59 @@
+import assert from "node:assert/strict"
+import { describe, it } from "node:test"
+import { tokenValue } from "../../src/editor.ts"
+
+describe("editor tokenValue validation seam", () => {
+  it("rejects bare hex numbers for both color and border-color tokens in Node", () => {
+    for (const token of [
+      "primary",
+      "background",
+      "border",
+      "tm-field-invalid-border",
+      "tm-field-focus-edge",
+    ]) {
+      assert.equal(
+        tokenValue(token, "500"),
+        undefined,
+        `${token} must reject bare numeric hex "500"`
+      )
+      assert.equal(
+        tokenValue(token, "deadbeef"),
+        undefined,
+        `${token} must reject bare hex "deadbeef"`
+      )
+      assert.equal(
+        tokenValue(token, "fff"),
+        undefined,
+        `${token} must reject bare hex "fff"`
+      )
+      assert.equal(
+        tokenValue(token, "not-a-color"),
+        undefined,
+        `${token} must reject invalid color "not-a-color"`
+      )
+    }
+  })
+
+  it("accepts valid CSS colors and expressions for color and border-color tokens", () => {
+    for (const token of [
+      "primary",
+      "tm-field-invalid-border",
+      "tm-field-focus-edge",
+    ]) {
+      assert.equal(tokenValue(token, "#2563eb"), "#2563eb")
+      assert.equal(
+        tokenValue(token, "oklch(0.62 0.2 250)"),
+        "oklch(0.62 0.2 250)"
+      )
+      assert.equal(tokenValue(token, "transparent"), "transparent")
+      assert.equal(
+        tokenValue(
+          token,
+          "color-mix(in oklab, var(--primary) 40%, transparent)"
+        ),
+        "color-mix(in oklab, var(--primary) 40%, transparent)"
+      )
+      assert.equal(tokenValue(token, "var(--ring)"), "var(--ring)")
+    }
+  })
+})

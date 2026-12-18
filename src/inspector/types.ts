@@ -1,5 +1,8 @@
 import type { ReactNode } from "react"
+import type { StudioThemePref } from "@themattic/theme"
 import type { Mode, Theme, Tokens } from "../editor"
+
+export type { StudioThemePref }
 
 export type InspectorTab = "foundations" | "components"
 
@@ -8,8 +11,6 @@ export type FoundationSection =
 
 export type ComponentFamily =
   "buttons" | "inputs" | "cards" | "menus" | "segmented" | "switches"
-
-export type StudioThemePref = "light" | "dark" | "match"
 
 export type InspectMatch = {
   family: ComponentFamily

@@ -474,4 +474,162 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
     assert.deepEqual(delays, [50, 100])
     assert.equal(mutated, false)
   })
+
+  it("groups multi-line formatMismatchDiff blocks into a single Tier A entry instead of bogus unknown entries", () => {
+    const drift = classifyDrift({
+      trackedComponents: {
+        "button.tsx": sha256Lf("button-old"),
+      },
+      ignored: {},
+      upstreamUiNames: ["button"],
+      canonicalDigests: {
+        "button.tsx": sha256Lf("button-new"),
+      },
+      canonicalSyncErrors: [
+        "button.tsx (buttonVariants/variant/default): missing required token(s): hover:bg-primary/80",
+        "  found tokens: hover:bg-rose-900",
+      ],
+      rtlSyncErrors: [
+        "button.tsx (buttonVariants/size/default): missing required token(s): h-8\n  found tokens: h-9",
+      ],
+      includeIgnored: false,
+    })
+
+    assert.equal(drift.tierA.length, 2)
+    assert.equal(
+      drift.tierA.some((e) => e.file === "unknown"),
+      false,
+      `Must not emit unknown file entries: ${JSON.stringify(drift.tierA)}`
+    )
+    assert.equal(drift.tierA[0].file, "button.tsx")
+    assert.equal(drift.tierA[0].mode, "canonical")
+    assert.match(drift.tierA[0].detail, /hover:bg-primary\/80/)
+    assert.match(drift.tierA[0].detail, /found tokens: hover:bg-rose-900/)
+    assert.equal(drift.tierA[1].file, "button.tsx")
+    assert.equal(drift.tierA[1].mode, "rtl")
+    assert.match(drift.tierA[1].detail, /found tokens: h-9/)
+  })
+
+  it("aborts runUpstreamWatch when dist/cli.mjs is missing or exits with UsageError (2) / crash, and parses 2-line exit-1 stderr", async () => {
+    const tempCore = mkdtempSync(join(tmpdir(), "tm-watch-cli-"))
+    try {
+      mkdirSync(join(tempCore, "gen"), { recursive: true })
+      writeFileSync(
+        join(tempCore, "gen/upstream.json"),
+        JSON.stringify({
+          repo: "shadcn-ui/ui",
+          style: "base-nova",
+          shadcnVersion: "4.23.1",
+          commit: "1111111111111111111111111111111111111111",
+          date: "2026-12-18",
+          config: {
+            rsc: false,
+            tsx: true,
+            iconLibrary: "lucide",
+            rtl: false,
+            menuColor: "default",
+            menuAccent: "subtle",
+            tailwindPrefix: "",
+          },
+          ignored: {},
+        })
+      )
+      writeFileSync(
+        join(tempCore, "rules.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          upstream: {
+            components: {
+              "button.tsx": sha256Lf("export const Button = () => null\n"),
+            },
+          },
+          files: {},
+        })
+      )
+
+      const makeAdapter = () =>
+        makeFakeAdapter({
+          uiItems: ["button"],
+          filesByRtl: {
+            false: { "button.tsx": "export const Button = () => null\n" },
+            true: { "button.tsx": "export const Button = () => null\n" },
+          },
+        })
+
+      let mutated = false
+      const issueClient = {
+        async findOpenDriftIssue() {
+          mutated = true
+          return null
+        },
+        async createIssue() {
+          mutated = true
+        },
+        async updateIssue() {
+          mutated = true
+        },
+        async commentIssue() {
+          mutated = true
+        },
+        async closeIssue() {
+          mutated = true
+        },
+      }
+
+      // 1. Missing dist/cli.mjs must throw (never classify as Tier A or clean)
+      await assert.rejects(
+        () =>
+          runUpstreamWatch({
+            coreRoot: tempCore,
+            adapter: makeAdapter(),
+            issueClient,
+            sleep: async () => {},
+          }),
+        /cli\.mjs|missing|build:cli/i
+      )
+      assert.equal(mutated, false)
+
+      // 2. CLI exiting with code 2 (UsageError) must throw instead of producing Tier A drift
+      mkdirSync(join(tempCore, "dist"), { recursive: true })
+      writeFileSync(
+        join(tempCore, "dist/cli.mjs"),
+        'process.stderr.write("Failed to load rules.json\\n"); process.exit(2);\n'
+      )
+      await assert.rejects(
+        () =>
+          runUpstreamWatch({
+            coreRoot: tempCore,
+            adapter: makeAdapter(),
+            issueClient,
+            sleep: async () => {},
+          }),
+        /exit code 2|UsageError|CLI sync failed/i
+      )
+      assert.equal(mutated, false)
+
+      // 3. CLI exiting with code 1 and realistic 2-line formatMismatchDiff stderr produces 1 Tier A entry
+      writeFileSync(
+        join(tempCore, "dist/cli.mjs"),
+        [
+          'process.stderr.write("Warning (deprecated): ignored\\n");',
+          'process.stderr.write("button.tsx (buttonVariants/variant/default): missing required token(s): hover:bg-primary/80\\n  found tokens: hover:bg-rose-900\\n");',
+          "process.exit(1);",
+        ].join("\n")
+      )
+      const res = await runUpstreamWatch({
+        coreRoot: tempCore,
+        adapter: makeAdapter(),
+        sleep: async () => {},
+      })
+      assert.equal(res.drift.tierA.length, 2) // 1 canonical + 1 rtl
+      assert.ok(res.drift.tierA.every((e) => e.file === "button.tsx"))
+      assert.ok(
+        res.drift.tierA.every((e) =>
+          e.detail.includes("found tokens: hover:bg-rose-900")
+        )
+      )
+    } finally {
+      rmSync(tempCore, { recursive: true, force: true })
+    }
+  })
 })

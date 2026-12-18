@@ -106,12 +106,20 @@ export function ContrastChecks(props: ContrastChecksProps) {
   const [preview, setPreview] = useState<ActivePreview | null>(null)
   const [unsolvableMsg, setUnsolvableMsg] = useState("")
 
+  const kind = props.kind
+  const mode = props.mode
+  const tokensProp = props.kind === "tokens" ? props.tokens : null
+  const planProp = props.kind === "generated" ? props.plan : null
+  const editsProp = props.kind === "generated" ? props.edits : null
+  const selectedZoneProp =
+    props.kind === "generated" ? props.selectedZone : null
+
   const snapshotKey = useMemo(() => {
-    if (props.kind === "tokens") {
-      return `tokens:${props.mode}:${JSON.stringify(props.tokens)}`
+    if (kind === "tokens") {
+      return `tokens:${mode}:${JSON.stringify(tokensProp)}`
     }
-    return `generated:${props.mode}:${props.selectedZone}:${JSON.stringify(props.plan)}:${JSON.stringify(props.edits)}`
-  }, [props])
+    return `generated:${mode}:${selectedZoneProp}:${JSON.stringify(planProp)}:${JSON.stringify(editsProp)}`
+  }, [kind, mode, tokensProp, planProp, editsProp, selectedZoneProp])
 
   const activePreview =
     preview && preview.snapshotKey === snapshotKey ? preview : null
@@ -202,7 +210,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
         affectedPairs: result.affectedPairs,
         unsolved: result.unsolved,
         nextPlan: result.nextPlan,
-        focusRole: pair.fgRole,
+        focusRole: pair.kind === "generated" ? pair.fgRole : undefined,
       })
     }
   }

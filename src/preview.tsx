@@ -69,9 +69,14 @@ if (window.parent !== window) {
     if (event.origin !== location.origin || event.source !== window.parent) {
       return
     }
-    const raw = (event.data as { studioFonts?: unknown } | null)?.studioFonts
-    if (Array.isArray(raw)) {
-      const ids = raw.filter(isDisplayFontId)
+    const data: unknown = event.data
+    if (
+      typeof data === "object" &&
+      data !== null &&
+      "studioFonts" in data &&
+      Array.isArray(data.studioFonts)
+    ) {
+      const ids = data.studioFonts.filter(isDisplayFontId)
       if (ids.length) void loadDisplayFonts(ids)
     }
   })

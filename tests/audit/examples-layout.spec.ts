@@ -43,9 +43,7 @@ test.use({
 
 test("All 20 screens × 23 Presets × light/dark × 7 widths have <= 1px overflow and zero overlapping Rove pins", async ({
   page,
-  browserName,
 }) => {
-  test.skip(browserName !== "chromium", "examples-layout runs on Chromium only")
   test.setTimeout(360_000)
 
   const collector = attachErrorListeners(page)

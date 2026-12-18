@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { performance } from "node:perf_hooks"
 import { describe, it } from "node:test"
 import {
   auditGeneratedMode,
@@ -300,5 +301,162 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
     }
 
     assert.deepEqual(brokenPlan, snapshot)
+  })
+
+  it("does not let a pinned (ink, control) override suppress fixing an unpinned (ink, hover) pair in solveGeneratedFixAll", () => {
+    const plans = seedPlans(theme)
+    // Lock control via tm-button-secondary-fill so (ink, control) is pinned & failing,
+    // while leaving hover unpinned & failing against a light ink override.
+    const brokenPlan = {
+      ...plans.light,
+      overrides: {
+        ...plans.light.overrides,
+        "page/ink": {
+          kind: "fixed" as const,
+          value: [88, 0, 0, 1] as [number, number, number, number],
+        },
+        "page/hover": {
+          kind: "fixed" as const,
+          value: [92, 0, 0, 1] as [number, number, number, number],
+        },
+      },
+    }
+    const edits: Tokens = {
+      "tm-button-secondary-fill": "#d4d4d4",
+    }
+    const before = auditGeneratedMode(brokenPlan, "light", edits)
+    const inkControlBefore = before.surfaces.page.pairs.find(
+      (p) => p.fgRole === "ink" && p.bgRole === "control"
+    )
+    const inkHoverBefore = before.surfaces.page.pairs.find(
+      (p) => p.fgRole === "ink" && p.bgRole === "hover"
+    )
+    assert.equal(inkControlBefore?.pinned, true)
+    assert.equal(inkControlBefore?.status, "fail")
+    assert.equal(inkHoverBefore?.pinned, false)
+    assert.equal(inkHoverBefore?.status, "fail")
+
+    const batch = solveGeneratedFixAll(brokenPlan, "light", edits, "page")
+    assert.equal(batch.ok, true, "Unpinned (ink, hover) must still be solved")
+    if (batch.ok) {
+      assert.ok(
+        batch.unsolved.some((u) => u.pairId === "generated:page:ink:control"),
+        "Pinned (ink, control) should be reported in unsolved"
+      )
+      const after = auditGeneratedMode(batch.nextPlan, "light", edits)
+      const inkHoverAfter = after.surfaces.page.pairs.find(
+        (p) => p.fgRole === "ink" && p.bgRole === "hover"
+      )
+      assert.equal(inkHoverAfter?.status, "pass")
+    }
+  })
+
+  it("solves multi-failing Tokens and Generated Fix all quickly (< 50ms) with alias-regression protection", () => {
+    const manyBroken: Tokens = {
+      ...baseLightTokens,
+      foreground: "#c0c0c0",
+      "card-foreground": "#c0c0c0",
+      "popover-foreground": "#c0c0c0",
+      "primary-foreground": "#93c5fd",
+      "secondary-foreground": "#b5b5b5",
+      "muted-foreground": "#b5b5b5",
+      "accent-foreground": "#a5b4fc",
+      destructive: "#f87171",
+      "destructive-foreground": "#fecaca",
+      border: "#e5e5e5",
+      input: "#e5e5e5",
+      ring: "#e5e5e5",
+      "sidebar-foreground": "#b5b5b5",
+      "sidebar-primary-foreground": "#93c5fd",
+      "sidebar-accent-foreground": "#a5b4fc",
+      "sidebar-border": "#e5e5e5",
+      "sidebar-ring": "#e5e5e5",
+      "tm-action-primary-hover": "#93c5fd",
+      "tm-button-outline-hover": "#555555",
+    }
+
+    const t0 = performance.now()
+    const tokBatch = solveTokensFixAll(manyBroken, "light")
+    const tokMs = performance.now() - t0
+    assert.equal(tokBatch.ok, true)
+    if (tokBatch.ok) {
+      const after = auditTokensMode(
+        { ...manyBroken, ...tokBatch.edits },
+        "light"
+      )
+      assert.equal(after.failed, 0)
+    }
+    assert.ok(
+      tokMs < 50,
+      `Expected solveTokensFixAll to finish in < 50ms, took ${tokMs.toFixed(1)}ms`
+    )
+
+    // Verify var(--...) alias regression guard still works: editing foreground
+    // must not regress card-foreground aliased to var(--foreground) on a dark card.
+    const aliased: Tokens = {
+      ...baseLightTokens,
+      card: "#111111",
+      foreground: "#999999",
+      "card-foreground": "var(--foreground)",
+    }
+    const aliasBefore = auditTokensMode(aliased, "light")
+    assert.equal(
+      aliasBefore.pairs.find((p) => p.id === "tokens:card-foreground")?.status,
+      "pass"
+    )
+    const aliasFix = solveTokensPairFix(aliased, "light", "tokens:foreground")
+    assert.equal(
+      aliasFix.ok,
+      false,
+      "Must refuse an edit that would regress an aliased passing pair"
+    )
+
+    // Generated Fix all across all 7 surfaces
+    const plans = seedPlans(theme)
+    const brokenOverrides = { ...plans.light.overrides }
+    for (const z of zones) {
+      brokenOverrides[`${z}/text`] = {
+        kind: "fixed",
+        value: [85, 0, 0, 1],
+      }
+      brokenOverrides[`${z}/muted`] = {
+        kind: "fixed",
+        value: [85, 0, 0, 1],
+      }
+      brokenOverrides[`${z}/ink`] = {
+        kind: "fixed",
+        value: [85, 0, 0, 1],
+      }
+      brokenOverrides[`${z}/onPrimary`] = {
+        kind: "fixed",
+        value: [60, 10, 250, 1],
+      }
+      brokenOverrides[`${z}/fieldEdge`] = {
+        kind: "fixed",
+        value: [92, 0, 0, 1],
+      }
+      brokenOverrides[`${z}/fieldHover`] = {
+        kind: "fixed",
+        value: [92, 0, 0, 1],
+      }
+      brokenOverrides[`${z}/ring`] = {
+        kind: "fixed",
+        value: [92, 0, 0, 1],
+      }
+    }
+    const brokenPlan = { ...plans.light, overrides: brokenOverrides }
+
+    const t1 = performance.now()
+    const genBatch = solveGeneratedFixAll(brokenPlan, "light", {})
+    const genMs = performance.now() - t1
+    assert.equal(genBatch.ok, true)
+    if (genBatch.ok) {
+      const after = auditGeneratedMode(genBatch.nextPlan, "light", {})
+      assert.equal(after.totalFailed, 0)
+    }
+    assert.ok(
+      genMs < 50,
+      `Expected solveGeneratedFixAll across all 7 surfaces to finish in < 50ms, took ${genMs.toFixed(1)}ms`
+    )
   })
 })

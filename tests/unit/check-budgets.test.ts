@@ -20,6 +20,7 @@ type FixtureSpec = {
     Record<"index.html" | "preview.html" | "consumer.html", Buffer | string>
   >
   fonts?: Record<string, Buffer | string>
+  rootFiles?: Record<string, Buffer | string>
   screens?: Record<string, Buffer | string>
   omitOutputDir?: boolean
 }
@@ -106,6 +107,12 @@ function createFixture(spec: FixtureSpec = {}) {
     }
     for (const [name, content] of Object.entries(fonts)) {
       writeFileSync(join(assetsDir, name), content)
+    }
+
+    for (const [relPath, content] of Object.entries(spec.rootFiles ?? {})) {
+      const fullPath = join(assetsRoot, relPath)
+      mkdirSync(join(fullPath, ".."), { recursive: true })
+      writeFileSync(fullPath, content)
     }
   }
 
@@ -284,6 +291,35 @@ describe("check-budgets seam", () => {
       assert.ok(report.failures.some((msg) => /emitted fonts/i.test(msg)))
     } finally {
       oversizedFontFx.cleanup()
+    }
+  })
+
+  it("scans all of assetsRoot for emitted fonts, catching stray fonts outside assets/", () => {
+    const strayFx = createFixture({
+      rootFiles: {
+        "fonts/stray-cyrillic-400.woff2": Buffer.alloc(1024, 3),
+        "legacy.woff": Buffer.alloc(512, 4),
+      },
+    })
+    try {
+      const report = evaluateBudgets({
+        outputDir: strayFx.outputDir,
+        screensDir: strayFx.screensDir,
+      })
+      assert.equal(report.ok, false)
+      assert.equal(report.fonts.count, 4)
+      assert.ok(
+        report.failures.some((msg) =>
+          msg.includes("fonts/stray-cyrillic-400.woff2")
+        ),
+        `Expected stray root font subset failure, got: ${JSON.stringify(report.failures)}`
+      )
+      assert.ok(
+        report.failures.some((msg) => msg.includes("legacy.woff")),
+        `Expected stray root .woff failure, got: ${JSON.stringify(report.failures)}`
+      )
+    } finally {
+      strayFx.cleanup()
     }
   })
 

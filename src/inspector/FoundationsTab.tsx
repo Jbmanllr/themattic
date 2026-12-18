@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react"
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { paintTargetByKey } from "../paintResolve"
@@ -154,14 +162,52 @@ const tokenGroups: readonly {
           "",
       },
       {
+        label: "Action secondary hover",
+        token: "tm-action-secondary-hover",
+        fallback: (a) => a["tm-zone-page-hover"] || a.secondary || "",
+      },
+      {
+        label: "Button secondary hover",
+        token: "tm-button-secondary-hover",
+        fallback: (a) =>
+          a["tm-action-secondary-hover"] ||
+          a["tm-zone-page-hover"] ||
+          a.secondary ||
+          "",
+      },
+      {
         label: "Action neutral hover",
         token: "tm-action-neutral-hover",
         fallback: (a) => a["tm-zone-page-hover"] || a.muted || "",
       },
       {
-        label: "Action secondary hover",
-        token: "tm-action-secondary-hover",
-        fallback: (a) => a["tm-zone-page-hover"] || a.secondary || "",
+        label: "Outline hover",
+        token: "tm-button-outline-hover",
+        fallback: (a) =>
+          a["tm-action-neutral-hover"] ||
+          a["tm-zone-page-hover"] ||
+          a.muted ||
+          "",
+      },
+      {
+        label: "Ghost hover",
+        token: "tm-button-ghost-hover",
+        fallback: (a) =>
+          a["tm-action-neutral-hover"] ||
+          a["tm-zone-page-hover"] ||
+          a.muted ||
+          "",
+      },
+      {
+        label: "Action destructive hover",
+        token: "tm-action-destructive-hover",
+        fallback: (a) => a.destructive || "",
+      },
+      {
+        label: "Button destructive hover",
+        token: "tm-button-destructive-hover",
+        fallback: (a) =>
+          a["tm-action-destructive-hover"] || a.destructive || "",
       },
     ],
   },
@@ -330,35 +376,62 @@ export function FoundationsTab({
     Base: true,
   })
 
-  function jumpToToken(token: string, group: string) {
-    setOpenGroups((prev) => (prev[group] ? prev : { ...prev, [group]: true }))
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const input = document.getElementById(token)
-        if (input instanceof HTMLElement) {
-          input.scrollIntoView({ block: "center" })
-          input.focus()
-        }
+  const jumpRafRef = useRef<{ outer: number; inner: number }>({
+    outer: 0,
+    inner: 0,
+  })
+
+  const cancelPendingJump = useCallback(() => {
+    cancelAnimationFrame(jumpRafRef.current.outer)
+    cancelAnimationFrame(jumpRafRef.current.inner)
+    jumpRafRef.current = { outer: 0, inner: 0 }
+  }, [])
+
+  const scheduleTokenJump = useCallback(
+    (token: string, group: string, onDone?: () => void) => {
+      cancelPendingJump()
+      jumpRafRef.current.outer = requestAnimationFrame(() => {
+        jumpRafRef.current.outer = 0
+        setOpenGroups((prev) =>
+          prev[group] ? prev : { ...prev, [group]: true }
+        )
+        jumpRafRef.current.inner = requestAnimationFrame(() => {
+          jumpRafRef.current.inner = 0
+          const input = document.getElementById(token)
+          if (input instanceof HTMLElement) {
+            input.scrollIntoView({ block: "center" })
+            input.focus()
+          }
+          onDone?.()
+        })
       })
-    })
-  }
+    },
+    [cancelPendingJump]
+  )
+
+  const jumpToToken = useCallback(
+    (token: string, group: string) => {
+      scheduleTokenJump(token, group)
+    },
+    [scheduleTokenJump]
+  )
 
   useEffect(() => {
     if (!pendingTokenJump) return
-    const { token, group } = pendingTokenJump
-    const id = requestAnimationFrame(() => {
-      setOpenGroups((prev) => (prev[group] ? prev : { ...prev, [group]: true }))
-      requestAnimationFrame(() => {
-        const input = document.getElementById(token)
-        if (input instanceof HTMLElement) {
-          input.scrollIntoView({ block: "center" })
-          input.focus()
-        }
-        onTokenJumpHandled()
-      })
-    })
-    return () => cancelAnimationFrame(id)
-  }, [pendingTokenJump, onTokenJumpHandled])
+    scheduleTokenJump(
+      pendingTokenJump.token,
+      pendingTokenJump.group,
+      onTokenJumpHandled
+    )
+    return cancelPendingJump
+  }, [
+    pendingTokenJump,
+    onTokenJumpHandled,
+    scheduleTokenJump,
+    cancelPendingJump,
+  ])
+
+  useEffect(() => cancelPendingJump, [cancelPendingJump])
 
   useEffect(() => {
     if (section === "typography") void loadAllDisplayFonts()

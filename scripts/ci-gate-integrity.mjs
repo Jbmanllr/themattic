@@ -65,23 +65,49 @@ export function scanForOnly(rootDir = ROOT) {
   return hits
 }
 
-export function scanDiffSecrets(baseRef, rootDir = ROOT) {
-  let diff
+function runGit(args, rootDir, context) {
   try {
-    diff = execFileSync("git", ["diff", "--unified=0", `${baseRef}...HEAD`], {
+    return execFileSync("git", args, {
       cwd: rootDir,
       encoding: "utf8",
       maxBuffer: 20 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
     })
-  } catch {
-    return []
+  } catch (err) {
+    const stderr =
+      typeof err === "object" &&
+      err !== null &&
+      "stderr" in err &&
+      typeof err.stderr === "string"
+        ? err.stderr.trim()
+        : ""
+    const detail = stderr || (err instanceof Error ? err.message : String(err))
+    throw new Error(`git ${args[0]} failed in ${context}: ${detail}`, {
+      cause: err,
+    })
   }
+}
+
+export function scanDiffSecrets(baseRef, rootDir = ROOT) {
+  const diff = runGit(
+    ["diff", "--unified=0", `${baseRef}...HEAD`],
+    rootDir,
+    `scanDiffSecrets(${baseRef})`
+  )
 
   const hits = []
   let currentFile = ""
   for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      currentFile = ""
+      continue
+    }
     if (line.startsWith("+++ b/")) {
       currentFile = line.slice(6)
+      continue
+    }
+    if (line.startsWith("+++ /dev/null")) {
+      currentFile = ""
       continue
     }
     if (!line.startsWith("+") || line.startsWith("+++")) continue
@@ -96,48 +122,34 @@ export function scanDiffSecrets(baseRef, rootDir = ROOT) {
 }
 
 export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
-  let changedFiles
-  let testDiff
-  let commitMessages
+  const changedFiles = runGit(
+    ["diff", "--name-only", `${baseRef}...HEAD`],
+    rootDir,
+    `inspectGateDiff(${baseRef})`
+  )
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean)
 
-  try {
-    changedFiles = execFileSync(
-      "git",
-      ["diff", "--name-only", `${baseRef}...HEAD`],
-      { cwd: rootDir, encoding: "utf8" }
-    )
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean)
+  const testDiff = runGit(
+    [
+      "diff",
+      "--unified=0",
+      `${baseRef}...HEAD`,
+      "--",
+      "tests",
+      "packages/core/tests",
+      "packages/theme/tests",
+    ],
+    rootDir,
+    `inspectGateDiff(${baseRef})`
+  )
 
-    testDiff = execFileSync(
-      "git",
-      [
-        "diff",
-        "--unified=0",
-        `${baseRef}...HEAD`,
-        "--",
-        "tests",
-        "packages/core/tests",
-        "packages/theme/tests",
-      ],
-      { cwd: rootDir, encoding: "utf8", maxBuffer: 20 * 1024 * 1024 }
-    )
-
-    commitMessages = execFileSync(
-      "git",
-      ["log", "--format=%B", `${baseRef}..HEAD`],
-      { cwd: rootDir, encoding: "utf8" }
-    )
-  } catch {
-    return {
-      sensitiveFiles: [],
-      removedTests: [],
-      addedSkips: [],
-      hasQualityTrailer: false,
-      needsNotice: false,
-    }
-  }
+  const commitMessages = runGit(
+    ["log", "--format=%B", `${baseRef}..HEAD`],
+    rootDir,
+    `inspectGateDiff(${baseRef})`
+  )
 
   const sensitiveFiles = changedFiles.filter((file) =>
     GATE_SENSITIVE_PATHS.includes(file)
@@ -145,10 +157,28 @@ export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
 
   const removedTests = []
   const addedSkips = []
+  let prevFile = ""
   let currentFile = ""
   for (const line of testDiff.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      prevFile = ""
+      currentFile = ""
+      continue
+    }
+    if (line.startsWith("--- a/")) {
+      prevFile = line.slice(6)
+      continue
+    }
+    if (line.startsWith("--- /dev/null")) {
+      prevFile = ""
+      continue
+    }
     if (line.startsWith("+++ b/")) {
       currentFile = line.slice(6)
+      continue
+    }
+    if (line.startsWith("+++ /dev/null")) {
+      currentFile = prevFile
       continue
     }
     if (line.startsWith("-") && !line.startsWith("---")) {
@@ -235,78 +265,91 @@ if (
   const args = process.argv.slice(2)
   const cmd = args[0]
 
-  if (cmd === "--check-only") {
-    const hits = scanForOnly()
-    if (hits.length > 0) {
-      console.error("FAIL: Forbidden .only() annotations found:")
-      for (const hit of hits) {
-        console.error(`  - ${hit.file}:${hit.line}: ${hit.text}`)
+  try {
+    if (cmd === "--check-only") {
+      const hits = scanForOnly()
+      if (hits.length > 0) {
+        console.error("FAIL: Forbidden .only() annotations found:")
+        for (const hit of hits) {
+          console.error(`  - ${hit.file}:${hit.line}: ${hit.text}`)
+        }
+        process.exit(1)
       }
-      process.exit(1)
-    }
-    console.log("PASS: Zero .only() annotations found across test suites.")
-  } else if (cmd === "--check-secrets") {
-    const baseIdx = args.indexOf("--base")
-    const baseRef = baseIdx >= 0 ? args[baseIdx + 1] : "origin/main"
-    const hits = scanDiffSecrets(baseRef)
-    if (hits.length > 0) {
-      console.error("FAIL: Potential secret detected in diff:")
-      for (const hit of hits) {
-        console.error(`  - ${hit.file}: ${hit.rule}`)
+      console.log("PASS: Zero .only() annotations found across test suites.")
+    } else if (cmd === "--check-secrets") {
+      const baseIdx = args.indexOf("--base")
+      const baseRef = baseIdx >= 0 ? args[baseIdx + 1] : "origin/main"
+      if (!baseRef) {
+        console.error("FAIL: --base requires a git ref argument.")
+        process.exit(2)
       }
-      process.exit(1)
-    }
-    console.log(`PASS: Diff secret scan clean against ${baseRef}.`)
-  } else if (cmd === "--check-diff") {
-    const baseIdx = args.indexOf("--base")
-    const baseRef = baseIdx >= 0 ? args[baseIdx + 1] : "origin/main"
-    const prBody = process.env.PR_BODY ?? ""
-    const info = inspectGateDiff(baseRef, ROOT, prBody)
-    const lines = ["### Gate Integrity Summary", ""]
-    if (!info.needsNotice) {
-      lines.push(
-        "No removed/skipped tests or gate/budget configuration edits detected."
+      const hits = scanDiffSecrets(baseRef)
+      if (hits.length > 0) {
+        console.error("FAIL: Potential secret detected in diff:")
+        for (const hit of hits) {
+          console.error(`  - ${hit.file}: ${hit.rule}`)
+        }
+        process.exit(1)
+      }
+      console.log(`PASS: Diff secret scan clean against ${baseRef}.`)
+    } else if (cmd === "--check-diff") {
+      const baseIdx = args.indexOf("--base")
+      const baseRef = baseIdx >= 0 ? args[baseIdx + 1] : "origin/main"
+      if (!baseRef) {
+        console.error("FAIL: --base requires a git ref argument.")
+        process.exit(2)
+      }
+      const prBody = process.env.PR_BODY ?? ""
+      const info = inspectGateDiff(baseRef, ROOT, prBody)
+      const lines = ["### Gate Integrity Summary", ""]
+      if (!info.needsNotice) {
+        lines.push(
+          "No removed/skipped tests or gate/budget configuration edits detected."
+        )
+      } else {
+        lines.push(
+          info.hasQualityTrailer
+            ? "Gate or test-floor changes detected with explicit `Quality-change:` trailer."
+            : "⚠️ **Gate or test-floor changes detected without a `Quality-change:` trailer.** Add a `Quality-change: <reason>` trailer to the commit message or PR description."
+        )
+        if (!info.hasQualityTrailer && process.env.GITHUB_ACTIONS) {
+          console.log(
+            "::warning::Gate/threshold/test-floor change detected without an explicit Quality-change: trailer."
+          )
+        }
+        if (info.sensitiveFiles.length > 0) {
+          lines.push("", "**Gate / threshold / harness files modified:**")
+          for (const f of info.sensitiveFiles) lines.push(`- \`${f}\``)
+        }
+        if (info.removedTests.length > 0) {
+          lines.push("", "**Removed test declarations:**")
+          for (const item of info.removedTests) lines.push(`- \`${item}\``)
+        }
+        if (info.addedSkips.length > 0) {
+          lines.push("", "**Added `.skip` / `.fixme` declarations:**")
+          for (const item of info.addedSkips) lines.push(`- \`${item}\``)
+        }
+      }
+      writeSummary(lines.join("\n"))
+    } else if (cmd === "--check-reports") {
+      const result = verifyStructuredReports()
+      if (!result.ok) {
+        console.error("FAIL: Structured Playwright report validation failed:")
+        for (const err of result.errors) console.error(`  - ${err}`)
+        process.exit(1)
+      }
+      const s = result.stats
+      console.log(
+        `PASS: Structured JSON & JUnit reports verified (expected=${s?.expected ?? 0}, flaky=${s?.flaky ?? 0}, skipped=${s?.skipped ?? 0}, unexpected=${s?.unexpected ?? 0}).`
       )
     } else {
-      lines.push(
-        info.hasQualityTrailer
-          ? "Gate or test-floor changes detected with explicit `Quality-change:` trailer."
-          : "⚠️ **Gate or test-floor changes detected without a `Quality-change:` trailer.** Add a `Quality-change: <reason>` trailer to the commit message or PR description."
+      console.error(
+        "Usage: node scripts/ci-gate-integrity.mjs [--check-only | --check-secrets --base <ref> | --check-diff --base <ref> | --check-reports]"
       )
-      if (!info.hasQualityTrailer && process.env.GITHUB_ACTIONS) {
-        console.log(
-          "::warning::Gate/threshold/test-floor change detected without an explicit Quality-change: trailer."
-        )
-      }
-      if (info.sensitiveFiles.length > 0) {
-        lines.push("", "**Gate / threshold / harness files modified:**")
-        for (const f of info.sensitiveFiles) lines.push(`- \`${f}\``)
-      }
-      if (info.removedTests.length > 0) {
-        lines.push("", "**Removed test declarations:**")
-        for (const item of info.removedTests) lines.push(`- \`${item}\``)
-      }
-      if (info.addedSkips.length > 0) {
-        lines.push("", "**Added `.skip` / `.fixme` declarations:**")
-        for (const item of info.addedSkips) lines.push(`- \`${item}\``)
-      }
+      process.exit(2)
     }
-    writeSummary(lines.join("\n"))
-  } else if (cmd === "--check-reports") {
-    const result = verifyStructuredReports()
-    if (!result.ok) {
-      console.error("FAIL: Structured Playwright report validation failed:")
-      for (const err of result.errors) console.error(`  - ${err}`)
-      process.exit(1)
-    }
-    const s = result.stats
-    console.log(
-      `PASS: Structured JSON & JUnit reports verified (expected=${s?.expected ?? 0}, flaky=${s?.flaky ?? 0}, skipped=${s?.skipped ?? 0}, unexpected=${s?.unexpected ?? 0}).`
-    )
-  } else {
-    console.error(
-      "Usage: node scripts/ci-gate-integrity.mjs [--check-only | --check-secrets --base <ref> | --check-diff --base <ref> | --check-reports]"
-    )
-    process.exit(2)
+  } catch (err) {
+    console.error(`FAIL: ${err instanceof Error ? err.message : String(err)}`)
+    process.exit(1)
   }
 }

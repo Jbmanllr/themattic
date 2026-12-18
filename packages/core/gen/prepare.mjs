@@ -4,10 +4,10 @@ import { actionClasses } from "./actions.mjs"
 import { focusClasses, surfaceClasses } from "./surfaces.mjs"
 import { TokenPlan } from "./token-plan.mjs"
 import { attachTransitions, transitions } from "./transitions.mjs"
+import { sha256Lf } from "./hash.mjs"
 import { glassScope, paintTargets } from "@themattic/theme"
 import { sites } from "../src/sites.mjs"
 import { applyFileRules, splitTokens, toLogicalToken } from "../src/tokens.mjs"
-import { createHash } from "node:crypto"
 import { parseArgs } from "node:util"
 import { join, resolve } from "node:path"
 import {
@@ -34,11 +34,6 @@ const color = (name) => {
   return a
     ? "color-mix(in_oklab,var(--" + base + ")_" + a + "%,transparent)"
     : "var(--" + base + ")"
-}
-
-function sha256Normalized(content) {
-  const lf = content.replace(/\r\n/g, "\n")
-  return "sha256:" + createHash("sha256").update(lf, "utf8").digest("hex")
 }
 
 function convert(file, key, s) {
@@ -451,7 +446,7 @@ const files = {}
 
 for (const file of stockFiles) {
   const src = read(join(stockDir, file), "utf8")
-  components[file] = sha256Normalized(src)
+  components[file] = sha256Lf(src)
   const fileSites = sites(file, src)
   const fileRules = []
 

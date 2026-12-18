@@ -13,15 +13,18 @@ import {
   compile,
   compute,
   cssVal,
+  getRule,
   hex as lchHex,
   labels,
   matrix,
+  parent as chromaParent,
   roles,
   setRule,
   surfaces,
   zoneKey,
   zones,
   type Color,
+  type Origin,
   type Plan,
   type Role,
   type Row,
@@ -38,7 +41,7 @@ export type ContrastJumpTarget =
   | { kind: "token"; token: string; group: string }
   | { kind: "surface"; zone: Surface; role: Role }
 
-export type ContrastPairResult = {
+type ContrastPairBase = {
   id: string
   label: string
   category: ContrastCategory
@@ -47,19 +50,32 @@ export type ContrastPairResult = {
   status: ContrastStatus
   fgHex: string | null
   bgHex: string | null
-  fgToken?: string
-  bgToken?: string
-  jump: ContrastJumpTarget
-  pinned?: boolean
   note?: string
-  zone?: Surface
-  fgRole?: Role
-  bgRole?: Role
 }
+
+export type TokensContrastPairResult = ContrastPairBase & {
+  kind: "tokens"
+  fgToken: string
+  bgToken: string
+  jump: Extract<ContrastJumpTarget, { kind: "token" }>
+  pinned?: false
+}
+
+export type GeneratedContrastPairResult = ContrastPairBase & {
+  kind: "generated"
+  zone: Surface
+  fgRole: Role
+  bgRole: Role
+  jump: Extract<ContrastJumpTarget, { kind: "surface" }>
+  pinned: boolean
+}
+
+export type ContrastPairResult =
+  TokensContrastPairResult | GeneratedContrastPairResult
 
 export type TokensContrastAudit = {
   mode: Mode
-  pairs: ContrastPairResult[]
+  pairs: TokensContrastPairResult[]
   passed: number
   failed: number
   unknown: number
@@ -67,7 +83,7 @@ export type TokensContrastAudit = {
 
 export type SurfaceContrastSummary = {
   zone: Surface
-  pairs: ContrastPairResult[]
+  pairs: GeneratedContrastPairResult[]
   passed: number
   failed: number
   unknown: number
@@ -76,23 +92,34 @@ export type SurfaceContrastSummary = {
 export type GeneratedContrastAudit = {
   mode: Mode
   surfaces: Record<Surface, SurfaceContrastSummary>
-  allPairs: ContrastPairResult[]
+  allPairs: GeneratedContrastPairResult[]
   totalPassed: number
   totalFailed: number
   totalUnknown: number
 }
 
-export type ContrastColorChange = {
+type ContrastColorChangeBase = {
   id: string
   label: string
-  token?: string
-  zone?: Surface
-  role?: Role
   beforeCss: string
   afterCss: string
   beforeHex: string
   afterHex: string
 }
+
+export type TokensContrastColorChange = ContrastColorChangeBase & {
+  kind: "tokens"
+  token: string
+}
+
+export type GeneratedContrastColorChange = ContrastColorChangeBase & {
+  kind: "generated"
+  zone: Surface
+  role: Role
+}
+
+export type ContrastColorChange =
+  TokensContrastColorChange | GeneratedContrastColorChange
 
 export type ContrastAffectedPair = {
   pairId: string
@@ -114,7 +141,7 @@ export type ContrastUnsolvedItem = {
 export type TokensFixPreview =
   | {
       ok: true
-      changes: ContrastColorChange[]
+      changes: TokensContrastColorChange[]
       affectedPairs: ContrastAffectedPair[]
       unsolved: ContrastUnsolvedItem[]
       edits: Tokens
@@ -128,7 +155,7 @@ export type TokensFixPreview =
 export type GeneratedFixPreview =
   | {
       ok: true
-      changes: ContrastColorChange[]
+      changes: GeneratedContrastColorChange[]
       affectedPairs: ContrastAffectedPair[]
       unsolved: ContrastUnsolvedItem[]
       nextPlan: Plan
@@ -524,7 +551,7 @@ export function auditTokensMode(
   const resolve = createResolver(tokens)
   const bgPage = resolve.key("background")
   const bgSidebar = compositeBackdrop([resolve.key("sidebar"), bgPage])
-  const pairs: ContrastPairResult[] = []
+  const pairs: TokensContrastPairResult[] = []
 
   // 1. 11 standard shadcn foreground/background pairs @ 4.5:1
   for (const surfaceKey of colorPairs) {
@@ -538,6 +565,7 @@ export function auditTokensMode(
           : compositeBackdrop([resolve.key(surfaceKey), bgPage])
     const evaluated = evaluateColors(fg, bg, 4.5)
     pairs.push({
+      kind: "tokens",
       id: `tokens:${fgKey}`,
       label: `${titleOf(fgKey)} on ${titleOf(surfaceKey).toLowerCase()}`,
       category: "text",
@@ -563,6 +591,7 @@ export function auditTokensMode(
         ])
       : undefined
   pairs.push({
+    kind: "tokens",
     id: "tokens:destructive-tint",
     label:
       mode === "dark"
@@ -584,6 +613,7 @@ export function auditTokensMode(
       }
     : undefined
   pairs.push({
+    kind: "tokens",
     id: "tokens:destructive-alert",
     label: "Destructive (90%) on card",
     category: "text",
@@ -603,6 +633,7 @@ export function auditTokensMode(
     const fg = resolve.key(fgToken)
     const hoverBg = compositeBackdrop([resolve.key(spec.bgToken), bgPage])
     pairs.push({
+      kind: "tokens",
       id: `tokens:${spec.bgToken}`,
       label: `${titleOf(fgToken)} on ${spec.label.toLowerCase()}`,
       category: "text",
@@ -621,6 +652,7 @@ export function auditTokensMode(
       ? compositeBackdrop([resolve.key(spec.bgToken), bgPage])
       : bgPage
     pairs.push({
+      kind: "tokens",
       id: spec.id,
       label: spec.label,
       category: "ui",
@@ -665,18 +697,20 @@ const directRolePriorities: Partial<Record<Role, readonly string[]>> = {
   fieldHover: ["tm-field-hover-border"],
 }
 
-function auditSingleSurface(
-  plan: Plan,
-  mode: Mode,
+type ZoneDirectState = {
+  locked: Set<Role>
+  unresolved: Set<Role>
+  overrideRgb: Partial<Record<Role, Rgb | undefined>>
+}
+
+function resolveZoneDirectState(
   zone: Surface,
   direct: Tokens,
-  resolve: ReturnType<typeof createResolver>,
-  rowOverride?: Row
-): SurfaceContrastSummary {
-  const row = rowOverride ?? compute(plan, mode, zone)
-  const effectiveRgb: Partial<Record<Role, Rgb | undefined>> = {}
+  resolve: ReturnType<typeof createResolver>
+): ZoneDirectState {
   const locked = new Set<Role>()
   const unresolved = new Set<Role>()
+  const overrideRgb: Partial<Record<Role, Rgb | undefined>> = {}
 
   for (const role of roles) {
     const overrideKey = [
@@ -687,18 +721,67 @@ function auditSingleSurface(
       locked.add(role)
       const parsed = resolve.expr(direct[overrideKey])
       if (parsed) {
-        effectiveRgb[role] = parsed
+        overrideRgb[role] = parsed
       } else {
-        effectiveRgb[role] = undefined
+        overrideRgb[role] = undefined
         unresolved.add(role)
       }
-    } else {
-      effectiveRgb[role] = lchToRgb(row[role])
     }
   }
 
+  return { locked, unresolved, overrideRgb }
+}
+
+function directHasVarRef(direct: Tokens): boolean {
+  for (const value of Object.values(direct)) {
+    if (value && /\bvar\s*\(/i.test(value)) return true
+  }
+  return false
+}
+
+function createGeneratedResolver(
+  plan: Plan,
+  mode: Mode,
+  direct: Tokens,
+  resolvedModeTokens?: Tokens,
+  needsCompile = directHasVarRef(direct)
+) {
+  if (!needsCompile) {
+    return createResolver({
+      ...(resolvedModeTokens ?? {}),
+      ...direct,
+    })
+  }
+  return createResolver({
+    ...compile(plan, mode),
+    ...(resolvedModeTokens ?? {}),
+    ...direct,
+  })
+}
+
+function auditSingleSurface(
+  plan: Plan,
+  mode: Mode,
+  zone: Surface,
+  direct: Tokens,
+  resolve: ReturnType<typeof createResolver>,
+  rowOverride?: Row
+): SurfaceContrastSummary {
+  const row = rowOverride ?? compute(plan, mode, zone)
+  const { locked, unresolved, overrideRgb } = resolveZoneDirectState(
+    zone,
+    direct,
+    resolve
+  )
+  const effectiveRgb: Partial<Record<Role, Rgb | undefined>> = {}
+  for (const role of roles) {
+    effectiveRgb[role] = locked.has(role)
+      ? overrideRgb[role]
+      : lchToRgb(row[role])
+  }
+
   const surfaceRgb = effectiveRgb.surface
-  const surfacePairs: ContrastPairResult[] = []
+  const surfacePairs: GeneratedContrastPairResult[] = []
 
   for (const [fgRole, bgRole, target, category] of generatedPairSpecs) {
     const fgRgb = effectiveRgb[fgRole]
@@ -729,6 +812,7 @@ function auditSingleSurface(
         : evaluateColors(fgRgb, bgRgb, target)
 
     surfacePairs.push({
+      kind: "generated",
       id: `generated:${zone}:${fgRole}:${bgRole}`,
       label: `${labels[fgRole]} on ${labels[bgRole].toLowerCase()}`,
       category,
@@ -758,33 +842,37 @@ export function auditGeneratedMode(
 ): GeneratedContrastAudit {
   const rows = matrix(plan, mode)
   const direct = directTokens(edits)
-  const tokenSpace: Tokens = {
-    ...compile(plan, mode),
-    ...(resolvedModeTokens ?? {}),
-    ...direct,
-  }
-  const resolve = createResolver(tokenSpace)
+  const resolve = createGeneratedResolver(
+    plan,
+    mode,
+    direct,
+    resolvedModeTokens
+  )
 
-  const bySurface = {} as Record<Surface, SurfaceContrastSummary>
-  const allPairs: ContrastPairResult[] = []
+  const summaryFor = (zone: Surface) =>
+    auditSingleSurface(plan, mode, zone, direct, resolve, rows[zone])
+
+  const bySurface: Record<Surface, SurfaceContrastSummary> = {
+    page: summaryFor("page"),
+    dialog: summaryFor("dialog"),
+    menu: summaryFor("menu"),
+    card: summaryFor("card"),
+    sidebar: summaryFor("sidebar"),
+    selected: summaryFor("selected"),
+    tooltip: summaryFor("tooltip"),
+  }
+
+  const allPairs: GeneratedContrastPairResult[] = []
   let totalPassed = 0
   let totalFailed = 0
   let totalUnknown = 0
 
   for (const zone of zones) {
-    const summary = auditSingleSurface(
-      plan,
-      mode,
-      zone,
-      direct,
-      resolve,
-      rows[zone]
-    )
+    const summary = bySurface[zone]
     allPairs.push(...summary.pairs)
     totalPassed += summary.passed
     totalFailed += summary.failed
     totalUnknown += summary.unknown
-    bySurface[zone] = summary
   }
 
   return {
@@ -808,32 +896,25 @@ function formatOklchColor(color: Oklch): string {
     : `oklch(${l} ${c} ${hRounded} / ${+a.toFixed(4)})`
 }
 
-function makeOklchCandidate(
-  base: Oklch,
-  lightness: number,
+function formatMappedOklchCandidate(
+  mappedRgb: Rgb,
+  baseHue: number | undefined,
   alpha: number
 ): string {
-  const raw: Oklch = {
-    mode: "oklch",
-    l: clamp(lightness),
-    c: Math.max(0, base.c),
-    h: base.h ?? 0,
-    alpha: clamp(alpha),
-  }
-  const mappedRgb = mapToSrgb(raw)
+  const clampedAlpha = clamp(alpha)
   const backToOk = toOklch({
     mode: "rgb",
     r: clamp(mappedRgb.r),
     g: clamp(mappedRgb.g),
     b: clamp(mappedRgb.b),
-    alpha: clamp(alpha),
+    alpha: clampedAlpha,
   })
   return formatOklchColor({
     mode: "oklch",
     l: backToOk.l,
     c: backToOk.c,
-    h: backToOk.c < 1e-5 ? 0 : (backToOk.h ?? base.h ?? 0),
-    alpha: clamp(alpha),
+    h: backToOk.c < 1e-5 ? 0 : (backToOk.h ?? baseHue ?? 0),
+    alpha: clampedAlpha,
   })
 }
 
@@ -854,7 +935,7 @@ function diffAffectedPairs(
       affected.push({
         pairId: next.id,
         label: next.label,
-        zone: next.zone,
+        zone: next.kind === "generated" ? next.zone : undefined,
         target: next.target,
         beforeScore: prev.score,
         afterScore: next.score,
@@ -866,20 +947,274 @@ function diffAffectedPairs(
   return affected
 }
 
-function targetEditableTokenForPair(
-  pair: ContrastPairResult
-): string | undefined {
+function targetEditableTokenForPair(pair: TokensContrastPairResult): string {
   if (pair.id.startsWith("tokens:tm-")) return pair.bgToken
   if (pair.id === "tokens:destructive-tint") return "destructive"
   if (pair.id === "tokens:destructive-alert") return "destructive"
   return pair.fgToken
 }
 
+const EDIT_SLOT = Symbol("editToken")
+type ResolvedSlot = Rgb | typeof EDIT_SLOT | undefined
+
+function createEditAwareSlots(tokens: Tokens, editToken: string) {
+  const cache = new Map<string, ResolvedSlot>()
+
+  function resolveExpr(
+    expr: string | undefined,
+    stack: Set<string>
+  ): ResolvedSlot {
+    if (!expr) return undefined
+    const trimmed = expr.trim()
+    if (!trimmed) return undefined
+    const varCall = splitVarCall(trimmed)
+    if (varCall) {
+      const target = resolveKey(varCall.name, stack)
+      if (target !== undefined) return target
+      if (varCall.fallback) return resolveExpr(varCall.fallback, stack)
+      return undefined
+    }
+    return parseStandaloneColor(trimmed)
+  }
+
+  function resolveKey(key: string, stack: Set<string>): ResolvedSlot {
+    if (key === editToken) return EDIT_SLOT
+    if (cache.has(key)) return cache.get(key)
+    if (stack.has(key)) return undefined
+    if (!Object.hasOwn(tokens, key)) return undefined
+    stack.add(key)
+    const value = resolveExpr(tokens[key], stack)
+    stack.delete(key)
+    cache.set(key, value)
+    return value
+  }
+
+  return (k: string): ResolvedSlot => resolveKey(k, new Set())
+}
+
+function passesContrastNumeric(
+  fg: Rgb | undefined,
+  bg: Rgb | undefined,
+  target: number,
+  margin: number
+): boolean {
+  if (!fg || !bg) return false
+  const opaqueBg = quantizeRgb(bg)
+  if ((opaqueBg.alpha ?? 1) < 1 - 1e-6) return false
+  const renderedFg = quantizedOver(fg, opaqueBg)
+  return wcagContrast(renderedFg, opaqueBg) >= target - margin
+}
+
+function scaleAlpha(color: Rgb, factor: number): Rgb {
+  return {
+    ...color,
+    alpha: clamp((color.alpha ?? 1) * factor),
+  }
+}
+
+type CandidateCheck = (candidate: Rgb, margin: number) => boolean
+
+function buildTokensAffectedChecks(
+  tokens: Tokens,
+  mode: Mode,
+  editToken: string,
+  beforeAudit: TokensContrastAudit,
+  requiredPassIds: ReadonlySet<string>
+): CandidateCheck[] | null {
+  const slot = createEditAwareSlots(tokens, editToken)
+  const beforeStatus = new Map(beforeAudit.pairs.map((p) => [p.id, p.status]))
+  const checks: CandidateCheck[] = []
+
+  const pageSlot = slot("background")
+  const sidebarSlot = slot("sidebar")
+  const staticBgPage =
+    pageSlot !== EDIT_SLOT && pageSlot !== undefined
+      ? quantizeRgb(pageSlot)
+      : undefined
+  const staticBgSidebar =
+    sidebarSlot !== EDIT_SLOT && pageSlot !== EDIT_SLOT
+      ? compositeBackdrop([sidebarSlot, pageSlot])
+      : undefined
+
+  const resolveBgPage = (cand: Rgb): Rgb | undefined =>
+    pageSlot === EDIT_SLOT ? cand : pageSlot
+  const resolveBgSidebar = (cand: Rgb): Rgb | undefined =>
+    sidebarSlot === EDIT_SLOT || pageSlot === EDIT_SLOT
+      ? compositeBackdrop([
+          sidebarSlot === EDIT_SLOT ? cand : sidebarSlot,
+          resolveBgPage(cand),
+        ])
+      : staticBgSidebar
+
+  const addSimplePair = (
+    id: string,
+    fgSlot: ResolvedSlot,
+    bgLayers: readonly ResolvedSlot[],
+    target: number,
+    fgAlphaScale = 1,
+    topBgAlphaScale = 1
+  ): boolean => {
+    if (!requiredPassIds.has(id)) return true
+    const touchesEdit =
+      fgSlot === EDIT_SLOT || bgLayers.some((layer) => layer === EDIT_SLOT)
+    if (!touchesEdit) {
+      return beforeStatus.get(id) === "pass"
+    }
+
+    const bgStatic = !bgLayers.some((l) => l === EDIT_SLOT)
+      ? compositeBackdrop(
+          bgLayers.map((l, idx) => {
+            if (l === EDIT_SLOT || l === undefined) return undefined
+            return idx === 0 && topBgAlphaScale !== 1
+              ? scaleAlpha(l, topBgAlphaScale)
+              : l
+          })
+        )
+      : undefined
+    const fgStatic =
+      fgSlot !== EDIT_SLOT && fgSlot !== undefined
+        ? fgAlphaScale !== 1
+          ? scaleAlpha(fgSlot, fgAlphaScale)
+          : fgSlot
+        : undefined
+
+    checks.push((cand, margin) => {
+      const fgRgb =
+        fgSlot === EDIT_SLOT
+          ? fgAlphaScale !== 1
+            ? scaleAlpha(cand, fgAlphaScale)
+            : cand
+          : fgStatic
+      const bgRgb =
+        bgStatic !== undefined
+          ? bgStatic
+          : compositeBackdrop(
+              bgLayers.map((l, idx) => {
+                const resolved = l === EDIT_SLOT ? cand : l
+                if (!resolved) return undefined
+                return idx === 0 && topBgAlphaScale !== 1
+                  ? scaleAlpha(resolved, topBgAlphaScale)
+                  : resolved
+              })
+            )
+      return passesContrastNumeric(fgRgb, bgRgb, target, margin)
+    })
+    return true
+  }
+
+  // 1. 11 standard shadcn foreground/background pairs @ 4.5:1
+  for (const surfaceKey of colorPairs) {
+    const fgKey = foregroundOf(surfaceKey)
+    const id = `tokens:${fgKey}`
+    if (!requiredPassIds.has(id)) continue
+    const fgSlot = slot(fgKey)
+    if (surfaceKey === "background") {
+      if (!addSimplePair(id, fgSlot, [pageSlot], 4.5)) return null
+    } else if (
+      surfaceKey === "sidebar-primary" ||
+      surfaceKey === "sidebar-accent"
+    ) {
+      const surfSlot = slot(surfaceKey)
+      const touchesEdit =
+        fgSlot === EDIT_SLOT ||
+        surfSlot === EDIT_SLOT ||
+        sidebarSlot === EDIT_SLOT ||
+        pageSlot === EDIT_SLOT
+      if (!touchesEdit) {
+        if (beforeStatus.get(id) !== "pass") return null
+      } else {
+        const bgStatic =
+          surfSlot !== EDIT_SLOT &&
+          sidebarSlot !== EDIT_SLOT &&
+          pageSlot !== EDIT_SLOT
+            ? compositeBackdrop([surfSlot, staticBgSidebar])
+            : undefined
+        checks.push((cand, margin) => {
+          const fgRgb = fgSlot === EDIT_SLOT ? cand : fgSlot
+          const bgRgb =
+            bgStatic !== undefined
+              ? bgStatic
+              : compositeBackdrop([
+                  surfSlot === EDIT_SLOT ? cand : surfSlot,
+                  resolveBgSidebar(cand),
+                ])
+          return passesContrastNumeric(fgRgb, bgRgb, 4.5, margin)
+        })
+      }
+    } else {
+      if (!addSimplePair(id, fgSlot, [slot(surfaceKey), pageSlot], 4.5))
+        return null
+    }
+  }
+
+  // 2. Two Base Nova destructive pairs @ 4.5:1
+  const destructiveSlot = slot("destructive")
+  const tintAlpha = mode === "dark" ? 0.2 : 0.1
+  if (
+    !addSimplePair(
+      "tokens:destructive-tint",
+      destructiveSlot,
+      [destructiveSlot, pageSlot],
+      4.5,
+      1,
+      tintAlpha
+    )
+  ) {
+    return null
+  }
+  if (
+    !addSimplePair(
+      "tokens:destructive-alert",
+      destructiveSlot,
+      [slot("card"), pageSlot],
+      4.5,
+      0.9,
+      1
+    )
+  ) {
+    return null
+  }
+
+  // 3. Active hover-override pairs @ 4.5:1
+  for (const spec of hoverOverrideSpecs) {
+    if (!isActiveToken(tokens, spec.bgToken)) continue
+    const id = `tokens:${spec.bgToken}`
+    if (!requiredPassIds.has(id)) continue
+    const fgToken =
+      spec.fgCandidates.find((k) => isActiveToken(tokens, k)) ??
+      spec.fgCandidates[spec.fgCandidates.length - 1]
+    if (!addSimplePair(id, slot(fgToken), [slot(spec.bgToken), pageSlot], 4.5))
+      return null
+  }
+
+  // 4. Five UI border/focus pairs @ 3:1
+  for (const spec of uiBorderPairs) {
+    if (!requiredPassIds.has(spec.id)) continue
+    const bgLayers: ResolvedSlot[] = spec.backdrop
+      ? [slot(spec.bgToken), pageSlot]
+      : [pageSlot]
+    if (
+      !spec.backdrop &&
+      pageSlot !== EDIT_SLOT &&
+      slot(spec.fgToken) === EDIT_SLOT
+    ) {
+      checks.push((cand, margin) =>
+        passesContrastNumeric(cand, staticBgPage, 3, margin)
+      )
+    } else if (!addSimplePair(spec.id, slot(spec.fgToken), bgLayers, 3)) {
+      return null
+    }
+  }
+
+  return checks
+}
+
 function searchOklchLightness(
   tokens: Tokens,
   mode: Mode,
   editToken: string,
-  check: (audit: TokensContrastAudit) => boolean,
+  beforeAudit: TokensContrastAudit,
+  requiredPassIds: ReadonlySet<string>,
   allowOpaqueFallback: boolean
 ): string | undefined {
   const resolved = resolveTokenColor(tokens, editToken)
@@ -887,12 +1222,28 @@ function searchOklchLightness(
   const baseOk = toOklch(resolved)
   if (!baseOk || !Number.isFinite(baseOk.l)) return undefined
 
+  const affectedChecks = buildTokensAffectedChecks(
+    tokens,
+    mode,
+    editToken,
+    beforeAudit,
+    requiredPassIds
+  )
+  if (!affectedChecks) return undefined
+
   const startL = clamp(baseOk.l)
+  const baseC = Math.max(0, baseOk.c)
+  const baseH = baseOk.h ?? 0
   const originalAlpha = clamp(resolved.alpha ?? 1)
   const alphas =
     allowOpaqueFallback && originalAlpha < 1 - 1e-6
       ? [originalAlpha, 1]
       : [originalAlpha]
+
+  // Generous 0.15 margin avoids skipping a 1/255 quantization boundary before
+  // formatting and verifying the exact rounded OKLCH string.
+  const fastCheck = (rgb: Rgb) => affectedChecks.every((fn) => fn(rgb, 0.15))
+  const exactCheck = (rgb: Rgb) => affectedChecks.every((fn) => fn(rgb, 0))
 
   for (const alpha of alphas) {
     // 400 steps of 0.0025 covers [0, 1] outward from startL for minimum |ΔL|
@@ -900,9 +1251,24 @@ function searchOklchLightness(
       const delta = step * 0.0025
       for (const candidateL of [startL - delta, startL + delta]) {
         if (candidateL < -0.0025 || candidateL > 1.0025) continue
-        const css = makeOklchCandidate(baseOk, clamp(candidateL), alpha)
-        const nextAudit = auditTokensMode({ ...tokens, [editToken]: css }, mode)
-        if (check(nextAudit)) return css
+        const mappedRgb = mapToSrgb({
+          mode: "oklch",
+          l: clamp(candidateL),
+          c: baseC,
+          h: baseH,
+          alpha,
+        })
+        const approxRgb: Rgb = {
+          mode: "rgb",
+          r: clamp(mappedRgb.r),
+          g: clamp(mappedRgb.g),
+          b: clamp(mappedRgb.b),
+          alpha,
+        }
+        if (!fastCheck(approxRgb)) continue
+        const css = formatMappedOklchCandidate(mappedRgb, baseOk.h, alpha)
+        const exactRgb = parseStandaloneColor(css)
+        if (exactRgb && exactCheck(exactRgb)) return css
       }
     }
     // Check neutral black/white endpoints as last resort at same alpha
@@ -914,8 +1280,8 @@ function searchOklchLightness(
         h: 0,
         alpha,
       })
-      const nextAudit = auditTokensMode({ ...tokens, [editToken]: css }, mode)
-      if (check(nextAudit)) return css
+      const exactRgb = parseStandaloneColor(css)
+      if (exactRgb && exactCheck(exactRgb)) return css
     }
   }
   return undefined
@@ -925,10 +1291,11 @@ function buildTokenChange(
   tokens: Tokens,
   token: string,
   afterCss: string
-): ContrastColorChange {
+): TokensContrastColorChange {
   const beforeRgb = resolveTokenColor(tokens, token)
   const afterRgb = parseStandaloneColor(afterCss)
   return {
+    kind: "tokens",
     id: `token:${token}`,
     label: `--${token}`,
     token,
@@ -939,15 +1306,13 @@ function buildTokenChange(
   }
 }
 
-/**
- * Compute a minimum-delta OKLCH lightness Fix preview for one Tokens-mode pair.
- */
-export function solveTokensPairFix(
+function solveTokensPairFixWithAudit(
   tokens: Tokens,
   mode: Mode,
-  pairId: string
+  pairId: string,
+  beforeAudit: TokensContrastAudit,
+  includeAfterAudit: boolean
 ): TokensFixPreview {
-  const beforeAudit = auditTokensMode(tokens, mode)
   const targetPair = beforeAudit.pairs.find((p) => p.id === pairId)
   if (!targetPair) {
     return {
@@ -981,48 +1346,33 @@ export function solveTokensPairFix(
   }
 
   const editToken = targetEditableTokenForPair(targetPair)
-  if (!editToken) {
-    return {
-      ok: false,
-      reason: "No editable token could be mapped for this pair.",
-      unsolved: [
-        {
-          pairId: targetPair.id,
-          label: targetPair.label,
-          reason: "No editable token mapped.",
-        },
-      ],
-    }
-  }
-
   const previouslyPassing = new Set(
     beforeAudit.pairs.filter((p) => p.status === "pass").map((p) => p.id)
   )
 
-  const passesWithoutRegressing = (next: TokensContrastAudit) => {
-    const fixed = next.pairs.find((p) => p.id === pairId)
-    if (!fixed || fixed.status !== "pass") return false
-    for (const p of next.pairs) {
-      if (previouslyPassing.has(p.id) && p.status !== "pass") return false
-    }
-    return true
-  }
+  const requiredPrimary = new Set(previouslyPassing)
+  requiredPrimary.add(pairId)
 
   const fixedCss = searchOklchLightness(
     tokens,
     mode,
     editToken,
-    passesWithoutRegressing,
+    beforeAudit,
+    requiredPrimary,
     true
   )
 
   if (fixedCss) {
     const edits: Tokens = { [editToken]: fixedCss }
-    const afterAudit = auditTokensMode({ ...tokens, ...edits }, mode)
+    const afterPairs = includeAfterAudit
+      ? auditTokensMode({ ...tokens, ...edits }, mode).pairs
+      : []
     return {
       ok: true,
       changes: [buildTokenChange(tokens, editToken, fixedCss)],
-      affectedPairs: diffAffectedPairs(beforeAudit.pairs, afterAudit.pairs),
+      affectedPairs: includeAfterAudit
+        ? diffAffectedPairs(beforeAudit.pairs, afterPairs)
+        : [],
       unsolved: [],
       edits,
     }
@@ -1031,24 +1381,16 @@ export function solveTokensPairFix(
   // Fallback for destructive tint/alert: adjusting destructive may require
   // co-adjusting destructive-foreground to keep solid destructive buttons passing.
   if (editToken === "destructive") {
+    const requiredDestructive = new Set(previouslyPassing)
+    requiredDestructive.delete("tokens:destructive-foreground")
+    requiredDestructive.add(pairId)
+
     const destructiveCss = searchOklchLightness(
       tokens,
       mode,
       "destructive",
-      (next) => {
-        const fixed = next.pairs.find((p) => p.id === pairId)
-        if (!fixed || fixed.status !== "pass") return false
-        for (const p of next.pairs) {
-          if (
-            p.id !== "tokens:destructive-foreground" &&
-            previouslyPassing.has(p.id) &&
-            p.status !== "pass"
-          ) {
-            return false
-          }
-        }
-        return true
-      },
+      beforeAudit,
+      requiredDestructive,
       true
     )
     if (destructiveCss) {
@@ -1063,9 +1405,8 @@ export function solveTokensPairFix(
           midTokens,
           mode,
           "destructive-foreground",
-          (next) =>
-            next.pairs.find((p) => p.id === "tokens:destructive-foreground")
-              ?.status === "pass",
+          midAudit,
+          new Set(["tokens:destructive-foreground"]),
           true
         )
         if (fgFix) edits["destructive-foreground"] = fgFix
@@ -1085,7 +1426,9 @@ export function solveTokensPairFix(
           changes: Object.entries(edits).map(([k, v]) =>
             buildTokenChange(tokens, k, v)
           ),
-          affectedPairs: diffAffectedPairs(beforeAudit.pairs, afterAudit.pairs),
+          affectedPairs: includeAfterAudit
+            ? diffAffectedPairs(beforeAudit.pairs, afterAudit.pairs)
+            : [],
           unsolved: [],
           edits,
         }
@@ -1099,6 +1442,18 @@ export function solveTokensPairFix(
     reason,
     unsolved: [{ pairId: targetPair.id, label: targetPair.label, reason }],
   }
+}
+
+/**
+ * Compute a minimum-delta OKLCH lightness Fix preview for one Tokens-mode pair.
+ */
+export function solveTokensPairFix(
+  tokens: Tokens,
+  mode: Mode,
+  pairId: string
+): TokensFixPreview {
+  const beforeAudit = auditTokensMode(tokens, mode)
+  return solveTokensPairFixWithAudit(tokens, mode, pairId, beforeAudit, true)
 }
 
 /**
@@ -1120,7 +1475,7 @@ export function solveTokensFixAll(
 
   // Order fixes so shared fills (destructive) run before destructive-foreground
   // and base foregrounds run before hover overrides.
-  const priority = (pair: ContrastPairResult) => {
+  const priority = (pair: TokensContrastPairResult) => {
     if (pair.id === "tokens:destructive-tint") return 0
     if (pair.id === "tokens:destructive-alert") return 1
     if (pair.id.startsWith("tokens:tm-")) return 3
@@ -1131,15 +1486,22 @@ export function solveTokensFixAll(
   const working: Tokens = { ...tokens }
   const edits: Tokens = {}
   const unsolved: ContrastUnsolvedItem[] = []
+  let currentAudit = beforeAudit
 
   for (const pair of ordered) {
-    const currentAudit = auditTokensMode(working, mode)
     const live = currentAudit.pairs.find((p) => p.id === pair.id)
     if (!live || live.status === "pass") continue
-    const step = solveTokensPairFix(working, mode, pair.id)
+    const step = solveTokensPairFixWithAudit(
+      working,
+      mode,
+      pair.id,
+      currentAudit,
+      false
+    )
     if (step.ok) {
       Object.assign(working, step.edits)
       Object.assign(edits, step.edits)
+      currentAudit = auditTokensMode(working, mode)
     } else {
       unsolved.push({
         pairId: pair.id,
@@ -1160,14 +1522,64 @@ export function solveTokensFixAll(
     }
   }
 
-  const afterAudit = auditTokensMode(working, mode)
   return {
     ok: true,
     changes: editEntries.map(([k, v]) => buildTokenChange(tokens, k, v)),
-    affectedPairs: diffAffectedPairs(beforeAudit.pairs, afterAudit.pairs),
+    affectedPairs: diffAffectedPairs(beforeAudit.pairs, currentAudit.pairs),
     unsolved,
     edits,
   }
+}
+
+function roleDependsOn(
+  plan: Plan,
+  zone: Surface,
+  start: Role,
+  target: Role
+): boolean {
+  const seen = new Set<Origin>()
+  let cur: Origin | undefined = start
+  while (cur && cur !== "base" && cur !== "accent" && !seen.has(cur)) {
+    if (cur === target) return true
+    seen.add(cur)
+    const rule = getRule(plan, zone, cur)
+    cur = !rule
+      ? chromaParent[cur]
+      : rule.kind === "fixed"
+        ? undefined
+        : rule.from
+  }
+  return false
+}
+
+function resolveCandidateColorAndRgb(
+  lightness: number,
+  c: number,
+  h: number
+): { candidate: Color; rgb: Rgb } {
+  const l = +clamp(lightness, 0, 100).toFixed(6)
+  const raw = toRgb({ mode: "lch", l, c, h, alpha: 1 })
+  const isClipped =
+    raw.r < -0.00001 ||
+    raw.r > 1.00001 ||
+    raw.g < -0.00001 ||
+    raw.g > 1.00001 ||
+    raw.b < -0.00001 ||
+    raw.b > 1.00001
+  if (!isClipped) {
+    return {
+      candidate: [l, c, h, 1],
+      rgb: {
+        mode: "rgb",
+        r: clamp(raw.r),
+        g: clamp(raw.g),
+        b: clamp(raw.b),
+        alpha: 1,
+      },
+    }
+  }
+  const neutral: Color = [l, 0, h, 1]
+  return { candidate: neutral, rgb: lchToRgb(neutral) }
 }
 
 function adjustGeneratedRole(
@@ -1175,105 +1587,252 @@ function adjustGeneratedRole(
   mode: Mode,
   zone: Surface,
   role: Role,
-  pass: (candidatePlan: Plan) => boolean
+  zoneState: ZoneDirectState,
+  pairsToCheck: readonly (readonly [Role, Role, number])[],
+  baseRow?: Row
 ): Plan | undefined {
-  const [l, c, h] = compute(plan, mode, zone)[role]
+  const row = baseRow ?? compute(plan, mode, zone)
+  const [l, c, h] = row[role]
+
+  // Check if any OTHER role participating in pairsToCheck depends on `role`.
+  // When none does (the common case), all peer colors & backdrops stay constant
+  // so we avoid re-running compute() across all 15 roles on every step.
+  const peerRoles = new Set<Role>(["surface"])
+  for (const [fgRole, bgRole] of pairsToCheck) {
+    if (fgRole !== role) peerRoles.add(fgRole)
+    if (bgRole !== role) peerRoles.add(bgRole)
+  }
+  let hasDependentPeer = false
+  for (const peer of peerRoles) {
+    if (peer !== role && roleDependsOn(plan, zone, peer, role)) {
+      hasDependentPeer = true
+      break
+    }
+  }
+
+  if (!hasDependentPeer && !zoneState.locked.has(role)) {
+    const { locked, unresolved, overrideRgb } = zoneState
+    if (unresolved.has("surface")) return undefined
+    const surfaceRgb = locked.has("surface")
+      ? overrideRgb.surface
+      : lchToRgb(row.surface)
+
+    type StaticCheck =
+      | { kind: "fg"; bg: Rgb | undefined; target: number }
+      | { kind: "bg"; fg: Rgb | undefined; target: number }
+      | { kind: "both"; target: number }
+      | { kind: "static"; ok: boolean }
+
+    const compiledChecks: StaticCheck[] = []
+    for (const [fgRole, bgRole, target] of pairsToCheck) {
+      if (unresolved.has(fgRole) || unresolved.has(bgRole)) return undefined
+      const fgIsEdit = fgRole === role
+      const bgIsEdit = bgRole === role
+      if (fgIsEdit && bgIsEdit) {
+        compiledChecks.push({ kind: "both", target })
+      } else if (fgIsEdit) {
+        const bgRgb =
+          bgRole === "surface"
+            ? surfaceRgb
+            : compositeBackdrop([
+                locked.has(bgRole)
+                  ? overrideRgb[bgRole]
+                  : lchToRgb(row[bgRole]),
+                surfaceRgb,
+              ])
+        compiledChecks.push({ kind: "fg", bg: bgRgb, target })
+      } else if (bgIsEdit) {
+        const fgRgb = locked.has(fgRole)
+          ? overrideRgb[fgRole]
+          : lchToRgb(row[fgRole])
+        compiledChecks.push({ kind: "bg", fg: fgRgb, target })
+      } else {
+        const fgRgb = locked.has(fgRole)
+          ? overrideRgb[fgRole]
+          : lchToRgb(row[fgRole])
+        const bgRgb =
+          bgRole === "surface"
+            ? surfaceRgb
+            : compositeBackdrop([
+                locked.has(bgRole)
+                  ? overrideRgb[bgRole]
+                  : lchToRgb(row[bgRole]),
+                surfaceRgb,
+              ])
+        if (!passesContrastNumeric(fgRgb, bgRgb, target, 0)) return undefined
+        compiledChecks.push({ kind: "static", ok: true })
+      }
+    }
+
+    for (let i = 0; i <= 400; i++) {
+      for (const lightness of i === 0 ? [l] : [l - i / 4, l + i / 4]) {
+        if (lightness < -0.25 || lightness > 100.25) continue
+        const { candidate, rgb } = resolveCandidateColorAndRgb(lightness, c, h)
+        let ok = true
+        for (const item of compiledChecks) {
+          if (item.kind === "fg") {
+            if (!passesContrastNumeric(rgb, item.bg, item.target, 0)) {
+              ok = false
+              break
+            }
+          } else if (item.kind === "bg") {
+            const bgRgb = compositeBackdrop([rgb, surfaceRgb])
+            if (!passesContrastNumeric(item.fg, bgRgb, item.target, 0)) {
+              ok = false
+              break
+            }
+          } else if (item.kind === "both") {
+            const bgRgb = compositeBackdrop([rgb, surfaceRgb])
+            if (!passesContrastNumeric(rgb, bgRgb, item.target, 0)) {
+              ok = false
+              break
+            }
+          }
+        }
+        if (ok) {
+          return setRule(plan, zone, role, {
+            kind: "fixed",
+            value: candidate,
+          })
+        }
+      }
+    }
+    return undefined
+  }
+
+  const overrideKey = `${zone}/${role}`
+  const scratchOverrides = { ...plan.overrides }
+  const scratchPlan: Plan = { ...plan, overrides: scratchOverrides }
   for (let i = 0; i <= 400; i++) {
     for (const lightness of i === 0 ? [l] : [l - i / 4, l + i / 4]) {
       if (lightness < -0.25 || lightness > 100.25) continue
       const candidate: Color = [+clamp(lightness, 0, 100).toFixed(6), c, h, 1]
       if (clipped(candidate)) candidate[1] = 0
-      const next = setRule(plan, zone, role, {
-        kind: "fixed",
-        value: candidate,
-      })
-      if (pass(next)) return next
+      const rule = { kind: "fixed" as const, value: candidate }
+      scratchOverrides[overrideKey] = rule
+      if (
+        checkGeneratedRolePairsFast(
+          compute(scratchPlan, mode, zone),
+          zoneState,
+          pairsToCheck
+        )
+      ) {
+        return setRule(plan, zone, role, rule)
+      }
     }
   }
   return undefined
 }
 
+function checkGeneratedRolePairsFast(
+  row: Row,
+  zoneState: ZoneDirectState,
+  pairsToCheck: readonly (readonly [Role, Role, number])[]
+): boolean {
+  const { locked, unresolved, overrideRgb } = zoneState
+  if (unresolved.has("surface")) return false
+  const surfaceRgb = locked.has("surface")
+    ? overrideRgb.surface
+    : lchToRgb(row.surface)
+
+  for (const [fgRole, bgRole, target] of pairsToCheck) {
+    if (unresolved.has(fgRole) || unresolved.has(bgRole)) return false
+    const fgRgb = locked.has(fgRole)
+      ? overrideRgb[fgRole]
+      : lchToRgb(row[fgRole])
+    const bgRgb =
+      bgRole === "surface"
+        ? surfaceRgb
+        : compositeBackdrop([
+            locked.has(bgRole) ? overrideRgb[bgRole] : lchToRgb(row[bgRole]),
+            surfaceRgb,
+          ])
+    if (!passesContrastNumeric(fgRgb, bgRgb, target, 0)) return false
+  }
+  return true
+}
+
 function solveGeneratedRoleInPlan(
   plan: Plan,
   mode: Mode,
-  edits: Tokens,
+  direct: Tokens,
+  resolve: ReturnType<typeof createResolver>,
   zone: Surface,
   fgRole: Role,
-  resolvedModeTokens?: Tokens
+  beforeSurface?: SurfaceContrastSummary,
+  baseRow?: Row
 ): Plan | undefined {
-  const direct = directTokens(edits)
-  const tokenSpace: Tokens = {
-    ...compile(plan, mode),
-    ...(resolvedModeTokens ?? {}),
-    ...direct,
-  }
-  const resolve = createResolver(tokenSpace)
-  const targetRolePairs = generatedPairSpecs.filter(([fg]) => fg === fgRole)
-  const allForRolePass = (candidatePlan: Plan) => {
-    const surfacePairs = auditSingleSurface(
-      candidatePlan,
-      mode,
-      zone,
-      direct,
-      resolve
-    ).pairs
-    return targetRolePairs.every(([, bgRole]) => {
-      const found = surfacePairs.find(
-        (p) => p.fgRole === fgRole && p.bgRole === bgRole
-      )
-      return found?.status === "pass"
-    })
-  }
+  const row = baseRow ?? compute(plan, mode, zone)
+  const surfaceSummary =
+    beforeSurface ?? auditSingleSurface(plan, mode, zone, direct, resolve, row)
+  const zoneState = resolveZoneDirectState(zone, direct, resolve)
+  const rolePairs = surfaceSummary.pairs.filter((p) => p.fgRole === fgRole)
+  // Require every unpinned pair of fgRole to pass, plus any pinned pair that
+  // already passed (protecting against regressions without letting an already-
+  // failing/unknown pinned override block fixing an unpinned sibling pair).
+  const requiredSpecs = rolePairs
+    .filter((p) => !p.pinned || p.status === "pass")
+    .map((p): readonly [Role, Role, number] => [p.fgRole, p.bgRole, p.target])
+
+  if (requiredSpecs.length === 0) return undefined
 
   const directFix = adjustGeneratedRole(
     plan,
     mode,
     zone,
     fgRole,
-    allForRolePass
+    zoneState,
+    requiredSpecs,
+    row
   )
   if (directFix || fgRole !== "onPrimary") return directFix
 
   // For onPrimary, try anchoring opaque white/black label and nudging fills
-  const row = compute(plan, mode, zone)
   const white = row.onPrimary[0] >= 50
   let next = setRule(plan, zone, "onPrimary", {
     kind: "fixed",
     value: [white ? 100 : 0, 0, row.onPrimary[2], 1],
   })
-  for (const [, bgRole] of targetRolePairs) {
-    const singlePass = (candidatePlan: Plan) => {
-      const found = auditSingleSurface(
-        candidatePlan,
-        mode,
-        zone,
-        direct,
-        resolve
-      ).pairs.find((p) => p.fgRole === "onPrimary" && p.bgRole === bgRole)
-      return found?.status === "pass"
-    }
-    if (singlePass(next)) continue
-    const adjusted = adjustGeneratedRole(next, mode, zone, bgRole, singlePass)
+  for (const spec of requiredSpecs) {
+    const [, bgRole] = spec
+    const nextRow = compute(next, mode, zone)
+    if (checkGeneratedRolePairsFast(nextRow, zoneState, [spec])) continue
+    const adjusted = adjustGeneratedRole(
+      next,
+      mode,
+      zone,
+      bgRole,
+      zoneState,
+      [spec],
+      nextRow
+    )
     if (!adjusted) return undefined
     next = adjusted
   }
-  return allForRolePass(next) ? next : undefined
+  return checkGeneratedRolePairsFast(
+    compute(next, mode, zone),
+    zoneState,
+    requiredSpecs
+  )
+    ? next
+    : undefined
 }
 
 function diffGeneratedChanges(
   before: Plan,
   after: Plan,
   mode: Mode
-): ContrastColorChange[] {
+): GeneratedContrastColorChange[] {
   const prior = matrix(before, mode)
   const next = matrix(after, mode)
-  const changes: ContrastColorChange[] = []
+  const changes: GeneratedContrastColorChange[] = []
   for (const zone of zones) {
     for (const role of roles) {
       const from = prior[zone][role]
       const to = next[zone][role]
       if (cssVal(from) === cssVal(to)) continue
       changes.push({
+        kind: "generated",
         id: `generated:${zone}/${role}`,
         label: `${surfaces[zone]} · ${labels[role]}`,
         zone,
@@ -1300,7 +1859,7 @@ export function solveGeneratedPairFix(
 ): GeneratedFixPreview {
   const beforeAudit = auditGeneratedMode(plan, mode, edits, resolvedModeTokens)
   const targetPair = beforeAudit.allPairs.find((p) => p.id === pairId)
-  if (!targetPair || !targetPair.zone || !targetPair.fgRole) {
+  if (!targetPair) {
     return {
       ok: false,
       reason: "Selected contrast pair could not be found.",
@@ -1334,13 +1893,21 @@ export function solveGeneratedPairFix(
     }
   }
 
+  const direct = directTokens(edits)
+  const resolve = createGeneratedResolver(
+    plan,
+    mode,
+    direct,
+    resolvedModeTokens
+  )
   const nextPlan = solveGeneratedRoleInPlan(
     plan,
     mode,
-    edits,
+    direct,
+    resolve,
     targetPair.zone,
     targetPair.fgRole,
-    resolvedModeTokens
+    beforeAudit.surfaces[targetPair.zone]
   )
   if (!nextPlan) {
     const reason =
@@ -1391,16 +1958,24 @@ export function solveGeneratedFixAll(
     }
   }
 
+  const direct = directTokens(edits)
+  const needsCompile = directHasVarRef(direct)
+  let resolve = createGeneratedResolver(
+    plan,
+    mode,
+    direct,
+    resolvedModeTokens,
+    needsCompile
+  )
+
   let working = plan
   const seenRoles = new Set<string>()
   const unsolved: ContrastUnsolvedItem[] = []
+  const latestSurface = new Map<Surface, SurfaceContrastSummary>(
+    targetZones.map((z) => [z, beforeAudit.surfaces[z]])
+  )
 
   for (const pair of failing) {
-    if (!pair.zone || !pair.fgRole) continue
-    const roleKey = `${pair.zone}/${pair.fgRole}`
-    if (seenRoles.has(roleKey)) continue
-    seenRoles.add(roleKey)
-
     if (pair.pinned) {
       unsolved.push({
         pairId: pair.id,
@@ -1410,22 +1985,42 @@ export function solveGeneratedFixAll(
       continue
     }
 
-    const current = auditGeneratedMode(working, mode, edits, resolvedModeTokens)
-    const stillFailing = current.surfaces[pair.zone].pairs.some(
-      (p) => p.fgRole === pair.fgRole && p.status === "fail"
+    const roleKey = `${pair.zone}/${pair.fgRole}`
+    if (seenRoles.has(roleKey)) continue
+    seenRoles.add(roleKey)
+
+    const currentSurface =
+      latestSurface.get(pair.zone) ??
+      auditSingleSurface(working, mode, pair.zone, direct, resolve)
+    const stillFailing = currentSurface.pairs.some(
+      (p) => p.fgRole === pair.fgRole && !p.pinned && p.status === "fail"
     )
     if (!stillFailing) continue
 
     const solved = solveGeneratedRoleInPlan(
       working,
       mode,
-      edits,
+      direct,
+      resolve,
       pair.zone,
       pair.fgRole,
-      resolvedModeTokens
+      currentSurface
     )
     if (solved) {
       working = solved
+      if (needsCompile) {
+        resolve = createGeneratedResolver(
+          working,
+          mode,
+          direct,
+          resolvedModeTokens,
+          true
+        )
+      }
+      latestSurface.set(
+        pair.zone,
+        auditSingleSurface(working, mode, pair.zone, direct, resolve)
+      )
     } else {
       unsolved.push({
         pairId: pair.id,

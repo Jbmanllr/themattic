@@ -20,6 +20,18 @@ export const EXPORT_COLOR_FORMAT_LABELS: Record<ExportColorFormat, string> = {
   rgb: "RGB",
 }
 
+export const EXPORT_COLOR_FORMAT_ITEMS: string[] = EXPORT_COLOR_FORMATS.map(
+  (fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt]
+)
+
+export function parseExportColorFormatLabel(
+  label: string
+): ExportColorFormat | undefined {
+  return EXPORT_COLOR_FORMATS.find(
+    (fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt] === label
+  )
+}
+
 const toRgb = converter("rgb")
 const toOklch = converter("oklch")
 const mapToSrgb = toGamut("rgb", "oklch")

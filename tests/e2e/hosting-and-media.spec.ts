@@ -49,6 +49,25 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
     )
     expect(previewRes.headers()["x-robots-tag"]).toBe("noindex")
 
+    // Zero --studio-* tokens may leak into /preview.html or /consumer.html CSS bundles
+    const previewHtml = await previewRes.text()
+    const previewCssHrefs = Array.from(
+      previewHtml.matchAll(
+        /<link[^>]+rel="stylesheet"[^>]+href="([^"]+\.css)"/gi
+      ),
+      (m) => m[1]!
+    )
+    expect(previewCssHrefs.length).toBeGreaterThan(0)
+    for (const href of previewCssHrefs) {
+      const cssRes = await request.get(href, { maxRedirects: 0 })
+      expect(cssRes.status(), href).toBe(200)
+      const cssText = await cssRes.text()
+      expect(
+        cssText,
+        `Preview stylesheet ${href} must not reference --studio-* tokens`
+      ).not.toMatch(/--studio-[a-z0-9-]+/i)
+    }
+
     const consumerRes = await request.get("/consumer.html?light", {
       maxRedirects: 0,
     })
@@ -58,6 +77,17 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
       "frame-ancestors 'none'"
     )
     expect(consumerRes.headers()["x-robots-tag"]).toBe("noindex")
+    const consumerHtml = await consumerRes.text()
+    for (const [, href] of consumerHtml.matchAll(
+      /<link[^>]+rel="stylesheet"[^>]+href="([^"]+\.css)"/gi
+    )) {
+      const cssRes = await request.get(href!, { maxRedirects: 0 })
+      expect(cssRes.status(), href!).toBe(200)
+      expect(
+        await cssRes.text(),
+        `Consumer stylesheet ${href} must not reference --studio-* tokens`
+      ).not.toMatch(/--studio-[a-z0-9-]+/i)
+    }
 
     // 3. Hosted plain-text attribution notices and dependencies
     for (const noticePath of [

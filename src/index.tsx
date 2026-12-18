@@ -39,6 +39,7 @@ import {
   auditGeneratedMode,
   auditTokensMode,
   backdropRules,
+  countDraftEdits,
   parseStoredDraft,
   profilesSchema,
   resolveTheme,
@@ -423,6 +424,7 @@ function Studio() {
   const toggleInspectorRef = useRef<HTMLButtonElement>(null)
   const storageWarnedRef = useRef(initial.storageUnavailable)
   const pendingRecoveryRef = useRef<string | null>(initial.pendingRecoveryRaw)
+  const hasMutatedRef = useRef(!initial.pauseAutosave)
 
   const [themeCatalog, setThemeCatalog] = useState<Record<string, Theme>>(
     () => ({
@@ -436,9 +438,14 @@ function Studio() {
   useEffect(() => {
     if (!custom && !Object.hasOwn(themeCatalog, name)) {
       let active = true
-      void loadThemeCatalog().then((all) => {
-        if (active) setThemeCatalog(all)
-      })
+      void loadThemeCatalog()
+        .then((all) => {
+          if (active) setThemeCatalog(all)
+        })
+        .catch(() => {
+          if (active)
+            warn("Failed to load theme catalog. Try selecting the theme again.")
+        })
       return () => {
         active = false
       }
@@ -448,9 +455,16 @@ function Studio() {
   useEffect(() => {
     if (draft.palette && !Object.hasOwn(paletteCatalog, draft.palette)) {
       let active = true
-      void loadPaletteCatalog().then((all) => {
-        if (active) setPaletteCatalog(all)
-      })
+      void loadPaletteCatalog()
+        .then((all) => {
+          if (active) setPaletteCatalog(all)
+        })
+        .catch(() => {
+          if (active)
+            warn(
+              "Failed to load palette catalog. Try selecting the palette again."
+            )
+        })
       return () => {
         active = false
       }
@@ -622,11 +636,7 @@ function Studio() {
     recipe && (recipe.enabled !== contextual || recipe.light || recipe.dark)
   )
 
-  const count =
-    Object.keys(edits.light).length +
-    Object.keys(edits.dark).length +
-    Number(!!colors) +
-    Number(activeRecipeEdited)
+  const count = countDraftEdits(draft)
 
   const targetMode = useCallback(
     (k: string) =>
@@ -1022,7 +1032,10 @@ function Studio() {
   }, [host, loadTick])
 
   useEffect(() => {
-    if (initial.pauseAutosave && draft === initial.draft) return
+    if (draft !== initial.draft) {
+      hasMutatedRef.current = true
+    }
+    if (!hasMutatedRef.current) return
     if (pendingRecoveryRef.current !== null) {
       writeRecoveryOnce(pendingRecoveryRef.current)
       pendingRecoveryRef.current = null
@@ -1158,22 +1171,18 @@ function Studio() {
         e.source !== frame.current?.contentWindow
       )
         return
-      const data = e.data as {
-        studioRoute?: unknown
-        studioSyncUrl?: unknown
-        shopPage?: unknown
-        size?: unknown
-      } | null
-      if (!data || typeof data !== "object") return
-      if (typeof data.studioRoute === "string") {
+      const data: unknown = e.data
+      if (typeof data !== "object" || data === null) return
+      if ("studioRoute" in data && typeof data.studioRoute === "string") {
         followEmbeddedRoute(data.studioRoute)
         return
       }
-      if (typeof data.studioSyncUrl === "string") {
+      if ("studioSyncUrl" in data && typeof data.studioSyncUrl === "string") {
         syncEmbeddedUrl(data.studioSyncUrl)
         return
       }
       if (
+        "shopPage" in data &&
         typeof data.shopPage === "string" &&
         ["Product", "Catalog", "FAQ"].includes(data.shopPage)
       ) {
@@ -1181,10 +1190,11 @@ function Studio() {
         return
       }
       if (
-        data.size === "xs" ||
-        data.size === "sm" ||
-        data.size === "default" ||
-        data.size === "lg"
+        "size" in data &&
+        (data.size === "xs" ||
+          data.size === "sm" ||
+          data.size === "default" ||
+          data.size === "lg")
       ) {
         setButtonSize(data.size)
         setInspectorTab("components")
@@ -1207,7 +1217,11 @@ function Studio() {
     if (browsing) navigate(syncedRouteRef.current)
     if (next === name) return
     if (next !== "Imported" && !Object.hasOwn(themeCatalog, next)) {
-      void loadThemeCatalog().then((all) => setThemeCatalog(all))
+      void loadThemeCatalog()
+        .then((all) => setThemeCatalog(all))
+        .catch(() =>
+          warn("Failed to load theme catalog. Try selecting the theme again.")
+        )
     }
     compare(false)
     historyByTheme.current.set(name, draft)
@@ -1484,34 +1498,52 @@ function Studio() {
         onToggleInspect={setInspecting}
         canInspect={!browsing}
         notice={
-          (statusNotice || error) && (
-            <>
+          <>
+            <div
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className="studio-live-region"
+            >
               {statusNotice && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  role="status"
-                  aria-live="polite"
-                  className="studio-notice studio-notice-status"
-                  onClick={() => setStatusNotice("")}
-                >
-                  {statusNotice} ×
-                </Button>
+                <div className="studio-notice studio-notice-status">
+                  <span className="studio-notice-text">{statusNotice}</span>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    type="button"
+                    className="studio-notice-dismiss"
+                    aria-label="Dismiss status notice"
+                    onClick={() => setStatusNotice("")}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
               )}
+            </div>
+            <div
+              role="alert"
+              aria-live="assertive"
+              aria-atomic="true"
+              className="studio-live-region"
+            >
               {error && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  role="alert"
-                  aria-live="assertive"
-                  className="studio-notice"
-                  onClick={() => warn("")}
-                >
-                  {error} ×
-                </Button>
+                <div className="studio-notice studio-notice-alert">
+                  <span className="studio-notice-text">{error}</span>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    type="button"
+                    className="studio-notice-dismiss"
+                    aria-label="Dismiss error notice"
+                    onClick={() => warn("")}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
               )}
-            </>
-          )
+            </div>
+          </>
         }
         collection={
           browsing && (
@@ -1667,9 +1699,13 @@ function Studio() {
                 paletteNames={paletteNames}
                 onPaletteChange={(palette) => {
                   if (palette && !Object.hasOwn(paletteCatalog, palette)) {
-                    void loadPaletteCatalog().then((all) =>
-                      setPaletteCatalog(all)
-                    )
+                    void loadPaletteCatalog()
+                      .then((all) => setPaletteCatalog(all))
+                      .catch(() =>
+                        warn(
+                          "Failed to load palette catalog. Try selecting the palette again."
+                        )
+                      )
                   }
                   setDraft({ ...draft, palette })
                 }}
@@ -1782,13 +1818,25 @@ function Studio() {
                 !incoming.custom &&
                 !Object.hasOwn(themeCatalog, incoming.name)
               ) {
-                void loadThemeCatalog().then((all) => setThemeCatalog(all))
+                void loadThemeCatalog()
+                  .then((all) => setThemeCatalog(all))
+                  .catch(() =>
+                    warn(
+                      "Failed to load theme catalog. Try re-importing or switching themes."
+                    )
+                  )
               }
               if (
                 incoming.palette &&
                 !Object.hasOwn(paletteCatalog, incoming.palette)
               ) {
-                void loadPaletteCatalog().then((all) => setPaletteCatalog(all))
+                void loadPaletteCatalog()
+                  .then((all) => setPaletteCatalog(all))
+                  .catch(() =>
+                    warn(
+                      "Failed to load palette catalog. Try selecting the palette again."
+                    )
+                  )
               }
               historyByTheme.current.set(name, draft)
               if (name === "Imported") setHasImportedHistory(true)
