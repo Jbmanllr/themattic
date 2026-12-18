@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <style>
+    .t { fill: #60a5fa; }
+    .m { fill: #3b82f6; }
+    .b { fill: #1d4ed8; }
+    @media (prefers-color-scheme: dark) {
+      .t { fill: #93c5fd; }
+      .m { fill: #60a5fa; }
+      .b { fill: #3b82f6; }
+    }
+  </style>
+  <g transform="translate(3 3)">
+    <path class="t" d="M2 5 13 1l11 4-11 5Z" />
+    <path class="m" d="m2 9 11 5 11-5v5l-11 5-11-5Z" />
+    <path class="b" d="m2 17 11 5 11-5v4l-11 5-11-5Z" />
+  </g>
+</svg>

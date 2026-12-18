@@ -16,7 +16,7 @@ export function CardsCalendar() {
     to: addDays(start, 8),
   })
   return (
-    <Card className="items-center justify-center border shadow-xs ring-0 [--card-spacing:0px]">
+    <Card className="items-center justify-center border shadow-xs ring-0 [--card-inline:0px] [--card-spacing:0px]">
       <CardContent>
         <Calendar
           labels={dateLabels}

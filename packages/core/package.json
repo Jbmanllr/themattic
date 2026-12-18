@@ -1,0 +1,68 @@
+{
+  "name": "@themattic/core",
+  "version": "0.1.0",
+  "description": "Standalone CSS token layer, theme presets, and component-sync CLI for shadcn/ui Base Nova.",
+  "license": "MIT",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jbmanllr/themattic.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/Jbmanllr/themattic/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/Jbmanllr/themattic/issues"
+  },
+  "keywords": [
+    "themattic",
+    "shadcn",
+    "base-ui",
+    "tailwindcss",
+    "design-tokens",
+    "themes"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20.18.0"
+  },
+  "bin": {
+    "themattic": "dist/cli.mjs"
+  },
+  "style": "./core.css",
+  "exports": {
+    ".": {
+      "style": "./core.css",
+      "default": "./core.css"
+    },
+    "./core.css": "./core.css",
+    "./themes/*.css": "./themes/*.css",
+    "./rules.json": "./rules.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/cli.mjs",
+    "core.css",
+    "rules.json",
+    "themes",
+    "NOTICE",
+    "notices"
+  ],
+  "scripts": {
+    "build:cli": "node gen/build-cli.mjs",
+    "gen:core": "node gen/prepare.mjs",
+    "gen:themes": "node gen/themes.mjs",
+    "build": "pnpm run build:cli && pnpm run gen:core && pnpm run gen:themes",
+    "prepack": "pnpm run build:cli",
+    "stock:update": "node gen/stock-update.mjs",
+    "test": "pnpm run build:cli && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@babel/parser": "7.29.0",
+    "@themattic/theme": "workspace:*",
+    "esbuild": "^0.28.2",
+    "shadcn": "4.23.1"
+  }
+}

@@ -1,0 +1,8 @@
+Themattic Core (@themattic/core)
+
+Component class-list transform rules and stylesheet hooks target shadcn/ui
+Base Nova components from shadcn/ui (https://github.com/shadcn-ui/ui),
+licensed under the MIT License. See notices/shadcn-ui-MIT.txt.
+
+The bundled CLI (dist/cli.mjs) embeds @babel/parser (https://babeljs.io),
+licensed under the MIT License. See notices/babel-parser-MIT.txt.

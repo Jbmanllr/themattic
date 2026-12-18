@@ -1,0 +1,286 @@
+import { escapeLiteralContent, sites } from "./sites.mjs"
+
+export function splitTokens(value) {
+  const trimmed = value.trim()
+  return trimmed ? trimmed.split(/\s+/) : []
+}
+
+const LOGICAL_PREFIX_MAP = [
+  ["pl-", "ps-"],
+  ["pr-", "pe-"],
+  ["ml-", "ms-"],
+  ["-ml-", "-ms-"],
+  ["mr-", "me-"],
+  ["-mr-", "-me-"],
+  ["rounded-l-", "rounded-s-"],
+  ["rounded-r-", "rounded-e-"],
+  ["border-l-", "border-s-"],
+  ["border-r-", "border-e-"],
+]
+
+function splitVariantPrefix(token) {
+  let bracketDepth = 0
+  let parenDepth = 0
+  let lastColon = -1
+  for (let i = 0; i < token.length; i++) {
+    const ch = token[i]
+    if (ch === "[") bracketDepth++
+    else if (ch === "]" && bracketDepth > 0) bracketDepth--
+    else if (ch === "(") parenDepth++
+    else if (ch === ")" && parenDepth > 0) parenDepth--
+    else if (ch === ":" && bracketDepth === 0 && parenDepth === 0) lastColon = i
+  }
+  if (lastColon === -1) return { prefix: "", utility: token }
+  return {
+    prefix: token.slice(0, lastColon + 1),
+    utility: token.slice(lastColon + 1),
+  }
+}
+
+export function toLogicalToken(token) {
+  const { prefix, utility } = splitVariantPrefix(token)
+  for (const [physical, logical] of LOGICAL_PREFIX_MAP) {
+    if (utility.startsWith(physical)) {
+      return prefix + logical + utility.slice(physical.length)
+    }
+  }
+  return token
+}
+
+export function parseSemver(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version ?? ""))
+  if (!match) return null
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+  }
+}
+
+export function compareSemver(a, b) {
+  const pa = parseSemver(a)
+  const pb = parseSemver(b)
+  if (!pa || !pb) throw new Error(`Invalid semver comparison: ${a} vs ${b}`)
+  return pa.major - pb.major || pa.minor - pb.minor || pa.patch - pb.patch
+}
+
+export function resolveVariant(rule, alternative = null) {
+  if (!alternative) {
+    return {
+      match: rule.match ?? [],
+      remove: rule.remove ?? [],
+      replace: rule.replace ?? {},
+      add: rule.add ?? [],
+    }
+  }
+  return {
+    match: alternative.match ?? rule.match ?? [],
+    remove: alternative.remove ?? rule.remove ?? [],
+    replace: alternative.replace ?? rule.replace ?? {},
+    add: alternative.add ?? rule.add ?? [],
+  }
+}
+
+function hasTokenOrLogical(tokenSet, required) {
+  if (tokenSet.has(required)) return true
+  const logical = toLogicalToken(required)
+  return logical !== required && tokenSet.has(logical)
+}
+
+export function evaluateVariant(tokens, variant) {
+  const tokenSet = new Set(tokens)
+  const required = [
+    ...(variant.match ?? []),
+    ...(variant.remove ?? []),
+    ...Object.keys(variant.replace ?? {}),
+  ]
+  const missing = []
+  const seen = new Set()
+  for (const req of required) {
+    if (seen.has(req)) continue
+    seen.add(req)
+    if (!hasTokenOrLogical(tokenSet, req)) missing.push(req)
+  }
+  return { ok: missing.length === 0, missing }
+}
+
+export function applyVariant(tokens, variant) {
+  const tokenSet = new Set(tokens)
+  const removeExact = new Set(variant.remove ?? [])
+  const removeLogical = new Set()
+  for (const rem of variant.remove ?? []) {
+    if (!tokenSet.has(rem)) {
+      const logical = toLogicalToken(rem)
+      if (logical !== rem) removeLogical.add(logical)
+    }
+  }
+
+  const replaceEntries = Object.entries(variant.replace ?? {})
+  const replaceExact = new Map(replaceEntries)
+  const replaceLogical = new Map()
+  for (const [origKey, replacementList] of replaceEntries) {
+    if (!tokenSet.has(origKey)) {
+      const logical = toLogicalToken(origKey)
+      if (logical !== origKey) {
+        replaceLogical.set(
+          logical,
+          replacementList.map((item) => toLogicalToken(item))
+        )
+      }
+    }
+  }
+
+  const out = []
+  const outSet = new Set()
+  const pushUnique = (tok) => {
+    if (!outSet.has(tok)) {
+      out.push(tok)
+      outSet.add(tok)
+    }
+  }
+
+  for (const tok of tokens) {
+    if (removeExact.has(tok) || removeLogical.has(tok)) continue
+    if (replaceExact.has(tok)) {
+      for (const nextTok of replaceExact.get(tok)) pushUnique(nextTok)
+      continue
+    }
+    if (replaceLogical.has(tok)) {
+      for (const nextTok of replaceLogical.get(tok)) pushUnique(nextTok)
+      continue
+    }
+    pushUnique(tok)
+  }
+
+  for (const addedTok of variant.add ?? []) pushUnique(addedTok)
+  return out.join(" ")
+}
+
+function formatMismatchDiff(filename, ruleKey, primary, candidates) {
+  const scored = candidates.map((loc) => {
+    const tokens = splitTokens(loc.value)
+    const { missing } = evaluateVariant(tokens, primary)
+    return { loc, tokens, missing }
+  })
+  scored.sort((a, b) => a.missing.length - b.missing.length)
+  const best = scored[0]
+  const requiredSet = new Set()
+  for (const req of [
+    ...(primary.match ?? []),
+    ...(primary.remove ?? []),
+    ...Object.keys(primary.replace ?? {}),
+  ]) {
+    requiredSet.add(req)
+    requiredSet.add(toLogicalToken(req))
+  }
+  const missingPreview = best.missing.join(", ")
+  const unexpected = best.tokens.filter((tok) => !requiredSet.has(tok))
+  const foundSuffix =
+    unexpected.length > 0
+      ? `\n  found tokens: ${unexpected.slice(0, 8).join(" ")}${unexpected.length > 8 ? " ..." : ""}`
+      : ""
+  return `${filename} (${ruleKey}): missing required token(s): ${missingPreview}${foundSuffix}`
+}
+
+export function applyFileRules(filename, src, fileRules) {
+  if (!fileRules || fileRules.length === 0) {
+    return { text: src, changed: 0, errors: [], warnings: [] }
+  }
+
+  const locations = sites(filename, src)
+  const usedStarts = new Set()
+  const edits = []
+  const errors = []
+  const warnings = []
+
+  for (const rule of fileRules) {
+    const candidates = locations.filter((loc) => loc.key === rule.key)
+    if (candidates.length === 0) {
+      errors.push(`${filename} (${rule.key}): class-list site not found`)
+      continue
+    }
+
+    const primary = resolveVariant(rule)
+    const primaryHits = candidates.filter(
+      (loc) => evaluateVariant(splitTokens(loc.value), primary).ok
+    )
+
+    let selected = null
+    if (primaryHits.length === 1) {
+      selected = { loc: primaryHits[0], variant: primary, alternative: null }
+    } else if (primaryHits.length > 1) {
+      errors.push(
+        `${filename} (${rule.key}): ambiguous site (${primaryHits.length} class lists matched primary rule)`
+      )
+      continue
+    } else if (rule.alternatives && rule.alternatives.length > 0) {
+      const ordered = rule.alternatives
+        .map((alt, index) => ({ alt, index }))
+        .sort(
+          (a, b) =>
+            compareSemver(b.alt.deprecatedIn, a.alt.deprecatedIn) ||
+            a.index - b.index
+        )
+      let failedAmbiguous = false
+      for (const { alt } of ordered) {
+        const variant = resolveVariant(rule, alt)
+        const hits = candidates.filter(
+          (loc) => evaluateVariant(splitTokens(loc.value), variant).ok
+        )
+        if (hits.length === 1) {
+          selected = { loc: hits[0], variant, alternative: alt }
+          break
+        }
+        if (hits.length > 1) {
+          errors.push(
+            `${filename} (${rule.key}): ambiguous site (${hits.length} class lists matched deprecated alternative ${alt.deprecatedIn})`
+          )
+          failedAmbiguous = true
+          break
+        }
+      }
+      if (failedAmbiguous) continue
+    }
+
+    if (!selected) {
+      errors.push(formatMismatchDiff(filename, rule.key, primary, candidates))
+      continue
+    }
+
+    if (usedStarts.has(selected.loc.start)) {
+      errors.push(
+        `${filename} (${rule.key}): ambiguous site (multiple rules targeted the same class literal)`
+      )
+      continue
+    }
+
+    usedStarts.add(selected.loc.start)
+    const after = applyVariant(
+      splitTokens(selected.loc.value),
+      selected.variant
+    )
+    edits.push({ ...selected.loc, after })
+
+    if (selected.alternative) {
+      warnings.push({
+        file: filename,
+        key: rule.key,
+        deprecatedIn: selected.alternative.deprecatedIn,
+        removeIn: selected.alternative.removeIn,
+        note: selected.alternative.note,
+      })
+    }
+  }
+
+  if (errors.length > 0) {
+    return { text: src, changed: 0, errors, warnings }
+  }
+
+  let text = src
+  for (const edit of edits.sort((a, b) => b.start - a.start)) {
+    const escaped = escapeLiteralContent(edit.after, edit.quote)
+    text = text.slice(0, edit.start) + escaped + text.slice(edit.end)
+  }
+
+  return { text, changed: edits.length, errors: [], warnings }
+}

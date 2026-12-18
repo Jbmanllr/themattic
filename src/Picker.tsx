@@ -1,75 +1,72 @@
-import { Button } from "@base-ui/react/button"
-import { useLayoutEffect, useRef } from "react"
+import type { ReactNode } from "react"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
-export const variants = ["Studio", "Inspector", "Focus"] as const
+export function choices(values: string[]) {
+  return values.map((value) => ({ value, label: value }))
+}
+
+type Choice = { value: string; label: string; icon?: ReactNode }
 
 export function Picker({
-  active,
-  select,
+  id,
+  label,
+  value,
+  items,
+  onChange,
+  className,
+  children,
+  placeholder,
+  title,
 }: {
-  active: number
-  select: (next: number) => void
+  id?: string
+  label: string
+  value: string | null
+  items: Choice[]
+  onChange: (value: string) => void
+  className?: string
+  children?: ReactNode
+  placeholder?: string
+  title?: string
 }) {
-  const picker = useRef<HTMLElement>(null)
-  const highlight = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const nav = picker.current!
-    const bar = highlight.current!
-    function moveHighlight() {
-      const current = nav.querySelector<HTMLElement>("[data-active]")!
-      bar.style.width = current.offsetWidth + "px"
-      bar.style.transform = "translateX(" + current.offsetLeft + "px)"
-    }
-    moveHighlight()
-    const frame = requestAnimationFrame(() =>
-      requestAnimationFrame(() => nav.setAttribute("data-ready", ""))
-    )
-    function keydown(event: KeyboardEvent) {
-      const unmodified =
-        !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
-      if (!unmodified || event.defaultPrevented) return
-      if (
-        event.target instanceof HTMLElement &&
-        (event.target.isContentEditable ||
-          event.target.closest(
-            "input,textarea,select,[role=slider],[role=combobox],[role=menu]"
-          ))
-      )
-        return
-      const number = Number(event.key)
-      const count = variants.length
-      if (number >= 1 && number <= count) select(number - 1)
-      if (event.key === "ArrowRight") select((active + 1) % count)
-      if (event.key === "ArrowLeft") select((active - 1 + count) % count)
-      if (event.key.toLowerCase() === "r") select(active)
-    }
-    document.addEventListener("keydown", keydown)
-    window.addEventListener("resize", moveHighlight)
-    return () => {
-      cancelAnimationFrame(frame)
-      document.removeEventListener("keydown", keydown)
-      window.removeEventListener("resize", moveHighlight)
-    }
-  }, [active, select])
-
   return (
-    <nav ref={picker} className="proto-picker" aria-label="Prototype variants">
-      <span
-        ref={highlight}
-        className="proto-picker-highlight"
-        aria-hidden="true"
-      />
-      {variants.map((name, index) => (
-        <Button
-          key={name}
-          className="proto-picker-item"
-          data-active={index === active ? "" : undefined}
-          aria-current={index === active ? "true" : undefined}
-          onClick={() => select(index)}
-        >
-          {name}
-        </Button>
-      ))}
-    </nav>
+    <Select
+      items={items}
+      value={value}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next)
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        id={id}
+        aria-label={label}
+        title={title}
+        className={className}
+      >
+        {children}
+        <SelectValue className="min-w-0 truncate" placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent
+        align="start"
+        alignItemWithTrigger={false}
+        className="max-h-[min(20rem,var(--available-height))] w-max max-w-[calc(100vw-2rem)] min-w-(--anchor-width)"
+      >
+        <SelectGroup>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value} label={item.label}>
+              {item.icon}
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
   )
 }

@@ -1,0 +1,1449 @@
+@theme static inline {
+  --radius-sm: max(0px, calc(var(--radius) - 4px));
+  --radius-md: max(0px, calc(var(--radius) - 2px));
+  --radius-lg: var(--radius);
+  --radius-xl: min(calc(var(--radius) * 2), calc(var(--radius) + 4px));
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+@theme inline {
+  --font-heading: var(--tm-heading-font, var(--font-sans));
+  --tracking-normal: normal;
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-sidebar-ring: var(--_tm-zone-ring, var(--sidebar-ring));
+  --color-sidebar-border: var(--_tm-zone-border, var(--sidebar-border));
+  --color-sidebar-accent-foreground: var(
+    --tm-zone-sidebar-accent-foreground,
+    var(--_tm-zone-text, var(--sidebar-accent-foreground))
+  );
+  --color-sidebar-accent: var(--_tm-zone-active, var(--sidebar-accent));
+  --color-sidebar-primary-foreground: var(
+    --_tm-zone-on-primary,
+    var(--sidebar-primary-foreground)
+  );
+  --color-sidebar-primary: var(--_tm-zone-primary, var(--sidebar-primary));
+  --color-sidebar-foreground: var(--_tm-zone-text, var(--sidebar-foreground));
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--_tm-zone-ring, var(--ring));
+  --color-input: var(--_tm-zone-field-edge, var(--input));
+  --color-border: var(--_tm-zone-border, var(--border));
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(
+    --tm-zone-accent-foreground,
+    var(--_tm-zone-text, var(--accent-foreground))
+  );
+  --color-accent: var(--_tm-zone-active, var(--accent));
+  --color-muted-foreground: var(--_tm-zone-muted, var(--muted-foreground));
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(
+    --_tm-zone-ink,
+    var(--secondary-foreground)
+  );
+  --color-secondary: var(--_tm-zone-control, var(--secondary));
+  --color-primary-foreground: var(
+    --_tm-zone-on-primary,
+    var(--primary-foreground)
+  );
+  --color-primary: var(--_tm-zone-primary, var(--primary));
+  --color-popover-foreground: var(--_tm-zone-text, var(--popover-foreground));
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--_tm-zone-text, var(--card-foreground));
+  --color-card: var(--card);
+  --color-foreground: var(--_tm-zone-text, var(--foreground));
+  --color-background: var(--background);
+}
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    letter-spacing: var(--tracking-normal, normal);
+  }
+  html {
+    @apply font-sans;
+    font-size: var(--tm-scale, 100%);
+  }
+}
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  button:not(:disabled),
+  [role="tab"],
+  [role="menuitem"] {
+    cursor: pointer;
+  }
+}
+@custom-variant dark (&:is(.dark *));
+@layer base {
+  :root {
+    --_tm-control-unit: calc(
+      var(--tm-spacing-y, var(--spacing)) * var(--tm-control-scale, 1)
+    );
+    --tm-control-height-xs: calc(var(--_tm-control-unit) * 6);
+    --tm-control-height-sm: calc(var(--_tm-control-unit) * 7);
+    --tm-control-base-height: calc(var(--_tm-control-unit) * 8);
+    --tm-control-height-lg: calc(var(--_tm-control-unit) * 9);
+    --tm-control-radius: var(--radius);
+    --tm-field-padding: calc(
+      var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2.5
+    );
+    --tm-action-padding: calc(
+      var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2.5
+    );
+    --tm-focus-width: 3px;
+    --tm-focus-opacity: 50%;
+  }
+}
+@layer components {
+  .tm-action {
+    --_tm-type: var(--tm-button-size, var(--tm-action-size, var(--text-sm)));
+    --_tm-leading: var(--tm-button-leading, var(--tm-action-leading, 20px));
+  }
+  .tm-toggle {
+    --_tm-type: var(--tm-toggle-size, var(--tm-action-size, var(--text-sm)));
+  }
+  .tm-field {
+    --_tm-fill: var(--_tm-frost-field, var(--_tm-field-base));
+    --_tm-disabled-fill: var(
+      --tm-field-disabled-fill,
+      color-mix(in oklab, var(--input) 50%, transparent)
+    );
+    --_tm-field-focus: var(
+      --tm-field-focus-edge,
+      var(--_tm-zone-field-edge, var(--ring))
+    );
+    --_tm-field-invalid: var(--tm-field-invalid-border, var(--destructive));
+    --_tm-border: var(
+      --tm-field-border,
+      var(--_tm-zone-field-edge, var(--input))
+    );
+    --_tm-edges: var(--_tm-border) var(--_tm-border)
+      var(--tm-field-bottom-border, var(--_tm-border)) var(--_tm-border);
+    --_tm-field-base: var(--tm-field-fill, var(--_tm-zone-field, transparent));
+    --_tm-field-radius: var(--tm-input-radius, var(--tm-control-radius));
+    --_tm-type: var(--tm-input-size, var(--tm-field-size, var(--text-sm)));
+    --_tm-leading: var(--tm-field-leading, 20px);
+  }
+  :where(.dark) .tm-field {
+    --_tm-disabled-fill: var(
+      --tm-field-disabled-fill,
+      color-mix(in oklab, var(--input) 80%, transparent)
+    );
+    --_tm-field-invalid: var(
+      --tm-field-invalid-border,
+      color-mix(in oklab, var(--destructive) 50%, transparent)
+    );
+    --_tm-field-base: var(
+      --tm-field-fill,
+      var(--_tm-zone-field, color-mix(in oklab, var(--input) 30%, transparent))
+    );
+  }
+  textarea.tm-field {
+    --_tm-field-radius: var(
+      --tm-textarea-radius,
+      var(--tm-input-radius, var(--tm-control-radius))
+    );
+  }
+  .tm-field[data-slot="input-group"] {
+    --_tm-field-radius: var(
+      --tm-group-radius,
+      var(--tm-input-radius, var(--tm-control-radius))
+    );
+  }
+  .tm-select {
+    --_tm-leading: var(--tm-select-leading, var(--tm-field-leading, 20px));
+    --_tm-type: var(--tm-select-size, var(--tm-field-size, var(--text-sm)));
+    --_tm-field-radius: var(
+      --tm-select-radius,
+      var(--tm-select-base-radius, var(--tm-control-radius))
+    );
+    --_tm-select-height: var(
+      --tm-select-height,
+      var(
+        --tm-control-height,
+        var(--tm-select-base-height, var(--tm-control-base-height))
+      )
+    );
+    --_tm-select-start: var(
+      --tm-select-padding,
+      var(--tm-select-base-padding, var(--tm-field-padding))
+    );
+    --_tm-select-end: var(
+      --tm-select-padding-end,
+      var(
+        --tm-select-base-padding-end,
+        calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2)
+      )
+    );
+    /* Leave room inside the specified border box even at high density. */
+    --_tm-select-y: min(
+      var(--_tm-select-inset),
+      max(
+        0px,
+        calc(
+          var(--_tm-select-height) / 2 - max(1px, var(--tm-control-edge, 1px)) -
+            0.5em
+        )
+      )
+    );
+    --_tm-select-inset: var(
+      --tm-select-padding-y,
+      calc(var(--tm-padding-y, var(--tm-spacing-y, var(--spacing))) * 2)
+    );
+    --_tm-select-hover: var(--_tm-select-bg);
+    --_tm-select-bg: var(--_tm-frost-field, var(--_tm-select-base));
+    --_tm-select-base: var(
+      --tm-select-fill,
+      var(--tm-field-fill, var(--_tm-zone-control, var(--_tm-field-base)))
+    );
+    --_tm-select-edge: var(--tm-select-border, var(--_tm-edges));
+    --_tm-select-focus: var(--tm-select-border, var(--_tm-field-focus));
+  }
+  :where(.dark) .tm-select {
+    --_tm-select-hover: var(
+      --tm-select-dark-hover,
+      color-mix(in oklab, var(--input) 50%, transparent)
+    );
+  }
+  .tm-select[data-size="sm"] {
+    --_tm-type: var(
+      --tm-select-size-sm,
+      var(--tm-select-size, var(--tm-field-size, var(--text-sm)))
+    );
+    --_tm-select-height: var(
+      --tm-select-height-sm,
+      var(--tm-control-height-sm)
+    );
+    --_tm-field-radius: var(
+      --tm-select-radius-sm,
+      var(
+        --tm-select-radius,
+        var(
+          --tm-select-base-radius-sm,
+          var(--tm-select-base-radius, var(--tm-control-radius))
+        )
+      )
+    );
+    --_tm-select-start: var(
+      --tm-select-padding-sm,
+      var(
+        --tm-select-padding,
+        var(
+          --tm-select-base-padding-sm,
+          var(--tm-select-base-padding, var(--tm-field-padding))
+        )
+      )
+    );
+    --_tm-select-end: var(
+      --tm-select-padding-end-sm,
+      var(
+        --tm-select-padding-end,
+        var(
+          --tm-select-base-padding-end-sm,
+          var(
+            --tm-select-base-padding-end,
+            calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2)
+          )
+        )
+      )
+    );
+  }
+  select.tm-select {
+    --_tm-select-start: var(
+      --tm-native-select-padding,
+      var(
+        --tm-select-padding,
+        var(--tm-select-base-padding, var(--tm-field-padding))
+      )
+    );
+    --_tm-select-inset: var(
+      --tm-native-select-padding-y,
+      var(--tm-padding-y, var(--tm-spacing-y, var(--spacing)))
+    );
+  }
+  select.tm-select[data-size="sm"] {
+    --_tm-select-start: var(
+      --tm-native-select-padding,
+      var(
+        --tm-select-padding-sm,
+        var(
+          --tm-select-padding,
+          var(
+            --tm-select-base-padding-sm,
+            var(--tm-select-base-padding, var(--tm-field-padding))
+          )
+        )
+      )
+    );
+    --_tm-type: var(
+      --tm-native-select-size-sm,
+      var(--tm-select-size, var(--tm-field-size, var(--text-sm)))
+    );
+    --_tm-select-inset: var(
+      --tm-native-select-padding-y-sm,
+      calc(var(--tm-padding-y, var(--tm-spacing-y, var(--spacing))) * 0.5)
+    );
+  }
+  .tm-focus {
+    --_tm-focus: color-mix(
+      in oklab,
+      var(--_tm-zone-ring, var(--ring)) var(--tm-focus-opacity),
+      transparent
+    );
+  }
+}
+@layer base {
+  :root {
+    --tm-switch-width: 32px;
+    --tm-switch-width-sm: 24px;
+    --tm-switch-height: 18.4px;
+    --tm-switch-height-sm: 14px;
+    --tm-thumb: 16px;
+    --tm-thumb-sm: 12px;
+  }
+}
+@layer components {
+  /* Geometry is constant. The same utility owns the resting and hovered
+     border, so a local border utility can replace either state. */
+  @media (hover: hover) {
+    .tm-action:hover {
+      --_tm-button-secondary-border: var(--tm-button-secondary-hover-border);
+      --_tm-button-outline-border: var(--tm-button-outline-hover-border);
+    }
+    .tm-field:hover {
+      --_tm-hover-edge: var(
+        --tm-field-hover-border,
+        var(--_tm-zone-field-hover)
+      );
+    }
+    .tm-select:hover {
+      --_tm-hover-edge: var(
+        --tm-select-hover-border,
+        var(--tm-field-hover-border, var(--_tm-zone-field-hover))
+      );
+    }
+  }
+  .tm-control-focus {
+    outline-style: none;
+    --_tm-offset: var(--tm-button-focus-offset, 0px);
+    --_tm-outline-color: var(--_tm-focus);
+  }
+  .tm-control-focus.tm-field {
+    --_tm-offset: var(--tm-input-focus-offset, 0px);
+    --_tm-outline-color: var(--tm-field-focus-color, var(--_tm-focus));
+  }
+  .tm-control-focus.tm-select {
+    --_tm-offset: var(--tm-select-focus-offset, 0px);
+  }
+  .tm-control-focus:focus-visible {
+    outline: var(--tm-control-outline-width, 0px) solid var(--_tm-outline-color);
+    outline-offset: var(--_tm-offset);
+  }
+}
+@layer components {
+  /* Group outlines belong to the wrapper. */
+  .tm-control-focus[data-slot="input-group-control"]:focus-visible {
+    outline-width: 0;
+  }
+}
+@layer components {
+  .tm-action,
+  .tm-select {
+    --tw-ease: var(
+      --tm-control-easing,
+      var(--default-transition-timing-function)
+    );
+  }
+  /* Only a persistent selection borrows these colors. Ordinary controls
+     continue to use their nearest surface. Local utilities still win. */
+  .tm-secondary[aria-pressed="true"] {
+    --_tm-pressed-fill: var(--tm-button-secondary-pressed-fill);
+    --_tm-pressed-ink: var(--tm-button-secondary-pressed-foreground);
+    --_tm-pressed-hover: var(--tm-button-secondary-pressed-hover);
+  }
+  .tm-secondary {
+    --_tm-stroke: var(
+      --_tm-button-secondary-border,
+      var(--tm-button-secondary-border, transparent)
+    );
+    --_tm-depth: var(
+      --tm-button-secondary-shadow,
+      var(--tm-control-shadow, 0 0 #0000)
+    );
+  }
+  .tm-outline {
+    --_tm-stroke: var(
+      --_tm-button-outline-border,
+      var(
+        --_tm-segment-border,
+        var(
+          --tm-outline-edge,
+          var(
+            --_tm-zone-outline-edge,
+            var(--_tm-zone-border, var(--_tm-outline-border))
+          )
+        )
+      )
+    );
+    --_tm-depth: var(
+      --tm-button-outline-shadow,
+      var(--tm-control-shadow, var(--tm-action-outline-shadow, 0 0 #0000))
+    );
+  }
+  .tm-select {
+    --_tm-stroke: var(--_tm-hover-edge, var(--_tm-select-edge));
+    --_tm-ring-stroke: var(
+      --_tm-hover-edge,
+      var(--tm-select-border, var(--_tm-border))
+    );
+    --_tm-depth: var(
+      --tm-select-shadow,
+      var(--tm-field-shadow, var(--tm-control-shadow, 0 0 #0000))
+    );
+  }
+  .tm-raised {
+    --_tm-raised-border: var(--_tm-stroke);
+    --_tm-raised-shadow: var(--_tm-press-depth, var(--_tm-depth));
+  }
+  /* cn removes the width, color or shadow utility on a local override. The
+     remaining utility paints directly, without a second contour. */
+  .tm-raised:where(
+      [class~="border-[length:var(--tm-control-edge,1px)]"][class~="border-(color:--_tm-raised-border)"][class~="shadow-(shadow:--_tm-raised-shadow)"]
+    ):not([aria-invalid="true"]) {
+    position: relative;
+    --_tm-raised-border: var(--tm-layer-base-border, var(--_tm-stroke));
+    --_tm-raised-shadow: var(
+      --tm-layer-base-shadow,
+      var(--_tm-press-depth, var(--_tm-depth))
+    );
+    &::after {
+      content: var(--tm-layer-content, none);
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow:
+        0 0 0 var(--tm-control-edge, 1px)
+          var(--_tm-ring-stroke, var(--_tm-stroke)),
+        var(--_tm-press-depth, var(--_tm-depth));
+      transition: box-shadow 0.15s ease;
+    }
+  }
+}
+
+@layer base {
+  :where(
+    h1,
+    h2,
+    h3,
+    h4,
+    [data-slot="card-title"],
+    [data-slot="dialog-title"],
+    [data-slot="alert-dialog-title"],
+    [data-slot="sheet-title"]
+  ) {
+    font-family: var(--tm-heading-font, inherit);
+    font-weight: var(--tm-heading-weight, inherit);
+    letter-spacing: var(--tm-heading-tracking, inherit);
+    text-transform: var(--tm-heading-case, inherit);
+  }
+  :where(h1) {
+    font-size: var(--tm-heading-size, inherit);
+  }
+}
+@layer components {
+  :where(.tm-action, .tm-toggle, [data-slot="tabs-trigger"]) {
+    font-family: var(--tm-action-font, inherit);
+  }
+  :is(
+    .tm-action,
+    .tm-select,
+    .tm-field,
+    .tm-toggle,
+    [data-slot="switch"],
+    [data-slot="switch-thumb"],
+    [data-slot="tabs-trigger"],
+    [data-slot="input-otp-slot"],
+    [data-slot="checkbox"]
+  ) {
+    --tw-duration: var(--tm-duration, var(--default-transition-duration));
+    --tw-ease: var(
+      --tm-control-easing,
+      var(--default-transition-timing-function)
+    );
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(
+      .tm-action,
+      .tm-select,
+      .tm-field,
+      .tm-toggle,
+      [data-slot="switch"],
+      [data-slot="switch-thumb"],
+      [data-slot="tabs-trigger"],
+      [data-slot="input-otp-slot"],
+      [data-slot="checkbox"]
+    ) {
+      --tw-duration: 0ms;
+    }
+  }
+}
+@layer components {
+  .tm-toggle {
+    --_tm-leading: var(
+      --tm-toggle-leading,
+      var(--tm-toggle-base-leading, var(--tm-action-leading, 20px))
+    );
+  }
+  .tm-toggle-group:where(:not([data-spacing="0"][data-variant="outline"])) {
+    --_tm-group-radius: var(--tm-toggle-group-rest-radius);
+  }
+  .tm-ghost {
+    --_tm-ghost-hover: var(--muted);
+  }
+  :where(.dark) .tm-ghost {
+    --_tm-ghost-hover: color-mix(in oklab, var(--muted) 50%, transparent);
+  }
+  .tm-destructive {
+    --_tm-destructive-fill: color-mix(
+      in oklab,
+      var(--destructive) 10%,
+      transparent
+    );
+    --_tm-destructive-hover: color-mix(
+      in oklab,
+      var(--destructive) 20%,
+      transparent
+    );
+  }
+  :where(.dark) .tm-destructive {
+    --_tm-destructive-fill: color-mix(
+      in oklab,
+      var(--destructive) 20%,
+      transparent
+    );
+    --_tm-destructive-hover: color-mix(
+      in oklab,
+      var(--destructive) 30%,
+      transparent
+    );
+  }
+  .tm-switch[data-size="sm"] {
+    --_tm-switch-inner-edge: var(
+      --tm-switch-edge-sm,
+      var(--tm-switch-edge, 1px)
+    );
+  }
+  .tm-switch {
+    --_tm-switch-inner-edge: var(--tm-switch-edge, 1px);
+    --_tm-switch-off: color-mix(
+      in oklab,
+      var(--_tm-zone-field-edge, var(--input)) var(--tm-switch-off-opacity),
+      transparent
+    );
+  }
+  /* Mode changes values on the element. cn can still remove a single hover:bg utility. */
+  .tm-outline {
+    --_tm-outline-border: var(--border);
+    --_tm-outline-fill: var(--background);
+    --_tm-outline-hover: var(--muted);
+  }
+  :where(.dark) .tm-outline {
+    --_tm-outline-border: var(--input);
+    --_tm-outline-fill: color-mix(in oklab, var(--input) 30%, transparent);
+    --_tm-outline-hover: color-mix(in oklab, var(--input) 50%, transparent);
+  }
+  .tm-outline {
+    --_tm-outline-tint: color-mix(
+      in oklab,
+      var(--input) var(--tm-outline-tint),
+      transparent
+    );
+    --_tm-outline-active: color-mix(
+      in oklab,
+      var(--input) var(--tm-outline-active),
+      transparent
+    );
+  }
+}
+@layer base {
+  :root {
+    --tm-slider-thumb-width: calc(var(--spacing) * 3);
+    --tm-slider-thumb-height: calc(var(--spacing) * 3);
+  }
+}
+/* Vertical tab metrics belong to the closest list. A nested horizontal list
+   resets these private variables instead of inheriting its outer layout. */
+@layer components {
+  [data-slot="tabs-list"] {
+    --_tm-tabs-corner: initial;
+    --_tm-tabs-inset: initial;
+    --_tm-tab-corner: initial;
+    --_tm-tab-x: initial;
+    --_tm-tab-y: initial;
+    --_tm-seg-tab-shadow: initial;
+  }
+  [data-slot="tabs-list"][data-orientation="vertical"] {
+    --_tm-tabs-corner: var(
+      --tm-tabs-vertical-radius,
+      var(--tm-tab-vertical-radius)
+    );
+    --_tm-tabs-inset: var(--tm-tabs-vertical-padding);
+    --_tm-tab-corner: var(--tm-tab-vertical-radius);
+    --_tm-tab-x: var(--tm-tab-vertical-padding);
+    --_tm-tab-y: var(--tm-tab-vertical-inset);
+  }
+}
+@layer components {
+  :where(.tm-card) { background-image: var(--tm-card-image, var(--tm-surface-image, var(--tm-material-image, none))); --_tm-local-filter: var(--tm-card-filter); --_tm-local-opacity: var(--tm-card-opacity); }
+  :where(.tm-dialog) { background-image: var(--tm-dialog-image, var(--tm-surface-image, var(--tm-material-image, none))); --_tm-local-filter: var(--tm-dialog-filter); --_tm-local-opacity: var(--tm-dialog-opacity); }
+  :where(.tm-menu) { background-image: var(--tm-menu-image, var(--tm-surface-image, var(--tm-material-image, none))); --_tm-local-filter: var(--tm-menu-filter); --_tm-local-opacity: var(--tm-menu-opacity); }
+  :where(.tm-primary) { background-image: var(--tm-primary-image, var(--tm-material-image, none)); }
+  @media (hover: hover) { :where(.tm-primary:not(:disabled,[aria-disabled="true"],[aria-pressed]):hover) { background-image: var(--tm-button-primary-hover-image, var(--tm-primary-image, var(--tm-material-image, none))); } }
+  :where(.tm-primary:not(:disabled,[aria-disabled="true"],[aria-pressed]):active) { background-image: var(--tm-button-primary-pressed-image, var(--tm-primary-image, var(--tm-material-image, none))); }
+  :where(.tm-secondary) { background-image: var(--tm-button-secondary-image, var(--tm-secondary-image, var(--tm-material-image, none))); --_tm-local-filter: var(--tm-button-secondary-filter); --_tm-local-opacity: var(--tm-button-secondary-opacity); }
+  @media (hover: hover) { :where(.tm-secondary:not(:disabled,[aria-disabled="true"],[aria-pressed]):hover) { background-image: var(--tm-button-secondary-hover-image, var(--tm-button-secondary-image, var(--tm-secondary-image, var(--tm-material-image, none)))); } }
+  :where(.tm-secondary:not(:disabled,[aria-disabled="true"],[aria-pressed]):active) { background-image: var(--tm-button-secondary-pressed-image, var(--tm-button-secondary-image, var(--tm-secondary-image, var(--tm-material-image, none)))); }
+  :where(.tm-outline) { background-image: var(--tm-button-outline-image, var(--tm-secondary-image, var(--tm-material-image, none))); --_tm-local-filter: var(--tm-button-outline-filter); --_tm-local-opacity: var(--tm-button-outline-opacity); }
+  @media (hover: hover) { :where(.tm-outline:not(:disabled,[aria-disabled="true"],[aria-pressed]):hover) { background-image: var(--tm-button-outline-hover-image, var(--tm-button-outline-image, var(--tm-secondary-image, var(--tm-material-image, none)))); } }
+  :where(.tm-outline:not(:disabled,[aria-disabled="true"],[aria-pressed]):active) { background-image: var(--tm-button-outline-pressed-image, var(--tm-button-outline-image, var(--tm-secondary-image, var(--tm-material-image, none)))); }
+  :where(input.tm-field:not([data-slot="input-group-control"])) { background-image: var(--tm-input-image, var(--tm-field-image, var(--tm-material-image, none))); --_tm-local-filter: var(--tm-input-filter); --_tm-local-opacity: var(--tm-input-opacity); }
+  :where(textarea.tm-field:not([data-slot="input-group-control"])) { background-image: var(--tm-textarea-image, var(--tm-field-image, var(--tm-material-image, none))); --_tm-local-filter: var(--tm-textarea-filter); --_tm-local-opacity: var(--tm-textarea-opacity); }
+  :where(.tm-field[data-slot="input-group"]) { background-image: var(--tm-input-group-image, var(--tm-field-image, var(--tm-material-image, none))); --_tm-local-filter: var(--tm-input-group-filter); --_tm-local-opacity: var(--tm-input-group-opacity); }
+  :where(.tm-select:not(select)) { background-image: var(--tm-select-image, var(--tm-field-image, var(--tm-material-image, none))); --_tm-local-filter: var(--tm-select-filter); --_tm-local-opacity: var(--tm-select-opacity); }
+  :where(select.tm-select) { background-image: var(--tm-native-select-image, var(--tm-field-image, var(--tm-material-image, none))); --_tm-local-filter: var(--tm-native-select-filter); --_tm-local-opacity: var(--tm-native-select-opacity); }
+  :where([data-slot="button-group"] > [aria-pressed="true"]) { background-image: var(--tm-selected-button-image, var(--tm-selected-image, var(--tm-material-image, none))); }
+  :where(:is([data-slot="toggle"],[data-slot="toggle-group-item"])[aria-pressed="true"]) { background-image: var(--tm-selected-toggle-image, var(--tm-selected-image, var(--tm-material-image, none))); }
+  :where([data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"][data-active]) { background-image: var(--tm-selected-tab-image, var(--tm-selected-image, var(--tm-material-image, none))); }
+  :where(.tm-switch) { background-image: var(--tm-switch-image, var(--tm-material-image, none)); }
+  :where([data-slot="switch-thumb"]) { background-image: var(--tm-switch-thumb-image, var(--tm-thumb-image, var(--tm-material-image, none))); }
+  :where([data-slot="slider-thumb"]) { background-image: var(--tm-slider-thumb-image, var(--tm-thumb-image, var(--tm-material-image, none))); }
+  :where([data-slot="progress-indicator"]) { background-image: var(--tm-progress-image, var(--tm-range-image, var(--tm-material-image, none))); }
+  :where([data-slot="slider-range"]) { background-image: var(--tm-slider-range-image, var(--tm-range-image, var(--tm-material-image, none))); }
+}
+/* Finishes are optional. Utilities and local classes stay above this layer. */
+@layer components {
+  /* Keep the canvas separate from the small, repeating page pattern. */
+  body {
+    --_tm-page-layers: var(--tm-page-image), var(--tm-canvas-image);
+    background-image: var(
+      --_tm-page-layers,
+      var(--tm-page-image, var(--tm-canvas-image, none))
+    );
+    background-size:
+      var(--tm-page-period, auto) var(--tm-page-period, auto),
+      cover;
+    background-attachment: fixed;
+  }
+  :where(
+      [data-slot="button-group"]:not([data-tm-segmented="false"]),
+      [data-tm-segmented="true"]
+    )
+    > [aria-pressed="false"] {
+    background-image: none;
+  }
+  [data-slot="tabs-list"][data-variant="line"] {
+    --_tm-line-ink: var(--tm-tab-line-foreground);
+  }
+  .tm-action:active:not(:disabled, [aria-disabled="true"]) {
+    --_tm-press-depth: var(--tm-pressed-shadow);
+  }
+
+  /* Each mix resolves against the local surface. Without an alpha token,
+     use the original opaque color without converting it to a new gamut. */
+  @supports (backdrop-filter: blur(1px)) {
+    :where(.tm-card, .tm-dialog) {
+      backdrop-filter: var(--_tm-local-filter, var(--tm-surface-filter, none));
+      --_tm-frost-panel: color-mix(
+        in srgb,
+        var(--_tm-base-panel)
+          var(--_tm-local-opacity, var(--tm-surface-opacity)),
+        transparent
+      );
+    }
+    .tm-card {
+      --_tm-base-panel: var(
+        --tm-card-fill,
+        var(--_tm-zone-surface, var(--card))
+      );
+    }
+    .tm-dialog {
+      --_tm-base-panel: var(
+        --tm-dialog-fill,
+        var(--_tm-zone-surface, var(--popover))
+      );
+    }
+    :where(.tm-secondary, .tm-outline):not([aria-pressed]),
+    :where(.tm-field, .tm-select):not([data-slot="input-group-control"]) {
+      backdrop-filter: var(--_tm-local-filter, var(--tm-control-filter, none));
+    }
+    :where(.tm-secondary):not([aria-pressed]) {
+      --_tm-frost-control: color-mix(
+        in srgb,
+        var(--_tm-zone-control, var(--secondary))
+          var(--_tm-local-opacity, var(--tm-control-opacity)),
+        transparent
+      );
+    }
+    :where(.tm-outline):not([aria-pressed]) {
+      --_tm-frost-outline: color-mix(
+        in srgb,
+        var(
+            --tm-outline-base,
+            var(
+              --_tm-zone-control,
+              var(--_tm-outline-tint, var(--_tm-outline-fill))
+            )
+          )
+          var(--_tm-local-opacity, var(--tm-control-opacity)),
+        transparent
+      );
+    }
+    :where(.tm-field, .tm-select):not([data-slot="input-group-control"]) {
+      --_tm-frost-field: color-mix(
+        in srgb,
+        var(--_tm-select-base, var(--_tm-field-base))
+          var(--_tm-local-opacity, var(--tm-control-opacity)),
+        transparent
+      );
+    }
+  }
+  @media (prefers-reduced-transparency: reduce),
+    (prefers-contrast: more),
+    (forced-colors: active) {
+    :where(
+      .tm-card,
+      .tm-dialog,
+      .tm-secondary,
+      .tm-outline,
+      .tm-field,
+      .tm-select
+    ):not([data-slot="input-group-control"]) {
+      backdrop-filter: none;
+      --_tm-frost-panel: initial;
+      --_tm-frost-control: initial;
+      --_tm-frost-outline: initial;
+      --_tm-frost-field: initial;
+    }
+    body {
+      background-image: none;
+    }
+  }
+  @media (forced-colors: active) {
+    :is(
+      .tm-card,
+      .tm-dialog,
+      .tm-menu,
+      .tm-action,
+      .tm-select,
+      .tm-field,
+      .tm-switch,
+      [data-slot]
+    ) {
+      background-image: none;
+    }
+  }
+  :where([data-slot="card"]) {
+    position: relative;
+    --_tm-panel-radius: var(
+      --tm-card-radius,
+      var(--radius-xl, var(--radius, 0px))
+    );
+    --_tm-rule: var(--tm-card-rule, 0px);
+    --_tm-frame: var(--tm-card-frame, var(--tm-finish-frame, none));
+  }
+  :where([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+    --_tm-panel-radius: var(
+      --tm-dialog-radius,
+      var(--radius-xl, var(--radius, 0px))
+    );
+    --_tm-rule: var(--tm-dialog-rule, 0px);
+    --_tm-frame: var(--tm-dialog-frame, var(--tm-finish-frame, none));
+  }
+  /* A painted edge never changes the box or consumes a shadow layer. */
+  :where(
+    [data-slot="card"],
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"]
+  )::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 0;
+    border-radius: inherit;
+    border: solid var(--tm-finish-color, var(--primary));
+    border-width: var(--_tm-rule);
+  }
+
+  /* Inset frames have their own box. Only the host supplies the radius. */
+  :where(
+    [data-slot="card"],
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"]
+  )::after {
+    content: "";
+    display: var(--_tm-frame);
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    --_tm-inset: var(--tm-finish-inset, 6px);
+    --_tm-stroke: var(--tm-finish-width, 1px);
+    --_tm-ink: var(--tm-frame-color, var(--tm-finish-color, var(--primary)));
+    inset: var(--_tm-inset);
+    border: var(--_tm-stroke) var(--tm-frame-style, solid) var(--_tm-ink);
+    border-radius: max(0px, calc(var(--_tm-panel-radius) - var(--_tm-inset)));
+    opacity: var(--tm-frame-opacity, 100%);
+  }
+  @container style(--tm-frame-shape: square) {
+    :where(
+      [data-slot="card"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"]
+    )::after {
+      border-radius: 0;
+    }
+  }
+  @container style(--tm-frame-shape: rounded) {
+    :where(
+      [data-slot="card"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"]
+    )::after {
+      border-radius: var(--tm-frame-radius, var(--radius, 0px));
+    }
+  }
+  /* A gradient is a continuous stroke. Cut out the centre, including when
+     the underlying panel is translucent or has its own background image. */
+  @container style(--tm-frame-image) and (not style(--tm-frame-image: none)) {
+    :where(
+      [data-slot="card"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"]
+    )::after {
+      border: 0;
+      padding: var(--_tm-stroke);
+      --_tm-frame-gradient: var(--tm-frame-image);
+      background: var(--_tm-frame-gradient);
+      mask:
+        linear-gradient(black 0 0) content-box exclude,
+        linear-gradient(black 0 0);
+    }
+  }
+  /* A bare cut length remains meaningful in previously exported CSS. */
+  @container style(--tm-frame-shape: cut) or (style(--tm-finish-cut) and (not style(--tm-frame-shape))) {
+    :where(
+      [data-slot="card"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"]
+    )::after {
+      --_tm-c: min(var(--tm-finish-cut, var(--_tm-inset)), 45%);
+      border-radius: var(--_tm-c);
+      corner-shape: bevel;
+    }
+
+    @container (not style(--tm-frame-style)) or style(--tm-frame-style: solid) or (style(--tm-frame-image) and (not style(--tm-frame-image: none))) {
+      :where(
+        [data-slot="card"],
+        [data-slot="dialog-content"],
+        [data-slot="alert-dialog-content"]
+      )::after {
+        --_tm-w: var(--_tm-stroke);
+        border: 0;
+        border-radius: 0;
+        mask: none;
+        background: var(--_tm-frame-gradient, var(--_tm-ink));
+        --_tm-x: calc(100% - var(--_tm-c));
+        --_tm-i: calc(var(--_tm-c) + 0.414214 * var(--_tm-w));
+        --_tm-j: calc(100% - var(--_tm-i));
+        --_tm-e: calc(100% - var(--_tm-w));
+        clip-path: polygon(
+          evenodd,
+          var(--_tm-c) 0,
+          var(--_tm-x) 0,
+          100% var(--_tm-c),
+          100% var(--_tm-x),
+          var(--_tm-x) 100%,
+          var(--_tm-c) 100%,
+          0 var(--_tm-x),
+          0 var(--_tm-c),
+          var(--_tm-c) 0,
+          var(--_tm-i) var(--_tm-w),
+          var(--_tm-j) var(--_tm-w),
+          var(--_tm-e) var(--_tm-i),
+          var(--_tm-e) var(--_tm-j),
+          var(--_tm-j) var(--_tm-e),
+          var(--_tm-i) var(--_tm-e),
+          var(--_tm-w) var(--_tm-j),
+          var(--_tm-w) var(--_tm-i),
+          var(--_tm-i) var(--_tm-w)
+        );
+      }
+    }
+  }
+
+  :where([data-slot="card-title"], [data-slot="dialog-title"]):not(:has(*)) {
+    display: flex;
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  :where([data-slot="card-title"], [data-slot="dialog-title"]):not(
+      :has(*)
+    )::after {
+    content: "";
+    flex: 1;
+    margin-inline: min(3%, var(--tm-title-rule-height, 0px));
+    height: var(--tm-title-rule-height, 0px);
+    background: var(--tm-title-rule-image, currentColor);
+  }
+
+  /* Decorate the action area only. Never paint behind a heading or body copy. */
+  :where(
+    [data-slot="card-action"]:has(
+      > [data-slot="button-group"]:not([data-tm-segmented]) > [aria-pressed],
+      > [data-tm-segmented="true"]
+    )
+  ) {
+    position: relative;
+    isolation: isolate;
+  }
+  :where(
+    [data-slot="card-action"]:has(
+      > [data-slot="button-group"]:not([data-tm-segmented]) > [aria-pressed],
+      > [data-tm-segmented="true"]
+    )
+  )::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--card-spacing)) calc(-1 * var(--card-inline)) auto 0;
+    height: var(--tm-action-height, 100%);
+    background: var(--tm-action-image, none);
+    mask-image: var(--tm-action-mask-image, none);
+  }
+  /* Segmentation is opt-in for tabs and toggles. Button groups with a
+     persistent choice retain their original implicit opt-in. */
+  :where(
+    [data-slot="button-group"]:not([data-tm-segmented]):has(> [aria-pressed]),
+    [data-tm-segmented="true"]
+  ) {
+    --_tm-segment-border: var(--tm-segment-border);
+    --_tm-segment-rest: var(--tm-segment-rest-fill);
+    --_tm-join: var(--tm-segment-radius, 0px);
+    --_tm-seam: var(--tm-segment-seam, 0px);
+    --_tm-segment-gap: var(--tm-segment-gap, 0px);
+    --_tm-group-glass: color-mix(
+      in srgb,
+      var(--tm-segment-fill, transparent) var(--_tm-glass-alpha),
+      transparent
+    );
+    --_tm-segment-bg: var(
+      --_tm-group-glass,
+      var(--tm-segment-fill, transparent)
+    );
+    --_tm-selected: var(
+      --_tm-local-fill,
+      var(
+        --tm-segment-active-fill,
+        var(--tm-button-secondary-pressed-fill, var(--primary))
+      )
+    );
+    --_tm-selected-text: var(
+      --_tm-local-ink,
+      var(
+        --tm-segment-active-foreground,
+        var(--tm-button-secondary-pressed-foreground, var(--primary-foreground))
+      )
+    );
+    --_tm-selected-hover: var(
+      --tm-segment-active-hover,
+      color-mix(in srgb, var(--_tm-selected) 88%, var(--_tm-selected-text))
+    );
+    gap: var(--_tm-segment-gap);
+    padding: var(--tm-segment-padding, 0px);
+    border-radius: var(--tm-segment-radius, 0px);
+    box-shadow: var(--tm-segment-shadow, none);
+    background-color: var(--_tm-segment-bg);
+  }
+
+  /* A joined ButtonGroup normally drops the interior edges. The common
+     presentation gives each option a full contour, like a toggle or tab. */
+  [data-tm-segmented="true"] {
+    --_tm-seam: var(--tm-segment-seam, var(--tm-control-edge, 1px));
+    --_tm-join: var(--tm-segment-radius, var(--tm-control-radius));
+    --_tm-segment-gap: var(--tm-segment-gap, 2px);
+    border-radius: var(--_tm-join);
+  }
+  [data-slot="button-group"] {
+    --_tm-local-fill: var(--tm-segment-button-active-fill);
+    --_tm-local-ink: var(--tm-segment-button-active-foreground);
+  }
+  [data-slot="button-group"]:not([data-tm-segmented="false"]):has(
+      > [aria-pressed]
+    )
+    > .tm-outline {
+    --_tm-depth: var(
+      --tm-segment-rest-shadow,
+      var(
+        --tm-button-outline-shadow,
+        var(--tm-control-shadow, var(--tm-action-outline-shadow, 0 0 #0000))
+      )
+    );
+  }
+  [data-slot="button-group"]:not([data-tm-segmented])
+    > .tm-secondary[aria-pressed="true"] {
+    --_tm-pressed-fill: var(
+      --tm-segment-button-active-fill,
+      var(--tm-segment-active-fill, var(--tm-button-secondary-pressed-fill))
+    );
+    --_tm-pressed-ink: var(
+      --tm-segment-button-active-foreground,
+      var(
+        --tm-segment-active-foreground,
+        var(--tm-button-secondary-pressed-foreground)
+      )
+    );
+  }
+  [data-tm-segmented="true"][data-slot="button-group"]
+    > .tm-secondary[aria-pressed="true"] {
+    --tm-button-secondary-fill: var(--_tm-selected);
+    --tm-button-secondary-foreground: var(--_tm-selected-text);
+    --tm-button-secondary-hover: var(--_tm-selected-hover);
+    --tm-button-secondary-hover-foreground: var(--_tm-selected-text);
+  }
+  [data-tm-segmented="true"][data-slot="toggle-group"] {
+    --_tm-local-fill: var(--tm-segment-toggle-active-fill);
+    --_tm-local-ink: var(--tm-segment-toggle-active-foreground);
+    --tm-toggle-active-fill: var(--_tm-selected);
+    --tm-toggle-active-foreground: var(--_tm-selected-text);
+    --tm-toggle-fill: var(--tm-segment-rest-fill, transparent);
+    --tm-toggle-radius-sm: var(--_tm-join);
+    --tm-toggle-edge: var(--tm-control-edge, 1px);
+    --tm-toggle-border: var(--tm-segment-border, var(--input));
+    --tm-toggle-shadow: var(--tm-segment-rest-shadow, 0 0 #0000);
+    --tm-toggle-active-shadow: var(--tm-control-shadow, 0 0 #0000);
+  }
+  [data-tm-segmented="true"]
+    > [data-slot="toggle-group-item"][aria-pressed="true"]:hover {
+    --tm-toggle-active-fill: var(--_tm-selected-hover);
+    --tm-toggle-hover: var(--_tm-selected-hover);
+    --tm-toggle-hover-foreground: var(--_tm-selected-text);
+  }
+  [data-tm-segmented="true"][data-slot="tabs-list"] {
+    --_tm-local-fill: var(--tm-segment-tab-active-fill);
+    --_tm-local-ink: var(--tm-segment-tab-active-foreground);
+    --tm-tabs-fill: var(--_tm-segment-bg);
+    --tm-tabs-padding: var(--tm-segment-padding, 0px);
+    --tm-tabs-height: auto;
+    --tm-tab-height: var(--tm-control-height-sm);
+    --tm-tab-list-gap: var(--_tm-segment-gap);
+    --tm-tab-radius: var(--_tm-join);
+    --tm-tab-trigger-radius: var(--tm-tab-radius);
+    --tm-tab-size: var(--tm-action-size-sm, var(--text-sm));
+    --tm-tab-padding: var(--tm-action-padding-sm, var(--tm-action-padding));
+    --tm-tab-rest-fill: var(--tm-segment-rest-fill, transparent);
+    --tm-tab-rest-border: var(--tm-segment-border, var(--input));
+    --tm-tab-rest-shadow: var(--tm-segment-rest-shadow, 0 0 #0000);
+    --tm-tab-active-fill: var(--_tm-selected);
+    --tm-tab-active-foreground: var(--_tm-selected-text);
+    --tm-tab-active-border: var(--tm-segment-border, transparent);
+    --_tm-seg-tab-shadow: var(--tm-control-shadow, 0 0 #0000);
+  }
+  [data-tm-segmented="true"] > [data-slot="tabs-trigger"][data-active]:hover {
+    --tm-tab-active-fill: var(--_tm-selected-hover);
+    --tm-tabs-hover-foreground: var(--_tm-selected-text);
+  }
+  :where(
+      [data-slot="button-group"]:not([data-tm-segmented="false"]),
+      [data-tm-segmented="true"]
+    )
+    > :is([aria-pressed="true"], [aria-selected="true"]) {
+    position: relative;
+  }
+  /* Clip only the paint. The focus outline and target keep their full size. */
+  :where(
+      [data-slot="button-group"]:not([data-tm-segmented="false"]),
+      [data-tm-segmented="true"]
+    )
+    > :is([aria-pressed="true"], [aria-selected="true"])::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: -1px;
+    --_tm-corner:
+      var(--_tm-zone-surface, var(--card)) 0 var(--tm-segment-cut, 0px),
+      transparent 0;
+    background:
+      linear-gradient(135deg, var(--_tm-corner)) top left,
+      linear-gradient(225deg, var(--_tm-corner)) top right,
+      linear-gradient(315deg, var(--_tm-corner)) bottom right,
+      linear-gradient(45deg, var(--_tm-corner)) bottom left;
+    background-repeat: no-repeat;
+    background-size: 51% 51%;
+  }
+
+  /* Segments nested in a card or menu have their own backdrop. */
+  :where([data-slot="button-group"], [data-tm-segmented="true"]) {
+    --_tm-local-filter: initial;
+    --_tm-local-opacity: initial;
+  }
+  /* No opacity token means no mix, preserving the native colour space. */
+  :where(
+    .tm-menu,
+    [data-slot="button-group"]:not([data-tm-segmented]):has(> [aria-pressed]),
+    [data-tm-segmented="true"]
+  ) {
+    @supports (backdrop-filter: blur(1px)) {
+      backdrop-filter: var(--_tm-local-filter, var(--tm-finish-filter, none));
+      --_tm-glass-alpha: var(--_tm-local-opacity, var(--tm-finish-opacity));
+    }
+    @media (prefers-reduced-transparency: reduce),
+      (prefers-contrast: more),
+      (forced-colors: active) {
+      backdrop-filter: none;
+      --_tm-glass-alpha: initial;
+    }
+  }
+  .tm-menu {
+    --_tm-glass: color-mix(
+      in srgb,
+      var(--_tm-zone-surface, var(--popover)) var(--_tm-glass-alpha),
+      transparent
+    );
+  }
+  @media (forced-colors: active) {
+    body {
+      background-image: none;
+    }
+    .tm-menu {
+      --_tm-glass: Canvas;
+    }
+    :where(
+      [data-slot="card"],
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"],
+      [data-slot="card-title"],
+      [data-slot="dialog-title"]
+    )::after,
+    :where(
+      [data-slot="card-action"],
+      :where(
+          [data-slot="button-group"]:not([data-tm-segmented="false"]),
+          [data-tm-segmented="true"]
+        )
+        > :is([aria-pressed="true"], [aria-selected="true"])
+    )::before {
+      display: none;
+    }
+  }
+}
+@layer components {
+  :where(:root, [data-slot="sidebar-inset"]):not([data-tm-surface]),
+  [data-tm-surface="page"] {
+    --_tm-zone-text: var(--tm-zone-page-text);
+    --_tm-zone-primary: var(--tm-zone-page-primary);
+    --_tm-zone-on-primary: var(--tm-zone-page-on-primary);
+    --_tm-zone-control: var(--tm-zone-page-control);
+    --_tm-zone-ink: var(--tm-zone-page-ink);
+    --_tm-zone-muted: var(--tm-zone-page-muted);
+    --_tm-zone-border: var(--tm-zone-page-border);
+    --_tm-zone-field-edge: var(--tm-zone-page-field-edge);
+    --_tm-zone-ring: var(--tm-zone-page-ring);
+    --_tm-zone-active: var(--tm-zone-page-active);
+    --_tm-zone-surface: var(--tm-zone-page-surface);
+    --_tm-zone-hover: var(--tm-zone-page-hover);
+    --_tm-zone-action-hover: var(--tm-zone-page-action-hover);
+    --_tm-zone-field: var(--tm-zone-page-field);
+    --_tm-zone-field-hover: var(--tm-zone-page-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-page-outline-edge);
+  }
+  :where([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="drawer-content"], [data-slot="sheet-content"]):not([data-tm-surface]),
+  [data-tm-surface="dialog"] {
+    --_tm-zone-text: var(--tm-zone-dialog-text);
+    --_tm-zone-primary: var(--tm-zone-dialog-primary);
+    --_tm-zone-on-primary: var(--tm-zone-dialog-on-primary);
+    --_tm-zone-control: var(--tm-zone-dialog-control);
+    --_tm-zone-ink: var(--tm-zone-dialog-ink);
+    --_tm-zone-muted: var(--tm-zone-dialog-muted);
+    --_tm-zone-border: var(--tm-zone-dialog-border);
+    --_tm-zone-field-edge: var(--tm-zone-dialog-field-edge);
+    --_tm-zone-ring: var(--tm-zone-dialog-ring);
+    --_tm-zone-active: var(--tm-zone-dialog-active);
+    --_tm-zone-surface: var(--tm-zone-dialog-surface);
+    --_tm-zone-hover: var(--tm-zone-dialog-hover);
+    --_tm-zone-action-hover: var(--tm-zone-dialog-action-hover);
+    --_tm-zone-field: var(--tm-zone-dialog-field);
+    --_tm-zone-field-hover: var(--tm-zone-dialog-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-dialog-outline-edge);
+  }
+  :where([data-slot="select-content"], [data-slot="popover-content"], [data-slot="combobox-content"], [data-slot="hover-card-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"], [data-slot="menubar-content"], [data-slot="menubar-sub-content"], [data-slot="navigation-menu-content"], .tm-navigation-popup):not([data-tm-surface]),
+  [data-tm-surface="menu"] {
+    --_tm-zone-text: var(--tm-zone-menu-text);
+    --_tm-zone-primary: var(--tm-zone-menu-primary);
+    --_tm-zone-on-primary: var(--tm-zone-menu-on-primary);
+    --_tm-zone-control: var(--tm-zone-menu-control);
+    --_tm-zone-ink: var(--tm-zone-menu-ink);
+    --_tm-zone-muted: var(--tm-zone-menu-muted);
+    --_tm-zone-border: var(--tm-zone-menu-border);
+    --_tm-zone-field-edge: var(--tm-zone-menu-field-edge);
+    --_tm-zone-ring: var(--tm-zone-menu-ring);
+    --_tm-zone-active: var(--tm-zone-menu-active);
+    --_tm-zone-surface: var(--tm-zone-menu-surface);
+    --_tm-zone-hover: var(--tm-zone-menu-hover);
+    --_tm-zone-action-hover: var(--tm-zone-menu-action-hover);
+    --_tm-zone-field: var(--tm-zone-menu-field);
+    --_tm-zone-field-hover: var(--tm-zone-menu-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-menu-outline-edge);
+  }
+  :where([data-slot="card"]):not([data-tm-surface]),
+  [data-tm-surface="card"] {
+    --_tm-zone-text: var(--tm-zone-card-text);
+    --_tm-zone-primary: var(--tm-zone-card-primary);
+    --_tm-zone-on-primary: var(--tm-zone-card-on-primary);
+    --_tm-zone-control: var(--tm-zone-card-control);
+    --_tm-zone-ink: var(--tm-zone-card-ink);
+    --_tm-zone-muted: var(--tm-zone-card-muted);
+    --_tm-zone-border: var(--tm-zone-card-border);
+    --_tm-zone-field-edge: var(--tm-zone-card-field-edge);
+    --_tm-zone-ring: var(--tm-zone-card-ring);
+    --_tm-zone-active: var(--tm-zone-card-active);
+    --_tm-zone-surface: var(--tm-zone-card-surface);
+    --_tm-zone-hover: var(--tm-zone-card-hover);
+    --_tm-zone-action-hover: var(--tm-zone-card-action-hover);
+    --_tm-zone-field: var(--tm-zone-card-field);
+    --_tm-zone-field-hover: var(--tm-zone-card-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-card-outline-edge);
+  }
+  :where([data-slot="sidebar"], [data-slot="sidebar-inner"]):not([data-tm-surface]),
+  [data-tm-surface="sidebar"] {
+    --_tm-zone-text: var(--tm-zone-sidebar-text);
+    --_tm-zone-primary: var(--tm-zone-sidebar-primary);
+    --_tm-zone-on-primary: var(--tm-zone-sidebar-on-primary);
+    --_tm-zone-control: var(--tm-zone-sidebar-control);
+    --_tm-zone-ink: var(--tm-zone-sidebar-ink);
+    --_tm-zone-muted: var(--tm-zone-sidebar-muted);
+    --_tm-zone-border: var(--tm-zone-sidebar-border);
+    --_tm-zone-field-edge: var(--tm-zone-sidebar-field-edge);
+    --_tm-zone-ring: var(--tm-zone-sidebar-ring);
+    --_tm-zone-active: var(--tm-zone-sidebar-active);
+    --_tm-zone-surface: var(--tm-zone-sidebar-surface);
+    --_tm-zone-hover: var(--tm-zone-sidebar-hover);
+    --_tm-zone-action-hover: var(--tm-zone-sidebar-action-hover);
+    --_tm-zone-field: var(--tm-zone-sidebar-field);
+    --_tm-zone-field-hover: var(--tm-zone-sidebar-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-sidebar-outline-edge);
+  }
+  :where([data-slot="table-row"][data-state="selected"]):not([data-tm-surface]),
+  [data-tm-surface="selected"] {
+    --_tm-zone-text: var(--tm-zone-selected-text);
+    --_tm-zone-primary: var(--tm-zone-selected-primary);
+    --_tm-zone-on-primary: var(--tm-zone-selected-on-primary);
+    --_tm-zone-control: var(--tm-zone-selected-control);
+    --_tm-zone-ink: var(--tm-zone-selected-ink);
+    --_tm-zone-muted: var(--tm-zone-selected-muted);
+    --_tm-zone-border: var(--tm-zone-selected-border);
+    --_tm-zone-field-edge: var(--tm-zone-selected-field-edge);
+    --_tm-zone-ring: var(--tm-zone-selected-ring);
+    --_tm-zone-active: var(--tm-zone-selected-active);
+    --_tm-zone-surface: var(--tm-zone-selected-surface);
+    --_tm-zone-hover: var(--tm-zone-selected-hover);
+    --_tm-zone-action-hover: var(--tm-zone-selected-action-hover);
+    --_tm-zone-field: var(--tm-zone-selected-field);
+    --_tm-zone-field-hover: var(--tm-zone-selected-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-selected-outline-edge);
+  }
+  :where([data-slot="tooltip-content"]):not([data-tm-surface]),
+  [data-tm-surface="tooltip"] {
+    --_tm-zone-text: var(--tm-zone-tooltip-text);
+    --_tm-zone-primary: var(--tm-zone-tooltip-primary);
+    --_tm-zone-on-primary: var(--tm-zone-tooltip-on-primary);
+    --_tm-zone-control: var(--tm-zone-tooltip-control);
+    --_tm-zone-ink: var(--tm-zone-tooltip-ink);
+    --_tm-zone-muted: var(--tm-zone-tooltip-muted);
+    --_tm-zone-border: var(--tm-zone-tooltip-border);
+    --_tm-zone-field-edge: var(--tm-zone-tooltip-field-edge);
+    --_tm-zone-ring: var(--tm-zone-tooltip-ring);
+    --_tm-zone-active: var(--tm-zone-tooltip-active);
+    --_tm-zone-surface: var(--tm-zone-tooltip-surface);
+    --_tm-zone-hover: var(--tm-zone-tooltip-hover);
+    --_tm-zone-action-hover: var(--tm-zone-tooltip-action-hover);
+    --_tm-zone-field: var(--tm-zone-tooltip-field);
+    --_tm-zone-field-hover: var(--tm-zone-tooltip-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-tooltip-outline-edge);
+  }
+  [data-tm-surface="custom"] {
+    --_tm-zone-text: var(--tm-zone-custom-text);
+    --_tm-zone-primary: var(--tm-zone-custom-primary);
+    --_tm-zone-on-primary: var(--tm-zone-custom-on-primary);
+    --_tm-zone-control: var(--tm-zone-custom-control);
+    --_tm-zone-ink: var(--tm-zone-custom-ink);
+    --_tm-zone-muted: var(--tm-zone-custom-muted);
+    --_tm-zone-border: var(--tm-zone-custom-border);
+    --_tm-zone-field-edge: var(--tm-zone-custom-field-edge);
+    --_tm-zone-ring: var(--tm-zone-custom-ring);
+    --_tm-zone-active: var(--tm-zone-custom-active);
+    --_tm-zone-surface: var(--tm-zone-custom-surface);
+    --_tm-zone-hover: var(--tm-zone-custom-hover);
+    --_tm-zone-action-hover: var(--tm-zone-custom-action-hover);
+    --_tm-zone-field: var(--tm-zone-custom-field);
+    --_tm-zone-field-hover: var(--tm-zone-custom-field-hover);
+    --_tm-zone-outline-edge: var(--tm-zone-custom-outline-edge);
+  }
+  :where([data-tm-surface]) {
+    background-color: var(--_tm-zone-surface, transparent);
+    color: var(--_tm-zone-text, inherit);
+  }
+  :where([data-slot="table-row"][data-state="selected"]) {
+    color: var(--_tm-zone-text, inherit);
+  }
+}
+@utility p-* {
+  padding: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * --value(number)) calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * --value(number));
+}
+@utility px-* {
+  padding-inline: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * --value(number));
+}
+@utility py-* {
+  padding-block: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * --value(number));
+}
+@utility pl-* {
+  padding-left: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * --value(number));
+}
+@utility pr-* {
+  padding-right: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * --value(number));
+}
+@utility ps-* {
+  padding-inline-start: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * --value(number));
+}
+@utility pe-* {
+  padding-inline-end: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * --value(number));
+}
+@utility pt-* {
+  padding-top: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * --value(number));
+}
+@utility pb-* {
+  padding-bottom: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * --value(number));
+}
+@utility pbs-* {
+  padding-block-start: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * --value(number));
+}
+@utility pbe-* {
+  padding-block-end: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * --value(number));
+}
+@utility m-* {
+  margin: calc(var(--tm-spacing-y,var(--spacing)) * --value(number)) calc(var(--tm-spacing-x,var(--spacing)) * --value(number));
+}
+@utility mx-* {
+  margin-inline: calc(var(--tm-spacing-x,var(--spacing)) * --value(number));
+}
+@utility my-* {
+  margin-block: calc(var(--tm-spacing-y,var(--spacing)) * --value(number));
+}
+@utility ml-* {
+  margin-left: calc(var(--tm-spacing-x,var(--spacing)) * --value(number));
+}
+@utility mr-* {
+  margin-right: calc(var(--tm-spacing-x,var(--spacing)) * --value(number));
+}
+@utility ms-* {
+  margin-inline-start: calc(var(--tm-spacing-x,var(--spacing)) * --value(number));
+}
+@utility me-* {
+  margin-inline-end: calc(var(--tm-spacing-x,var(--spacing)) * --value(number));
+}
+@utility mt-* {
+  margin-top: calc(var(--tm-spacing-y,var(--spacing)) * --value(number));
+}
+@utility mb-* {
+  margin-bottom: calc(var(--tm-spacing-y,var(--spacing)) * --value(number));
+}
+@utility mbs-* {
+  margin-block-start: calc(var(--tm-spacing-y,var(--spacing)) * --value(number));
+}
+@utility mbe-* {
+  margin-block-end: calc(var(--tm-spacing-y,var(--spacing)) * --value(number));
+}
+@utility -m-* {
+  margin: calc(var(--tm-spacing-y,var(--spacing)) * -1 * --value(number)) calc(var(--tm-spacing-x,var(--spacing)) * -1 * --value(number));
+}
+@utility -mx-* {
+  margin-inline: calc(var(--tm-spacing-x,var(--spacing)) * -1 * --value(number));
+}
+@utility -my-* {
+  margin-block: calc(var(--tm-spacing-y,var(--spacing)) * -1 * --value(number));
+}
+@utility -ml-* {
+  margin-left: calc(var(--tm-spacing-x,var(--spacing)) * -1 * --value(number));
+}
+@utility -mr-* {
+  margin-right: calc(var(--tm-spacing-x,var(--spacing)) * -1 * --value(number));
+}
+@utility -ms-* {
+  margin-inline-start: calc(var(--tm-spacing-x,var(--spacing)) * -1 * --value(number));
+}
+@utility -me-* {
+  margin-inline-end: calc(var(--tm-spacing-x,var(--spacing)) * -1 * --value(number));
+}
+@utility -mt-* {
+  margin-top: calc(var(--tm-spacing-y,var(--spacing)) * -1 * --value(number));
+}
+@utility -mb-* {
+  margin-bottom: calc(var(--tm-spacing-y,var(--spacing)) * -1 * --value(number));
+}
+@utility -mbs-* {
+  margin-block-start: calc(var(--tm-spacing-y,var(--spacing)) * -1 * --value(number));
+}
+@utility -mbe-* {
+  margin-block-end: calc(var(--tm-spacing-y,var(--spacing)) * -1 * --value(number));
+}
+@utility gap-* {
+  gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing))) * --value(number)) calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * --value(number));
+}
+@utility gap-x-* {
+  column-gap: calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * --value(number));
+}
+@utility gap-y-* {
+  row-gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing))) * --value(number));
+}
+@utility space-x-* {
+  :where(& > :not(:last-child)) {
+    --tw-sort: row-gap;
+    margin-inline-start: calc(calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * --value(number)) * var(--tw-space-x-reverse,0));
+    margin-inline-end: calc(calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * --value(number)) * (1 - var(--tw-space-x-reverse,0)));
+  }
+}
+@utility -space-x-* {
+  :where(& > :not(:last-child)) {
+    --tw-sort: row-gap;
+    margin-inline-start: calc(calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * -1 * --value(number)) * var(--tw-space-x-reverse,0));
+    margin-inline-end: calc(calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * -1 * --value(number)) * (1 - var(--tw-space-x-reverse,0)));
+  }
+}
+@utility space-y-* {
+  :where(& > :not(:last-child)) {
+    --tw-sort: column-gap;
+    margin-block-start: calc(calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing))) * --value(number)) * var(--tw-space-y-reverse,0));
+    margin-block-end: calc(calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing))) * --value(number)) * (1 - var(--tw-space-y-reverse,0)));
+  }
+}
+@utility -space-y-* {
+  :where(& > :not(:last-child)) {
+    --tw-sort: column-gap;
+    margin-block-start: calc(calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing))) * -1 * --value(number)) * var(--tw-space-y-reverse,0));
+    margin-block-end: calc(calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing))) * -1 * --value(number)) * (1 - var(--tw-space-y-reverse,0)));
+  }
+}

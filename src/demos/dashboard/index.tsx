@@ -205,7 +205,7 @@ export default function Dashboard() {
           "--sidebar-width": "calc(14rem * var(--preview-scale, 1))",
         } as CSSProperties
       }
-      className="relative h-full min-h-0 overflow-hidden rounded-lg border border-sidebar-border bg-background"
+      className="relative h-full min-h-0 overflow-hidden bg-background"
     >
       {wide && (
         <Sidebar

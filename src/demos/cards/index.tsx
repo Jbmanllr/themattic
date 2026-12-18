@@ -17,7 +17,7 @@ import { GithubCard } from "./github-card"
 
 export default function CardsDemo() {
   return (
-    <div className="grid items-start gap-4 p-2 @xl:px-4 @xl:pt-1 @3xl:grid-cols-2">
+    <div className="grid items-start gap-4 p-4 @xl:p-6 @3xl:grid-cols-2">
       <div className="@container grid min-w-0 gap-4">
         <CardsShare />
         <CardsStats />

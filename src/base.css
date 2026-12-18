@@ -1,0 +1,21 @@
+@import "./fonts.css";
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@themattic/core";
+@import "./color-demo.css";
+@source "./components/ui";
+@source "./Overview.tsx";
+@source "./Motifs.tsx";
+@source "./ColorDemo.tsx";
+@source "./ContrastChecks.tsx";
+@source "./Picker.tsx";
+@source "./demos";
+@source "./primitives";
+@source "./Overrides.tsx";
+@source "./preview.tsx";
+@custom-variant compact {
+  @media (width >= 48rem) and (pointer: fine) {
+    @slot;
+  }
+}

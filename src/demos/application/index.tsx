@@ -8,7 +8,7 @@ import { Transactions } from "./transactions"
 
 export default function ApplicationDemo() {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 p-4 @xl:p-6">
       <TickerStrip />
 
       <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-2 @6xl:grid-cols-3">
