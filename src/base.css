@@ -8,6 +8,7 @@
 @source "./Overview.tsx";
 @source "./Motifs.tsx";
 @source "./ColorDemo.tsx";
+@source "./ContrastChecks.tsx";
 @source "./Picker.tsx";
 @source "./demos";
 @source "./primitives";

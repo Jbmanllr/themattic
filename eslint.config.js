@@ -57,6 +57,7 @@ export default defineConfig([
       "vite.config.ts",
       "cloudflare.config.ts",
       "tests/unit/*.test.ts",
+      "packages/theme/tests/*.test.ts",
       "scripts/**/*.mjs",
       "packages/core/src/**/*.mjs",
       "packages/core/gen/**/*.mjs",

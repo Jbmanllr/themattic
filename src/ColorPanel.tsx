@@ -15,14 +15,13 @@ import { Picker } from "./Picker"
 import { Scale } from "./StudioControls"
 import { TailwindColorPicker } from "./TailwindColorPicker"
 import { StudioSubsection } from "./inspector/StudioField"
+import { ContrastChecks } from "./ContrastChecks"
 import {
-  auditRow,
   checks,
   clipped,
   compute,
   cssVal,
   difference,
-  fixAA,
   fromCss,
   getRule,
   hex,
@@ -38,6 +37,7 @@ import {
   surfaces,
   zones,
   type Color,
+  type GeneratedContrastAudit,
   type Mode,
   type Origin,
   type Plan,
@@ -51,6 +51,8 @@ import "./color-panel.css"
 
 type PanelProps = {
   edits: Tokens
+  resolvedTokens: Tokens
+  generatedAudit: GeneratedContrastAudit
   material: boolean
   plan: Plan
   initial: Plan
@@ -58,8 +60,14 @@ type PanelProps = {
   updateOther: (plan: Plan) => void
   mode: Mode
   onChange: (plan: Plan) => void
+  onApplyContrastPlan: (
+    plan: Plan,
+    focusRole: Role | undefined,
+    summary: string
+  ) => void
   selection: { zone: Surface; key: Role }
   select: (zone: Surface, key: Role) => void
+  onJumpSurfaceRole: (zone: Surface, role: Role) => void
   page: string
   onCompareSurfaces: () => void
   surfaceOverridesOpen: boolean
@@ -808,158 +816,6 @@ function Transfer({ plan, mode, other, updateOther }: PanelProps) {
   )
 }
 
-function ContrastAudit({
-  edits,
-  material,
-  plan,
-  mode,
-  zone,
-  row,
-  apply,
-}: {
-  plan: Plan
-  mode: Mode
-  zone: Surface
-  row: Row
-  apply: (plan: Plan, fg: Role) => void
-  edits: Tokens
-  material: boolean
-}) {
-  const { tests, locked } = auditRow(row, zone, edits)
-  const blocked = new Set(tests.filter((t) => t.pinned).map((t) => t.fg))
-  const failed = tests.filter((t) => !t.unknown && t.score < t.target)
-  const unknownCount = tests.filter((t) => t.unknown).length
-  const [error, setError] = useState("")
-  const [preview, setPreview] = useState<{
-    before: Plan
-    after: Plan
-    fg: Role
-  }>()
-  const candidate =
-    preview &&
-    !blocked.has(preview.fg) &&
-    JSON.stringify(preview.before) === JSON.stringify(plan)
-      ? preview
-      : undefined
-  const estimates = candidate
-    ? auditRow(compute(candidate.after, mode, zone), zone, edits).tests
-    : undefined
-  function fix(fg: Role) {
-    setPreview(undefined)
-    const next = fixAA(plan, mode, zone, fg)
-    if (!next) {
-      setError(
-        "No adjustment works for all pairs. Try changing the background."
-      )
-      return
-    }
-    setError("")
-    setPreview({ before: plan, after: next, fg })
-  }
-  return (
-    <Collapsible
-      onOpenChange={() => {
-        setPreview(undefined)
-        setError("")
-      }}
-    >
-      <CollapsibleTrigger
-        render={<Button size="sm" variant="ghost" className="cp-seed" />}
-      >
-        <ChevronRight data-icon="inline-start" /> Contrast checks
-        <code>
-          {failed.length && unknownCount
-            ? `${failed.length} below · ${unknownCount} unknown`
-            : failed.length
-              ? `${failed.length} below target`
-              : unknownCount
-                ? "Backdrop needed"
-                : "All passed"}
-        </code>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="cp-settings">
-          <p>
-            {surfaces[zone]} · Text 4.5:1, fields and focus 3:1. Checks use
-            unrounded scores.
-            {failed.length > 0 &&
-              " Fix creates a local override. Primary foreground fixes can also adjust both primary fills."}
-          </p>
-          {locked.size > 0 && (
-            <p>
-              Direct overrides are included. Reset the override to unlock
-              automatic fixes for affected pairs.
-            </p>
-          )}
-          {material && (
-            <p>
-              Solid colors only. Check the final contrast over gradients and
-              translucent layers in the preview.
-            </p>
-          )}
-          {tests.map(({ fg, bg, target, score, unknown }, i) => (
-            <div className="cp-pair" key={fg + "/" + bg}>
-              <span>
-                {labels[fg]} on {labels[bg].toLowerCase()}
-              </span>
-              <code
-                data-low={!unknown && score < target}
-                title={"Target " + target + ":1"}
-              >
-                {unknown ? "Unknown backdrop" : score.toFixed(2) + ":1"}
-                {estimates && estimates[i].score !== score && (
-                  <>
-                    {" "}
-                    →{" "}
-                    {estimates[i].unknown
-                      ? "?"
-                      : estimates[i].score.toFixed(2) + ":1"}
-                  </>
-                )}
-              </code>
-              {blocked.has(fg) && <small>Override</small>}
-              {!blocked.has(fg) && !candidate && !unknown && score < target && (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  aria-label={"Fix " + labels[fg] + " on " + labels[bg]}
-                  onClick={() => fix(fg)}
-                >
-                  Fix
-                </Button>
-              )}
-            </div>
-          ))}
-          {error && <FieldError>{error}</FieldError>}
-          {candidate && (
-            <>
-              <ColorDiff before={plan} after={candidate.after} mode={mode} />
-              <div className="cp-row">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setPreview(undefined)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    apply(candidate.after, candidate.fg)
-                    setPreview(undefined)
-                  }}
-                >
-                  Apply fix
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
 function ColorSettings(props: PanelProps) {
   const {
     plan,
@@ -1022,18 +878,18 @@ function ColorSettings(props: PanelProps) {
           />
         </div>
       </div>
-      <ContrastAudit
-        edits={props.edits}
-        material={props.material}
-        key={zone + mode}
+      <ContrastChecks
+        kind="generated"
+        audit={props.generatedAudit}
         plan={plan}
         mode={mode}
-        zone={zone}
-        row={row}
-        apply={(p, fg) => {
-          onChange(p)
-          select(zone, fg)
-        }}
+        edits={props.edits}
+        resolvedTokens={props.resolvedTokens}
+        selectedZone={zone}
+        material={props.material}
+        onSelectSurface={(nextZone) => select(nextZone, key)}
+        onJumpSurfaceRole={props.onJumpSurfaceRole}
+        onApplyPlan={props.onApplyContrastPlan}
       />
       <Transfer {...props} />
       {page !== "Colors" && (
