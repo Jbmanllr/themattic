@@ -11,8 +11,6 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import { createRoot } from "react-dom/client"
-import { wcagContrast, parse } from "culori"
-import { z } from "zod"
 import {
   CodeXml,
   FileUp,
@@ -35,21 +33,33 @@ import { Picker, choices } from "./Picker"
 import { Segments } from "./Segments"
 import type { Selection } from "./ColorDemo"
 import {
+  STUDIO_DRAFT_RECOVERY_KEY,
+  STUDIO_DRAFT_STORAGE_KEY,
+  STUDIO_THEME_STORAGE_KEY,
+  auditGeneratedMode,
+  auditTokensMode,
   backdropRules,
-  planSchema,
+  parseStoredDraft,
   profilesSchema,
   resolveTheme,
   seedPlans,
+  serializeProjectFile,
+  serializeStoredDraft,
   shouldStripZoneDefault,
+  truncateRecoveryPayload,
+  type Draft,
+  type DraftRecipe,
+  type Plan,
   type Role,
   type Surface,
+  type Tokens,
 } from "@themattic/theme"
 import { useTimeline } from "./useTimeline"
 import {
   activeEditedKeys,
   css,
   empty,
-  fromCss,
+  isGlassTint,
   tokenValue,
   isColorToken,
   needsMode,
@@ -57,6 +67,7 @@ import {
   type Theme,
 } from "./editor"
 import type { ExportTab } from "./inspector/ExportDialog"
+import type { CssImportCommit } from "./inspector/ImportDialog"
 import { useElementInspect } from "./inspector/useElementInspect"
 import type {
   ComponentFamily,
@@ -131,7 +142,7 @@ const defaultName = defaultThemeName
 const typefaces = [...bootTypefaces]
 
 const modes = ["light", "dark"] as const
-const STUDIO_THEME_KEY = "themattic.corelab.studioTheme"
+const STUDIO_THEME_KEY = STUDIO_THEME_STORAGE_KEY
 
 const popupSelector =
   '[data-slot="dialog-content"],' +
@@ -192,74 +203,6 @@ function applyStudioThemeToDom(resolved: "light" | "dark") {
   }
 }
 
-const savedTokens = z.record(z.string(), z.string())
-const savedTheme = z.object({ light: savedTokens, dark: savedTokens })
-const recipes = z.strictObject({
-  enabled: z.boolean(),
-  light: planSchema.optional(),
-  dark: planSchema.optional(),
-})
-const savedDraft = z.strictObject({
-  recipes: z
-    .record(
-      z.string().refine((k) => k === "default" || paletteNameSet.has(k)),
-      recipes
-    )
-    .optional(),
-  name: z.string(),
-  palette: z.string(),
-  mode: z.enum(modes),
-  edits: savedTheme,
-  custom: savedTheme.nullable(),
-  links: z
-    .object({ spacing: z.boolean(), padding: z.boolean(), gap: z.boolean() })
-    .partial()
-    .optional(),
-})
-type Draft = z.infer<typeof savedDraft>
-
-function project(draft: Draft) {
-  return JSON.stringify(
-    { format: "themattic.core", version: 1, draft },
-    null,
-    2
-  )
-}
-
-function importProject(text: string) {
-  const parsed = z
-    .strictObject({
-      format: z.literal("themattic.core"),
-      version: z.literal(1),
-      draft: savedDraft,
-    })
-    .safeParse(JSON.parse(text))
-  if (!parsed.success)
-    throw Error("Invalid project, color reference or unsupported version.")
-  const { draft } = parsed.data
-  if (
-    (draft.custom
-      ? draft.name !== "Imported"
-      : !themeNameSet.has(draft.name)) ||
-    (draft.palette && !paletteNameSet.has(draft.palette))
-  )
-    throw Error("Unknown theme or palette.")
-  for (const data of [draft.edits, draft.custom]) {
-    if (!data) continue
-    for (const m of modes)
-      for (const [k, v] of Object.entries(data[m]))
-        if (!tokenValue(k, v)) throw Error("Invalid token --" + k)
-  }
-  if (
-    draft.custom &&
-    (!draft.custom.light.primary ||
-      !draft.custom.light.background ||
-      !draft.custom.dark.background)
-  )
-    throw Error("Incomplete imported theme.")
-  return draft
-}
-
 const emptyDraft = (): Draft => ({
   name: defaultName,
   palette: "",
@@ -268,36 +211,88 @@ const emptyDraft = (): Draft => ({
   custom: null,
 })
 
-function load() {
+type BootDraftResult = {
+  draft: Draft
+  statusNotice: string
+  pauseAutosave: boolean
+  pendingRecoveryRaw: string | null
+  storageUnavailable: boolean
+}
+
+function writeRecoveryOnce(raw: string): boolean {
   try {
-    const raw = localStorage.getItem("tm-core-draft")
-    if (!raw) return { draft: emptyDraft(), message: "" }
-    const draft = savedDraft.parse(JSON.parse(raw))
-    if (
-      draft.custom ? draft.name !== "Imported" : !themeNameSet.has(draft.name)
+    localStorage.setItem(
+      STUDIO_DRAFT_RECOVERY_KEY,
+      truncateRecoveryPayload(raw)
     )
-      throw Error("Unknown theme")
-    if (draft.palette && !paletteNameSet.has(draft.palette)) draft.palette = ""
-    let message = ""
-    for (const theme of [draft.edits, draft.custom]) {
-      if (!theme) continue
-      for (const m of modes) {
-        for (const [k, v] of Object.entries(theme[m])) {
-          const value = tokenValue(k, v)
-          if (value) theme[m][k] = value
-          else {
-            delete theme[m][k]
-            message = "Invalid CSS was removed from the saved draft."
-          }
-        }
-      }
-    }
-    return { draft, message }
+    return true
+  } catch {
+    return false
+  }
+}
+
+function load(): BootDraftResult {
+  let raw: string | null
+  try {
+    raw = localStorage.getItem(STUDIO_DRAFT_STORAGE_KEY)
   } catch {
     return {
       draft: emptyDraft(),
-      message: `Could not load the saved draft. Previewing ${defaultName}.`,
+      statusNotice:
+        "Browser storage is unavailable. Edits remain active in memory — export a themattic.json Project to save your work.",
+      pauseAutosave: false,
+      pendingRecoveryRaw: null,
+      storageUnavailable: true,
     }
+  }
+  if (!raw) {
+    return {
+      draft: emptyDraft(),
+      statusNotice: "",
+      pauseAutosave: false,
+      pendingRecoveryRaw: null,
+      storageUnavailable: false,
+    }
+  }
+  const parsed = parseStoredDraft(raw, {
+    knownThemes: themeNameSet,
+    knownPalettes: paletteNameSet,
+    validateToken: (k, v) => tokenValue(k, v),
+  })
+  if (parsed.kind === "ok") {
+    return {
+      draft: parsed.draft,
+      statusNotice: "",
+      pauseAutosave: false,
+      pendingRecoveryRaw: null,
+      storageUnavailable: false,
+    }
+  }
+  if (parsed.kind === "sanitized") {
+    const parts: string[] = []
+    if (parsed.prunedTokens.length > 0) {
+      parts.push(
+        `Removed ${parsed.prunedTokens.length} invalid CSS ${parsed.prunedTokens.length === 1 ? "declaration" : "declarations"} from the saved draft.`
+      )
+    }
+    if (parsed.resetUnknownPalette) {
+      parts.push("Unknown palette was reset to theme defaults.")
+    }
+    return {
+      draft: parsed.draft,
+      statusNotice: parts.join(" "),
+      pauseAutosave: false,
+      pendingRecoveryRaw: null,
+      storageUnavailable: false,
+    }
+  }
+  const backedUp = writeRecoveryOnce(raw)
+  return {
+    draft: emptyDraft(),
+    statusNotice: `Could not load the saved draft. Previewing ${defaultName} — the unreadable payload was saved to recovery storage.`,
+    pauseAutosave: true,
+    pendingRecoveryRaw: backedUp ? null : raw,
+    storageUnavailable: false,
   }
 }
 
@@ -415,12 +410,19 @@ function Studio() {
   const [exportOpen, setExportOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [appearanceOpen, setAppearanceOpen] = useState(false)
-  const [error, warn] = useState(initial.message)
+  const [error, warn] = useState("")
+  const [statusNotice, setStatusNotice] = useState(initial.statusNotice)
   const [statusMessage, announce] = useState("")
+  const [pendingTokenJump, setPendingTokenJump] = useState<{
+    token: string
+    group: string
+    tick: number
+  } | null>(null)
 
   const frame = useRef<HTMLIFrameElement>(null)
-  const file = useRef<HTMLInputElement>(null)
   const toggleInspectorRef = useRef<HTMLButtonElement>(null)
+  const storageWarnedRef = useRef(initial.storageUnavailable)
+  const pendingRecoveryRef = useRef<string | null>(initial.pendingRecoveryRaw)
 
   const [themeCatalog, setThemeCatalog] = useState<Record<string, Theme>>(
     () => ({
@@ -455,12 +457,15 @@ function Studio() {
     }
   }, [draft.palette, paletteCatalog])
 
+  const themeLoaded = Boolean(custom || Object.hasOwn(themeCatalog, name))
   const source = custom || themeCatalog[name] || defaultTheme
   const colors = draft.palette ? paletteCatalog[draft.palette] : undefined
   const recipeId = draft.palette || "default"
   const recipe = draft.recipes?.[recipeId]
   const otherMode = mode === "light" ? "dark" : "light"
-  const profile = colors || custom ? undefined : profiles[name]
+  const activeProfileName = themeLoaded ? name : defaultName
+  const profile =
+    draft.palette || custom ? undefined : profiles[activeProfileName]
   const contextual = !!profile
   const enabled = recipe?.enabled ?? contextual
 
@@ -562,16 +567,28 @@ function Studio() {
     [edits, mode]
   )
 
-  const paletteScore = useMemo(() => {
-    const paletteInk = colors && !enabled && parse(actual["primary-foreground"])
-    const paletteFill = colors && !enabled && parse(actual.primary)
-    return paletteInk &&
-      paletteFill &&
-      (paletteInk.alpha ?? 1) === 1 &&
-      (paletteFill.alpha ?? 1) === 1
-      ? wcagContrast(paletteInk, paletteFill)
-      : undefined
-  }, [colors, enabled, actual])
+  const hasMaterial = useMemo(
+    () =>
+      Object.entries(actual).some(
+        ([k, v]) =>
+          (k.endsWith("-image") && v !== "none") ||
+          (isGlassTint(k) && parseFloat(v) < 100)
+      ),
+    [actual]
+  )
+
+  const tokensAudit = useMemo(
+    () => (enabled ? null : auditTokensMode(actual, mode)),
+    [enabled, actual, mode]
+  )
+
+  const generatedAudit = useMemo(
+    () =>
+      enabled
+        ? auditGeneratedMode(plans[mode], mode, edits[mode], actual)
+        : null,
+    [enabled, plans, mode, edits, actual]
+  )
 
   const sheet = useMemo(() => css(t), [t])
   const previewSheet = useMemo(() => {
@@ -711,7 +728,7 @@ function Studio() {
     ]
   )
 
-  function colorChange(changes: Partial<z.infer<typeof recipes>>) {
+  function colorChange(changes: Partial<DraftRecipe>) {
     const nextRecipes = { ...draft.recipes }
     const next = { enabled, ...recipe, ...changes }
     for (const m of modes) {
@@ -743,14 +760,56 @@ function Studio() {
     hide(false)
     enlarge(false)
     requestAnimationFrame(() => {
-      document
-        .querySelector(".color-panel .cp-inspect")
-        ?.scrollIntoView({ block: "start" })
+      const inspectEl = document.querySelector(".color-panel .cp-inspect")
+      inspectEl?.scrollIntoView({ block: "start" })
+      const focusable = inspectEl?.querySelector<HTMLElement>(
+        'input:not([disabled]), button[data-slot="select-trigger"]:not([disabled])'
+      )
+      focusable?.focus()
       if (innerWidth <= 600)
         host
           ?.querySelector('[data-tm-surface="' + zone + '"]')
           ?.scrollIntoView({ block: "center" })
     })
+  }
+
+  const handleJumpTokenFromStage = useCallback(
+    (token: string, group: string) => {
+      setInspectorTab("foundations")
+      setFoundationSection("colors")
+      setSearchOpen(false)
+      search("")
+      hide(false)
+      enlarge(false)
+      setPendingTokenJump((prev) => ({
+        token,
+        group,
+        tick: (prev?.tick ?? 0) + 1,
+      }))
+    },
+    []
+  )
+
+  const handleTokenJumpHandled = useCallback(() => {
+    setPendingTokenJump(null)
+  }, [])
+
+  const handleApplyContrastTokens = useCallback(
+    (tokenEdits: Tokens, summary: string) => {
+      write(tokenEdits)
+      announce(summary)
+    },
+    [write]
+  )
+
+  function handleApplyContrastPlan(
+    nextPlan: Plan,
+    focusRole: Role | undefined,
+    summary: string
+  ) {
+    colorChange({ [mode]: nextPlan })
+    if (focusRole) choose({ zone: selection.zone, key: focusRole })
+    announce(summary)
   }
 
   const scaleVisible =
@@ -963,11 +1022,23 @@ function Studio() {
   }, [host, loadTick])
 
   useEffect(() => {
-    if (initial.message && draft === initial.draft) return
+    if (initial.pauseAutosave && draft === initial.draft) return
+    if (pendingRecoveryRef.current !== null) {
+      writeRecoveryOnce(pendingRecoveryRef.current)
+      pendingRecoveryRef.current = null
+    }
     try {
-      localStorage.setItem("tm-core-draft", JSON.stringify(draft))
+      localStorage.setItem(
+        STUDIO_DRAFT_STORAGE_KEY,
+        serializeStoredDraft(draft)
+      )
     } catch {
-      /* Storage is optional. */
+      if (!storageWarnedRef.current) {
+        storageWarnedRef.current = true
+        setStatusNotice(
+          "Browser storage is full or unavailable. Your edits remain active in memory — export a themattic.json Project to save your work."
+        )
+      }
     }
   }, [draft, initial])
 
@@ -1372,40 +1443,6 @@ function Studio() {
           >
             <FileUp />
           </Button>
-          <input
-            hidden
-            className="hidden"
-            aria-label="Theme CSS file"
-            ref={file}
-            type="file"
-            accept=".css,.json"
-            onChange={async (e) => {
-              const f = e.target.files?.[0]
-              if (!f) return
-              e.target.value = ""
-              try {
-                const text = await f.text()
-                const incoming: Draft = f.name.toLowerCase().endsWith(".json")
-                  ? importProject(text)
-                  : {
-                      name: "Imported",
-                      mode,
-                      edits: empty(),
-                      palette: "",
-                      custom: fromCss(text),
-                    }
-                historyByTheme.current.set(name, draft)
-                if (name === "Imported") setHasImportedHistory(true)
-                setDraft(incoming)
-                compare(false)
-                warn("")
-                announce(`Imported ${f.name}.`)
-                if (browsing) navigate(syncedRouteRef.current)
-              } catch (err) {
-                warn(String(err))
-              }
-            }}
-          />
           <Button
             size="sm"
             className="cta"
@@ -1447,17 +1484,33 @@ function Studio() {
         onToggleInspect={setInspecting}
         canInspect={!browsing}
         notice={
-          error && (
-            <Button
-              variant="ghost"
-              size="sm"
-              role="alert"
-              aria-live="assertive"
-              className="studio-notice"
-              onClick={() => warn("")}
-            >
-              {error} ×
-            </Button>
+          (statusNotice || error) && (
+            <>
+              {statusNotice && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  role="status"
+                  aria-live="polite"
+                  className="studio-notice studio-notice-status"
+                  onClick={() => setStatusNotice("")}
+                >
+                  {statusNotice} ×
+                </Button>
+              )}
+              {error && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  role="alert"
+                  aria-live="assertive"
+                  className="studio-notice"
+                  onClick={() => warn("")}
+                >
+                  {error} ×
+                </Button>
+              )}
+            </>
           )
         }
         collection={
@@ -1504,6 +1557,7 @@ function Studio() {
                 initial={seeds[mode]}
                 selection={selection}
                 select={inspectColor}
+                onSelectSurface={(z) => choose({ zone: z, key: selection.key })}
                 original={original}
                 compare={compare}
                 enabled={enabled}
@@ -1513,6 +1567,12 @@ function Studio() {
                 switchMode={() => setDraft({ ...draft, mode: otherMode })}
                 current={actual}
                 edits={edits[mode]}
+                material={hasMaterial}
+                tokensAudit={tokensAudit}
+                generatedAudit={generatedAudit}
+                onJumpToken={handleJumpTokenFromStage}
+                onApplyTokenEdits={handleApplyContrastTokens}
+                onApplyContrastPlan={handleApplyContrastPlan}
                 directColors={directColors}
               />
             </Suspense>,
@@ -1613,8 +1673,15 @@ function Studio() {
                   }
                   setDraft({ ...draft, palette })
                 }}
-                paletteScore={paletteScore}
                 enabled={enabled}
+                hasMaterial={hasMaterial}
+                tokensAudit={tokensAudit}
+                generatedAudit={generatedAudit}
+                onApplyContrastTokens={handleApplyContrastTokens}
+                onApplyContrastPlan={handleApplyContrastPlan}
+                onJumpSurfaceRole={inspectColor}
+                pendingTokenJump={pendingTokenJump}
+                onTokenJumpHandled={handleTokenJumpHandled}
                 plan={plans[mode]}
                 initialPlan={seeds[mode]}
                 otherPlan={plans[otherMode]}
@@ -1688,11 +1755,11 @@ function Studio() {
             onOpenChange={setExportOpen}
             panel={exportPanelTab}
             onPanelChange={setExportPanelTab}
-            sheet={sheet}
             theme={t}
+            activeTokens={actual}
             plans={enabled ? plans : null}
             selectedZone={selection.zone}
-            projectJson={project(draft)}
+            projectJson={serializeProjectFile(draft)}
             hasColorOverrides={modes.some((m) =>
               Object.keys(edits[m]).some(isColorToken)
             )}
@@ -1707,7 +1774,66 @@ function Studio() {
           <ImportDialog
             open={importOpen}
             onOpenChange={setImportOpen}
-            onChooseFile={() => file.current?.click()}
+            knownThemes={themeNameSet}
+            knownPalettes={paletteNameSet}
+            generatedMode={enabled}
+            onImportProject={(incoming, filename) => {
+              if (
+                !incoming.custom &&
+                !Object.hasOwn(themeCatalog, incoming.name)
+              ) {
+                void loadThemeCatalog().then((all) => setThemeCatalog(all))
+              }
+              if (
+                incoming.palette &&
+                !Object.hasOwn(paletteCatalog, incoming.palette)
+              ) {
+                void loadPaletteCatalog().then((all) => setPaletteCatalog(all))
+              }
+              historyByTheme.current.set(name, draft)
+              if (name === "Imported") setHasImportedHistory(true)
+              setDraft(incoming)
+              compare(false)
+              warn("")
+              announce(`Imported project ${filename}.`)
+              if (browsing) navigate(syncedRouteRef.current)
+            }}
+            onImportCss={(payload: CssImportCommit) => {
+              historyByTheme.current.set(name, draft)
+              if (name === "Imported") setHasImportedHistory(true)
+              if (payload.merge) {
+                setDraft((prev) => ({
+                  ...prev,
+                  edits: {
+                    light: { ...prev.edits.light, ...payload.theme.light },
+                    dark: { ...prev.edits.dark, ...payload.theme.dark },
+                  },
+                }))
+                announce(
+                  `Merged ${payload.totalCount} tokens from ${payload.sourceLabel}.`
+                )
+              } else {
+                const nextMode =
+                  payload.lightCount > 0 && payload.darkCount === 0
+                    ? "light"
+                    : payload.darkCount > 0 && payload.lightCount === 0
+                      ? "dark"
+                      : mode
+                setDraft({
+                  name: "Imported",
+                  mode: nextMode,
+                  edits: empty(),
+                  palette: "",
+                  custom: payload.importedBase,
+                })
+                announce(
+                  `Imported ${payload.totalCount} tokens from ${payload.sourceLabel}.`
+                )
+              }
+              compare(false)
+              warn("")
+              if (browsing) navigate(syncedRouteRef.current)
+            }}
           />
         </Suspense>
       )}

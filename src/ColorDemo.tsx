@@ -28,11 +28,9 @@ import {
   MessageSquare,
   Square,
   ChevronDown,
-  Check,
-  TriangleAlert,
 } from "lucide-react"
+import { ContrastChecks } from "./ContrastChecks"
 import {
-  auditRow,
   compile,
   cssVal,
   checks,
@@ -46,11 +44,13 @@ import {
   surfaces,
   roles,
   labels,
+  type GeneratedContrastAudit,
   type Mode,
   type Plan,
   type Role,
   type Surface,
   type Tokens,
+  type TokensContrastAudit,
 } from "@themattic/theme"
 
 function sameColor(a: string | undefined, b: string): boolean {
@@ -82,10 +82,21 @@ type Props = {
   otherSeed: Plan
   current: Tokens
   edits: Tokens
+  material: boolean
+  tokensAudit: TokensContrastAudit | null
+  generatedAudit: GeneratedContrastAudit | null
+  onJumpToken: (token: string, group: string) => void
+  onApplyTokenEdits: (edits: Tokens, summary: string) => void
+  onApplyContrastPlan: (
+    plan: Plan,
+    focusRole: Role | undefined,
+    summary: string
+  ) => void
   switchMode: () => void
   mode: Mode
   selection: Selection
   select: (zone: Surface, key: Role) => void
+  onSelectSurface: (zone: Surface) => void
   original: boolean
   compare: (value: boolean) => void
   enabled: boolean
@@ -113,10 +124,17 @@ export function ColorDemo({
   otherSeed,
   current,
   edits,
+  material,
+  tokensAudit,
+  generatedAudit,
+  onJumpToken,
+  onApplyTokenEdits,
+  onApplyContrastPlan,
   switchMode,
   mode,
   selection,
   select,
+  onSelectSurface,
   original,
   compare,
   enabled,
@@ -199,11 +217,17 @@ export function ColorDemo({
           )
         if (view === "Gamut") return clipped(v)
         if (view === "Contrast") {
-          const rowChecks =
-            enabled && !col.alternate && !("pinned" in col)
-              ? auditRow(col.rows[col.z], col.z, edits).tests
-              : checks(col.rows[col.z])
-          return rowChecks.some(
+          if (
+            enabled &&
+            generatedAudit &&
+            !col.alternate &&
+            !("pinned" in col)
+          ) {
+            return generatedAudit.surfaces[col.z].pairs.some(
+              (p) => p.status !== "pass" && (p.fgRole === k || p.bgRole === k)
+            )
+          }
+          return checks(col.rows[col.z]).some(
             (t) =>
               (t.unknown || t.score < t.target) && (t.fg === k || t.bg === k)
           )
@@ -211,13 +235,6 @@ export function ColorDemo({
         return true
       })
   )
-  const { tests: audit, effective: auditedRow } = auditRow(
-    colors[zone],
-    zone,
-    enabled ? edits : {}
-  )
-  const bad = audit.filter((t) => !t.unknown && t.score < t.target).length
-  const unknown = audit.filter((t) => t.unknown).length
   return (
     <div className="cd-canvas" data-mode={mode}>
       <div className="cd-inner">
@@ -459,43 +476,33 @@ export function ColorDemo({
             ))}
           </TableBody>
         </Table>
-        <Collapsible className="cd-audit">
-          <CollapsibleTrigger render={<Button variant="ghost" />}>
-            {bad || unknown ? <TriangleAlert /> : <Check />} Contrast ·{" "}
-            {surfaces[zone]}
-            <span>
-              {bad} below target{unknown ? " · " + unknown + " unknown" : ""}
-            </span>
-            <ChevronDown />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            {audit.map(({ fg, bg, target, score, unknown }) => (
-              <Button
-                key={fg + bg}
-                variant="ghost"
-                aria-disabled={!enabled || undefined}
-                onClick={() => {
-                  if (!enabled) return
-                  select(zone, fg)
-                }}
-              >
-                <i style={{ backgroundColor: cssVal(auditedRow[fg]) }} />
-                <i style={{ backgroundColor: cssVal(auditedRow[bg]) }} />
-                {labels[fg]} on {labels[bg].toLowerCase()}
-                <code data-low={!unknown && score < target}>
-                  {unknown ? "Check backdrop" : score.toFixed(2) + ":1"} /{" "}
-                  {target}:1
-                </code>
-              </Button>
-            ))}
-            <p>
-              Ratios use unrounded sRGB values.{" "}
-              {enabled
-                ? "Choose a pair to inspect the foreground and preview a local correction."
-                : "Switch to Generated mode to inspect a foreground or preview a local correction."}
-            </p>
-          </CollapsibleContent>
-        </Collapsible>
+        {enabled && generatedAudit ? (
+          <ContrastChecks
+            kind="generated"
+            variant="stage"
+            audit={generatedAudit}
+            plan={plan}
+            mode={mode}
+            edits={edits}
+            resolvedTokens={current}
+            selectedZone={zone}
+            material={material}
+            onSelectSurface={onSelectSurface}
+            onJumpSurfaceRole={select}
+            onApplyPlan={onApplyContrastPlan}
+          />
+        ) : tokensAudit ? (
+          <ContrastChecks
+            kind="tokens"
+            variant="stage"
+            audit={tokensAudit}
+            tokens={current}
+            mode={mode}
+            material={material}
+            onJumpToken={onJumpToken}
+            onApplyTokenEdits={onApplyTokenEdits}
+          />
+        ) : null}
       </div>
     </div>
   )

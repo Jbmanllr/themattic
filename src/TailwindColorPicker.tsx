@@ -6,6 +6,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { STUDIO_PALETTE_VIEW_STORAGE_KEY } from "@themattic/theme"
 import {
   findTailwindMatch,
   tailwindFamilies,
@@ -15,7 +16,7 @@ import "./tailwind-color-picker.css"
 
 type PaletteView = "list" | "grid"
 
-const VIEW_STORAGE_KEY = "tm-tw-palette-view"
+const VIEW_STORAGE_KEY = STUDIO_PALETTE_VIEW_STORAGE_KEY
 
 function loadView(): PaletteView {
   try {

@@ -383,6 +383,7 @@ export function StudioSection({
   onOpenChange,
   defaultOpen,
   badge,
+  badgeTone,
   active = false,
   optional = false,
   contentRef,
@@ -393,6 +394,7 @@ export function StudioSection({
   onOpenChange?: (next: boolean) => void
   defaultOpen?: boolean
   badge?: string
+  badgeTone?: "danger"
   active?: boolean
   optional?: boolean
   contentRef?: (el: HTMLDivElement | null) => void
@@ -417,7 +419,14 @@ export function StudioSection({
         <span className="fold-title">{title}</span>
         <span className="fold-trailing">
           {badge && (
-            <span className={cn("fold-badge", active && "fold-badge-active")}>
+            <span
+              className={cn(
+                "fold-badge",
+                badgeTone === "danger"
+                  ? "fold-badge-danger"
+                  : active && "fold-badge-active"
+              )}
+            >
               {badge}
             </span>
           )}

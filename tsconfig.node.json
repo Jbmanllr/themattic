@@ -20,5 +20,10 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "cloudflare.config.ts", "tests/unit/*.test.ts"]
+  "include": [
+    "vite.config.ts",
+    "cloudflare.config.ts",
+    "tests/unit/*.test.ts",
+    "packages/theme/tests/*.test.ts"
+  ]
 }

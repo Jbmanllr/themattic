@@ -9,6 +9,8 @@ export * from "./model.ts"
 export * from "./profiles.ts"
 export * from "./chroma.ts"
 export * from "./colorTheme.ts"
+export * from "./project.ts"
+export * from "./contrast.ts"
 
 export { foundation, palettes }
 export const { zoneDefaults, zoneRoles, zoneOverrides } = zoneDefaultsData

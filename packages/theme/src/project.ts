@@ -1,0 +1,387 @@
+import { z } from "zod"
+import { planSchema } from "./chroma.ts"
+import type { Mode, Theme } from "./types.ts"
+
+export const STUDIO_DRAFT_STORAGE_KEY = "themattic.studio.draft"
+export const STUDIO_DRAFT_RECOVERY_KEY = "themattic.studio.draft.recovery"
+export const STUDIO_THEME_STORAGE_KEY = "themattic.studio.theme"
+export const STUDIO_PALETTE_VIEW_STORAGE_KEY = "themattic.studio.paletteView"
+
+export const PROJECT_FORMAT = "themattic.project"
+export const DRAFT_SCHEMA_VERSION = 1
+export const PROJECT_SCHEMA_VERSION = 1
+
+export const MAX_RECOVERY_PAYLOAD_BYTES = 256 * 1024
+
+const modes = ["light", "dark"] as const satisfies readonly Mode[]
+
+export const studioThemePrefSchema = z.enum(["light", "dark", "match"])
+export type StudioThemePref = z.infer<typeof studioThemePrefSchema>
+
+export const tokensSchema = z.record(z.string(), z.string())
+
+export const themeSchema = z.strictObject({
+  light: tokensSchema,
+  dark: tokensSchema,
+})
+
+export const draftRecipeSchema = z.strictObject({
+  enabled: z.boolean(),
+  light: planSchema.optional(),
+  dark: planSchema.optional(),
+})
+export type DraftRecipe = z.infer<typeof draftRecipeSchema>
+
+export const draftLinksSchema = z.strictObject({
+  spacing: z.boolean().optional(),
+  padding: z.boolean().optional(),
+  gap: z.boolean().optional(),
+})
+export type DraftLinks = z.infer<typeof draftLinksSchema>
+
+export const draftSchema = z.strictObject({
+  recipes: z.record(z.string(), draftRecipeSchema).optional(),
+  name: z.string(),
+  palette: z.string(),
+  mode: z.enum(modes),
+  edits: themeSchema,
+  custom: themeSchema.nullable(),
+  links: draftLinksSchema.optional(),
+})
+export type Draft = z.infer<typeof draftSchema>
+
+export const storedDraftEnvelopeSchema = z.strictObject({
+  version: z.literal(DRAFT_SCHEMA_VERSION),
+  draft: draftSchema,
+})
+export type StoredDraftEnvelope = z.infer<typeof storedDraftEnvelopeSchema>
+
+export const projectFileSchema = z.strictObject({
+  format: z.literal(PROJECT_FORMAT),
+  version: z.literal(PROJECT_SCHEMA_VERSION),
+  draft: draftSchema,
+})
+export type ProjectFile = z.infer<typeof projectFileSchema>
+
+/**
+ * Valid public CSS custom-property name (stripped of leading `--`).
+ * Rejects Core-internal `_tm-*` (contains `_`) and Studio-only `studio-*` keys.
+ */
+export function isValidTokenKey(key: string): boolean {
+  return (
+    /^[a-z0-9-]+$/.test(key) &&
+    !key.startsWith("studio-") &&
+    !key.startsWith("_tm-")
+  )
+}
+
+/**
+ * Pure-JS safe CSS declaration value check (zero DOM globals).
+ * Rejects declaration breaks, blocks, at-rules, comments, `url()`,
+ * `expression()`, `!important`, escapes, control characters, and unbalanced
+ * quotes/brackets/parentheses that could leak into following declarations.
+ */
+export function isSafeCssValue(raw: string): boolean {
+  const value = raw.trim()
+  if (!value) return false
+  if (
+    /[;{}@<>!\\]|url\s*\(|expression\s*\(|javascript\s*:|\/\*|\*\//i.test(value)
+  ) {
+    return false
+  }
+  const stack: ("(" | "[")[] = []
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if ((code <= 0x1f && code !== 0x09) || code === 0x7f) return false
+    const ch = value[i]
+    if (quote) {
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === "(" || ch === "[") {
+      stack.push(ch)
+    } else if (ch === ")") {
+      if (stack.pop() !== "(") return false
+    } else if (ch === "]") {
+      if (stack.pop() !== "[") return false
+    }
+  }
+  return quote === null && stack.length === 0
+}
+
+export type TokenValidator = (key: string, value: string) => string | undefined
+
+export type DraftValidationOptions = {
+  knownThemes: ReadonlySet<string>
+  knownPalettes: ReadonlySet<string>
+  validateToken?: TokenValidator
+}
+
+function defaultValidateToken(key: string, value: string): string | undefined {
+  if (!isValidTokenKey(key) || !isSafeCssValue(value)) return undefined
+  return value.trim()
+}
+
+function hasAnyToken(theme: Theme): boolean {
+  return (
+    Object.keys(theme.light).length > 0 || Object.keys(theme.dark).length > 0
+  )
+}
+
+export function serializeStoredDraft(draft: Draft): string {
+  const payload: StoredDraftEnvelope = {
+    version: DRAFT_SCHEMA_VERSION,
+    draft,
+  }
+  return JSON.stringify(payload)
+}
+
+export function serializeProjectFile(draft: Draft): string {
+  const payload: ProjectFile = {
+    format: PROJECT_FORMAT,
+    version: PROJECT_SCHEMA_VERSION,
+    draft,
+  }
+  return JSON.stringify(payload, null, 2)
+}
+
+export type ParseProjectResult =
+  { ok: true; draft: Draft } | { ok: false; error: string }
+
+export function parseProjectFile(
+  text: string,
+  options: DraftValidationOptions
+): ParseProjectResult {
+  const { knownPalettes } = options
+  const validate = options.validateToken ?? defaultValidateToken
+
+  let rawJson: unknown
+  try {
+    rawJson = JSON.parse(text)
+  } catch {
+    return { ok: false, error: "Invalid JSON syntax in project file." }
+  }
+
+  const parsed = projectFileSchema.safeParse(rawJson)
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error:
+        "Invalid Themattic project format, schema, or unsupported version.",
+    }
+  }
+
+  const { draft } = parsed.data
+  if (draft.custom) {
+    if (draft.name !== "Imported") {
+      return {
+        ok: false,
+        error: "Imported project theme must use the name “Imported”.",
+      }
+    }
+    if (!hasAnyToken(draft.custom)) {
+      return {
+        ok: false,
+        error: "Imported project theme contains no CSS tokens.",
+      }
+    }
+  } else if (!options.knownThemes.has(draft.name)) {
+    return {
+      ok: false,
+      error: `Unknown preset theme “${draft.name}”.`,
+    }
+  }
+
+  if (draft.palette && !knownPalettes.has(draft.palette)) {
+    return {
+      ok: false,
+      error: `Unknown palette “${draft.palette}”.`,
+    }
+  }
+
+  if (draft.recipes) {
+    for (const key of Object.keys(draft.recipes)) {
+      if (key !== "default" && !knownPalettes.has(key)) {
+        return {
+          ok: false,
+          error: `Unknown color recipe palette “${key}”.`,
+        }
+      }
+    }
+  }
+
+  const normalizedEdits: Theme = { light: {}, dark: {} }
+  const normalizedCustom: Theme | null = draft.custom
+    ? { light: {}, dark: {} }
+    : null
+
+  for (const [sourceTheme, targetTheme] of [
+    [draft.edits, normalizedEdits] as const,
+    ...(draft.custom && normalizedCustom
+      ? [[draft.custom, normalizedCustom] as const]
+      : []),
+  ]) {
+    for (const m of modes) {
+      for (const [k, v] of Object.entries(sourceTheme[m])) {
+        if (!isValidTokenKey(k) || !isSafeCssValue(v)) {
+          return {
+            ok: false,
+            error: `Invalid or unsafe CSS declaration for --${k}.`,
+          }
+        }
+        const checked = validate(k, v)
+        if (checked === undefined) {
+          return {
+            ok: false,
+            error: `Invalid CSS value for --${k}.`,
+          }
+        }
+        targetTheme[m][k] = checked
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      edits: normalizedEdits,
+      custom: normalizedCustom,
+    },
+  }
+}
+
+export type ParseStoredDraftResult =
+  | { kind: "ok"; draft: Draft }
+  | {
+      kind: "sanitized"
+      draft: Draft
+      prunedTokens: string[]
+      resetUnknownPalette: boolean
+    }
+  | { kind: "corrupt"; reason: string }
+
+export function parseStoredDraft(
+  raw: string,
+  options: DraftValidationOptions
+): ParseStoredDraftResult {
+  const { knownPalettes } = options
+  const validate = options.validateToken ?? defaultValidateToken
+
+  let rawJson: unknown
+  try {
+    rawJson = JSON.parse(raw)
+  } catch {
+    return { kind: "corrupt", reason: "Malformed JSON in saved draft." }
+  }
+
+  const parsed = storedDraftEnvelopeSchema.safeParse(rawJson)
+  if (!parsed.success) {
+    return {
+      kind: "corrupt",
+      reason: "Incompatible or corrupt saved draft version.",
+    }
+  }
+
+  const { draft } = parsed.data
+  if (draft.custom) {
+    if (draft.name !== "Imported") {
+      return {
+        kind: "corrupt",
+        reason: "Saved custom draft has an invalid theme name.",
+      }
+    }
+  } else if (!options.knownThemes.has(draft.name)) {
+    return {
+      kind: "corrupt",
+      reason: `Saved draft references unknown theme “${draft.name}”.`,
+    }
+  }
+
+  let resetUnknownPalette = false
+  let nextPalette = draft.palette
+  if (nextPalette && !knownPalettes.has(nextPalette)) {
+    nextPalette = ""
+    resetUnknownPalette = true
+  }
+
+  let nextRecipes = draft.recipes
+  if (nextRecipes) {
+    const filtered: Record<string, DraftRecipe> = {}
+    for (const [key, recipe] of Object.entries(nextRecipes)) {
+      if (key === "default" || knownPalettes.has(key)) {
+        filtered[key] = recipe
+      } else {
+        resetUnknownPalette = true
+      }
+    }
+    nextRecipes = Object.keys(filtered).length > 0 ? filtered : undefined
+  }
+
+  const prunedTokens: string[] = []
+  const sanitizedEdits: Theme = { light: {}, dark: {} }
+  const sanitizedCustom: Theme | null = draft.custom
+    ? { light: {}, dark: {} }
+    : null
+
+  for (const [sourceTheme, targetTheme] of [
+    [draft.edits, sanitizedEdits] as const,
+    ...(draft.custom && sanitizedCustom
+      ? [[draft.custom, sanitizedCustom] as const]
+      : []),
+  ]) {
+    for (const m of modes) {
+      for (const [k, v] of Object.entries(sourceTheme[m])) {
+        const checked =
+          isValidTokenKey(k) && isSafeCssValue(v) ? validate(k, v) : undefined
+        if (checked !== undefined) {
+          targetTheme[m][k] = checked
+        } else {
+          prunedTokens.push(k)
+        }
+      }
+    }
+  }
+
+  if (sanitizedCustom && !hasAnyToken(sanitizedCustom)) {
+    return {
+      kind: "corrupt",
+      reason: "Saved imported theme has no valid CSS declarations remaining.",
+    }
+  }
+
+  const nextDraft: Draft = {
+    ...draft,
+    palette: nextPalette,
+    edits: sanitizedEdits,
+    custom: sanitizedCustom,
+    ...(nextRecipes ? { recipes: nextRecipes } : {}),
+  }
+  if (!nextRecipes) delete nextDraft.recipes
+
+  if (prunedTokens.length > 0 || resetUnknownPalette) {
+    return {
+      kind: "sanitized",
+      draft: nextDraft,
+      prunedTokens,
+      resetUnknownPalette,
+    }
+  }
+
+  return { kind: "ok", draft: nextDraft }
+}
+
+export function truncateRecoveryPayload(raw: string): string {
+  if (raw.length <= MAX_RECOVERY_PAYLOAD_BYTES) return raw
+  return raw.slice(0, MAX_RECOVERY_PAYLOAD_BYTES)
+}
+
+export function countDraftEdits(draft: Draft): number {
+  const editTokens =
+    Object.keys(draft.edits.light).length + Object.keys(draft.edits.dark).length
+  const recipeCount = draft.recipes ? Object.keys(draft.recipes).length : 0
+  return editTokens + Number(Boolean(draft.palette)) + recipeCount
+}

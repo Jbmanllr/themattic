@@ -20,13 +20,15 @@ import {
   bars,
   dots,
   gradientBars,
+  type GeneratedContrastAudit,
   type PaintTarget,
   type Plan,
   type Role,
   type Surface,
   type Tokens,
+  type TokensContrastAudit,
 } from "@themattic/theme"
-import { isGlassTint } from "../editor"
+import { ContrastChecks } from "../ContrastChecks"
 import {
   ChoiceField,
   SharedGlassControls,
@@ -254,8 +256,15 @@ export function FoundationsTab({
   palette,
   paletteNames,
   onPaletteChange,
-  paletteScore,
   enabled,
+  hasMaterial,
+  tokensAudit,
+  generatedAudit,
+  onApplyContrastTokens,
+  onApplyContrastPlan,
+  onJumpSurfaceRole,
+  pendingTokenJump,
+  onTokenJumpHandled,
   plan,
   initialPlan,
   otherPlan,
@@ -280,8 +289,19 @@ export function FoundationsTab({
   palette: string
   paletteNames: string[]
   onPaletteChange: (next: string) => void
-  paletteScore: number | undefined
   enabled: boolean
+  hasMaterial: boolean
+  tokensAudit: TokensContrastAudit | null
+  generatedAudit: GeneratedContrastAudit | null
+  onApplyContrastTokens: (edits: Tokens, summary: string) => void
+  onApplyContrastPlan: (
+    plan: Plan,
+    focusRole: Role | undefined,
+    summary: string
+  ) => void
+  onJumpSurfaceRole: (zone: Surface, role: Role) => void
+  pendingTokenJump: { token: string; group: string; tick: number } | null
+  onTokenJumpHandled: () => void
   plan: Plan
   initialPlan: Plan
   otherPlan: Plan
@@ -306,6 +326,39 @@ export function FoundationsTab({
       paintTargetByKey.get("tm-surface-image") ??
       paintTargetByKey.get("tm-material-image")!
   )
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    Base: true,
+  })
+
+  function jumpToToken(token: string, group: string) {
+    setOpenGroups((prev) => (prev[group] ? prev : { ...prev, [group]: true }))
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const input = document.getElementById(token)
+        if (input instanceof HTMLElement) {
+          input.scrollIntoView({ block: "center" })
+          input.focus()
+        }
+      })
+    })
+  }
+
+  useEffect(() => {
+    if (!pendingTokenJump) return
+    const { token, group } = pendingTokenJump
+    const id = requestAnimationFrame(() => {
+      setOpenGroups((prev) => (prev[group] ? prev : { ...prev, [group]: true }))
+      requestAnimationFrame(() => {
+        const input = document.getElementById(token)
+        if (input instanceof HTMLElement) {
+          input.scrollIntoView({ block: "center" })
+          input.focus()
+        }
+        onTokenJumpHandled()
+      })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [pendingTokenJump, onTokenJumpHandled])
 
   useEffect(() => {
     if (section === "typography") void loadAllDisplayFonts()
@@ -316,15 +369,9 @@ export function FoundationsTab({
     [actual, pixels, reset, write]
   )
 
-  const hasMaterial = useMemo(
-    () =>
-      Object.entries(actual).some(
-        ([k, v]) =>
-          (k.endsWith("-image") && v !== "none") ||
-          (isGlassTint(k) && parseFloat(v) < 100)
-      ),
-    [actual]
-  )
+  const contrastFailedCount = enabled
+    ? (generatedAudit?.totalFailed ?? 0)
+    : (tokensAudit?.failed ?? 0)
 
   const directOverrideCount = useMemo(
     () =>
@@ -418,7 +465,12 @@ export function FoundationsTab({
         title="Colors"
         open={section === "colors"}
         onOpenChange={(next) => setSection(next ? "colors" : "")}
-        badge={enabled ? "Generated" : "Tokens"}
+        badge={
+          section !== "colors" && contrastFailedCount > 0
+            ? `${contrastFailedCount} contrast`
+            : undefined
+        }
+        badgeTone={contrastFailedCount > 0 ? "danger" : undefined}
         active={Boolean(palette || enabled)}
       >
         <div className="line">
@@ -444,20 +496,15 @@ export function FoundationsTab({
               : "Direct 32-token shadcn palette"}
           </small>
         </div>
-        {paletteScore !== undefined && paletteScore < 4.5 && (
-          <small role="status" className="hint">
-            Primary foreground on primary is{" "}
-            {(Math.floor(paletteScore * 100) / 100).toFixed(2)}:1 in this
-            palette. Adjust either color below to reach 4.5:1.
-          </small>
-        )}
-        {enabled ? (
+        {enabled && generatedAudit ? (
           <>
             <Suspense
               fallback={<small className="hint">Loading color controls…</small>}
             >
               <ColorPanel
                 edits={edits[mode]}
+                resolvedTokens={actual}
+                generatedAudit={generatedAudit}
                 material={hasMaterial}
                 plan={plan}
                 other={otherPlan}
@@ -466,7 +513,9 @@ export function FoundationsTab({
                 mode={mode}
                 selection={selection}
                 select={onSelectColor}
+                onJumpSurfaceRole={onJumpSurfaceRole}
                 onChange={onColorChange}
+                onApplyContrastPlan={onApplyContrastPlan}
                 page={page}
                 onCompareSurfaces={onCompareSurfaces}
                 surfaceOverridesOpen={surfaceOverridesOpen}
@@ -511,6 +560,17 @@ export function FoundationsTab({
           </>
         ) : (
           <>
+            {tokensAudit && (
+              <ContrastChecks
+                kind="tokens"
+                audit={tokensAudit}
+                tokens={actual}
+                mode={mode}
+                material={hasMaterial}
+                onJumpToken={jumpToToken}
+                onApplyTokenEdits={onApplyContrastTokens}
+              />
+            )}
             {tokenGroups.map((group) => {
               const groupCount = group.items.filter((item) =>
                 Object.hasOwn(edits[mode], item.token)
@@ -519,7 +579,10 @@ export function FoundationsTab({
                 <StudioSubsection
                   key={group.title}
                   title={group.title}
-                  defaultOpen={group.defaultOpen}
+                  open={Boolean(openGroups[group.title])}
+                  onOpenChange={(next) =>
+                    setOpenGroups((prev) => ({ ...prev, [group.title]: next }))
+                  }
                   count={groupCount}
                   trailing={
                     group.showChartDots ? <ChartDots actual={actual} /> : null
