@@ -216,4 +216,27 @@ describe("postcss + culori CSS import parser", () => {
     assert.equal(imported.light["tm-surface-shadow"], undefined)
     assert.equal(imported.light["tm-finish-frame"], undefined)
   })
+
+  it("preserves complete Themattic CSS themes verbatim without injecting extra Base Nova foundation tokens", () => {
+    const imported = buildImportedBaseTheme({
+      light: {
+        background: "oklch(0.98 0 0)",
+        foreground: "oklch(0.15 0 0)",
+        radius: "2px",
+        "tm-control-radius": "var(--radius)",
+      },
+      dark: {
+        background: "oklch(0.12 0 0)",
+        foreground: "oklch(0.96 0 0)",
+        "tm-control-radius": "var(--radius)",
+      },
+    })
+    assert.equal(imported.light.radius, "2px")
+    assert.equal(imported.light["tm-control-radius"], "var(--radius)")
+    assert.equal(imported.light["tm-action-radius-sm"], undefined)
+    assert.equal(imported.light["tm-select-base-radius-sm"], undefined)
+    assert.equal(imported.light.primary, undefined)
+    assert.equal(imported.dark.background, "oklch(0.12 0 0)")
+    assert.equal(imported.dark.primary, undefined)
+  })
 })

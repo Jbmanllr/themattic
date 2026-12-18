@@ -56,6 +56,7 @@ export default defineConfig([
     files: [
       "vite.config.ts",
       "cloudflare.config.ts",
+      "playwright.config.ts",
       "tests/unit/*.test.ts",
       "packages/theme/tests/*.test.ts",
       "scripts/**/*.mjs",
@@ -71,8 +72,10 @@ export default defineConfig([
   {
     files: [
       "scripts/test-pack.mjs",
-      "packages/core/tests/paint-scope-test.mjs",
-      "packages/core/tests/utilities.mjs",
+      "packages/core/tests/*.spec.mjs",
+      "tests/helpers/**/*.ts",
+      "tests/e2e/**/*.spec.ts",
+      "tests/audit/**/*.spec.ts",
     ],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {

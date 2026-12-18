@@ -1,0 +1,312 @@
+import { execFileSync } from "node:child_process"
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs"
+import { join, relative, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const ROOT = resolve(import.meta.dirname, "..")
+const TEST_ROOTS = ["tests", "packages/core/tests", "packages/theme/tests"]
+const GATE_SENSITIVE_PATHS = [
+  "playwright.config.ts",
+  "scripts/check-budgets.mjs",
+  "scripts/ci-gate-integrity.mjs",
+  ".githooks/pre-push",
+  ".github/workflows/ci.yml",
+  ".github/workflows/full.yml",
+  "docs/testing.md",
+]
+
+const ONLY_RE = /\b(?:test|describe|it)\.only\s*\(/
+const SECRET_PATTERNS = [
+  {
+    name: "Private key header",
+    re: /-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/,
+  },
+  { name: "GitHub token", re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b/ },
+  { name: "GitHub fine-grained PAT", re: /\bgithub_pat_[A-Za-z0-9_]{30,}\b/ },
+  { name: "npm token", re: /\bnpm_[A-Za-z0-9]{30,}\b/ },
+  { name: "AWS access key", re: /\bAKIA[0-9A-Z]{16}\b/ },
+  {
+    name: "Cloudflare API token literal",
+    re: /\bCLOUDFLARE_API_TOKEN\s*[:=]\s*["'][A-Za-z0-9_-]{30,}["']/,
+  },
+]
+
+function walkTestFiles(dir) {
+  if (!existsSync(dir)) return []
+  const out = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      out.push(...walkTestFiles(full))
+    } else if (entry.isFile() && /\.(?:ts|tsx|mjs|js)$/.test(entry.name)) {
+      out.push(full)
+    }
+  }
+  return out.sort()
+}
+
+export function scanForOnly(rootDir = ROOT) {
+  const hits = []
+  for (const relRoot of TEST_ROOTS) {
+    const dir = join(rootDir, relRoot)
+    for (const filePath of walkTestFiles(dir)) {
+      const lines = readFileSync(filePath, "utf8").split("\n")
+      for (const [idx, line] of lines.entries()) {
+        if (ONLY_RE.test(line)) {
+          hits.push({
+            file: relative(rootDir, filePath).split("\\").join("/"),
+            line: idx + 1,
+            text: line.trim(),
+          })
+        }
+      }
+    }
+  }
+  return hits
+}
+
+export function scanDiffSecrets(baseRef, rootDir = ROOT) {
+  let diff
+  try {
+    diff = execFileSync("git", ["diff", "--unified=0", `${baseRef}...HEAD`], {
+      cwd: rootDir,
+      encoding: "utf8",
+      maxBuffer: 20 * 1024 * 1024,
+    })
+  } catch {
+    return []
+  }
+
+  const hits = []
+  let currentFile = ""
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+++ b/")) {
+      currentFile = line.slice(6)
+      continue
+    }
+    if (!line.startsWith("+") || line.startsWith("+++")) continue
+    const added = line.slice(1)
+    for (const pattern of SECRET_PATTERNS) {
+      if (pattern.re.test(added)) {
+        hits.push({ file: currentFile, rule: pattern.name })
+      }
+    }
+  }
+  return hits
+}
+
+export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
+  let changedFiles
+  let testDiff
+  let commitMessages
+
+  try {
+    changedFiles = execFileSync(
+      "git",
+      ["diff", "--name-only", `${baseRef}...HEAD`],
+      { cwd: rootDir, encoding: "utf8" }
+    )
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean)
+
+    testDiff = execFileSync(
+      "git",
+      [
+        "diff",
+        "--unified=0",
+        `${baseRef}...HEAD`,
+        "--",
+        "tests",
+        "packages/core/tests",
+        "packages/theme/tests",
+      ],
+      { cwd: rootDir, encoding: "utf8", maxBuffer: 20 * 1024 * 1024 }
+    )
+
+    commitMessages = execFileSync(
+      "git",
+      ["log", "--format=%B", `${baseRef}..HEAD`],
+      { cwd: rootDir, encoding: "utf8" }
+    )
+  } catch {
+    return {
+      sensitiveFiles: [],
+      removedTests: [],
+      addedSkips: [],
+      hasQualityTrailer: false,
+      needsNotice: false,
+    }
+  }
+
+  const sensitiveFiles = changedFiles.filter((file) =>
+    GATE_SENSITIVE_PATHS.includes(file)
+  )
+
+  const removedTests = []
+  const addedSkips = []
+  let currentFile = ""
+  for (const line of testDiff.split("\n")) {
+    if (line.startsWith("+++ b/")) {
+      currentFile = line.slice(6)
+      continue
+    }
+    if (line.startsWith("-") && !line.startsWith("---")) {
+      const removed = line.slice(1)
+      if (/^\s*(?:test|it)\s*\(/.test(removed)) {
+        removedTests.push(`${currentFile}: ${removed.trim()}`)
+      }
+    } else if (line.startsWith("+") && !line.startsWith("+++")) {
+      const added = line.slice(1)
+      if (/\b(?:test|describe|it)\.(?:skip|fixme)\s*\(/.test(added)) {
+        addedSkips.push(`${currentFile}: ${added.trim()}`)
+      }
+    }
+  }
+
+  const trailerRe = /^Quality-change:\s*\S+/m
+  const hasQualityTrailer =
+    trailerRe.test(commitMessages) || trailerRe.test(prBody)
+  const needsNotice =
+    sensitiveFiles.length > 0 ||
+    removedTests.length > 0 ||
+    addedSkips.length > 0
+
+  return {
+    sensitiveFiles,
+    removedTests,
+    addedSkips,
+    hasQualityTrailer,
+    needsNotice,
+  }
+}
+
+export function verifyStructuredReports({
+  jsonPath = join(ROOT, "test-results/results.json"),
+  junitPath = join(ROOT, "test-results/junit.xml"),
+} = {}) {
+  const errors = []
+  let stats = null
+
+  if (!existsSync(jsonPath)) {
+    errors.push(`Missing structured JSON report at ${jsonPath}`)
+  } else {
+    try {
+      const parsed = JSON.parse(readFileSync(jsonPath, "utf8"))
+      stats = parsed.stats ?? null
+      const expected = Number(stats?.expected ?? 0)
+      const unexpected = Number(stats?.unexpected ?? 0)
+      const flaky = Number(stats?.flaky ?? 0)
+      if (expected + flaky <= 0) {
+        errors.push(`JSON report recorded 0 passing tests (${jsonPath})`)
+      }
+      if (unexpected > 0) {
+        errors.push(`JSON report recorded ${unexpected} unexpected failure(s)`)
+      }
+    } catch (err) {
+      errors.push(`Failed to parse JSON report ${jsonPath}: ${String(err)}`)
+    }
+  }
+
+  if (!existsSync(junitPath)) {
+    errors.push(`Missing structured JUnit report at ${junitPath}`)
+  } else {
+    const xml = readFileSync(junitPath, "utf8")
+    if (!xml.includes("<testsuites") || !xml.includes("<testcase")) {
+      errors.push(`JUnit report ${junitPath} is incomplete or empty`)
+    }
+  }
+
+  return { ok: errors.length === 0, stats, errors }
+}
+
+function writeSummary(markdown) {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY
+  if (summaryPath) {
+    appendFileSync(summaryPath, `${markdown}\n`)
+  }
+  console.log(markdown)
+}
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  const args = process.argv.slice(2)
+  const cmd = args[0]
+
+  if (cmd === "--check-only") {
+    const hits = scanForOnly()
+    if (hits.length > 0) {
+      console.error("FAIL: Forbidden .only() annotations found:")
+      for (const hit of hits) {
+        console.error(`  - ${hit.file}:${hit.line}: ${hit.text}`)
+      }
+      process.exit(1)
+    }
+    console.log("PASS: Zero .only() annotations found across test suites.")
+  } else if (cmd === "--check-secrets") {
+    const baseIdx = args.indexOf("--base")
+    const baseRef = baseIdx >= 0 ? args[baseIdx + 1] : "origin/main"
+    const hits = scanDiffSecrets(baseRef)
+    if (hits.length > 0) {
+      console.error("FAIL: Potential secret detected in diff:")
+      for (const hit of hits) {
+        console.error(`  - ${hit.file}: ${hit.rule}`)
+      }
+      process.exit(1)
+    }
+    console.log(`PASS: Diff secret scan clean against ${baseRef}.`)
+  } else if (cmd === "--check-diff") {
+    const baseIdx = args.indexOf("--base")
+    const baseRef = baseIdx >= 0 ? args[baseIdx + 1] : "origin/main"
+    const prBody = process.env.PR_BODY ?? ""
+    const info = inspectGateDiff(baseRef, ROOT, prBody)
+    const lines = ["### Gate Integrity Summary", ""]
+    if (!info.needsNotice) {
+      lines.push(
+        "No removed/skipped tests or gate/budget configuration edits detected."
+      )
+    } else {
+      lines.push(
+        info.hasQualityTrailer
+          ? "Gate or test-floor changes detected with explicit `Quality-change:` trailer."
+          : "⚠️ **Gate or test-floor changes detected without a `Quality-change:` trailer.** Add a `Quality-change: <reason>` trailer to the commit message or PR description."
+      )
+      if (!info.hasQualityTrailer && process.env.GITHUB_ACTIONS) {
+        console.log(
+          "::warning::Gate/threshold/test-floor change detected without an explicit Quality-change: trailer."
+        )
+      }
+      if (info.sensitiveFiles.length > 0) {
+        lines.push("", "**Gate / threshold / harness files modified:**")
+        for (const f of info.sensitiveFiles) lines.push(`- \`${f}\``)
+      }
+      if (info.removedTests.length > 0) {
+        lines.push("", "**Removed test declarations:**")
+        for (const item of info.removedTests) lines.push(`- \`${item}\``)
+      }
+      if (info.addedSkips.length > 0) {
+        lines.push("", "**Added `.skip` / `.fixme` declarations:**")
+        for (const item of info.addedSkips) lines.push(`- \`${item}\``)
+      }
+    }
+    writeSummary(lines.join("\n"))
+  } else if (cmd === "--check-reports") {
+    const result = verifyStructuredReports()
+    if (!result.ok) {
+      console.error("FAIL: Structured Playwright report validation failed:")
+      for (const err of result.errors) console.error(`  - ${err}`)
+      process.exit(1)
+    }
+    const s = result.stats
+    console.log(
+      `PASS: Structured JSON & JUnit reports verified (expected=${s?.expected ?? 0}, flaky=${s?.flaky ?? 0}, skipped=${s?.skipped ?? 0}, unexpected=${s?.unexpected ?? 0}).`
+    )
+  } else {
+    console.error(
+      "Usage: node scripts/ci-gate-integrity.mjs [--check-only | --check-secrets --base <ref> | --check-diff --base <ref> | --check-reports]"
+    )
+    process.exit(2)
+  }
+}

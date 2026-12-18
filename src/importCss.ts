@@ -364,10 +364,32 @@ export function parseCssImport(text: string): CssImportResult {
 }
 
 /**
- * Construct a clean `Imported` base Theme on standard Base Nova foundation +
- * Default neutral colors with zero prior material/texture/frame bleed.
+ * Construct a clean `Imported` base Theme.
+ *
+ * Self-contained Themattic stylesheets (containing `--tm-*` tokens alongside
+ * base `:root` background/foreground colors) are preserved verbatim so Base
+ * Nova foundation overrides (such as `tm-action-radius-sm`) do not leak into
+ * re-imported Themes. Non-Themattic (shadcn/ui, tweakcn, Tailwind v3) or
+ * partial snippets layer onto Base Nova foundation + Default neutral colors
+ * with zero prior material/texture/frame bleed.
  */
 export function buildImportedBaseTheme(imported: Theme): Theme {
+  const hasTmTokens =
+    Object.keys(imported.light).some((k) => k.startsWith("tm-")) ||
+    Object.keys(imported.dark).some((k) => k.startsWith("tm-"))
+  const isCompleteThematticSheet =
+    hasTmTokens &&
+    Boolean(imported.light.background && imported.light.foreground)
+
+  if (isCompleteThematticSheet) {
+    return {
+      light: { ...imported.light },
+      dark: imported.dark.background
+        ? { ...imported.dark }
+        : { ...palettes.Default.dark, ...imported.dark },
+    }
+  }
+
   return {
     light: {
       ...foundation,

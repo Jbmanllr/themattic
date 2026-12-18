@@ -65,7 +65,9 @@ export function loadDisplayFonts(ids: readonly DisplayFontId[]): Promise<void> {
   for (const id of ids) {
     let task = loaded.get(id)
     if (!task) {
-      task = loaders[id]()
+      task = loaders[id]().catch(() => {
+        loaded.delete(id)
+      })
       loaded.set(id, task)
     }
     pending.push(task)

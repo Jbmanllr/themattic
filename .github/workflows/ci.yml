@@ -1,0 +1,297 @@
+name: CI
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+      - converted_to_draft
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan PR checks
+    runs-on: ubuntu-latest
+    outputs:
+      is_draft: ${{ steps.classify.outputs.is_draft }}
+      prose_only: ${{ steps.classify.outputs.prose_only }}
+      base_sha: ${{ steps.classify.outputs.base_sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify pull request scope
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$PR_DRAFT" = "true" ]; then
+            echo "is_draft=true" >> "$GITHUB_OUTPUT"
+            echo "prose_only=false" >> "$GITHUB_OUTPUT"
+            echo "base_sha=$PR_BASE_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "is_draft=false" >> "$GITHUB_OUTPUT"
+
+          BASE_SHA="${PR_BASE_SHA}"
+          if [ -z "$BASE_SHA" ]; then
+            BASE_SHA="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+          fi
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+
+          if ! git merge-base --is-ancestor "$BASE_SHA" HEAD 2>/dev/null; then
+            echo "prose_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD")"
+          if [ -z "$CHANGED" ]; then
+            echo "prose_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PROSE_ONLY="true"
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              packages/core/README.md)
+                PROSE_ONLY="false"
+                break
+                ;;
+              docs/*|GLOSSARY.md)
+                ;;
+              *.md)
+                case "$file" in
+                  */*)
+                    PROSE_ONLY="false"
+                    break
+                    ;;
+                esac
+                ;;
+              *)
+                PROSE_ONLY="false"
+                break
+                ;;
+            esac
+          done <<< "$CHANGED"
+
+          echo "prose_only=$PROSE_ONLY" >> "$GITHUB_OUTPUT"
+
+  prose:
+    name: Prose checks (format & secrets)
+    runs-on: ubuntu-latest
+    needs: [plan]
+    if: needs.plan.outputs.is_draft != 'true' && needs.plan.outputs.prose_only == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Run diff secret scan
+        run: node scripts/ci-gate-integrity.mjs --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
+
+      - name: Inspect gate/policy edits
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/ci-gate-integrity.mjs --check-diff --base "${{ needs.plan.outputs.base_sha }}"
+
+  t1:
+    name: T1 checks (format, lint, types, drift, unit, integrity)
+    runs-on: ubuntu-latest
+    needs: [plan]
+    if: needs.plan.outputs.is_draft != 'true' && needs.plan.outputs.prose_only != 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run T1 verification suite
+        run: pnpm check
+
+      - name: Fail on .only annotations
+        run: node scripts/ci-gate-integrity.mjs --check-only
+
+      - name: Run diff secret scan
+        run: node scripts/ci-gate-integrity.mjs --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
+
+      - name: Report test/gate/threshold diff summary
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/ci-gate-integrity.mjs --check-diff --base "${{ needs.plan.outputs.base_sha }}"
+
+  build:
+    name: Build Studio & check asset budgets
+    runs-on: ubuntu-latest
+    needs: [plan, t1]
+    if: needs.plan.outputs.is_draft != 'true' && needs.plan.outputs.prose_only != 'true' && needs.t1.result == 'success'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Cloudflare Worker and client assets
+        run: pnpm build
+
+      - name: Enforce asset budgets
+        run: pnpm check:budgets
+
+      - name: Upload prebuilt .cloudflare/output/v1 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-prebuilt-output
+          path: .cloudflare/output/v1
+          include-hidden-files: true
+          retention-days: 1
+
+  smoke:
+    name: T2 Chromium @smoke against prebuilt workerd
+    runs-on: ubuntu-latest
+    needs: [plan, build]
+    if: needs.plan.outputs.is_draft != 'true' && needs.plan.outputs.prose_only != 'true' && needs.build.result == 'success'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download prebuilt .cloudflare/output/v1 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: studio-prebuilt-output
+          path: .cloudflare/output/v1
+
+      - name: Install Playwright Chromium (fresh)
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run T2 @smoke suite in workerd
+        run: pnpm test:smoke
+
+      - name: Verify structured JSON & JUnit test reports
+        run: node scripts/ci-gate-integrity.mjs --check-reports
+
+      - name: Upload Playwright reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-failure-reports
+          path: |
+            test-results
+            playwright-report
+          retention-days: 7
+
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    needs: [plan, prose, t1, build, smoke]
+    if: always()
+    steps:
+      - name: Evaluate aggregate gate verdict
+        env:
+          IS_DRAFT: ${{ needs.plan.outputs.is_draft }}
+          PROSE_ONLY: ${{ needs.plan.outputs.prose_only }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          PROSE_RESULT: ${{ needs.prose.result }}
+          T1_RESULT: ${{ needs.t1.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          SMOKE_RESULT: ${{ needs.smoke.result }}
+        run: |
+          if [ "$PLAN_RESULT" != "success" ]; then
+            echo "Plan job failed ($PLAN_RESULT)." >&2
+            exit 1
+          fi
+
+          if [ "$IS_DRAFT" = "true" ]; then
+            echo "draft — not checked" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          if [ "$PROSE_ONLY" = "true" ]; then
+            {
+              echo "### Gate Verdict (Prose-only fast path)"
+              echo ""
+              echo "- **Ran:** \`format:check\`, diff secret scan, gate-integrity diff check"
+              echo "- **Skipped:** \`t1\` code checks, \`build\`, \`smoke\` (unbuilt docs/root prose only)"
+              echo "- **Result:** \`prose=$PROSE_RESULT\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$PROSE_RESULT" != "success" ]; then
+              exit 1
+            fi
+            exit 0
+          fi
+
+          {
+            echo "### Gate Verdict (T1 + T2 Blocking PR Gate)"
+            echo ""
+            echo "- \`t1\`: **$T1_RESULT** (\`pnpm check\`, \`.only\` guard, secret scan, gate-integrity diff)"
+            echo "- \`build\`: **$BUILD_RESULT** (\`pnpm build\`, \`pnpm check:budgets\`)"
+            echo "- \`smoke\`: **$SMOKE_RESULT** (Linux Chromium \`@smoke\` against prebuilt \`workerd\` + JSON/JUnit report validation)"
+            echo "- **Left to T3 post-merge (\`full.yml\`):** full Chromium + WebKit E2E suites, heavy audits (\`directions\`, \`motif-contrast\`, \`linear-pixels\`, Chromium \`examples-layout\`), and \`pnpm audit\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$T1_RESULT" != "success" ] || [ "$BUILD_RESULT" != "success" ] || [ "$SMOKE_RESULT" != "success" ]; then
+            exit 1
+          fi
