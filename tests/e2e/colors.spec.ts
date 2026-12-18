@@ -1,0 +1,385 @@
+import { readFile } from "node:fs/promises"
+import {
+  expect,
+  test,
+  type FrameLocator,
+  type Locator,
+  type Page,
+} from "@playwright/test"
+import { pick } from "../helpers/pickers.ts"
+import {
+  attachErrorListeners,
+  importFileViaDialog,
+  importInvalidFileViaDialog,
+  readStoredDraft,
+  settleFrames,
+} from "../helpers/studio.ts"
+
+test.use({
+  viewport: { width: 1440, height: 940 },
+})
+
+interface StoredDraft {
+  name?: string
+  recipes?: {
+    default?: {
+      light?: {
+        overrides?: Record<string, { kind?: string }>
+      }
+    }
+  }
+  edits?: {
+    light?: Record<string, string>
+    dark?: Record<string, string>
+  }
+}
+
+test("Generated color workbench: 7 surfaces, 105 tokens, hover simulation, comparison, DTCG/project round-trip, contrast fix, and mobile bottom-sheet", async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  const collector = attachErrorListeners(page)
+  const button = (context: Page | FrameLocator | Locator, name: string) =>
+    context.getByRole("button", { name, exact: true })
+  const click = (name: string) => button(page, name).click()
+  const f = page.frameLocator("iframe")
+  const sw = (name: string) =>
+    f.getByText(name, { exact: true }).first().click()
+  const exact = (name: string) => page.getByLabel(name, { exact: true })
+  const rows = f.locator(".cd-sample")
+
+  const values = () =>
+    rows.evaluateAll((list) =>
+      list.map((el) => [
+        getComputedStyle(el).backgroundColor,
+        ...Array.from(
+          el.querySelectorAll(".cd-actions button"),
+          (btn) => getComputedStyle(btn).backgroundColor
+        ),
+      ])
+    )
+
+  const settle = async () => {
+    await settleFrames(page)
+    await f
+      .locator(".cd-sample")
+      .first()
+      .evaluate(async () => {
+        const waitFrame = () =>
+          new Promise<void>((r) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => r()))
+          )
+        await waitFrame()
+        const running = Array.from(
+          document.querySelectorAll(".cd-sample, .cd-actions button")
+        ).flatMap((el) => el.getAnimations())
+        if (running.length > 0) {
+          await Promise.all(
+            running.map((anim) => anim.finished.catch(() => undefined))
+          )
+          await waitFrame()
+        }
+      })
+  }
+
+  const field = async (name: string, value: string) => {
+    const input = exact(name)
+    await input.fill(value)
+    await input.press("Enter")
+    await settle()
+  }
+
+  const draft = () => readStoredDraft<StoredDraft>(page)
+
+  const file = async (name: string) => {
+    const event = page.waitForEvent("download")
+    await page.getByRole("link", { name, exact: true }).click()
+    const d = await event
+    expect(d.suggestedFilename()).toBe(name)
+    return readFile((await d.path())!, "utf8")
+  }
+
+  await page.goto("/colors")
+  await rows.first().waitFor()
+  await settle()
+
+  const before = await values()
+  expect(before).toHaveLength(3)
+  expect(new Set(before.map((r) => r[1])).size).toBe(3)
+
+  for (const mode of ["light", "dark"] as const) {
+    await click(mode)
+    await f.locator(mode === "dark" ? "html.dark" : "html:not(.dark)").waitFor()
+    await page.mouse.move(0, 0)
+    await settle()
+    const rest = await values()
+    const actual: string[][] = []
+    for (const z of [0, 1, 2]) {
+      const pair: string[] = []
+      for (const action of ["Options", "Create"]) {
+        const el = button(rows.nth(z), action)
+        const h = await el.evaluate((e) => e.getBoundingClientRect().height)
+        await el.hover()
+        await settle()
+        expect(await el.evaluate((e) => e.getBoundingClientRect().height)).toBe(
+          h
+        )
+        pair.push(await el.evaluate((e) => getComputedStyle(e).backgroundColor))
+      }
+      actual.push(pair)
+    }
+    await sw("Hover")
+    await settle()
+    const hover = await values()
+    expect(hover.map((r) => r.slice(1))).toEqual(actual)
+    expect(hover).not.toEqual(rest)
+    await button(rows.nth(1), "Options").click()
+    expect(await exact("Color surface").innerText()).toMatch(/Dialog/)
+    expect(await exact("Color role").innerText()).toMatch(/Control hover/)
+    await sw("Hover")
+  }
+
+  await button(rows.nth(1), "Options").click()
+  await pick(page, "Color scope", "Dialog only")
+  await pick(page, "Color rule", "Fixed")
+  await field("Token CSS", "#cc4a1f")
+  const edited = await values()
+  expect(edited[0]![1]).toBe(before[0]![1])
+  expect(edited[2]![1]).toBe(before[2]![1])
+  expect(edited[1]![1]).not.toBe(before[1]![1])
+
+  await click("Undo")
+  await settle()
+  expect(await values()).toEqual(before)
+  await click("Redo")
+  await settle()
+  expect(await values()).toEqual(edited)
+  await sw("Original")
+  await settle()
+  expect(await values()).toEqual(before)
+  await sw("Original")
+  await settle()
+  expect(await values()).toEqual(edited)
+
+  await click("light")
+  await f.locator("html:not(.dark)").waitFor()
+  await settle()
+  expect((await values())[1]![1]).not.toBe(edited[1]![1])
+  await click("dark")
+  await f.locator("html.dark").waitFor()
+  await page.reload()
+  await rows.first().waitFor()
+  await settle()
+  expect(await values()).toEqual(edited)
+
+  await button(f, "All 7 surfaces").click()
+  expect(await rows.count()).toBe(7)
+  expect(await f.locator("td button").count()).toBe(105)
+  await button(f, "Menu · Primary").click()
+  await pick(page, "Color scope", "Menu only")
+  await pick(page, "Color rule", "Relative")
+  await field("Token L", "-12")
+  await click("Accent color")
+  await field("Accent CSS", "#758cfe")
+  const changed = await values()
+  expect(changed[0]![2]).not.toBe(before[0]![2])
+  expect(changed[0]![2]).not.toBe(changed[2]![2])
+  expect(changed[1]![1]).toBe(edited[1]![1])
+
+  await button(f, "Page · Control").click()
+  await pick(page, "Color rule", "Reference")
+  await pick(page, "Color source", "Control hover")
+  expect(await page.locator(".cp-inspect").innerText()).toMatch(/cycle/i)
+  await pick(page, "Color source", "Primary")
+  await page.mouse.move(0, 0)
+  await settle()
+  const ref = await values()
+  expect(ref[0]![1]).toBe(ref[0]![2])
+  expect(ref[1]![1]).toBe(edited[1]![1])
+  expect(ref[2]![1]).toBe(ref[2]![2])
+
+  await button(f, "Compare and filter").click()
+  await button(f, "Pin current").click()
+  await button(f, "Light · Control").waitFor()
+  expect(await button(f, "Pinned · dark · Control").innerText()).toBe(
+    await button(f, "Dark · Control").innerText()
+  )
+  await f.getByLabel("Filter color tokens").fill("hover")
+  expect(await f.locator("tbody tr").count()).toBe(3)
+  await f.getByLabel("Filter color tokens").fill("")
+
+  await click("Copy to light")
+  await exact("Copy Control · Dialog").click()
+  expect((await draft())?.recipes?.default?.light).toBeUndefined()
+  await click("Apply to light")
+  await expect
+    .poll(
+      async () =>
+        (await draft())?.recipes?.default?.light?.overrides?.["dialog/control"]
+          ?.kind
+    )
+    .toBe("fixed")
+  await click("Undo")
+  await expect
+    .poll(async () => (await draft())?.recipes?.default?.light)
+    .toBeUndefined()
+  await button(f, "Compare and filter").click()
+
+  await click("Export")
+  await page.getByRole("tab", { name: "Files", exact: true }).click()
+  await settle()
+  const project = JSON.parse(await file("themattic.json")) as {
+    format: string
+    version: number
+    draft: StoredDraft
+  }
+  expect(project.format).toBe("themattic.project")
+  expect(project.version).toBe(1)
+
+  const a = JSON.parse(await file("Light.tokens.json")) as Record<
+    string,
+    Record<string, { $value: { hex: string } }>
+  >
+  const b = JSON.parse(await file("Dark.tokens.json")) as Record<
+    string,
+    Record<string, { $value: { hex: string } }>
+  >
+  for (const m of [a, b]) {
+    expect(Object.values(m).flatMap(Object.keys)).toHaveLength(105)
+  }
+  expect(b.dialog!.control!.$value.hex).toBe("#cc4a1f")
+  expect(a.dialog!.control!.$value.hex).not.toBe("#cc4a1f")
+
+  await page.getByRole("switch", { name: "Reduce chroma to fit sRGB" }).click()
+  const fitted = JSON.parse(await file("Dark.tokens.json")) as typeof b
+  expect(fitted.dialog!.control!.$value.hex).toBe(b.dialog!.control!.$value.hex)
+
+  await pick(page, "Export surface", "Dialog")
+  const css = await file("shadcn.css")
+  expect(css).not.toContain("--tm-")
+  expect(css).toContain(".dark")
+  await click("Close")
+  await page.getByRole("dialog").waitFor({ state: "hidden" })
+
+  await page.locator('[title="Reset edits"]').click()
+  await settle()
+  expect((await values())[1]![1]).toBe(before[1]![1])
+
+  await importFileViaDialog(page, {
+    name: "themattic.json",
+    mimeType: "application/json",
+    content: JSON.stringify(project),
+  })
+  await expect.poll(() => draft()).toEqual(project.draft)
+  await settle()
+  expect(await values()).toEqual(ref)
+
+  for (const invalid of [
+    { ...project, version: 222 },
+    {
+      ...project,
+      draft: {
+        ...project.draft,
+        edits: { light: { radius: "12px; color:red" }, dark: {} },
+      },
+    },
+  ]) {
+    await importInvalidFileViaDialog(page, {
+      name: "themattic.json",
+      mimeType: "application/json",
+      content: JSON.stringify(invalid),
+    })
+    expect(await draft()).toEqual(project.draft)
+  }
+
+  await click("Overview")
+  await f.locator("[data-test=primary]").waitFor()
+  await settleFrames(page)
+  expect(
+    await f
+      .locator("[data-test=primary]")
+      .evaluate((e) => getComputedStyle(e).backgroundColor)
+  ).toBe(ref[0]![2])
+
+  await page
+    .getByRole("navigation", { name: "Preview navigation" })
+    .getByRole("button", { name: "Colors", exact: true })
+    .click()
+  await rows.first().waitFor()
+  await pick(page, "Palette", "Bubblegum")
+  await button(f, "Switch to Generated").click()
+  await pick(page, "Palette", "From theme")
+  await settle()
+  expect((await values()).slice(0, 3)).toEqual(ref.slice(0, 3))
+
+  await page.locator('[title="Reset edits"]').click()
+  await page.getByRole("button", { name: /^Contrast checks/ }).click()
+  const fix = page
+    .getByRole("button", { name: /^Fix Primary foreground/ })
+    .first()
+  const originalDraft = await draft()
+  await fix.click()
+  expect(await draft()).toEqual(originalDraft)
+  await click("Apply fix")
+  await expect.poll(() => draft()).not.toEqual(originalDraft)
+  await click("Undo")
+  await expect.poll(() => draft()).toEqual(originalDraft)
+
+  await click("Primitives")
+  const secondary = button(f, "Secondary").first()
+  await secondary.waitFor()
+  const fill = () =>
+    secondary.evaluate((e) => getComputedStyle(e).backgroundColor)
+  const old = await fill()
+  await button(f, "Background for All primitives").click()
+  await pick(f, "Background token", "primary")
+  await expect.poll(() => fill()).not.toBe(old)
+  await f.getByRole("switch", { name: "Adapt controls to background" }).click()
+  await expect.poll(() => fill()).toBe(old)
+  expect(
+    await f
+      .locator(".primitive-examples")
+      .first()
+      .evaluate((e) => (e as HTMLElement).style.backgroundColor)
+  ).toBe("var(--primary)")
+  await button(f, "Close backdrop picker").click()
+
+  await page
+    .getByRole("navigation", { name: "Preview navigation" })
+    .getByRole("button", { name: "Colors", exact: true })
+    .click()
+  await rows.first().waitFor()
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 820 })
+    if (await button(page, "Close inspector").isVisible()) {
+      await click("Close inspector")
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth
+      )
+    ).toBe(true)
+    expect(
+      await f
+        .locator(".cd-canvas")
+        .evaluate((e) => e.scrollWidth <= e.clientWidth)
+    ).toBe(true)
+    await button(rows.first(), "Options").click()
+    await exact("Color role").waitFor()
+    await settle()
+    const sampleBox = (await rows.first().boundingBox())!
+    const panelBox = (await page.locator("aside").boundingBox())!
+    expect(
+      sampleBox.y + sampleBox.height,
+      "selected sample above inspector"
+    ).toBeLessThanOrEqual(panelBox.y + 1)
+    expect(
+      await page
+        .locator("aside")
+        .evaluate((e) => e.scrollWidth <= e.clientWidth)
+    ).toBe(true)
+    await click("Close inspector")
+  }
+
+  collector.assertNoErrors()
+})

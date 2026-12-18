@@ -23,6 +23,7 @@
   "include": [
     "vite.config.ts",
     "cloudflare.config.ts",
+    "playwright.config.ts",
     "tests/unit/*.test.ts",
     "packages/theme/tests/*.test.ts"
   ]

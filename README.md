@@ -14,12 +14,25 @@ pnpm dev
 Common workspace commands:
 
 ```bash
-pnpm build       # Build Studio client assets and Cloudflare Worker to .cloudflare/output/v1/
-pnpm preview     # Preview the production build locally in workerd
-pnpm gen         # Regenerate Core CSS/rules/themes, Studio manifests, and Synced adapters
-pnpm gen:check   # Verify generated outputs and Synced adapters without modifying files
-pnpm check       # Run format:check, lint, typecheck, gen:check, and test:unit
+pnpm dev            # Start local workerd-backed Vite dev server
+pnpm build          # Build Studio client assets and Cloudflare Worker to .cloudflare/output/v1/
+pnpm preview        # Preview the production build locally in workerd
+pnpm gen            # Regenerate Core CSS/rules/themes, Studio manifests, and Synced adapters
+pnpm gen:check      # Verify generated outputs and Synced adapters without modifying files
+pnpm sync           # Sync Stock components into src/components/ui/
+pnpm format         # Format workspace files with Prettier (pnpm format:check to verify)
+pnpm lint           # Run workspace ESLint checks
+pnpm typecheck      # Run TypeScript project-reference checks (tsc -b)
+pnpm check          # Run format:check, lint, typecheck, gen:check, and test:unit (pre-push hook)
+pnpm check:budgets  # Verify .cloudflare/output/v1/ and public/screens/ asset ceilings
+pnpm test           # Run unit and CLI test suites (alias for pnpm test:unit)
+pnpm test:smoke     # Run Chromium @smoke tests against prebuilt workerd output
+pnpm test:e2e       # Run Chromium + WebKit Core CSS and E2E suites against prebuilt workerd
+pnpm test:audit     # Run Chromium + WebKit heavy visual/layout/contrast audits
+pnpm test:pack      # Verify packed @themattic/core in an isolated consumer app
 ```
+
+See [`docs/testing.md`](./docs/testing.md) for the full four-tier verification policy (T0–T4), CI gates, browser baselines, manual pre-launch QA checklist, and quality register.
 
 ## Workspace overview
 

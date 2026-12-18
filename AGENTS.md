@@ -25,10 +25,16 @@ Run workspace commands from the repository root (`Node >= 24`, pinned in `.node-
 - `pnpm format` / `pnpm format:check` — run or verify Prettier formatting
 - `pnpm lint` — run workspace ESLint checks
 - `pnpm typecheck` — run TypeScript project-reference checks (`tsc -b`)
-- `pnpm test:unit` / `pnpm test` — run unit and CLI test suites
+- `pnpm check` — run `format:check`, `lint`, `typecheck`, `gen:check`, and `test:unit` (also run on push via `.githooks/pre-push`)
+- `pnpm check:budgets` — verify `.cloudflare/output/v1/` and `public/screens/` against asset ceilings (see `docs/testing.md`)
+- `pnpm test` / `pnpm test:unit` — run unit and CLI test suites
+- `pnpm test:smoke` — run Chromium `@smoke` blocking Playwright tests against prebuilt `workerd`
+- `pnpm test:e2e` — run Chromium + WebKit Playwright Core CSS and E2E test suites against prebuilt `workerd`
+- `pnpm test:audit` — run Chromium + WebKit heavy visual/layout/contrast audits (`examples-layout` on Chromium only)
 - `pnpm test:pack` — pack `@themattic/core` into `os.tmpdir()` and verify an isolated external Vite + Tailwind v4 consumer (zero `typescript`, Chromium + WebKit)
 - `pnpm --filter @themattic/core stock:update` — refresh tracked Base Nova **Stock components** from upstream (see `docs/upstream-maintenance.md`)
-- `pnpm check` — run `format:check`, `lint`, `typecheck`, `gen:check`, and `test:unit`
+
+See `docs/testing.md` for the full four-tier verification pyramid (T0–T4), CI gate policy, quarantine rules, manual pre-launch QA checklist, and `## Quality register`.
 
 ## Generated-file rules
 

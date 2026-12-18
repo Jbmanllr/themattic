@@ -1,0 +1,65 @@
+name: Full Verification (T3)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full:
+    name: T3 Full E2E, Audits (Chromium + WebKit) & Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Studio & check asset budgets
+        run: |
+          pnpm build
+          pnpm check:budgets
+
+      - name: Install Playwright browsers (Chromium & WebKit, fresh)
+        run: pnpm exec playwright install --with-deps chromium webkit
+
+      - name: Run full E2E suite (Chromium & WebKit)
+        run: |
+          pnpm test:e2e
+          node scripts/ci-gate-integrity.mjs --check-reports
+
+      - name: Run heavy visual, layout, and contrast audits (Chromium & WebKit)
+        run: |
+          pnpm test:audit
+          node scripts/ci-gate-integrity.mjs --check-reports
+
+      - name: Run dependency security audit
+        run: pnpm audit
+
+      - name: Upload Playwright reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: t3-full-failure-reports
+          path: |
+            test-results
+            playwright-report
+          retention-days: 14

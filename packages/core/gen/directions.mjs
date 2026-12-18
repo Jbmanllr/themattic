@@ -379,7 +379,7 @@ const Prisme = {
     "tm-action-image": arc,
     "tm-finish-blur": "13px",
     "tm-finish-filter": glass,
-    "tm-finish-opacity": "79%",
+    "tm-finish-opacity": "82%",
     "tm-segment-fill": "var(--card)",
     "tm-segment-rest-shadow": flat,
     "tm-segment-radius": "var(--tm-control-radius)",
@@ -390,7 +390,7 @@ const Prisme = {
     "tm-segment-shadow":
       "inset 0px 1px 1px 0px rgb(255 255 255 / 62%), inset 0px 0px 0px 1px rgb(255 255 255 / 34%), 0px 1px 3px 0px rgb(0 25 65 / 9.4%), 0px 4px 12px 0px rgb(22 60 112 / 17.6%)",
     "tm-selected-image":
-      "radial-gradient(ellipse 90% 117% at 105% -18%, color-mix(in srgb, var(--tm-glint-color) 62%, transparent), color-mix(in srgb, var(--tm-glint-color) 18%, transparent) 60%, color-mix(in srgb, var(--chart-3) 27%, transparent) 62%, transparent 94%)",
+      "radial-gradient(ellipse 90% 117% at 105% -18%, color-mix(in srgb, var(--tm-glint-color) 50%, transparent), color-mix(in srgb, var(--tm-glint-color) 18%, transparent) 60%, color-mix(in srgb, var(--chart-3) 27%, transparent) 62%, transparent 94%)",
     "tm-selected-toggle-image":
       "linear-gradient(116deg, color-mix(in srgb, var(--chart-3) 18%, transparent), transparent 58%, color-mix(in srgb, var(--tm-glint-color) 32%, transparent))",
     "tm-selected-tab-image":

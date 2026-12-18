@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
@@ -18,10 +19,14 @@
     "format:check": "prettier --check .",
     "lint": "eslint .",
     "typecheck": "tsc -b",
-    "test:unit": "pnpm --filter @themattic/theme run test && node --test tests/unit/*.test.ts && node tests/unit/chroma-test.mjs && node tests/unit/gradients-test.mjs && node tests/unit/tailwind-colors-test.mjs && pnpm --filter @themattic/core run test",
-    "test:pack": "node scripts/test-pack.mjs",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run gen:check && pnpm run test:unit",
+    "check:budgets": "node scripts/check-budgets.mjs",
     "test": "pnpm run test:unit",
-    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run gen:check && pnpm run test:unit"
+    "test:unit": "pnpm --filter @themattic/theme run test && node --test tests/unit/*.test.ts && node tests/unit/chroma-test.mjs && node tests/unit/gradients-test.mjs && node tests/unit/tailwind-colors-test.mjs && pnpm --filter @themattic/core run test",
+    "test:smoke": "playwright test --project=chromium --grep @smoke",
+    "test:e2e": "playwright test packages/core/tests tests/e2e",
+    "test:audit": "playwright test tests/audit",
+    "test:pack": "node scripts/test-pack.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -67,6 +72,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.0",
     "@eslint/js": "^10",
+    "@playwright/test": "1.66.0",
     "@types/culori": "^4.0.1",
     "@types/node": "^24",
     "@types/react": "^19",

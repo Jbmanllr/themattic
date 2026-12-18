@@ -97,6 +97,29 @@ describe("exportColorFormat — OKLCH / HEX / HSL / RGB + perceptual sRGB gamut 
     assert.equal(formatted.theme.light["studio-chrome-bg"], undefined)
     assert.equal(formatted.theme.light["_tm-raised-border"], undefined)
   })
+
+  it("never treats bare numeric font weights or #-less hex strings as CSS colors", () => {
+    const theme: Theme = {
+      light: {
+        "tm-title-weight": "500",
+        "tm-menu-item-weight": "510",
+        "tm-sidebar-weight": "400",
+        "tm-heading-weight": "1000",
+        "tm-card-steps": "4",
+        primary: "#510",
+      },
+      dark: {},
+    }
+    for (const fmt of ["oklch", "hex", "hsl", "rgb"] as const) {
+      const formatted = formatThemeColors(theme, fmt)
+      assert.equal(formatted.theme.light["tm-title-weight"], "500")
+      assert.equal(formatted.theme.light["tm-menu-item-weight"], "510")
+      assert.equal(formatted.theme.light["tm-sidebar-weight"], "400")
+      assert.equal(formatted.theme.light["tm-heading-weight"], "1000")
+      assert.equal(formatted.theme.light["tm-card-steps"], "4")
+      assert.notEqual(formatted.theme.light.primary, "510")
+    }
+  })
 })
 
 describe("deriveFontInstallHints — active theme @fontsource* guidance", () => {

@@ -1,0 +1,393 @@
+import { readFile } from "node:fs/promises"
+import { expect, test } from "@playwright/test"
+import { pick } from "../helpers/pickers.ts"
+import {
+  STUDIO_DRAFT_KEY,
+  STUDIO_DRAFT_RECOVERY_KEY,
+  attachErrorListeners,
+  importCssPasteViaDialog,
+  importFileViaDialog,
+  importInvalidFileViaDialog,
+  openImportDialog,
+  readStoredDraft,
+  settleFrames,
+} from "../helpers/studio.ts"
+
+test.use({
+  viewport: { width: 1440, height: 920 },
+})
+
+test.describe("Studio import/export, persistence recovery, and unified WCAG contrast workbench", () => {
+  test("File + paste CSS import dry-run, skipped disclosure, syntax error alert, Replace vs Merge, and atomic undo @smoke", async ({
+    page,
+  }) => {
+    const collector = attachErrorListeners(page)
+    const frame = page.frameLocator("iframe")
+    const primary = frame.locator("[data-test=primary]")
+    const themeCombo = page.getByRole("combobox", {
+      name: "Theme",
+      exact: true,
+    })
+
+    await page.goto("/")
+    await primary.waitFor()
+
+    // 1. Open Import dialog, test PostCSS syntax error alert disables submit
+    const dialog = await openImportDialog(page)
+    const textarea = dialog.locator("textarea.import-textarea")
+    await textarea.fill(":root {\n  --primary: #112233;\n  --broken: ")
+    await expect(dialog.getByRole("alert")).toBeVisible()
+    await expect(
+      dialog.getByRole("button", { name: "Import CSS", exact: true })
+    ).toBeDisabled()
+
+    // 2. Paste valid shadcn/tweakcn CSS with recognized tokens + skipped legacy --themattic-* keys
+    await textarea.fill(`/* tweakcn sample */
+@import "tailwindcss";
+:root {
+  --background: 0 0% 100%;
+  --foreground: 222.2 84% 4.9%;
+  --primary: #1a56db;
+  --primary-foreground: #ffffff;
+  --themattic-legacy-foo: 12px;
+  --custom-unrelated: 4px;
+}
+.dark {
+  --background: #0b0f19;
+  --primary: #3b82f6;
+}`)
+    await expect(dialog.getByRole("status")).toContainText(
+      /Ready:\s*\d+\s*tokens\s*\(\d+\s*light,\s*\d+\s*dark\)\s*·\s*\d+\s*skipped/i
+    )
+
+    // Expandable skipped declarations disclosure
+    const skippedTrigger = dialog.getByRole("button", {
+      name: /Skipped declarations/i,
+    })
+    await skippedTrigger.click()
+    await expect(dialog.locator(".import-skipped-list")).toContainText(
+      "--themattic-legacy-foo"
+    )
+
+    // Replace import commits fresh Imported theme in Tokens mode + status confirmation
+    await dialog
+      .getByRole("button", { name: "Import CSS", exact: true })
+      .click()
+    await dialog.waitFor({ state: "hidden" })
+    await expect(themeCombo).toContainText("Imported")
+    await expect(
+      page.locator('[role="status"][aria-live="polite"]').first()
+    ).toContainText(/Imported/i)
+
+    // Never stores dead legacy --themattic-* keys
+    const storedAfterReplace = await readStoredDraft(page)
+    expect(JSON.stringify(storedAfterReplace)).not.toContain("themattic-legacy")
+
+    // Atomic undo reverts back to Linear
+    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect(themeCombo).toContainText("Linear")
+
+    // 3. Merge into current theme overlays tokens onto Linear while preserving Preset name
+    await importCssPasteViaDialog(
+      page,
+      ":root { --primary: #0f766e; } .dark { --primary: #14b8a6; }",
+      { merge: true }
+    )
+    await expect(themeCombo).toContainText("Linear")
+    await expect
+      .poll(() =>
+        primary.evaluate((el) => getComputedStyle(el).backgroundColor)
+      )
+      .toBe("rgb(20, 184, 166)")
+
+    // Atomic undo removes merged override
+    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect
+      .poll(() =>
+        primary.evaluate((el) => getComputedStyle(el).backgroundColor)
+      )
+      .not.toBe("rgb(20, 184, 166)")
+
+    collector.assertNoErrors()
+  })
+
+  test("Shared OKLCH/HEX/HSL/RGB format selector, Gamut-mapped to sRGB, theme.css/shadcn.css/DTCG/themattic.json round-trips @smoke", async ({
+    page,
+  }) => {
+    const collector = attachErrorListeners(page)
+    await page.goto("/")
+    await page.frameLocator("iframe").locator("#workspace").waitFor()
+
+    // Inject a wide-gamut OKLCH color so sRGB gamut-mapping indicator triggers
+    await importCssPasteViaDialog(
+      page,
+      `:root {
+        --background: #ffffff;
+        --foreground: #111111;
+        --primary: oklch(0.68 0.31 145);
+        --primary-foreground: #052e16;
+      }
+      .dark {
+        --background: #0a0a0a;
+        --foreground: #f5f5f5;
+        --primary: oklch(0.75 0.30 145);
+        --primary-foreground: #052e16;
+      }`
+    )
+
+    // Open Export modal and switch shared Color format across CSS & Files tabs
+    await page.getByRole("button", { name: "Export", exact: true }).click()
+    const dialog = page.getByRole("dialog")
+    await dialog.waitFor()
+
+    const pre = dialog.locator("pre.export-css-preview")
+    await expect(pre).toContainText("oklch(")
+
+    // Switch to HEX -> triggers "Gamut-mapped to sRGB" badge and formats colors as #rrggbb
+    await dialog.getByRole("button", { name: "HEX", exact: true }).click()
+    await expect(dialog.locator(".gamut-badge")).toContainText(
+      /Gamut-mapped to sRGB/
+    )
+    const hexSheet = await pre.innerText()
+    expect(hexSheet).toMatch(/--primary:\s*#[0-9a-f]{6}/i)
+
+    // Switch to HSL & RGB and verify syntax
+    await dialog.getByRole("button", { name: "HSL", exact: true }).click()
+    await expect(pre).toContainText("hsl(")
+    await dialog.getByRole("button", { name: "RGB", exact: true }).click()
+    await expect(pre).toContainText("rgb(")
+
+    // Verify shared format persists onto Files tab (RGB selected) and downloads shadcn.css
+    await dialog.getByRole("tab", { name: "Files", exact: true }).click()
+    await expect(
+      dialog.getByRole("button", { name: "RGB", exact: true })
+    ).toHaveAttribute("aria-pressed", "true")
+    const shadcnDl = page.waitForEvent("download")
+    await dialog.getByRole("link", { name: "shadcn.css", exact: true }).click()
+    const shadcnCss = await readFile((await (await shadcnDl).path())!, "utf8")
+    expect(shadcnCss).not.toContain("--tm-")
+    expect(shadcnCss).toContain("rgb(")
+    expect(shadcnCss).toContain(".dark")
+
+    // Download lossless themattic.json Project file
+    const projDl = page.waitForEvent("download")
+    await dialog
+      .getByRole("link", { name: "themattic.json", exact: true })
+      .click()
+    const projectText = await readFile((await (await projDl).path())!, "utf8")
+    const project = JSON.parse(projectText) as {
+      format: string
+      version: number
+      draft: Record<string, unknown>
+    }
+    expect(project.format).toBe("themattic.project")
+    expect(project.version).toBe(1)
+
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "hidden" })
+
+    // Reimport themattic.json + reject malformed/unsafe atomically
+    await pick(page, "Theme", "Nova")
+    await importFileViaDialog(page, {
+      name: "themattic.json",
+      mimeType: "application/json",
+      content: projectText,
+    })
+    expect(await readStoredDraft(page)).toEqual(project.draft)
+
+    await importInvalidFileViaDialog(page, {
+      name: "bad.json",
+      mimeType: "application/json",
+      content: '{"format":"themattic.project","version":999,"draft":{}}',
+    })
+    expect(await readStoredDraft(page)).toEqual(project.draft)
+
+    // Round-trip theme.css (HEX) back cleanly
+    await importFileViaDialog(page, {
+      name: "theme.css",
+      mimeType: "text/css",
+      content: hexSheet,
+    })
+    await expect(
+      page.getByRole("combobox", { name: "Theme", exact: true })
+    ).toContainText("Imported")
+
+    // Switch to Linear (Generated mode) and validate 105-token DTCG JSON + Reduce chroma toggle
+    await pick(page, "Theme", "Linear")
+    await page.getByRole("button", { name: "Export", exact: true }).click()
+    await dialog.waitFor()
+    await dialog.getByRole("tab", { name: "Files", exact: true }).click()
+
+    const lightDl = page.waitForEvent("download")
+    await dialog
+      .getByRole("link", { name: "Light.tokens.json", exact: true })
+      .click()
+    const lightDtcg = JSON.parse(
+      await readFile((await (await lightDl).path())!, "utf8")
+    ) as Record<
+      string,
+      Record<
+        string,
+        { $type: string; $value: { colorSpace: string; hex: string } }
+      >
+    >
+    const lightTokens = Object.values(lightDtcg).flatMap(Object.values)
+    expect(lightTokens).toHaveLength(105)
+    expect(lightTokens[0]!.$type).toBe("color")
+    expect(lightTokens[0]!.$value.colorSpace).toBe("srgb")
+
+    const reduceSwitch = dialog.getByRole("switch", {
+      name: "Reduce chroma to fit sRGB",
+    })
+    await reduceSwitch.click()
+    expect(await reduceSwitch.getAttribute("aria-checked")).toBe("true")
+    const darkDl = page.waitForEvent("download")
+    await dialog
+      .getByRole("link", { name: "Dark.tokens.json", exact: true })
+      .click()
+    const darkDtcg = JSON.parse(
+      await readFile((await (await darkDl).path())!, "utf8")
+    ) as typeof lightDtcg
+    expect(Object.values(darkDtcg).flatMap(Object.values)).toHaveLength(105)
+
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "hidden" })
+
+    collector.assertNoErrors()
+  })
+
+  test("Corrupt draft recovery into themattic.studio.draft.recovery and unified Tokens + Generated Contrast checks with Fix/Fix all + undo @smoke", async ({
+    page,
+  }) => {
+    const collector = attachErrorListeners(page)
+    await page.goto("/")
+    await page.frameLocator("iframe").locator("#workspace").waitFor()
+
+    // 1. Corrupt draft recovery: pause autosave until first edit, back up raw payload once
+    const corruptRaw = "{not-valid-json!!!"
+    await page.evaluate(
+      ([draftKey, recoveryKey, raw]) => {
+        localStorage.removeItem(recoveryKey!)
+        localStorage.setItem(draftKey!, raw!)
+      },
+      [STUDIO_DRAFT_KEY, STUDIO_DRAFT_RECOVERY_KEY, corruptRaw]
+    )
+    await page.reload()
+    await page.frameLocator("iframe").locator("#workspace").waitFor()
+
+    await expect(
+      page.getByRole("combobox", { name: "Theme", exact: true })
+    ).toContainText("Linear")
+    await expect(page.locator(".studio-notice-status")).toContainText(
+      /recovery storage/i
+    )
+    expect(
+      await page.evaluate(
+        (key) => localStorage.getItem(key),
+        STUDIO_DRAFT_RECOVERY_KEY
+      )
+    ).toBe(corruptRaw)
+    // Draft key remains untouched (autosave paused) until first edit
+    expect(
+      await page.evaluate((key) => localStorage.getItem(key), STUDIO_DRAFT_KEY)
+    ).toBe(corruptRaw)
+
+    // First edit resumes autosave cleanly without losing recovery slot
+    await page.getByRole("button", { name: "light", exact: true }).click()
+    await expect
+      .poll(() =>
+        page.evaluate((key) => localStorage.getItem(key), STUDIO_DRAFT_KEY)
+      )
+      .not.toBe(corruptRaw)
+    expect(
+      await page.evaluate(
+        (key) => localStorage.getItem(key),
+        STUDIO_DRAFT_RECOVERY_KEY
+      )
+    ).toBe(corruptRaw)
+
+    // 2. Unified Contrast checks in Tokens mode + Fix & Fix all + atomic undo
+    await importCssPasteViaDialog(
+      page,
+      `:root {
+        --background: #ffffff;
+        --foreground: #cccccc;
+        --card: #ffffff;
+        --card-foreground: #bbbbbb;
+        --primary: #e5e7eb;
+        --primary-foreground: #f3f4f6;
+      }
+      .dark {
+        --background: #111111;
+        --foreground: #222222;
+        --primary: #222222;
+        --primary-foreground: #333333;
+      }`
+    )
+    await page.getByRole("button", { name: "Foundations", exact: true }).click()
+    const colorsFold = page.locator("aside .fold").filter({
+      has: page.locator(".fold-title", { hasText: /^Colors$/ }),
+    })
+    if ((await colorsFold.getAttribute("aria-expanded")) !== "true") {
+      await colorsFold.click()
+    }
+
+    const contrastTrigger = page.getByRole("button", {
+      name: /^Contrast checks/,
+    })
+    await expect(contrastTrigger).toContainText(/below target/i)
+    await contrastTrigger.click()
+
+    // Preview single Fix does not mutate draft until Apply fix
+    const beforeFixDraft = await readStoredDraft(page)
+    await page
+      .locator(".cc-pair")
+      .getByRole("button", { name: /^Fix / })
+      .first()
+      .click()
+    await expect(
+      page.getByRole("region", { name: "Contrast fix preview" })
+    ).toBeVisible()
+    expect(await readStoredDraft(page)).toEqual(beforeFixDraft)
+    await page.getByRole("button", { name: "Apply fix", exact: true }).click()
+    await expect.poll(() => readStoredDraft(page)).not.toEqual(beforeFixDraft)
+
+    // Atomic undo reverts single Fix
+    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect.poll(() => readStoredDraft(page)).toEqual(beforeFixDraft)
+
+    // Fix all previews and applies batch fix atomically, reversible with single Undo
+    await page.getByRole("button", { name: /^Fix all \(/ }).click()
+    await expect(
+      page.getByRole("region", { name: "Contrast fix preview" })
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Apply all", exact: true }).click()
+    await expect(contrastTrigger).toContainText(/All passed/i)
+
+    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect(contrastTrigger).toContainText(/below target/i)
+
+    // 3. Generated mode Contrast checks (Linear dark) also work with Fix + atomic undo
+    await pick(page, "Theme", "Linear")
+    await page.getByRole("button", { name: "dark", exact: true }).click()
+    await settleFrames(page)
+    const genTrigger = page.getByRole("button", { name: /^Contrast checks/ })
+    if ((await genTrigger.getAttribute("aria-expanded")) !== "true") {
+      await genTrigger.click()
+    }
+    const genFix = page
+      .locator(".cc-pair")
+      .getByRole("button", { name: /^Fix / })
+      .first()
+    if ((await genFix.count()) > 0) {
+      const beforeGenDraft = await readStoredDraft(page)
+      await genFix.click()
+      await page.getByRole("button", { name: "Apply fix", exact: true }).click()
+      await expect.poll(() => readStoredDraft(page)).not.toEqual(beforeGenDraft)
+      await page.getByRole("button", { name: "Undo", exact: true }).click()
+      await expect.poll(() => readStoredDraft(page)).toEqual(beforeGenDraft)
+    }
+
+    collector.assertNoErrors()
+  })
+})

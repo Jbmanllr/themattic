@@ -38,6 +38,10 @@ const untouchedKeywords = new Set([
 const nonColorValuePattern =
   /(?:var|color-mix|light-dark|calc|min|max|clamp|url|blur|saturate|linear-gradient|radial-gradient|conic-gradient|repeating-linear-gradient|repeating-radial-gradient|repeating-conic-gradient)\s*\(/i
 
+// culori.parse accepts bare hex strings without a leading `#` (e.g. "500", "510",
+// "1000"), which are valid CSS font weights / numbers and never valid CSS colors.
+const bareHexPattern = /^[0-9a-f]{3,8}$/i
+
 const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
 
 function isOutOfSrgbGamut(rgb: Rgb): boolean {
@@ -83,7 +87,8 @@ export function formatColorValue(
   if (!trimmed) return { value: raw, gamutMapped: false }
   if (
     untouchedKeywords.has(trimmed.toLowerCase()) ||
-    nonColorValuePattern.test(trimmed)
+    nonColorValuePattern.test(trimmed) ||
+    bareHexPattern.test(trimmed)
   ) {
     return { value: raw, gamutMapped: false }
   }
