@@ -149,7 +149,7 @@
 }
 
 .grad-layer[aria-pressed="true"] span {
-  color: var(--studio-accent);
+  color: var(--studio-accent-ink);
 }
 
 .grad-details {

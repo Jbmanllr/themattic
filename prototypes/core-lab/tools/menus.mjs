@@ -98,7 +98,7 @@ try {
         await trigger.click();
     };
     await openSection("Typography");
-    await pick(page, "Body font", "JetBrains Mono Variable");
+    await pick(page, "Font sans", "JetBrains Mono Variable");
     await openSection("Colors");
     await pick(page, "Palette", "Bubblegum");
     await pick(page, "Palette", "From theme");

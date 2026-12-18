@@ -21,7 +21,7 @@ import {
   layerLimit,
   type Layer,
 } from "./shadows";
-import { safe, type Tokens, type Mode } from "./editor";
+import { safe, type Tokens, type Mode, type Theme } from "./editor";
 import "./shadow-editor.css";
 
 export const shadowTargets: Record<string, string> = {
@@ -104,10 +104,12 @@ function Measure({
 
 function Stack({
   value,
+  hasPreset,
   commit,
   mode,
 }: {
   value: string;
+  hasPreset: boolean;
   commit: (s: string) => void;
   mode: Mode;
 }) {
@@ -140,7 +142,7 @@ function Stack({
     }
     if (list?.length) remember(list);
     select(0);
-    commit(next === "Auto" ? "initial" : off);
+    commit(next === "Auto" ? (hasPreset ? "initial" : "") : off);
   }
   function patch(values: Partial<Layer>) {
     if (list)
@@ -356,6 +358,7 @@ function Stack({
 
 export function ShadowEditor({
   tokens,
+  base,
   mode,
   edit,
   reset,
@@ -363,6 +366,7 @@ export function ShadowEditor({
   defaultTarget,
 }: {
   tokens: Tokens;
+  base: Theme;
   mode: Mode;
   edit: (k: string, v: string) => void;
   reset: (k: string) => ReactNode;
@@ -397,6 +401,9 @@ export function ShadowEditor({
     () => keys.map((value) => ({ value, label: shadowTargets[value] })),
     [keys],
   );
+  const preset =
+    (mode === "dark" ? base.dark[target] : undefined) ?? base.light[target];
+  const hasPreset = Boolean(preset && preset !== "initial");
   return (
     <div className="shadow-editor">
       <div className="shadow-top">
@@ -423,6 +430,7 @@ export function ShadowEditor({
       <Stack
         key={mode + target}
         value={tokens[target] || "initial"}
+        hasPreset={hasPreset}
         mode={mode}
         commit={(v) => edit(target, v)}
       />

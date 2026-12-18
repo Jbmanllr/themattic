@@ -51,18 +51,18 @@ export const labels: Record<Role, string> = {
   surface: "Surface",
   control: "Control",
   hover: "Control hover",
-  ink: "Control text",
-  muted: "Muted text",
+  ink: "Control foreground",
+  muted: "Muted foreground",
   border: "Border",
   primary: "Primary",
   actionHover: "Primary hover",
-  onPrimary: "Primary text",
+  onPrimary: "Primary foreground",
   text: "Foreground",
   field: "Field",
   fieldEdge: "Field border",
   fieldHover: "Field border on hover",
-  ring: "Focus ring",
-  active: "Accent surface",
+  ring: "Ring",
+  active: "Accent",
 };
 const originSchema = z.enum(["base", "accent", ...roles]);
 export type Origin = z.infer<typeof originSchema>;
@@ -415,7 +415,7 @@ function calibrated(
 // stay with the user's palette until a profile or a local rule changes them.
 const neutralCurve: Curve = {
   light: {
-    control: [2, 0],
+    control: [-3, 0],
     hover: [-4, 0],
     ink: [20, 0],
     muted: [40, 0],
@@ -434,8 +434,8 @@ const neutralCurve: Curve = {
     border: [8, 0],
     actionHover: [5, 0],
     field: [7, 0],
-    fieldEdge: [29, 0],
-    fieldHover: [-3, 0],
+    fieldEdge: [16, 0],
+    fieldHover: [6, 0],
     active: [15, 0],
   },
 };

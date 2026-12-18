@@ -54,10 +54,24 @@
     :where(.tm-field, .tm-select):not([data-slot="input-group-control"]) {
       backdrop-filter: var(--_tm-local-filter, var(--tm-control-filter, none));
     }
-    :where(.tm-secondary, .tm-outline):not([aria-pressed]) {
+    :where(.tm-secondary):not([aria-pressed]) {
       --_tm-frost-control: color-mix(
         in srgb,
         var(--_tm-zone-control, var(--secondary))
+          var(--_tm-local-opacity, var(--tm-control-opacity)),
+        transparent
+      );
+    }
+    :where(.tm-outline):not([aria-pressed]) {
+      --_tm-frost-outline: color-mix(
+        in srgb,
+        var(
+            --tm-outline-base,
+            var(
+              --_tm-zone-control,
+              var(--_tm-outline-tint, var(--_tm-outline-fill))
+            )
+          )
           var(--_tm-local-opacity, var(--tm-control-opacity)),
         transparent
       );
@@ -85,6 +99,7 @@
       backdrop-filter: none;
       --_tm-frost-panel: initial;
       --_tm-frost-control: initial;
+      --_tm-frost-outline: initial;
       --_tm-frost-field: initial;
     }
     body {
@@ -409,7 +424,7 @@
     --tm-tab-active-fill: var(--_tm-selected);
     --tm-tab-active-foreground: var(--_tm-selected-text);
     --tm-tab-active-border: var(--tm-segment-border, transparent);
-    --tm-tab-shadow: var(--tm-control-shadow, 0 0 #0000);
+    --_tm-seg-tab-shadow: var(--tm-control-shadow, 0 0 #0000);
   }
   [data-tm-segmented="true"] > [data-slot="tabs-trigger"][data-active]:hover {
     --tm-tab-active-fill: var(--_tm-selected-hover);

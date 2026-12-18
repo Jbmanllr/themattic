@@ -370,7 +370,7 @@ export function actionClasses(file, key, s) {
       s = s
         .replace(
           "border-border bg-background hover:bg-muted",
-          "tm-outline dark:focus-visible:border-[color:var(--tm-outline-focus,var(--_tm-zone-ring,var(--ring)))] border-(color:--raised-border) bg-[color:var(--_tm-segment-rest,var(--tm-outline-base,var(--_tm-frost-control,var(--_tm-zone-control,var(--_tm-outline-tint,var(--_tm-outline-fill))))))] hover:bg-[var(--_tm-outline-active,var(--_tm-outline-hover))]",
+          "tm-outline dark:focus-visible:border-[color:var(--tm-outline-focus,var(--_tm-zone-ring,var(--ring)))] border-(color:--raised-border) bg-[color:var(--_tm-segment-rest,var(--_tm-frost-outline,var(--tm-outline-base,var(--_tm-zone-control,var(--_tm-outline-tint,var(--_tm-outline-fill))))))] hover:bg-[var(--_tm-outline-active,var(--_tm-outline-hover))]",
         )
         .replace(
           " dark:border-input dark:bg-input/30 dark:hover:bg-input/50",

@@ -122,7 +122,11 @@ function matchElement(start: Element | null): {
     }
 
     // Buttons (if pressed inside a button-group, map to Segmented; otherwise Button)
-    if (slot === "button") {
+    if (
+      slot === "button" ||
+      (slotted.tagName === "BUTTON" &&
+        (slotted.getAttribute("class") ?? "").includes("tm-action"))
+    ) {
       if (
         slotted.hasAttribute("aria-pressed") &&
         slotted.closest('[data-slot="button-group"]')
@@ -213,7 +217,7 @@ export function useElementInspect({
     const win = iframe?.contentWindow;
     if (!doc?.body || !win) return;
 
-    const accent = studioTheme === "dark" ? "#3b82f6" : "#2563eb";
+    const accent = "#2563eb";
     const accentSoft =
       studioTheme === "dark"
         ? "rgba(59, 130, 246, 0.14)"
@@ -288,6 +292,12 @@ export function useElementInspect({
       updateOverlay(null);
     }
 
+    function blockPointer(event: Event) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+    }
+
     function onClick(event: MouseEvent) {
       event.preventDefault();
       event.stopPropagation();
@@ -316,7 +326,11 @@ export function useElementInspect({
 
     doc.addEventListener("mousemove", onMove, true);
     doc.addEventListener("mouseleave", onLeave, true);
-    doc.addEventListener("click", onClick, true);
+    win.addEventListener("pointerdown", blockPointer, true);
+    win.addEventListener("mousedown", blockPointer, true);
+    win.addEventListener("pointerup", blockPointer, true);
+    win.addEventListener("mouseup", blockPointer, true);
+    win.addEventListener("click", onClick, true);
     doc.addEventListener("scroll", onScroll, true);
     win.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keydown", onKeyDown, true);
@@ -324,7 +338,11 @@ export function useElementInspect({
     return () => {
       doc.removeEventListener("mousemove", onMove, true);
       doc.removeEventListener("mouseleave", onLeave, true);
-      doc.removeEventListener("click", onClick, true);
+      win.removeEventListener("pointerdown", blockPointer, true);
+      win.removeEventListener("mousedown", blockPointer, true);
+      win.removeEventListener("pointerup", blockPointer, true);
+      win.removeEventListener("mouseup", blockPointer, true);
+      win.removeEventListener("click", onClick, true);
       doc.removeEventListener("scroll", onScroll, true);
       win.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keydown", onKeyDown, true);

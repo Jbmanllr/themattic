@@ -296,8 +296,10 @@ const Liquid = {
     "tm-segment-border": "transparent",
     "tm-segment-rest-fill": "transparent",
     "tm-segment-rest-shadow": "0 0 #0000",
-    "tm-segment-active-hover": "var(--tm-zone-page-action-hover)",
-    "tm-button-secondary-pressed-hover": "var(--tm-zone-page-action-hover)",
+    "tm-segment-active-hover":
+      "var(--tm-zone-page-action-hover, var(--tm-action-primary-hover))",
+    "tm-button-secondary-pressed-hover":
+      "var(--tm-zone-page-action-hover, var(--tm-action-primary-hover))",
 
     // The wallpaper is visible through a diffuse sheet. Reserve the bright
     // refracted edges for small, interactive objects.

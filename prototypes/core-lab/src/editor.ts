@@ -111,7 +111,7 @@ function property(k: string) {
   if (k === "tm-duration") return "transition-duration";
   if (k === "tm-control-easing") return "transition-timing-function";
   if (/-weight$/.test(k)) return "font-weight";
-  if (/-tracking$/.test(k)) return "letter-spacing";
+  if (/^tracking-normal$|-tracking$/.test(k)) return "letter-spacing";
   if (/-case$/.test(k)) return "text-transform";
   if (/--line-height$|-leading(?:-(?:xs|sm|lg))?$/.test(k))
     return "line-height";

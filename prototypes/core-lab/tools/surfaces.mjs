@@ -15,7 +15,6 @@ const copy = text(
   "var(--tm-surface-size,var(--text-sm))",
   "var(--tm-surface-leading,var(--text-sm--line-height))",
 );
-const colorMix = "color-mix(in_oklab,var(--foreground)_10%,transparent)";
 
 function thumb(s) {
   const interaction =
@@ -159,7 +158,7 @@ function tabs(owner, s) {
     )
     .replace(
       " border border-transparent ",
-      " border-[length:var(--tm-control-edge,1px)] border-transparent group-data-[variant=default]/tabs-list:not-data-active:border-[color:var(--tm-tab-rest-border,transparent)] group-data-[variant=default]/tabs-list:not-data-active:bg-[color:var(--tm-tab-rest-fill,transparent)] group-data-[variant=default]/tabs-list:not-data-active:hover:bg-[color:var(--tm-tab-hover,var(--_tm-zone-hover,var(--tm-tab-rest-fill,transparent)))] group-data-[variant=default]/tabs-list:not-data-active:hover:border-[color:var(--tm-tab-hover-border,var(--tm-tab-rest-border,transparent))] group-data-[variant=default]/tabs-list:not-data-active:" +
+      " border-[length:var(--tm-control-edge,1px)] border-transparent group-data-[variant=default]/tabs-list:not-data-active:border-[color:var(--tm-tab-rest-border,transparent)] group-data-[variant=default]/tabs-list:not-data-active:bg-[color:var(--tm-tab-rest-fill,transparent)] group-data-[variant=default]/tabs-list:not-data-active:hover:bg-[color:var(--tm-tab-hover,var(--tm-action-neutral-hover,var(--_tm-zone-hover,var(--tm-tab-rest-fill,transparent))))] group-data-[variant=default]/tabs-list:not-data-active:hover:border-[color:var(--tm-tab-hover-border,var(--tm-tab-rest-border,transparent))] group-data-[variant=default]/tabs-list:not-data-active:" +
         glow("tab-rest", zero) +
         " ",
     )
@@ -191,7 +190,8 @@ function tabs(owner, s) {
     .replace(":size-4", ":size-[var(--tm-tab-icon-size," + unit(4) + ")]")
     .replace(
       "data-active:shadow-sm",
-      "data-active:" + glow("tab", "var(--shadow-sm)"),
+      "data-active:" +
+        glow("tab", "var(--_tm-seg-tab-shadow,var(--shadow-sm))"),
     );
 }
 
@@ -445,9 +445,7 @@ export function surfaceClasses(file, key, s) {
   let border =
     "var(--tm-" +
     role +
-    "-border,var(--tm-surface-border,var(--_tm-zone-border," +
-    colorMix +
-    ")))";
+    "-border,var(--tm-surface-border,var(--_tm-zone-border,var(--border))))";
   if (owner === "DropdownMenuContent")
     border = "var(--tm-dropdown-border," + border + ")";
   return (

@@ -1,25 +1,21 @@
 import { useMemo, useState } from "react";
-import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { ColorPanel } from "../ColorPanel";
 import { MaterialPaint, paintTargetByKey } from "../MaterialPaint";
 import { Picker, choices } from "../Picker";
 import { ShadowEditor } from "../ShadowEditor";
 import { Percent, Spacing, type Links } from "../Sizing";
+import { Segments } from "../StudioControls";
 import { bars, dots, gradientBars } from "../finishes";
-import { isGlassTint } from "../editor";
+import { isGlassTint, type Tokens } from "../editor";
 import type { Plan, Role, Surface } from "../chroma";
 import type { PaintTarget } from "../paintTargets";
 import {
   ChoiceField,
   SharedGlassControls,
   StudioSection,
+  StudioSubsection,
   TokenField,
 } from "./StudioField";
 import { paintSummary, shadowSummary } from "./summary";
@@ -36,18 +32,175 @@ const sharedPaintKeys = [
 const sharedPaintLabels: Record<string, string> = {
   "tm-surface-image": "Shared panels",
 };
-const directOverrideKeys = [
-  "primary",
-  "primary-foreground",
-  "tm-action-primary-hover",
-  "tm-button-primary-hover",
-  "tm-action-neutral-hover",
-  "secondary",
-  "tm-action-secondary-hover",
-  "accent",
-  "background",
-  "foreground",
+
+type ColorTokenSpec = {
+  label: string;
+  token: string;
+  fallback?: (actual: Tokens) => string;
+};
+
+const chartDotKeys = [
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
 ] as const;
+
+const tokenGroups: readonly {
+  title: string;
+  defaultOpen?: boolean;
+  showChartDots?: boolean;
+  items: readonly ColorTokenSpec[];
+}[] = [
+  {
+    title: "Base",
+    defaultOpen: true,
+    items: [
+      { label: "Background", token: "background" },
+      { label: "Foreground", token: "foreground" },
+      { label: "Card", token: "card" },
+      { label: "Card foreground", token: "card-foreground" },
+      { label: "Popover", token: "popover" },
+      { label: "Popover foreground", token: "popover-foreground" },
+    ],
+  },
+  {
+    title: "Brand & States",
+    items: [
+      { label: "Primary", token: "primary" },
+      { label: "Primary foreground", token: "primary-foreground" },
+      { label: "Secondary", token: "secondary" },
+      { label: "Secondary foreground", token: "secondary-foreground" },
+      { label: "Muted", token: "muted" },
+      { label: "Muted foreground", token: "muted-foreground" },
+      { label: "Accent", token: "accent" },
+      { label: "Accent foreground", token: "accent-foreground" },
+      { label: "Destructive", token: "destructive" },
+      { label: "Destructive foreground", token: "destructive-foreground" },
+    ],
+  },
+  {
+    title: "Borders & Inputs",
+    items: [
+      { label: "Border", token: "border" },
+      { label: "Input", token: "input" },
+      { label: "Ring", token: "ring" },
+    ],
+  },
+  {
+    title: "Charts",
+    showChartDots: true,
+    items: [
+      { label: "Chart 1", token: "chart-1" },
+      { label: "Chart 2", token: "chart-2" },
+      { label: "Chart 3", token: "chart-3" },
+      { label: "Chart 4", token: "chart-4" },
+      { label: "Chart 5", token: "chart-5" },
+    ],
+  },
+  {
+    title: "Sidebar",
+    items: [
+      { label: "Sidebar", token: "sidebar" },
+      { label: "Sidebar foreground", token: "sidebar-foreground" },
+      { label: "Sidebar primary", token: "sidebar-primary" },
+      { label: "Sidebar primary foreground", token: "sidebar-primary-foreground" },
+      { label: "Sidebar accent", token: "sidebar-accent" },
+      { label: "Sidebar accent foreground", token: "sidebar-accent-foreground" },
+      { label: "Sidebar border", token: "sidebar-border" },
+      { label: "Sidebar ring", token: "sidebar-ring" },
+    ],
+  },
+  {
+    title: "Hover overrides",
+    items: [
+      {
+        label: "Action primary hover",
+        token: "tm-action-primary-hover",
+        fallback: (a) => a["tm-zone-page-action-hover"] || a.primary || "",
+      },
+      {
+        label: "Button primary hover",
+        token: "tm-button-primary-hover",
+        fallback: (a) =>
+          a["tm-action-primary-hover"] ||
+          a["tm-zone-page-action-hover"] ||
+          a.primary ||
+          "",
+      },
+      {
+        label: "Action neutral hover",
+        token: "tm-action-neutral-hover",
+        fallback: (a) => a["tm-zone-page-hover"] || a.muted || "",
+      },
+      {
+        label: "Action secondary hover",
+        token: "tm-action-secondary-hover",
+        fallback: (a) => a["tm-zone-page-hover"] || a.secondary || "",
+      },
+    ],
+  },
+];
+
+const chartsAndStatusTokens: readonly ColorTokenSpec[] = [
+  { label: "Chart 1", token: "chart-1" },
+  { label: "Chart 2", token: "chart-2" },
+  { label: "Chart 3", token: "chart-3" },
+  { label: "Chart 4", token: "chart-4" },
+  { label: "Chart 5", token: "chart-5" },
+  { label: "Destructive", token: "destructive" },
+  { label: "Destructive foreground", token: "destructive-foreground" },
+  { label: "Muted", token: "muted" },
+];
+
+const directOverrideTokens: readonly ColorTokenSpec[] = [
+  { label: "Primary", token: "primary" },
+  { label: "Primary foreground", token: "primary-foreground" },
+  {
+    label: "Action primary hover",
+    token: "tm-action-primary-hover",
+    fallback: (a) => a["tm-zone-page-action-hover"] || a.primary || "",
+  },
+  {
+    label: "Button primary hover",
+    token: "tm-button-primary-hover",
+    fallback: (a) =>
+      a["tm-action-primary-hover"] ||
+      a["tm-zone-page-action-hover"] ||
+      a.primary ||
+      "",
+  },
+  {
+    label: "Action neutral hover",
+    token: "tm-action-neutral-hover",
+    fallback: (a) => a["tm-zone-page-hover"] || a.muted || "",
+  },
+  { label: "Secondary", token: "secondary" },
+  {
+    label: "Action secondary hover",
+    token: "tm-action-secondary-hover",
+    fallback: (a) => a["tm-zone-page-hover"] || a.secondary || "",
+  },
+  { label: "Accent", token: "accent" },
+  { label: "Background", token: "background" },
+  { label: "Foreground", token: "foreground" },
+];
+
+const defaultSerifStack =
+  'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif';
+const defaultMonoStack =
+  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
+
+function ChartDots({ actual }: { actual: Tokens }) {
+  return (
+    <span className="chart-dots" aria-hidden="true">
+      {chartDotKeys.map((key) => (
+        <i key={key} style={{ background: actual[key] || "transparent" }} />
+      ))}
+    </span>
+  );
+}
 
 function fontChoices(stacks: string[]) {
   const seen = new Set<string>();
@@ -55,11 +208,11 @@ function fontChoices(stacks: string[]) {
     if (!value) return [];
     const label =
       value === "var(--font-sans)"
-        ? "Body font"
+        ? "Font sans"
         : value === "var(--font-serif)"
-          ? "Theme serif"
+          ? "Font serif"
           : value === "var(--font-mono)"
-            ? "Theme mono"
+            ? "Font mono"
             : value.split(",")[0].trim().replaceAll(/['"]/g, "");
     if (seen.has(label)) return [];
     seen.add(label);
@@ -91,6 +244,8 @@ export function FoundationsTab({
   onSelectColor,
   page,
   onCompareSurfaces,
+  surfaceOverridesOpen,
+  onSurfaceOverridesOpenChange,
   links,
   onLinkChange,
   typefaces,
@@ -115,6 +270,8 @@ export function FoundationsTab({
   onSelectColor: (zone: Surface, key: Role) => void;
   page: string;
   onCompareSurfaces: () => void;
+  surfaceOverridesOpen: boolean;
+  onSurfaceOverridesOpenChange: (open: boolean) => void;
   links: Links;
   onLinkChange: (group: "spacing" | "padding" | "gap", value: boolean) => void;
   typefaces: string[];
@@ -145,7 +302,17 @@ export function FoundationsTab({
 
   const directOverrideCount = useMemo(
     () =>
-      directOverrideKeys.filter((k) => Object.hasOwn(edits[mode], k)).length,
+      directOverrideTokens.filter((item) =>
+        Object.hasOwn(edits[mode], item.token),
+      ).length,
+    [edits, mode],
+  );
+
+  const chartsAndStatusCount = useMemo(
+    () =>
+      chartsAndStatusTokens.filter((item) =>
+        Object.hasOwn(edits[mode], item.token),
+      ).length,
     [edits, mode],
   );
 
@@ -159,6 +326,31 @@ export function FoundationsTab({
         '"Source Serif 4 Variable", serif',
         '"JetBrains Mono Variable", monospace',
         "system-ui",
+      ]),
+    [actual, typefaces],
+  );
+
+  const serifFonts = useMemo(
+    () =>
+      fontChoices([
+        actual["font-serif"] || defaultSerifStack,
+        '"Source Serif 4 Variable", serif',
+        '"Newsreader Variable", Georgia, serif',
+        defaultSerifStack,
+        "Georgia, serif",
+        ...typefaces,
+      ]),
+    [actual, typefaces],
+  );
+
+  const monoFonts = useMemo(
+    () =>
+      fontChoices([
+        actual["font-mono"] || defaultMonoStack,
+        '"JetBrains Mono Variable", monospace',
+        '"IBM Plex Mono", monospace',
+        defaultMonoStack,
+        ...typefaces,
       ]),
     [actual, typefaces],
   );
@@ -200,7 +392,7 @@ export function FoundationsTab({
         title="Colors"
         open={section === "colors"}
         onOpenChange={(next) => setSection(next ? "colors" : "")}
-        badge={palette || (enabled ? "Contextual" : undefined)}
+        badge={enabled ? "Generated" : "Tokens"}
         active={Boolean(palette || enabled)}
       >
         <div className="line">
@@ -213,120 +405,116 @@ export function FoundationsTab({
             onChange={onPaletteChange}
           />
         </div>
+        <div className="color-mode-switch">
+          <Segments
+            label="Color system"
+            items={["Tokens", "Generated"]}
+            value={enabled ? "Generated" : "Tokens"}
+            onChange={(next) => onToggleContextual(next === "Generated")}
+          />
+          <small className="hint">
+            {enabled
+              ? "Derive 7 surfaces from Base, Accent & Contrast"
+              : "Direct 32-token shadcn palette"}
+          </small>
+        </div>
         {paletteScore !== undefined && paletteScore < 4.5 && (
           <small role="status" className="hint">
-            Primary text on primary is {paletteScore.toFixed(2)}:1 in this
+            Primary foreground on primary is{" "}
+            {(Math.floor(paletteScore * 100) / 100).toFixed(2)}:1 in this
             palette. Adjust either color below to reach 4.5:1.
           </small>
         )}
-        <ColorPanel
-          edits={edits[mode]}
-          material={hasMaterial}
-          enabled={enabled}
-          plan={plan}
-          other={otherPlan}
-          updateOther={onUpdateOther}
-          initial={initialPlan}
-          mode={mode}
-          onEnabled={onToggleContextual}
-          selection={selection}
-          select={onSelectColor}
-          onChange={onColorChange}
-        />
-        {page !== "Colors" && (
-          <Button size="sm" variant="outline" onClick={onCompareSurfaces}>
-            Compare surfaces
-          </Button>
-        )}
-        <Collapsible defaultOpen={false} className="sub-disclosure">
-          <CollapsibleTrigger
-            render={<Button variant="ghost" size="sm" className="sub-trigger" />}
-          >
-            <ChevronRight data-icon="inline-start" />
-            <span>Advanced · Direct overrides</span>
-            {directOverrideCount > 0 && (
-              <span className="fold-badge fold-badge-active">
-                {directOverrideCount}
-              </span>
-            )}
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="sub-fields">
+        {enabled ? (
+          <>
+            <ColorPanel
+              edits={edits[mode]}
+              material={hasMaterial}
+              plan={plan}
+              other={otherPlan}
+              updateOther={onUpdateOther}
+              initial={initialPlan}
+              mode={mode}
+              selection={selection}
+              select={onSelectColor}
+              onChange={onColorChange}
+              page={page}
+              onCompareSurfaces={onCompareSurfaces}
+              surfaceOverridesOpen={surfaceOverridesOpen}
+              onSurfaceOverridesOpenChange={onSurfaceOverridesOpenChange}
+            />
+            <StudioSubsection
+              title="Charts & Status"
+              count={chartsAndStatusCount}
+              trailing={<ChartDots actual={actual} />}
+            >
+              {chartsAndStatusTokens.map((item) => (
+                <TokenField
+                  key={item.token}
+                  helpers={helpers}
+                  label={item.label}
+                  token={item.token}
+                  fallback={item.fallback?.(actual)}
+                  kind="color"
+                />
+              ))}
+            </StudioSubsection>
+            <StudioSubsection
+              title="Advanced · Direct overrides"
+              count={directOverrideCount}
+            >
               <p>
                 Direct overrides in {mode} mode take priority over generated
                 colors. Reset a value to restore its link.
               </p>
-              <TokenField
-                helpers={helpers}
-                label="Primary"
-                token="primary"
-                kind="color"
-              />
-              <TokenField
-                helpers={helpers}
-                label="Text on primary"
-                token="primary-foreground"
-                kind="color"
-              />
-              <TokenField
-                helpers={helpers}
-                label="Action hover"
-                token="tm-action-primary-hover"
-                fallback={actual["tm-zone-page-action-hover"] || actual.primary}
-                kind="color"
-              />
-              <TokenField
-                helpers={helpers}
-                label="Button hover"
-                token="tm-button-primary-hover"
-                fallback={
-                  actual["tm-action-primary-hover"] ||
-                  actual["tm-zone-page-action-hover"] ||
-                  actual.primary
-                }
-                kind="color"
-              />
-              <TokenField
-                helpers={helpers}
-                label="Neutral hover"
-                token="tm-action-neutral-hover"
-                fallback={actual["tm-zone-page-hover"] || actual.muted}
-                kind="color"
-              />
-              <TokenField
-                helpers={helpers}
-                label="Secondary"
-                token="secondary"
-                kind="color"
-              />
-              <TokenField
-                helpers={helpers}
-                label="Secondary hover"
-                token="tm-action-secondary-hover"
-                fallback={actual["tm-zone-page-hover"] || actual.secondary}
-                kind="color"
-              />
-              <TokenField
-                helpers={helpers}
-                label="Accent surface"
-                token="accent"
-                kind="color"
-              />
-              <TokenField
-                helpers={helpers}
-                label="Background"
-                token="background"
-                kind="color"
-              />
-              <TokenField
-                helpers={helpers}
-                label="Foreground"
-                token="foreground"
-                kind="color"
-              />
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
+              {directOverrideTokens.map((item) => (
+                <TokenField
+                  key={item.token}
+                  helpers={helpers}
+                  label={item.label}
+                  token={item.token}
+                  fallback={item.fallback?.(actual)}
+                  kind="color"
+                />
+              ))}
+            </StudioSubsection>
+          </>
+        ) : (
+          <>
+            {tokenGroups.map((group) => {
+              const groupCount = group.items.filter((item) =>
+                Object.hasOwn(edits[mode], item.token),
+              ).length;
+              return (
+                <StudioSubsection
+                  key={group.title}
+                  title={group.title}
+                  defaultOpen={group.defaultOpen}
+                  count={groupCount}
+                  trailing={
+                    group.showChartDots ? <ChartDots actual={actual} /> : null
+                  }
+                >
+                  {group.items.map((item) => (
+                    <TokenField
+                      key={item.token}
+                      helpers={helpers}
+                      label={item.label}
+                      token={item.token}
+                      fallback={item.fallback?.(actual)}
+                      kind="color"
+                    />
+                  ))}
+                </StudioSubsection>
+              );
+            })}
+            {page !== "Colors" && (
+              <Button size="sm" variant="outline" onClick={onCompareSurfaces}>
+                Compare surfaces
+              </Button>
+            )}
+          </>
+        )}
       </StudioSection>
 
       <StudioSection
@@ -385,7 +573,7 @@ export function FoundationsTab({
             helpers={helpers}
             label="Base radius"
             token="tm-control-radius"
-            fallback={actual["tm-control-radius"] || "var(--tm-control-radius)"}
+            fallback="var(--radius)"
             kind="length"
             limit={32}
           />
@@ -393,7 +581,7 @@ export function FoundationsTab({
             helpers={helpers}
             label="Action padding"
             token="tm-action-padding"
-            fallback={actual["tm-action-padding"] || "var(--tm-action-padding)"}
+            fallback="calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2.5)"
             kind="length"
             limit={40}
           />
@@ -401,7 +589,7 @@ export function FoundationsTab({
             helpers={helpers}
             label="Field padding"
             token="tm-field-padding"
-            fallback="var(--tm-field-padding)"
+            fallback="calc(var(--tm-padding-x, var(--tm-spacing-x, var(--spacing))) * 2.5)"
             kind="length"
             limit={40}
           />
@@ -414,10 +602,11 @@ export function FoundationsTab({
         onOpenChange={(next) => setSection(next ? "typography" : "")}
       >
         <div className="line font">
-          <Label htmlFor="font-choice">Body font</Label>
+          <Label htmlFor="font-choice">Font sans</Label>
+          {reset("font-sans")}
           <Picker
             id="font-choice"
-            label="Body font"
+            label="Font sans"
             value={actual["font-sans"] || "system-ui"}
             items={bodyFonts}
             onChange={(font) => edit("font-sans", font)}
@@ -425,6 +614,7 @@ export function FoundationsTab({
         </div>
         <div className="line font">
           <Label htmlFor="heading-choice">Heading font</Label>
+          {reset("tm-heading-font")}
           <Picker
             id="heading-choice"
             label="Heading font"
@@ -433,6 +623,35 @@ export function FoundationsTab({
             onChange={(v) => edit("tm-heading-font", v)}
           />
         </div>
+        <div className="line font">
+          <Label htmlFor="serif-choice">Font serif</Label>
+          {reset("font-serif")}
+          <Picker
+            id="serif-choice"
+            label="Font serif"
+            value={actual["font-serif"] || defaultSerifStack}
+            items={serifFonts}
+            onChange={(font) => edit("font-serif", font)}
+          />
+        </div>
+        <div className="line font">
+          <Label htmlFor="mono-choice">Font mono</Label>
+          {reset("font-mono")}
+          <Picker
+            id="mono-choice"
+            label="Font mono"
+            value={actual["font-mono"] || defaultMonoStack}
+            items={monoFonts}
+            onChange={(font) => edit("font-mono", font)}
+          />
+        </div>
+        <TokenField
+          helpers={helpers}
+          label="Tracking normal"
+          token="tracking-normal"
+          fallback="normal"
+          kind="text"
+        />
         <TokenField
           helpers={helpers}
           label="Heading size"
@@ -479,14 +698,16 @@ export function FoundationsTab({
           label="Label size"
           token="tm-label-size"
           fallback="var(--text-sm)"
-          kind="text"
+          kind="length"
+          limit={32}
         />
         <TokenField
           helpers={helpers}
           label="Card title size"
           token="tm-title-size"
           fallback="var(--text-base)"
-          kind="text"
+          kind="length"
+          limit={32}
         />
       </StudioSection>
 
@@ -504,6 +725,7 @@ export function FoundationsTab({
           <ShadowEditor
             key={themeName + "-shared-shadows"}
             tokens={actual}
+            base={base}
             mode={mode}
             edit={edit}
             reset={reset}
@@ -534,12 +756,16 @@ export function FoundationsTab({
             label="Chart bars"
             token="tm-chart-image"
             options={{
-              Solid: "linear-gradient(var(--primary),var(--primary))",
+              Solid: "none",
               Segments: bars,
               Gradient: gradientBars,
             }}
-            fallback="linear-gradient(var(--primary),var(--primary))"
+            fallback="none"
           />
+          <small className="hint">
+            Styles the Overview activity bars. Chart series colors live in
+            Colors.
+          </small>
           <MaterialPaint
             key={themeName + mode + "-shared-paint"}
             target={sharedPaint}
@@ -573,21 +799,23 @@ export function FoundationsTab({
       >
         <TokenField
           helpers={helpers}
-          label="Ring color"
+          label="Ring"
           token="ring"
           kind="color"
         />
         <TokenField
           helpers={helpers}
-          label="Width"
+          label="Focus width"
           token="tm-focus-width"
+          fallback="3px"
           kind="length"
           limit={8}
         />
         <TokenField
           helpers={helpers}
-          label="Opacity"
+          label="Focus opacity"
           token="tm-focus-opacity"
+          fallback="50%"
           kind="length"
           limit={100}
         />

@@ -75,7 +75,7 @@ export function Overrides() {
           <div className="flex flex-wrap gap-6">
             {[
               "",
-              "[--primary:#007e68] [--tm-action-primary-hover:#005441]",
+              "[--_tm-zone-primary:initial] [--primary:#007e68] [--tm-action-primary-hover:#005441]",
               "[--tm-button-primary-hover:#d45220]",
             ].map((cls, i) => (
               <div className={cls} key={i}>

@@ -130,7 +130,7 @@ try {
   console.log("PASS Select min and padding, linked axes, em and rem");
   await choose("Theme", "Linear");
   await panel("Typography");
-  for (const menu of ["Body font", "Heading font"]) {
+  for (const menu of ["Font sans", "Heading font", "Font serif", "Font mono"]) {
     const names = await options(p, menu);
     assert.equal(names.length, new Set(names).size);
   }
@@ -141,14 +141,14 @@ try {
     await enter(k, "#000000");
   const rows = p
     .locator(".cp-pair")
-    .filter({ hasText: "Primary text on primary" });
+    .filter({ hasText: "Primary foreground on primary" });
   assert.equal(await rows.count(), 2);
   for (const row of await rows.all()) {
     assert.equal((await row.locator("code").innerText()).trim(), "1.00:1");
     assert.equal(await row.getByRole("button").count(), 0);
   }
   await reset();
-  const fix = target("Fix Primary text on Primary hover");
+  const fix = target("Fix Primary foreground on Primary hover");
   await fix.click();
   await click("Apply fix");
   assert.equal(await fix.count(), 0);

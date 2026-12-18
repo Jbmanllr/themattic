@@ -9,12 +9,13 @@
 }
 @theme inline {
   --font-heading: var(--tm-heading-font, var(--font-sans));
+  --tracking-normal: normal;
   --color-destructive-foreground: var(--destructive-foreground);
   --color-sidebar-ring: var(--_tm-zone-ring, var(--sidebar-ring));
   --color-sidebar-border: var(--_tm-zone-border, var(--sidebar-border));
   --color-sidebar-accent-foreground: var(
-    --_tm-zone-text,
-    var(--sidebar-accent-foreground)
+    --tm-zone-sidebar-accent-foreground,
+    var(--_tm-zone-text, var(--sidebar-accent-foreground))
   );
   --color-sidebar-accent: var(--_tm-zone-active, var(--sidebar-accent));
   --color-sidebar-primary-foreground: var(
@@ -33,7 +34,10 @@
   --color-input: var(--_tm-zone-field-edge, var(--input));
   --color-border: var(--_tm-zone-border, var(--border));
   --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--_tm-zone-text, var(--accent-foreground));
+  --color-accent-foreground: var(
+    --tm-zone-accent-foreground,
+    var(--_tm-zone-text, var(--accent-foreground))
+  );
   --color-accent: var(--_tm-zone-active, var(--accent));
   --color-muted-foreground: var(--_tm-zone-muted, var(--muted-foreground));
   --color-muted: var(--muted);
@@ -60,6 +64,7 @@
   }
   body {
     @apply bg-background text-foreground;
+    letter-spacing: var(--tracking-normal, normal);
   }
   html {
     @apply font-sans;
@@ -337,7 +342,7 @@
   .tm-secondary {
     --_tm-stroke: var(
       --_tm-button-secondary-border,
-      var(--tm-button-secondary-border, var(--_tm-zone-border, transparent))
+      var(--tm-button-secondary-border, transparent)
     );
     --_tm-depth: var(
       --tm-button-secondary-shadow,
@@ -362,6 +367,10 @@
   }
   .tm-select {
     --_tm-stroke: var(--_tm-hover-edge, var(--_tm-select-edge));
+    --_tm-ring-stroke: var(
+      --_tm-hover-edge,
+      var(--tm-select-border, var(--_tm-border))
+    );
     --_tm-depth: var(
       --tm-select-shadow,
       var(--tm-field-shadow, var(--tm-control-shadow, 0 0 #0000))
@@ -389,7 +398,7 @@
       inset: 0;
       border-radius: inherit;
       box-shadow:
-        0 0 0 var(--tm-control-edge, 1px) var(--_tm-stroke),
+        0 0 0 var(--tm-control-edge, 1px) var(--_tm-ring-stroke, var(--_tm-stroke)),
         var(--_tm-press-depth, var(--_tm-depth));
       transition: box-shadow 0.15s ease;
     }
@@ -543,6 +552,7 @@
     --_tm-tab-corner: initial;
     --_tm-tab-x: initial;
     --_tm-tab-y: initial;
+    --_tm-seg-tab-shadow: initial;
   }
   [data-slot="tabs-list"][data-orientation="vertical"] {
     --_tm-tabs-corner: var(
@@ -638,10 +648,24 @@
     :where(.tm-field, .tm-select):not([data-slot="input-group-control"]) {
       backdrop-filter: var(--_tm-local-filter, var(--tm-control-filter, none));
     }
-    :where(.tm-secondary, .tm-outline):not([aria-pressed]) {
+    :where(.tm-secondary):not([aria-pressed]) {
       --_tm-frost-control: color-mix(
         in srgb,
         var(--_tm-zone-control, var(--secondary))
+          var(--_tm-local-opacity, var(--tm-control-opacity)),
+        transparent
+      );
+    }
+    :where(.tm-outline):not([aria-pressed]) {
+      --_tm-frost-outline: color-mix(
+        in srgb,
+        var(
+            --tm-outline-base,
+            var(
+              --_tm-zone-control,
+              var(--_tm-outline-tint, var(--_tm-outline-fill))
+            )
+          )
           var(--_tm-local-opacity, var(--tm-control-opacity)),
         transparent
       );
@@ -669,6 +693,7 @@
       backdrop-filter: none;
       --_tm-frost-panel: initial;
       --_tm-frost-control: initial;
+      --_tm-frost-outline: initial;
       --_tm-frost-field: initial;
     }
     body {
@@ -993,7 +1018,7 @@
     --tm-tab-active-fill: var(--_tm-selected);
     --tm-tab-active-foreground: var(--_tm-selected-text);
     --tm-tab-active-border: var(--tm-segment-border, transparent);
-    --tm-tab-shadow: var(--tm-control-shadow, 0 0 #0000);
+    --_tm-seg-tab-shadow: var(--tm-control-shadow, 0 0 #0000);
   }
   [data-tm-segmented="true"] > [data-slot="tabs-trigger"][data-active]:hover {
     --tm-tab-active-fill: var(--_tm-selected-hover);

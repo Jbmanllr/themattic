@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 import { Search, X } from "lucide-react";
 import {
   InputGroup,
@@ -15,6 +15,8 @@ export function SearchPanel({
   helpers,
   allKeys,
   modifiedKeys,
+  otherModeModifiedCount,
+  hasColorSystemEdits,
   term,
   onTermChange,
   modifiedOnly,
@@ -24,6 +26,8 @@ export function SearchPanel({
   helpers: InspectorHelpers;
   allKeys: readonly string[];
   modifiedKeys: ReadonlySet<string>;
+  otherModeModifiedCount: number;
+  hasColorSystemEdits: boolean;
   term: string;
   onTermChange: (value: string) => void;
   modifiedOnly: boolean;
@@ -31,10 +35,28 @@ export function SearchPanel({
   onClose: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const close = useEffectEvent(onClose);
 
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (
+        document.querySelector(
+          '[data-slot="dialog-content"],[data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="popover-content"]',
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      close();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   const query = term.trim().toLowerCase();
@@ -47,6 +69,19 @@ export function SearchPanel({
   }, [allKeys, modifiedKeys, modifiedOnly, query]);
 
   const modifiedCount = modifiedKeys.size;
+  const otherMode = helpers.mode === "light" ? "dark" : "light";
+  const otherNotes = [
+    otherModeModifiedCount > 0
+      ? `${otherModeModifiedCount} in ${otherMode} mode`
+      : "",
+    hasColorSystemEdits ? "color palette/recipe active" : "",
+  ].filter(Boolean);
+  const modifiedTitle = [
+    `Show tokens edited in ${helpers.mode} mode`,
+    otherNotes.length > 0 ? `(${otherNotes.join(" · ")})` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div className="search-panel">
@@ -84,6 +119,7 @@ export function SearchPanel({
             size="sm"
             variant="outline"
             className="modified-chip"
+            title={modifiedTitle}
             pressed={modifiedOnly}
             onPressedChange={onModifiedOnlyChange}
           >
@@ -109,7 +145,9 @@ export function SearchPanel({
         ) : (
           <p className="search-empty">
             {modifiedOnly && modifiedCount === 0
-              ? "No modified tokens yet."
+              ? otherNotes.length > 0
+                ? `No token edits in ${helpers.mode} mode (${otherNotes.join(" · ")}).`
+                : "No modified tokens yet."
               : "No matching tokens."}
           </p>
         )}

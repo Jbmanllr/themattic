@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
+import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -22,7 +23,7 @@ function FileLink({ file, data }: { file: string; data: string }) {
   const mime = file.endsWith(".json") ? "application/json" : "text/css";
   return (
     <a
-      className={buttonVariants({ size: "sm", variant: "outline" })}
+      className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
       href={"data:" + mime + ";charset=utf-8," + encodeURIComponent(data)}
       download={file}
     >
@@ -131,7 +132,7 @@ export function ColorFiles({
           </>
         ) : (
           <p>
-            Enable contextual colors to generate the seven surface palettes.
+            Switch to Generated mode to generate the seven surface palettes.
           </p>
         )}
       </div>

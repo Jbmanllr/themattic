@@ -242,14 +242,14 @@ try {
   await click("Colors");
   await rows.first().waitFor();
   await pick(p, "Palette", "Bubblegum");
-  await button(f, "Enable contextual colors").click();
+  await button(f, "Switch to Generated").click();
   await pick(p, "Palette", "From theme");
   await wait();
   assert.deepEqual((await values()).slice(0, 3), ref.slice(0, 3));
   pass("preview navigation, palette activation and per-palette recovery");
   await p.locator('[title="Reset edits"]').click();
   await p.getByRole("button", { name: /^Contrast checks/ }).click();
-  const fix = p.getByRole("button", { name: /^Fix Primary text/ }).first();
+  const fix = p.getByRole("button", { name: /^Fix Primary foreground/ }).first();
   const originalDraft = await draft();
   await fix.click();
   assert.deepEqual(await draft(), originalDraft);

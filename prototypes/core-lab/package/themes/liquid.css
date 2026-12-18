@@ -102,7 +102,7 @@
   --tm-button-gap: calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing)))*1.5);
   --tm-button-secondary-pressed-fill: var(--primary);
   --tm-button-secondary-pressed-foreground: var(--primary-foreground);
-  --tm-button-secondary-pressed-hover: var(--tm-zone-page-action-hover);
+  --tm-button-secondary-pressed-hover: var(--tm-zone-page-action-hover, var(--tm-action-primary-hover));
   --tm-outline-edge: var(--input);
   --tm-button-outline-hover-border: var(--primary);
   --tm-link-decoration: underline;
@@ -247,7 +247,7 @@
   --tm-segment-border: transparent;
   --tm-segment-rest-fill: transparent;
   --tm-segment-rest-shadow: 0 0 #0000;
-  --tm-segment-active-hover: var(--tm-zone-page-action-hover);
+  --tm-segment-active-hover: var(--tm-zone-page-action-hover, var(--tm-action-primary-hover));
   --tm-canvas-image: radial-gradient(ellipse 88% 83% at 13% 120%, rgb(11 177 241 / 31%), rgb(8 230 214 / 34%) 78%, rgb(114 252 240 / 51%) 83%, rgb(227 255 255 / 80%) 84%, rgb(23 200 224 / 25%) 84.5%, rgb(239 255 255 / 84%) 90%, transparent 90.5%), radial-gradient(ellipse 73% 96% at 101% 100%, rgb(40 103 255 / 21%) 30%, rgb(4 225 214 / 39%) 72%, rgb(252 255 246 / 72%) 80%, rgb(42 203 243 / 20%) 80.5%, rgb(255 255 255 / 51%) 82%, transparent 82.5%), radial-gradient(ellipse 45% 56% at 88% 8%, #fff9d6, #ffdc90 29%, transparent 73%), linear-gradient(138deg, rgb(70 152 255 / 31%), transparent 43%);
   --tm-surface-blur: 22px;
   --tm-surface-filter: blur(var(--tm-surface-blur, 13px)) saturate(1.42);

@@ -56,6 +56,7 @@ const Blockprint = {
     "tm-button-primary-shadow":
       "0px 0px 0px 2px rgb(25 19 41 / 100%), 3px 3px 0px 2px rgb(25 19 41 / 100%)",
     "tm-button-outline-shadow": "2px 2px 0px 0px rgb(25 19 41 / 100%)",
+    "tm-button-secondary-border": "var(--border)",
     "tm-button-secondary-shadow": "0px 3px 0px 0px rgb(40 33 199 / 100%)",
     "tm-tab-shadow": "2px 2px 0px 0px rgb(25 19 41 / 100%)",
 
@@ -263,6 +264,7 @@ const Velocity = {
     "tm-menu-shadow": "0px 6px 16px -4px rgb(12 26 49 / 21%)",
     "tm-dialog-shadow": "0px 16px 40px -8px rgb(12 26 49 / 23%)",
     "tm-tab-shadow": "0px 3px 0px 0px rgb(186 51 0 / 100%)",
+    "tm-button-secondary-border": "var(--border)",
     "tm-button-secondary-shadow": "0px 3px 0px 0px rgb(186 51 0 / 100%)",
 
     "font-sans": '"Barlow", sans-serif',

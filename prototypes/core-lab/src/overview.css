@@ -58,13 +58,24 @@
 }
 .volume i {
   flex: 1;
-  background: var(--tm-chart-image, var(--primary));
+  background-color: var(--primary);
+  background-image: var(--tm-chart-image, none);
   border-radius: var(--tm-chart-radius, 3px 3px 1px 1px);
+}
+@container style(--tm-chart-image: repeating-linear-gradient(to bottom, var(--primary) 0 6px, transparent 6px 8px)) {
+  .volume i {
+    background-color: transparent;
+  }
 }
 .volume i:nth-child(7n),
 .volume i:nth-child(7n + 1) {
-  background: var(--tm-chart-alt-fill, var(--tm-chart-image, var(--primary)));
   opacity: var(--tm-chart-alt-opacity, 46%);
+}
+@container style(--tm-chart-alt-fill) {
+  .volume i:nth-child(7n),
+  .volume i:nth-child(7n + 1) {
+    background: var(--tm-chart-alt-fill);
+  }
 }
 .axis {
   border-top: var(--tm-axis-width, 0px) solid var(--tm-axis-border, transparent);

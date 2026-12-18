@@ -347,9 +347,14 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.cd-matrix button[aria-disabled="true"] {
+.cd-matrix button[aria-disabled="true"],
+.cd-audit button[aria-disabled="true"] {
   opacity: 1;
   cursor: default;
+}
+.cd-matrix button[aria-disabled="true"]:hover,
+.cd-audit button[aria-disabled="true"]:hover {
+  background: transparent;
 }
 .cd-tools [aria-label="Compare and filter"] {
   width: auto;

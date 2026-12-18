@@ -36,6 +36,8 @@ import {
   cssVal,
   checks,
   clipped,
+  difference,
+  fromCss,
   getRule,
   matrix,
   hex,
@@ -47,7 +49,20 @@ import {
   type Role,
   type Surface,
 } from "./chroma";
+import { auditRow } from "./colorTheme";
 import type { Mode, Tokens } from "./editor";
+
+function sameColor(a: string | undefined, b: string): boolean {
+  if (a === b) return true;
+  if (!a) return false;
+  const ca = fromCss(a);
+  const cb = fromCss(b);
+  if (!ca || !cb) return false;
+  const [dl, dc, dh, da] = difference(ca, cb);
+  if (Math.abs(dl) > 0.01 || Math.abs(dc) > 0.01 || Math.abs(da) > 0.001)
+    return false;
+  return (ca[1] <= 0.01 && cb[1] <= 0.01) || Math.abs(dh) <= 0.05;
+}
 export type Selection = { zone: Surface; key: Role };
 const icons = {
   page: PanelTop,
@@ -65,6 +80,7 @@ type Props = {
   other: Plan;
   otherSeed: Plan;
   current: Tokens;
+  edits: Tokens;
   switchMode: () => void;
   mode: Mode;
   selection: Selection;
@@ -82,8 +98,7 @@ function simulatedHover(zone: Surface): CSSProperties {
       "var(--tm-button-secondary-hover,var(--tm-action-secondary-hover,var(" +
       prefix +
       "hover)))",
-    "--tm-button-secondary-border":
-      "var(--tm-button-secondary-hover-border,var(" + prefix + "border))",
+    "--_tm-button-secondary-border": "var(--tm-button-secondary-hover-border)",
     "--tm-button-primary":
       "var(--tm-button-primary-hover,var(--tm-action-primary-hover,var(" +
       prefix +
@@ -96,6 +111,7 @@ export function ColorDemo({
   other,
   otherSeed,
   current,
+  edits,
   switchMode,
   mode,
   selection,
@@ -181,15 +197,24 @@ export function ColorDemo({
                 JSON.stringify(col.seed[col.z === "page" ? "base" : col.z]))
           );
         if (view === "Gamut") return clipped(v);
-        if (view === "Contrast")
-          return checks(col.rows[col.z]).some(
+        if (view === "Contrast") {
+          const rowChecks =
+            enabled && !col.alternate && !("pinned" in col)
+              ? auditRow(col.rows[col.z], col.z, edits).tests
+              : checks(col.rows[col.z]);
+          return rowChecks.some(
             (t) =>
               (t.unknown || t.score < t.target) && (t.fg === k || t.bg === k),
           );
+        }
         return true;
       }),
   );
-  const audit = checks(colors[zone]);
+  const { tests: audit, effective: auditedRow } = auditRow(
+    colors[zone],
+    zone,
+    enabled ? edits : {},
+  );
   const bad = audit.filter((t) => !t.unknown && t.score < t.target).length;
   const unknown = audit.filter((t) => t.unknown).length;
   return (
@@ -224,11 +249,13 @@ export function ColorDemo({
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <p>
-                  Enabling contextual colors recalculates both modes. Status and
-                  chart colors stay in place.
+                  Switching to Generated mode recalculates both modes. Status
+                  and chart colors stay in place.
                 </p>
                 {Object.entries(compile(plan, mode))
-                  .filter(([k, v]) => !k.startsWith("tm-") && v !== current[k])
+                  .filter(
+                    ([k, v]) => !k.startsWith("tm-") && !sameColor(current[k], v),
+                  )
                   .map(([k, v]) => (
                     <p key={k}>
                       {k} · {current[k] || "inherited"} → {v}
@@ -237,7 +264,7 @@ export function ColorDemo({
               </CollapsibleContent>
             </Collapsible>
             <Button size="sm" onClick={enable}>
-              Enable contextual colors
+              Switch to Generated
             </Button>
           </div>
         )}
@@ -284,7 +311,9 @@ export function ColorDemo({
           <p>
             {original
               ? "The samples show the original palette. The table keeps your edits."
-              : "Select a surface, button or swatch to inspect its token."}
+              : !enabled
+                ? "Preview only — switch to Generated mode to inspect or override surface tokens."
+                : "Select a surface, button or swatch to inspect its token."}
           </p>
           <div className="cd-tools">
             <Button
@@ -392,6 +421,7 @@ export function ColorDemo({
                         size="sm"
                         aria-label={title}
                         aria-current={
+                          enabled &&
                           !pinned &&
                           !col.alternate &&
                           zone === z &&
@@ -407,9 +437,9 @@ export function ColorDemo({
                         ]
                           .filter(Boolean)
                           .join(" · ")}
-                        aria-disabled={pinned || undefined}
+                        aria-disabled={pinned || !enabled || undefined}
                         onClick={() => {
-                          if (pinned) return;
+                          if (pinned || !enabled) return;
                           if (col.alternate) switchMode();
                           select(z, k);
                         }}
@@ -441,10 +471,14 @@ export function ColorDemo({
               <Button
                 key={fg + bg}
                 variant="ghost"
-                onClick={() => select(zone, fg)}
+                aria-disabled={!enabled || undefined}
+                onClick={() => {
+                  if (!enabled) return;
+                  select(zone, fg);
+                }}
               >
-                <i style={{ backgroundColor: cssVal(colors[zone][fg]) }} />
-                <i style={{ backgroundColor: cssVal(colors[zone][bg]) }} />
+                <i style={{ backgroundColor: cssVal(auditedRow[fg]) }} />
+                <i style={{ backgroundColor: cssVal(auditedRow[bg]) }} />
                 {labels[fg]} on {labels[bg].toLowerCase()}
                 <code data-low={!unknown && score < target}>
                   {unknown ? "Check backdrop" : score.toFixed(2) + ":1"} /{" "}
@@ -453,8 +487,10 @@ export function ColorDemo({
               </Button>
             ))}
             <p>
-              Ratios use unrounded sRGB values. Choose a pair to inspect the
-              foreground and preview a local correction.
+              Ratios use unrounded sRGB values.{" "}
+              {enabled
+                ? "Choose a pair to inspect the foreground and preview a local correction."
+                : "Switch to Generated mode to inspect a foreground or preview a local correction."}
             </p>
           </CollapsibleContent>
         </Collapsible>

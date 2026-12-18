@@ -54,7 +54,13 @@
   scroll-margin-block: 12px;
 }
 
-.color-panel [data-slot="collapsible-content"] .cp-settings {
+.color-panel .cp-inspect {
+  border-top: var(--studio-divider);
+  padding-top: 8px;
+  scroll-margin-block: 12px;
+}
+
+.color-panel [data-slot="collapsible-content"] .cp-settings:not(.cp-inspect) {
   padding-block: 7px;
 }
 

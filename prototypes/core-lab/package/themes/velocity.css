@@ -104,6 +104,7 @@
   --tm-menu-shadow: 0px 6px 16px -4px rgb(12 26 49 / 21%);
   --tm-dialog-shadow: 0px 16px 40px -8px rgb(12 26 49 / 23%);
   --tm-tab-shadow: 0px 3px 0px 0px rgb(186 51 0 / 100%);
+  --tm-button-secondary-border: var(--border);
   --tm-button-secondary-shadow: 0px 3px 0px 0px rgb(186 51 0 / 100%);
   --tm-heading-font: "Barlow Condensed", sans-serif;
   --tm-heading-weight: 800;

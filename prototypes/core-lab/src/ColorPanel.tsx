@@ -10,11 +10,11 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Picker } from "./Picker";
 import { Scale } from "./StudioControls";
+import { StudioSubsection } from "./inspector/StudioField";
 import type { Mode, Tokens } from "./editor";
-import { directTokens } from "./colorTheme";
+import { auditRow } from "./colorTheme";
 import {
   checks,
   clipped,
@@ -36,7 +36,6 @@ import {
   sources,
   surfaces,
   zones,
-  zoneKey,
   type Color,
   type Origin,
   type Plan,
@@ -58,8 +57,10 @@ type PanelProps = {
   onChange: (plan: Plan) => void;
   selection: { zone: Surface; key: Role };
   select: (zone: Surface, key: Role) => void;
-  enabled: boolean;
-  onEnabled: (enabled: boolean) => void;
+  page: string;
+  onCompareSurfaces: () => void;
+  surfaceOverridesOpen: boolean;
+  onSurfaceOverridesOpenChange: (open: boolean) => void;
 };
 type EditColor = (color: Color) => void;
 
@@ -741,50 +742,6 @@ function Transfer({ plan, mode, other, updateOther }: PanelProps) {
   );
 }
 
-// Direct CSS wins over generated roles. Preserve unresolved expressions as
-// unknown so an unmeasurable override can never receive a passing result.
-function auditRow(row: Row, zone: Surface, edits: Tokens) {
-  const direct = directTokens(edits);
-  const priorities: Partial<Record<Role, string[]>> = {
-    primary: ["tm-button-primary"],
-    onPrimary: ["tm-button-foreground"],
-    actionHover: ["tm-button-primary-hover", "tm-action-primary-hover"],
-    control: ["tm-button-secondary-fill", "tm-action-secondary-fill"],
-    hover: ["tm-button-secondary-hover", "tm-action-secondary-hover"],
-    ink: ["tm-button-secondary-foreground"],
-    field: ["tm-field-fill"],
-    fieldEdge: ["tm-field-border"],
-    fieldHover: ["tm-field-hover-border"],
-  };
-  const effective = { ...row };
-  const locked = new Set<Role>(),
-    unresolved = new Set<Role>();
-  for (const role of roles) {
-    const key = [...(priorities[role] ?? []), zoneKey(zone, role)].find(
-      (k) => direct[k] && direct[k] !== "initial",
-    );
-    if (!key) continue;
-    locked.add(role);
-    const value = fromCss(direct[key]);
-    if (value) effective[role] = value;
-    else unresolved.add(role);
-  }
-  const tests = checks(effective).map((test) => ({
-    ...test,
-    unknown:
-      test.unknown ||
-      unresolved.has(test.fg) ||
-      unresolved.has(test.bg) ||
-      unresolved.has("surface"),
-    pinned:
-      locked.has(test.fg) ||
-      locked.has(test.bg) ||
-      (locked.has("surface") &&
-        (test.bg === "surface" || effective[test.bg][3] < 1)),
-  }));
-  return { tests, locked };
-}
-
 function ContrastAudit({
   edits,
   material,
@@ -858,7 +815,7 @@ function ContrastAudit({
             {surfaces[zone]} · Text 4.5:1, fields and focus 3:1. Checks use
             unrounded scores.
             {failed.length > 0 &&
-              " Fix creates a local override. Primary text fixes can also adjust both primary fills."}
+              " Fix creates a local override. Primary foreground fixes can also adjust both primary fills."}
           </p>
           {locked.size > 0 && (
             <p>
@@ -936,10 +893,24 @@ function ContrastAudit({
 }
 
 function ColorSettings(props: PanelProps) {
-  const { plan, initial, mode, selection, select, onChange } = props;
+  const {
+    plan,
+    initial,
+    mode,
+    selection,
+    select,
+    onChange,
+    page,
+    onCompareSurfaces,
+    surfaceOverridesOpen,
+    onSurfaceOverridesOpenChange,
+  } = props;
   const { zone, key } = selection;
   const rows = matrix(plan, mode);
   const row = rows[zone];
+  const surfaceOverrideCount =
+    Object.keys(plan.overrides).length +
+    derived.filter((z) => !initial[z].every((n, i) => n === plan[z][i])).length;
   return (
     <>
       <div className="cp-settings">
@@ -983,82 +954,6 @@ function ColorSettings(props: PanelProps) {
           />
         </div>
       </div>
-      <Collapsible>
-        <CollapsibleTrigger
-          aria-label="Derived surfaces"
-          render={<Button variant="ghost" size="sm" className="cp-seed" />}
-        >
-          <ChevronRight data-icon="inline-start" /> Derived surfaces
-          <span className="cp-chips">
-            {derived.map((z) => (
-              <Swatch key={z} color={rows[z].surface} />
-            ))}
-          </span>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <div className="cp-list">
-            {derived.map((z) => (
-              <Button
-                key={z}
-                size="sm"
-                variant="ghost"
-                className="cp-seed"
-                aria-label={"Edit " + surfaces[z] + " surface"}
-                title={cssVal(rows[z].surface)}
-                onClick={() => select(z, "surface")}
-              >
-                <Swatch color={rows[z].surface} />
-                {surfaces[z]}
-                <code>
-                  ΔL {+plan[z][0].toFixed(3)} · ΔC {+plan[z][1].toFixed(3)}
-                </code>
-              </Button>
-            ))}
-            <p>Select a surface to edit its offsets below.</p>
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
-      <div className="cp-inspect cp-settings">
-        <b>Inspect color</b>
-        <div className="cp-setting">
-          <span>Surface</span>
-          <Picker
-            label="Color surface"
-            value={zone}
-            items={zones.map((value) => ({
-              value,
-              label: surfaces[value],
-              icon: <Swatch color={rows[value].surface} />,
-            }))}
-            onChange={(value) => {
-              const z = zones.find((x) => x === value);
-              if (z) select(z, key);
-            }}
-          />
-        </div>
-        <div className="cp-setting">
-          <span>Role</span>
-          <Picker
-            label="Color role"
-            value={key}
-            items={roles.map((value) => ({
-              value,
-              label: labels[value],
-              icon: <Swatch color={row[value]} />,
-            }))}
-            onChange={(value) => {
-              const role = roles.find((x) => x === value);
-              if (role) select(zone, role);
-            }}
-          />
-        </div>
-        <Resolved value={row[key]} />
-        {key === "surface" ? (
-          <SurfaceEditor {...props} key={zone} row={row} zone={zone} />
-        ) : (
-          <RoleEditor {...props} key={zone + key} row={row} />
-        )}
-      </div>
       <ContrastAudit
         edits={props.edits}
         material={props.material}
@@ -1073,31 +968,102 @@ function ColorSettings(props: PanelProps) {
         }}
       />
       <Transfer {...props} />
+      {page !== "Colors" && (
+        <Button size="sm" variant="outline" onClick={onCompareSurfaces}>
+          Compare surfaces
+        </Button>
+      )}
+      <StudioSubsection
+        title="Surface overrides"
+        open={surfaceOverridesOpen}
+        onOpenChange={onSurfaceOverridesOpenChange}
+        count={surfaceOverrideCount}
+      >
+        <Collapsible>
+          <CollapsibleTrigger
+            aria-label="Derived surfaces"
+            render={<Button variant="ghost" size="sm" className="cp-seed" />}
+          >
+            <ChevronRight data-icon="inline-start" /> Derived surfaces
+            <span className="cp-chips">
+              {derived.map((z) => (
+                <Swatch key={z} color={rows[z].surface} />
+              ))}
+            </span>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="cp-list">
+              {derived.map((z) => (
+                <Button
+                  key={z}
+                  size="sm"
+                  variant="ghost"
+                  className="cp-seed"
+                  aria-label={"Edit " + surfaces[z] + " surface"}
+                  title={cssVal(rows[z].surface)}
+                  onClick={() => select(z, "surface")}
+                >
+                  <Swatch color={rows[z].surface} />
+                  {surfaces[z]}
+                  <code>
+                    ΔL {+plan[z][0].toFixed(3)} · ΔC {+plan[z][1].toFixed(3)}
+                  </code>
+                </Button>
+              ))}
+              <p>Select a surface to edit its offsets below.</p>
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+        <div className="cp-inspect cp-settings">
+          <b>Inspect color</b>
+          <div className="cp-setting">
+            <span>Surface</span>
+            <Picker
+              label="Color surface"
+              value={zone}
+              items={zones.map((value) => ({
+                value,
+                label: surfaces[value],
+                icon: <Swatch color={rows[value].surface} />,
+              }))}
+              onChange={(value) => {
+                const z = zones.find((x) => x === value);
+                if (z) select(z, key);
+              }}
+            />
+          </div>
+          <div className="cp-setting">
+            <span>Role</span>
+            <Picker
+              label="Color role"
+              value={key}
+              items={roles.map((value) => ({
+                value,
+                label: labels[value],
+                icon: <Swatch color={row[value]} />,
+              }))}
+              onChange={(value) => {
+                const role = roles.find((x) => x === value);
+                if (role) select(zone, role);
+              }}
+            />
+          </div>
+          <Resolved value={row[key]} />
+          {key === "surface" ? (
+            <SurfaceEditor {...props} key={zone} row={row} zone={zone} />
+          ) : (
+            <RoleEditor {...props} key={zone + key} row={row} />
+          )}
+        </div>
+      </StudioSubsection>
     </>
   );
 }
 
 export function ColorPanel(props: PanelProps) {
-  const id = useId();
   return (
     <div className="color-panel">
-      <div className="cp-row">
-        <Label htmlFor={id}>Contextual colors</Label>
-        <Switch
-          id={id}
-          size="sm"
-          checked={props.enabled}
-          onCheckedChange={props.onEnabled}
-        />
-      </div>
-      {props.enabled ? (
-        <ColorSettings key={props.mode} {...props} />
-      ) : (
-        <p>
-          Adapt controls and text to each surface. Configure light and dark
-          separately.
-        </p>
-      )}
+      <ColorSettings key={props.mode} {...props} />
     </div>
   );
 }

@@ -48,6 +48,7 @@ import { Collection, featured } from "./Collection";
 import {
   seedPlans,
   resolveTheme,
+  shouldStripZoneDefault,
   backdropRules,
   profilesSchema,
 } from "./colorTheme";
@@ -68,6 +69,7 @@ import { FoundationsTab } from "./inspector/FoundationsTab";
 import { ComponentsTab } from "./inspector/ComponentsTab";
 import { SearchPanel } from "./inspector/SearchPanel";
 import { ExportDialog, type ExportTab } from "./inspector/ExportDialog";
+import { activeEditedKeys } from "./inspector/summary";
 import { useElementInspect } from "./inspector/useElementInspect";
 import type {
   ComponentFamily,
@@ -77,7 +79,6 @@ import type {
   InspectorTab,
   StudioThemePref,
 } from "./inspector/types";
-import defaults from "../tools/zone-defaults.json";
 import keys from "./keys.json";
 import paletteData from "./palettes.json";
 import profileData from "./profiles.json";
@@ -306,6 +307,9 @@ function Studio() {
     },
   );
   const [cardsShadowOpen, setCardsShadowOpen] = useState(openSurfaces);
+  const [surfaceOverridesOpen, setSurfaceOverridesOpen] = useState(
+    () => page === "Colors",
+  );
   const [buttonSize, setButtonSize] = useState<"xs" | "sm" | "default" | "lg">(
     "default",
   );
@@ -391,7 +395,7 @@ function Studio() {
     for (const k of Object.keys(edits.light)) {
       if (needsMode(k) && !Object.hasOwn(resolved.dark, k))
         resolved.dark[k] =
-          enabled && defaults.zoneDefaults.includes(k)
+          enabled && shouldStripZoneDefault(k, base.light)
             ? "initial"
             : base.light[k] || "initial";
     }
@@ -443,6 +447,9 @@ function Studio() {
           ...Object.keys(t.dark),
           ...keys,
           "font-sans",
+          "font-serif",
+          "font-mono",
+          "tracking-normal",
         ]),
       ]
         .filter((k) => !k.startsWith("tm-zone-"))
@@ -451,19 +458,26 @@ function Studio() {
   );
 
   const modifiedKeys = useMemo(
-    () =>
-      new Set([
-        ...Object.keys(edits.light),
-        ...Object.keys(edits.dark),
-      ]),
-    [edits],
+    () => activeEditedKeys(edits, mode),
+    [edits, mode],
+  );
+
+  const otherModeModifiedCount = useMemo(() => {
+    const other = activeEditedKeys(edits, otherMode);
+    let extra = 0;
+    for (const k of other) if (!modifiedKeys.has(k)) extra++;
+    return extra;
+  }, [edits, otherMode, modifiedKeys]);
+
+  const activeRecipeEdited = Boolean(
+    recipe && (recipe.enabled !== contextual || recipe.light || recipe.dark),
   );
 
   const count =
     Object.keys(edits.light).length +
     Object.keys(edits.dark).length +
     Number(!!colors) +
-    Object.keys(draft.recipes || {}).length;
+    Number(activeRecipeEdited);
 
   const targetMode = useCallback(
     (k: string) =>
@@ -473,8 +487,15 @@ function Studio() {
 
   const write = useCallback(
     (changes: Record<string, string>) => {
+      const normalized =
+        Object.hasOwn(changes, "tm-page-image") &&
+        (changes["tm-page-image"] === "" ||
+          changes["tm-page-image"] === "none") &&
+        !Object.hasOwn(changes, "tm-page-period")
+          ? { ...changes, "tm-page-period": "" }
+          : changes;
       const next = empty();
-      for (const [key, value] of Object.entries(changes)) {
+      for (const [key, value] of Object.entries(normalized)) {
         const checked = value ? tokenValue(key, value, true) : "";
         if (checked === undefined) {
           warn("Invalid CSS value for --" + key);
@@ -573,7 +594,10 @@ function Studio() {
     if (next.enabled === contextual && !next.dark && !next.light)
       delete nextRecipes[recipeId];
     else nextRecipes[recipeId] = next;
-    setDraft({ ...draft, recipes: nextRecipes });
+    setDraft({
+      ...draft,
+      recipes: Object.keys(nextRecipes).length ? nextRecipes : undefined,
+    });
     compare(false);
   }
 
@@ -582,6 +606,7 @@ function Studio() {
     if (!enabled) return;
     setInspectorTab("foundations");
     setFoundationSection("colors");
+    setSurfaceOverridesOpen(true);
     setSearchOpen(false);
     search("");
     hide(false);
@@ -778,6 +803,7 @@ function Studio() {
     if (p === "Colors") {
       setInspectorTab("foundations");
       setFoundationSection("colors");
+      setSurfaceOverridesOpen(true);
       setSearchOpen(false);
       search("");
       if (innerWidth > 820) hide(false);
@@ -1065,6 +1091,7 @@ function Studio() {
                 setDraft(incoming);
                 compare(false);
                 warn("");
+                if (browsing) navigate(route);
               } catch (err) {
                 warn(String(err));
               }
@@ -1165,6 +1192,7 @@ function Studio() {
               otherSeed={seeds[otherMode]}
               switchMode={() => setDraft({ ...draft, mode: otherMode })}
               current={actual}
+              edits={edits[mode]}
               directColors={directColors}
             />,
             host,
@@ -1215,6 +1243,8 @@ function Studio() {
               helpers={helpers}
               allKeys={allKeys}
               modifiedKeys={modifiedKeys}
+              otherModeModifiedCount={otherModeModifiedCount}
+              hasColorSystemEdits={Boolean(colors || activeRecipeEdited)}
               term={term}
               onTermChange={search}
               modifiedOnly={modifiedOnly}
@@ -1244,6 +1274,8 @@ function Studio() {
               onSelectColor={(zone, key) => choose({ zone, key })}
               page={page}
               onCompareSurfaces={() => navigate("Colors")}
+              surfaceOverridesOpen={surfaceOverridesOpen}
+              onSurfaceOverridesOpenChange={setSurfaceOverridesOpen}
               links={draft.links ?? {}}
               onLinkChange={(group, value) =>
                 setDraft((prev) => ({

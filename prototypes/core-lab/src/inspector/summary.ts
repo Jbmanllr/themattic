@@ -2,7 +2,7 @@ import { off, layers } from "../shadows";
 import { parseLayers } from "../gradients";
 import { glassScope, type PaintTarget } from "../paintTargets";
 import { paintTargetByKey, resolvePaint } from "../MaterialPaint";
-import type { Mode, Theme, Tokens } from "../editor";
+import { needsMode, type Mode, type Theme, type Tokens } from "../editor";
 import type { ComponentFamily } from "./types";
 
 export const componentFamilyTokens: Record<ComponentFamily, readonly string[]> =
@@ -170,14 +170,19 @@ export const componentFamilyTokens: Record<ComponentFamily, readonly string[]> =
     ],
   };
 
+export function activeEditedKeys(edits: Theme, mode: Mode): Set<string> {
+  if (mode === "light") return new Set(Object.keys(edits.light));
+  return new Set([
+    ...Object.keys(edits.light).filter((k) => !needsMode(k)),
+    ...Object.keys(edits.dark),
+  ]);
+}
+
 export function familyOverrideMap(
   edits: Theme,
   mode: Mode,
 ): Record<ComponentFamily, boolean> {
-  const active = new Set([
-    ...Object.keys(edits.light),
-    ...Object.keys(edits[mode]),
-  ]);
+  const active = activeEditedKeys(edits, mode);
   return {
     buttons: componentFamilyTokens.buttons.some((k) => active.has(k)),
     inputs: componentFamilyTokens.inputs.some((k) => active.has(k)),

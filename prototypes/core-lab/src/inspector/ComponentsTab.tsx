@@ -55,7 +55,11 @@ const buttonPaintSummaryKeys = [
   "tm-button-primary-pressed-image",
   "tm-secondary-image",
   "tm-button-secondary-image",
+  "tm-button-secondary-hover-image",
+  "tm-button-secondary-pressed-image",
   "tm-button-outline-image",
+  "tm-button-outline-hover-image",
+  "tm-button-outline-pressed-image",
 ] as const;
 
 const inputShadowKeys = ["tm-field-shadow", "tm-select-shadow"] as const;
@@ -398,7 +402,7 @@ export function ComponentsTab({
             />
             <TokenField
               helpers={helpers}
-              label="Button text size"
+              label="Button font size"
               token="tm-button-size"
               fallback={actual["tm-action-size"]}
               kind="length"
@@ -429,6 +433,7 @@ export function ComponentsTab({
             <ShadowEditor
               key={themeName + "-btn-shadows"}
               tokens={actual}
+              base={base}
               mode={mode}
               edit={edit}
               reset={reset}
@@ -590,6 +595,7 @@ export function ComponentsTab({
             <ShadowEditor
               key={themeName + "-input-shadows"}
               tokens={actual}
+              base={base}
               mode={mode}
               edit={edit}
               reset={reset}
@@ -646,7 +652,7 @@ export function ComponentsTab({
             />
             <TokenField
               helpers={helpers}
-              label="Corners"
+              label="Radius"
               token="tm-card-radius"
               kind="length"
               limit={40}
@@ -669,7 +675,7 @@ export function ComponentsTab({
             />
             <TokenField
               helpers={helpers}
-              label="Edge width"
+              label="Border width"
               token="tm-card-width"
               fallback="1px"
               kind="length"
@@ -677,7 +683,7 @@ export function ComponentsTab({
             />
             <TokenField
               helpers={helpers}
-              label="Edge color"
+              label="Border color"
               token="tm-card-border"
               fallback={actual.border}
               kind="color"
@@ -695,6 +701,7 @@ export function ComponentsTab({
             <ShadowEditor
               key={themeName + "-card-shadow"}
               tokens={actual}
+              base={base}
               mode={mode}
               edit={edit}
               reset={reset}
@@ -958,6 +965,7 @@ export function ComponentsTab({
             <ShadowEditor
               key={themeName + "-menu-shadows"}
               tokens={actual}
+              base={base}
               mode={mode}
               edit={edit}
               reset={reset}
@@ -1101,7 +1109,7 @@ export function ComponentsTab({
             />
             <TokenField
               helpers={helpers}
-              label="Selected text"
+              label="Selected foreground"
               token={"tm-segment-" + segmentScope + "active-foreground"}
               fallback={
                 (segmentScope && actual["tm-segment-active-foreground"]) ||
@@ -1122,6 +1130,7 @@ export function ComponentsTab({
             <ShadowEditor
               key={themeName + "-seg-shadows"}
               tokens={actual}
+              base={base}
               mode={mode}
               edit={edit}
               reset={reset}
@@ -1195,6 +1204,7 @@ export function ComponentsTab({
             <ShadowEditor
               key={themeName + "-switch-shadows"}
               tokens={actual}
+              base={base}
               mode={mode}
               edit={edit}
               reset={reset}

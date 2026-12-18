@@ -47,7 +47,7 @@ export function TokenField({
   const number = simple ? parseFloat(raw) : pixels[raw];
   const slider =
     kind === "length" && Number.isFinite(number) && number < 9999;
-  const linked = shared || raw.includes("var(");
+  const linked = raw.includes("var(");
   const resolved = measure && slider ? Number(number.toFixed(3)) + "px" : "";
   const display = shared ? "" : linked && resolved ? resolved : raw;
   const info = [
@@ -55,7 +55,11 @@ export function TokenField({
     ...(relative
       ? ["Depends on the component. Edit the CSS value directly."]
       : []),
-    ...(linked && raw ? ["Follows " + raw] : []),
+    ...(linked && raw
+      ? ["Follows " + raw]
+      : shared && fallback
+        ? ["Default: " + fallback]
+        : []),
     ...(resolved ? [resolved] : []),
     ...(Object.hasOwn(source.dark, token) ? [mode + " mode"] : []),
   ].join(" · ");
@@ -70,10 +74,9 @@ export function TokenField({
         onPointerDownCapture={() => indicate(token)}
       >
         <Label htmlFor={token}>
-          {label}
+          <span className="line-label-text">{label}</span>
           {linked && raw && (
             <span className="linked" title={info} aria-hidden="true">
-              {" "}
               ↗
             </span>
           )}
@@ -196,8 +199,10 @@ export function ChoiceField({
   options: Record<string, string>;
   fallback?: string;
 }) {
-  const { actual, base, edit, write, reset, indicate } = helpers;
+  const { actual, base, mode, edit, write, reset, indicate } = helpers;
   const value = actual[token] ?? fallback;
+  const preset =
+    (mode === "dark" ? base.dark[token] : undefined) ?? base.light[token];
   const items = Object.entries(options).map(([optLabel, optValue]) => ({
     label: optLabel,
     value: optValue,
@@ -227,10 +232,10 @@ export function ChoiceField({
             write({ [token]: v, "tm-page-period": "4px" });
             return;
           }
-          edit(
-            token,
-            v === "initial" && !base.light[token] && !base.dark[token] ? "" : v,
-          );
+          const matchesDefault =
+            (v === "initial" && (!preset || preset === "initial")) ||
+            (v === fallback && (!preset || preset === fallback));
+          edit(token, matchesDefault ? "" : v);
         }}
       />
     </div>
@@ -403,6 +408,51 @@ export function StudioSection({
         <div ref={contentRef} className="fields">
           {children}
         </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+export function StudioSubsection({
+  title,
+  open,
+  onOpenChange,
+  defaultOpen = false,
+  count = 0,
+  trailing,
+  children,
+}: {
+  title: string;
+  open?: boolean;
+  onOpenChange?: (next: boolean) => void;
+  defaultOpen?: boolean;
+  count?: number;
+  trailing?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible
+      open={open}
+      defaultOpen={open === undefined ? defaultOpen : undefined}
+      onOpenChange={onOpenChange}
+      className="sub-disclosure"
+    >
+      <CollapsibleTrigger
+        render={<Button variant="ghost" size="sm" className="sub-trigger" />}
+      >
+        <ChevronRight data-icon="inline-start" />
+        <span>{title}</span>
+        {(trailing || count > 0) && (
+          <span className="sub-trailing">
+            {trailing}
+            {count > 0 && (
+              <span className="fold-badge fold-badge-active">{count}</span>
+            )}
+          </span>
+        )}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="sub-fields">{children}</div>
       </CollapsibleContent>
     </Collapsible>
   );

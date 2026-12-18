@@ -323,6 +323,7 @@ const Prisme = {
       "linear-gradient(116deg, color-mix(in srgb, var(--chart-4) 40%, transparent), transparent 45%, color-mix(in srgb, var(--chart-3) 34%, transparent) 74%, color-mix(in srgb, var(--tm-glint-color) 16%, transparent) 75%, color-mix(in srgb, var(--tm-glint-color) 35%, transparent))",
     "tm-button-primary-pressed-image":
       "linear-gradient(296deg, color-mix(in srgb, var(--chart-4) 36%, transparent), transparent 60%, color-mix(in srgb, var(--tm-glint-color) 29%, transparent))",
+    "tm-button-secondary-border": "var(--border)",
     "tm-secondary-image":
       "linear-gradient(116deg, color-mix(in srgb, var(--chart-3) 12%, transparent), transparent 64%, color-mix(in srgb, var(--tm-glint-color) 23%, transparent))",
     "tm-button-secondary-hover-image":

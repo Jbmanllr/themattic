@@ -114,7 +114,7 @@
 
 .cover:hover .caption svg,
 .cover[aria-current="true"] .caption svg {
-  color: var(--studio-accent);
+  color: var(--studio-accent-ink);
 }
 
 .other-themes {

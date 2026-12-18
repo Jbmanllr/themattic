@@ -163,6 +163,7 @@
   --tm-primary-image: linear-gradient(116deg, color-mix(in srgb, var(--chart-4) 33%, transparent), transparent 52%, color-mix(in srgb, var(--chart-3) 29%, transparent) 82%, color-mix(in srgb, var(--tm-glint-color) 19%, transparent) 83%, color-mix(in srgb, var(--tm-glint-color) 30%, transparent));
   --tm-button-primary-hover-image: linear-gradient(116deg, color-mix(in srgb, var(--chart-4) 40%, transparent), transparent 45%, color-mix(in srgb, var(--chart-3) 34%, transparent) 74%, color-mix(in srgb, var(--tm-glint-color) 16%, transparent) 75%, color-mix(in srgb, var(--tm-glint-color) 35%, transparent));
   --tm-button-primary-pressed-image: linear-gradient(296deg, color-mix(in srgb, var(--chart-4) 36%, transparent), transparent 60%, color-mix(in srgb, var(--tm-glint-color) 29%, transparent));
+  --tm-button-secondary-border: var(--border);
   --tm-secondary-image: linear-gradient(116deg, color-mix(in srgb, var(--chart-3) 12%, transparent), transparent 64%, color-mix(in srgb, var(--tm-glint-color) 23%, transparent));
   --tm-button-secondary-hover-image: linear-gradient(116deg, color-mix(in srgb, var(--chart-4) 10%, transparent), transparent 48%, color-mix(in srgb, var(--tm-glint-color) 34%, transparent));
   --tm-button-secondary-pressed-image: linear-gradient(296deg, color-mix(in srgb, var(--chart-3) 24%, transparent), transparent 66%, color-mix(in srgb, var(--tm-glint-color) 13%, transparent));

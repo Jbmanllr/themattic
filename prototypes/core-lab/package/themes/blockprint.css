@@ -99,6 +99,7 @@
   --tm-dialog-shadow: 7px 7px 0px 2px rgb(25 19 41 / 100%);
   --tm-button-primary-shadow: 0px 0px 0px 2px rgb(25 19 41 / 100%), 3px 3px 0px 2px rgb(25 19 41 / 100%);
   --tm-button-outline-shadow: 2px 2px 0px 0px rgb(25 19 41 / 100%);
+  --tm-button-secondary-border: var(--border);
   --tm-button-secondary-shadow: 0px 3px 0px 0px rgb(40 33 199 / 100%);
   --tm-tab-shadow: 2px 2px 0px 0px rgb(25 19 41 / 100%);
   --tm-heading-font: var(--font-sans);

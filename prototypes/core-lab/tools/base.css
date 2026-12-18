@@ -9,12 +9,13 @@
 }
 @theme inline {
   --font-heading: var(--tm-heading-font, var(--font-sans));
+  --tracking-normal: normal;
   --color-destructive-foreground: var(--destructive-foreground);
   --color-sidebar-ring: var(--_tm-zone-ring, var(--sidebar-ring));
   --color-sidebar-border: var(--_tm-zone-border, var(--sidebar-border));
   --color-sidebar-accent-foreground: var(
-    --_tm-zone-text,
-    var(--sidebar-accent-foreground)
+    --tm-zone-sidebar-accent-foreground,
+    var(--_tm-zone-text, var(--sidebar-accent-foreground))
   );
   --color-sidebar-accent: var(--_tm-zone-active, var(--sidebar-accent));
   --color-sidebar-primary-foreground: var(
@@ -33,7 +34,10 @@
   --color-input: var(--_tm-zone-field-edge, var(--input));
   --color-border: var(--_tm-zone-border, var(--border));
   --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--_tm-zone-text, var(--accent-foreground));
+  --color-accent-foreground: var(
+    --tm-zone-accent-foreground,
+    var(--_tm-zone-text, var(--accent-foreground))
+  );
   --color-accent: var(--_tm-zone-active, var(--accent));
   --color-muted-foreground: var(--_tm-zone-muted, var(--muted-foreground));
   --color-muted: var(--muted);
@@ -60,6 +64,7 @@
   }
   body {
     @apply bg-background text-foreground;
+    letter-spacing: var(--tracking-normal, normal);
   }
   html {
     @apply font-sans;
@@ -337,7 +342,7 @@
   .tm-secondary {
     --_tm-stroke: var(
       --_tm-button-secondary-border,
-      var(--tm-button-secondary-border, var(--_tm-zone-border, transparent))
+      var(--tm-button-secondary-border, transparent)
     );
     --_tm-depth: var(
       --tm-button-secondary-shadow,
@@ -362,6 +367,10 @@
   }
   .tm-select {
     --_tm-stroke: var(--_tm-hover-edge, var(--_tm-select-edge));
+    --_tm-ring-stroke: var(
+      --_tm-hover-edge,
+      var(--tm-select-border, var(--_tm-border))
+    );
     --_tm-depth: var(
       --tm-select-shadow,
       var(--tm-field-shadow, var(--tm-control-shadow, 0 0 #0000))
@@ -389,7 +398,7 @@
       inset: 0;
       border-radius: inherit;
       box-shadow:
-        0 0 0 var(--tm-control-edge, 1px) var(--_tm-stroke),
+        0 0 0 var(--tm-control-edge, 1px) var(--_tm-ring-stroke, var(--_tm-stroke)),
         var(--_tm-press-depth, var(--_tm-depth));
       transition: box-shadow 0.15s ease;
     }

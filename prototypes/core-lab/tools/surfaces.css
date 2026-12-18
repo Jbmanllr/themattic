@@ -13,6 +13,7 @@
     --_tm-tab-corner: initial;
     --_tm-tab-x: initial;
     --_tm-tab-y: initial;
+    --_tm-seg-tab-shadow: initial;
   }
   [data-slot="tabs-list"][data-orientation="vertical"] {
     --_tm-tabs-corner: var(
