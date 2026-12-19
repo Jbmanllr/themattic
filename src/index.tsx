@@ -210,6 +210,7 @@ export function Studio() {
 
   const {
     route,
+    previewKey,
     page,
     browsing,
     openSurfaces,
@@ -1146,7 +1147,7 @@ export function Studio() {
         }
       >
         <iframe
-          key={route}
+          key={previewKey}
           title="Live preview"
           ref={frame}
           onLoad={(event) => {

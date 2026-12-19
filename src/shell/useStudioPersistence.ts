@@ -63,6 +63,10 @@ export function applyStudioThemeToDom(resolved: Mode): void {
   }
 }
 
+function sameDraft(a: Draft, b: Draft): boolean {
+  return serializeStoredDraft(a) === serializeStoredDraft(b)
+}
+
 function writeRecoveryOnce(raw: string): boolean {
   try {
     localStorage.setItem(
@@ -73,6 +77,17 @@ function writeRecoveryOnce(raw: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * What the user is told about a saved draft that could not be read. It claims
+ * a recovery copy only once one is written; until then the payload stays where
+ * it was and autosave waits.
+ */
+function unreadableDraftNotice(defaultName: string, backedUp: boolean): string {
+  return backedUp
+    ? `Could not load the saved draft. Previewing ${defaultName} — the unreadable payload was saved to recovery storage.`
+    : `Could not load the saved draft or copy it to recovery storage. Previewing ${defaultName} — edits remain active in memory. Export a themattic.json Project to save your work.`
 }
 
 /**
@@ -158,7 +173,7 @@ export function loadStudioInitialState({
   const backedUp = writeRecoveryOnce(raw)
   return finish({
     draft: createEmptyDraft(defaultName),
-    statusNotice: `Could not load the saved draft. Previewing ${defaultName} — the unreadable payload was saved to recovery storage.`,
+    statusNotice: unreadableDraftNotice(defaultName, backedUp),
     pauseAutosave: true,
     pendingRecoveryRaw: backedUp ? null : raw,
     storageUnavailable: false,
@@ -177,7 +192,7 @@ export function useStudioPersistence({
   const [initial] = useState(() =>
     loadStudioInitialState({ defaultName, knownThemes, knownPalettes })
   )
-  const { draft, setDraft, undo, redo } = useTimeline(initial.draft)
+  const { draft, setDraft, undo, redo } = useTimeline(initial.draft, sameDraft)
   const [studioThemePref, setStudioThemePref] = useState<StudioThemePref>(
     initial.studioThemePref
   )
@@ -209,8 +224,12 @@ export function useStudioPersistence({
     }
     if (!hasMutatedRef.current) return
     if (pendingRecoveryRef.current !== null) {
-      writeRecoveryOnce(pendingRecoveryRef.current)
+      // The unreadable payload has no copy yet: saving the draft over it
+      // would destroy it. Try the copy again on every change, and save only
+      // after it is written.
+      if (!writeRecoveryOnce(pendingRecoveryRef.current)) return
       pendingRecoveryRef.current = null
+      setStatusNotice(unreadableDraftNotice(defaultName, true))
     }
     try {
       localStorage.setItem(
@@ -225,7 +244,7 @@ export function useStudioPersistence({
         )
       }
     }
-  }, [draft, initial])
+  }, [draft, initial, defaultName])
 
   const emptyDraft = useCallback(
     () => createEmptyDraft(defaultName),

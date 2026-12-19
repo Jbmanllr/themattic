@@ -54,6 +54,8 @@ export function useStudioRouting({
       ? initialLocation.target.route
       : "Overview"
   )
+  // Bumped to reload the preview when `route` itself does not change.
+  const [previewEpoch, setPreviewEpoch] = useState(0)
   const routeRef = useRef(route)
   const syncedRouteRef = useRef(route)
   const handlersRef = useRef({ onTargetChange, onSelectButtonSize })
@@ -94,10 +96,17 @@ export function useStudioRouting({
 
       setBrowsing(false)
       const nextRoute = target.route
-      const routeChanged = nextRoute !== routeRef.current
+      // The preview reports its own moves (a chart category) without
+      // changing `route`. Applying that same route again must reload the
+      // preview, or the address would name one screen and the preview show
+      // another.
+      const previewMoved =
+        nextRoute === routeRef.current && nextRoute !== syncedRouteRef.current
+      const routeChanged = previewMoved || nextRoute !== routeRef.current
       routeRef.current = nextRoute
       syncedRouteRef.current = nextRoute
       setRoute(nextRoute)
+      if (previewMoved) setPreviewEpoch((n) => n + 1)
       handlersRef.current.onTargetChange({ target, routeChanged })
     },
     []
@@ -186,6 +195,7 @@ export function useStudioRouting({
 
   return {
     route,
+    previewKey: `${route}#${previewEpoch}`,
     page,
     browsing,
     openSurfaces,

@@ -16,7 +16,12 @@ type Timeline<T> = {
 
 // Repeated slider events within one gesture share one undo step.
 // The editor payload is immutable. No history is persisted with the project.
-export function useTimeline<T extends object>(first: T) {
+// `same` says whether two payloads hold the same content. It must be stable
+// across renders.
+export function useTimeline<T extends object>(
+  first: T,
+  same: (a: T, b: T) => boolean
+) {
   const [state, update] = useState<Timeline<T>>({
     past: [],
     present: first,
@@ -87,6 +92,19 @@ export function useTimeline<T extends object>(first: T) {
           input &&
           input === s.input &&
           (typeof input === "symbol" || time - s.time < 650)
+        // A step that ends where it began (a slider dragged away and back)
+        // would leave an Undo that changes nothing: drop the step. The next
+        // change, even in the same gesture, starts a step of its own.
+        const start = group ? s.past.at(-1) : undefined
+        if (start && same(present, start)) {
+          return {
+            present: start,
+            past: s.past.slice(0, -1),
+            future: [],
+            input: null,
+            time: 0,
+          }
+        }
         return {
           present,
           past: group ? s.past : [...s.past.slice(-79), s.present],
@@ -96,7 +114,7 @@ export function useTimeline<T extends object>(first: T) {
         }
       })
     },
-    []
+    [same]
   )
   const move = useCallback((back: boolean) => {
     update((s) => {
