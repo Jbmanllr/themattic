@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process"
-import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs"
+import {
+  appendFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+} from "node:fs"
 import { join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
@@ -234,7 +240,8 @@ export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
     }
   }
 
-  const trailerRe = /^Quality-change:\s*\S+/m
+  // The reason sits on the trailer's own line: `\s*` would run on to the next.
+  const trailerRe = /^Quality-change:[ \t]*\S+/m
   const hasQualityTrailer =
     trailerRe.test(commitMessages) || trailerRe.test(prBody)
   const needsNotice =
@@ -348,9 +355,11 @@ function parseCliArgs(argv) {
   }
 }
 
+// `import.meta.url` is the real path; an entry path reached through a symlink
+// must still run the checks rather than exit 0 without running any.
 if (
   process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   let cli
   try {
@@ -394,13 +403,8 @@ if (
         lines.push(
           info.hasQualityTrailer
             ? "Gate or test-floor changes detected with explicit `Quality-change:` trailer."
-            : "⚠️ **Gate or test-floor changes detected without a `Quality-change:` trailer.** Add a `Quality-change: <reason>` trailer to the commit message or PR description."
+            : "❌ **Gate or test-floor changes detected without a `Quality-change:` trailer.** Add a `Quality-change: <reason>` trailer to a commit message in this range or to the PR description, then re-run this job."
         )
-        if (!info.hasQualityTrailer && process.env.GITHUB_ACTIONS) {
-          console.log(
-            "::warning::Gate/threshold/test-floor change detected without an explicit Quality-change: trailer."
-          )
-        }
         if (info.sensitiveFiles.length > 0) {
           lines.push("", "**Gate / threshold / harness files modified:**")
           for (const f of info.sensitiveFiles) lines.push(`- \`${f}\``)
@@ -415,6 +419,13 @@ if (
         }
       }
       writeSummary(lines.join("\n"))
+      if (info.needsNotice && !info.hasQualityTrailer) {
+        const failure =
+          "Gate/threshold/test-floor change detected without an explicit Quality-change: trailer."
+        if (process.env.GITHUB_ACTIONS) console.log(`::error::${failure}`)
+        console.error(`FAIL: ${failure}`)
+        process.exit(1)
+      }
     } else if (cli.mode === "check-reports") {
       const result = verifyStructuredReports()
       if (!result.ok) {

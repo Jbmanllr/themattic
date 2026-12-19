@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -52,6 +53,33 @@ function createTempRepo() {
     dir,
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
   }
+}
+
+/** Commits a `package.json` edit on a `feat` branch: a gate-sensitive change. */
+function commitGateChange(dir: string, message: string) {
+  git(dir, ["checkout", "-b", "feat"])
+  writeFileSync(join(dir, "package.json"), "{}\n")
+  git(dir, ["add", "."])
+  git(dir, ["commit", "-m", message])
+}
+
+/**
+ * Runs `--check-diff --base main` against `dir`. The CLI resolves its
+ * repository from its own location, so it runs from a copy inside `dir`.
+ */
+function runCheckDiff(dir: string, env: Record<string, string> = {}) {
+  const script = join(dir, "scripts/ci-gate-integrity.mjs")
+  mkdirSync(join(dir, "scripts"), { recursive: true })
+  copyFileSync(SCRIPT_PATH, script)
+  const childEnv = gitEnvForCwd()
+  delete childEnv.PR_BODY
+  delete childEnv.GITHUB_ACTIONS
+  delete childEnv.GITHUB_STEP_SUMMARY
+  return spawnSync(
+    process.execPath,
+    [script, "--check-diff", "--base", "main"],
+    { cwd: dir, encoding: "utf8", env: { ...childEnv, ...env } }
+  )
 }
 
 describe("ci-gate-integrity seam", () => {
@@ -264,5 +292,125 @@ describe("ci-gate-integrity seam", () => {
       }
     )
     assert.match(stdout, /PASS/)
+  })
+
+  it("accepts a Quality-change trailer from any commit in the range or from the PR body", () => {
+    const withCommitTrailer = createTempRepo()
+    const withoutTrailer = createTempRepo()
+    try {
+      commitGateChange(
+        withCommitTrailer.dir,
+        "Raise a ceiling\n\nQuality-change: owner approved the new ceiling"
+      )
+      git(withCommitTrailer.dir, [
+        "commit",
+        "--allow-empty",
+        "-m",
+        "Later commit without a trailer",
+      ])
+      assert.equal(
+        inspectGateDiff("main", withCommitTrailer.dir).hasQualityTrailer,
+        true
+      )
+
+      commitGateChange(withoutTrailer.dir, "Raise a ceiling")
+      assert.equal(
+        inspectGateDiff(
+          "main",
+          withoutTrailer.dir,
+          "## Summary\r\n\r\nQuality-change: owner approved the new ceiling\r\n"
+        ).hasQualityTrailer,
+        true
+      )
+    } finally {
+      withCommitTrailer.cleanup()
+      withoutTrailer.cleanup()
+    }
+  })
+
+  it("rejects a Quality-change trailer with no reason or one mentioned mid-line", () => {
+    const emptyReason = createTempRepo()
+    const midLine = createTempRepo()
+    try {
+      commitGateChange(
+        emptyReason.dir,
+        "Raise a ceiling\n\nQuality-change:\n\nThe reason is on another line"
+      )
+      assert.equal(
+        inspectGateDiff(
+          "main",
+          emptyReason.dir,
+          "Quality-change:   \r\n\r\nThe reason is on another line"
+        ).hasQualityTrailer,
+        false
+      )
+
+      commitGateChange(
+        midLine.dir,
+        "Raise a ceiling\n\nThis needs a Quality-change: trailer"
+      )
+      assert.equal(
+        inspectGateDiff(
+          "main",
+          midLine.dir,
+          "Should this carry a Quality-change: trailer?"
+        ).hasQualityTrailer,
+        false
+      )
+    } finally {
+      emptyReason.cleanup()
+      midLine.cleanup()
+    }
+  })
+
+  it("CLI --check-diff fails a gate change that no Quality-change trailer acknowledges", () => {
+    const repo = createTempRepo()
+    try {
+      commitGateChange(repo.dir, "Raise a ceiling")
+
+      const unacknowledged = runCheckDiff(repo.dir, { GITHUB_ACTIONS: "true" })
+      assert.equal(unacknowledged.status, 1, unacknowledged.stderr)
+      assert.match(unacknowledged.stdout, /^::error::.*Quality-change:/m)
+      assert.match(unacknowledged.stdout, /`package\.json`/)
+
+      const acknowledged = runCheckDiff(repo.dir, {
+        PR_BODY: "Quality-change: owner approved the new ceiling",
+      })
+      assert.equal(acknowledged.status, 0, acknowledged.stderr)
+      assert.match(acknowledged.stdout, /`package\.json`/)
+    } finally {
+      repo.cleanup()
+    }
+  })
+
+  it("CLI --check-diff passes without a trailer when no gate file or test declaration changed", () => {
+    // Proves the check ran: an entry guard that skips it also exits 0.
+    const NO_GATE_CHANGE = /No removed\/skipped tests or gate\/budget/
+    const untouchedGate = createTempRepo()
+    const renamedTest = createTempRepo()
+    try {
+      git(untouchedGate.dir, ["checkout", "-b", "feat"])
+      mkdirSync(join(untouchedGate.dir, "src"))
+      writeFileSync(join(untouchedGate.dir, "src/feature.ts"), "export {}\n")
+      git(untouchedGate.dir, ["add", "."])
+      git(untouchedGate.dir, ["commit", "-m", "Add a feature"])
+      const noGateChange = runCheckDiff(untouchedGate.dir)
+      assert.equal(noGateChange.status, 0, noGateChange.stderr)
+      assert.match(noGateChange.stdout, NO_GATE_CHANGE)
+
+      git(renamedTest.dir, ["checkout", "-b", "feat"])
+      git(renamedTest.dir, [
+        "mv",
+        "tests/e2e/deleted.spec.ts",
+        "tests/e2e/renamed.spec.ts",
+      ])
+      git(renamedTest.dir, ["commit", "-m", "Rename a spec"])
+      const pureRename = runCheckDiff(renamedTest.dir)
+      assert.equal(pureRename.status, 0, pureRename.stderr)
+      assert.match(pureRename.stdout, NO_GATE_CHANGE)
+    } finally {
+      untouchedGate.cleanup()
+      renamedTest.cleanup()
+    }
   })
 })

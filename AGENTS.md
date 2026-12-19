@@ -56,7 +56,7 @@ Never hand-edit generated files. Edit their sources and run `pnpm gen` (or `pnpm
 
 ## Authorship
 
-Preserve existing human authorship and required third-party license notices. Never add AI author, co-author, contributor, commit trailers, generated-by lines, or session links in commits, code, or documentation.
+Preserve existing human authorship and required third-party license notices. Never add AI author, co-author, or contributor credit, credit trailers, generated-by lines, or session links in commits, code, or documentation. The `Quality-change:` trailer that `docs/testing.md` requires is not credit: add it where that rule applies.
 
 ## Agent skills
 
