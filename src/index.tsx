@@ -1110,7 +1110,10 @@ export function Studio() {
                     type="button"
                     className="studio-notice-dismiss"
                     aria-label="Dismiss error notice"
-                    onClick={() => warn("")}
+                    onClick={() => {
+                      warn("")
+                      themeTriggerRef.current?.focus()
+                    }}
                   >
                     <X aria-hidden="true" />
                   </Button>

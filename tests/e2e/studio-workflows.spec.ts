@@ -405,6 +405,24 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       await expect(page.locator(`#${tokenId}`)).toBeFocused()
     }
 
+    // An invalid value raises the error notice; its Dismiss removes itself, so
+    // focus moves to the Theme picker, not <body>
+    await page.locator("#tm-button-ghost-hover").fill("not-a-color(")
+    await page.locator("#tm-button-ghost-hover").press("Enter")
+    const errorNotice = page.locator(
+      '.studio-live-region[role="alert"] .studio-notice-alert'
+    )
+    await expect(errorNotice.locator(".studio-notice-text")).toHaveText(
+      "Invalid CSS value for --tm-button-ghost-hover"
+    )
+    await errorNotice
+      .getByRole("button", { name: "Dismiss error notice", exact: true })
+      .click()
+    await expect(errorNotice).toHaveCount(0)
+    await expect(
+      page.getByRole("combobox", { name: "Theme", exact: true })
+    ).toBeFocused()
+
     // Preview single Fix does not mutate draft until Apply fix
     const beforeFixDraft = await readStoredDraft(page)
     await page
