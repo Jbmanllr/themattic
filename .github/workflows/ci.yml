@@ -51,9 +51,12 @@ jobs:
             BASE_SHA="$(git rev-parse "HEAD^1")"
             TRAILER_BASE="$BASE_SHA"
           else
-            BASE_SHA="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
-            # A manual run has no pull request: the trailer check covers the
-            # branch's own commits, from its merge base with the default branch.
+            # A manual run has no pull request: every check covers the branch's
+            # own commits and changes, from its merge base with the default
+            # branch. From the last commit alone, a docs-only tip would send a
+            # branch of code changes down the prose-only path. On the default
+            # branch itself the range is empty, which is never prose-only.
+            BASE_SHA="$(git merge-base origin/main HEAD)"
             TRAILER_BASE="origin/main"
           fi
           echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"

@@ -236,6 +236,8 @@ describe("ci-gate-integrity seam", () => {
         "tsconfig.worker.json",
         "packages/theme/tsconfig.json",
         "packages/core/tsconfig.json",
+        "packages/core/package.json",
+        "packages/theme/package.json",
         ".github/workflows/publish-core.yml",
       ]
       git(repo.dir, ["checkout", "-b", "gate-edits"])
@@ -522,6 +524,42 @@ describe("ci-gate-integrity seam", () => {
         "> Add this trailer.\n\nQuality-change: owner approved the new ceiling",
       ]
       for (const body of quotedThenStated) {
+        assert.equal(
+          inspectGateDiff("main", repo.dir, body).hasQualityTrailer,
+          true,
+          JSON.stringify(body)
+        )
+      }
+    } finally {
+      repo.cleanup()
+    }
+  })
+
+  it("ignores a Quality-change line inside an HTML comment of the PR body", () => {
+    const repo = createTempRepo()
+    try {
+      commitGateChange(repo.dir, "Raise a ceiling")
+      const hiddenOnly = [
+        "<!--\nQuality-change: <concise reason>\n-->",
+        "Summary\r\n\r\n<!-- Delete if unused:\r\nQuality-change: <concise reason> -->\r\n",
+        "<!-- one --> text <!--\nQuality-change: <concise reason>\n-->",
+        "<!-- never closed\nQuality-change: <concise reason>\n",
+        "<!-- Quality-change: <concise reason> -->",
+      ]
+      for (const body of hiddenOnly) {
+        assert.equal(
+          inspectGateDiff("main", repo.dir, body).hasQualityTrailer,
+          false,
+          JSON.stringify(body)
+        )
+      }
+
+      const hiddenThenStated = [
+        "<!--\nQuality-change: <concise reason>\n-->\n\nQuality-change: owner approved the new ceiling",
+        "<!--\n```\n-->\nQuality-change: owner approved the new ceiling",
+        "```html\n<!--\n```\n\nQuality-change: owner approved the new ceiling",
+      ]
+      for (const body of hiddenThenStated) {
         assert.equal(
           inspectGateDiff("main", repo.dir, body).hasQualityTrailer,
           true,

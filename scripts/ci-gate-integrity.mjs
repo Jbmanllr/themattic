@@ -14,6 +14,8 @@ const ROOT = resolve(import.meta.dirname, "..")
 const TEST_ROOTS = ["tests", "packages/core/tests", "packages/theme/tests"]
 const GATE_SENSITIVE_PATHS = [
   "package.json",
+  "packages/core/package.json",
+  "packages/theme/package.json",
   "eslint.config.js",
   "tsconfig.json",
   "tsconfig.app.json",
@@ -219,19 +221,39 @@ function testsRenamedOutOfRunners(range, rootDir, context) {
 }
 
 /**
- * The PR description without its fenced code blocks and blockquotes, where a
- * `Quality-change:` line is quoted text and not an acknowledgement.
+ * The PR description without its HTML comments, fenced code blocks and
+ * blockquotes, where a `Quality-change:` line is hidden or quoted text and not
+ * an acknowledgement.
  */
-function withoutQuotedMarkdown(body) {
+function withoutHiddenOrQuotedMarkdown(body) {
   const kept = []
   let fence = ""
   let quoted = false
-  for (const line of body.split(/\r?\n/)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+  let commented = false
+  for (const raw of body.split(/\r?\n/)) {
     if (fence) {
-      if (marker?.[1].startsWith(fence) && marker[2].trim() === "") fence = ""
+      const closing = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(raw)
+      if (closing?.[1].startsWith(fence)) fence = ""
       continue
     }
+    // A comment runs to its `-->`, across lines, or to the end of the body.
+    // Inside a fence `<!--` is code; inside a comment a fence marker is hidden.
+    let line = raw
+    if (commented) {
+      const close = line.indexOf("-->")
+      if (close < 0) continue
+      line = line.slice(close + 3)
+      commented = false
+    }
+    line = line.replace(/<!--.*?-->/g, "")
+    const open = line.indexOf("<!--")
+    if (open >= 0) {
+      line = line.slice(0, open)
+      commented = true
+    }
+    // A line that held only a comment is neither prose nor a blank line.
+    if (line !== raw && line.trim() === "") continue
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
     // A backtick run with a backtick after it is inline code, not a fence.
     if (marker && !(marker[1].startsWith("`") && marker[2].includes("`"))) {
       fence = marker[1]
@@ -328,7 +350,7 @@ export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
   const trailerRe = /^Quality-change:[ \t]*\S+/m
   const hasQualityTrailer =
     trailerRe.test(commitMessages) ||
-    trailerRe.test(withoutQuotedMarkdown(prBody))
+    trailerRe.test(withoutHiddenOrQuotedMarkdown(prBody))
   const needsNotice =
     sensitiveFiles.length > 0 ||
     removedTests.length > 0 ||
