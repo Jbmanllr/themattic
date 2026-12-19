@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -21,6 +22,7 @@ const tailwindThemeCssPath = require.resolve("tailwindcss/theme.css")
 
 const coreRoot = resolve(import.meta.dirname, "..")
 const cliPath = join(coreRoot, "dist/cli.mjs")
+const sourceCliPath = join(coreRoot, "src/cli.mjs")
 const stockDir = join(coreRoot, "stock")
 const pkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
 
@@ -463,6 +465,40 @@ describe("themattic CLI", () => {
       }
     } finally {
       ws.cleanup()
+    }
+  })
+
+  it("syncs the full Stock component set byte-identically from src/cli.mjs and the bundled dist/cli.mjs", () => {
+    const fromSource = makeTempWorkspace()
+    const fromBundle = makeTempWorkspace()
+    try {
+      for (const [cli, ws] of [
+        [sourceCliPath, fromSource],
+        [cliPath, fromBundle],
+      ]) {
+        const res = spawnSync(
+          process.execPath,
+          [cli, "sync", "--from", stockDir, "--out", ws.out],
+          { encoding: "utf8" }
+        )
+        assert.equal(res.status, 0, res.stderr)
+      }
+
+      const listFiles = (dir) => readdirSync(dir, { recursive: true }).sort()
+      const files = listFiles(fromSource.out)
+      assert.deepEqual(files, listFiles(stockDir))
+      assert.deepEqual(listFiles(fromBundle.out), files)
+      for (const file of files) {
+        assert.ok(
+          readFileSync(join(fromSource.out, file)).equals(
+            readFileSync(join(fromBundle.out, file))
+          ),
+          `${file} differs between src/cli.mjs and dist/cli.mjs`
+        )
+      }
+    } finally {
+      fromSource.cleanup()
+      fromBundle.cleanup()
     }
   })
 

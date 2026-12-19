@@ -64,7 +64,7 @@
 
    [`.github/workflows/publish-core.yml`](../.github/workflows/publish-core.yml) runs clean-cache `pnpm test:pack` and the Node `20.18+` zero-TypeScript CLI smoke test before publishing `@themattic/core` with `--provenance --access public` inside the protected `npm-release` GitHub Environment.
 
-   > **Initial `0.1.0` bootstrap note:** Because npm requires a package to exist before binding a Trusted Publisher, the very first `0.1.0` publish is performed interactively once with maintainer 2FA (`npm publish --access public` inside `packages/core`), after which `publish-core.yml` is bound as Trusted Publisher and token-based publishing is disabled.
+   > **Initial `0.1.0` bootstrap note:** Because npm requires a package to exist before binding a Trusted Publisher, the very first `0.1.0` publish is performed interactively once with maintainer 2FA (`npm publish --access public` inside `packages/core`), after which `publish-core.yml` is bound as Trusted Publisher and token-based publishing is disabled. That manual publish bypasses the workflow's `verify` and `verify-node20` jobs, so run `pnpm test:pack` and a Node `20.18` CLI smoke test of the packed tarball (`themattic --version`, then `themattic sync` and `themattic sync --check` against `packages/core/stock`) by hand first.
 
 ## `^0.x.y`-aligned patch vs minor release cadence
 
