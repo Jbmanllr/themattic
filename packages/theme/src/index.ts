@@ -46,7 +46,6 @@ export {
   custom,
   difference,
   dtcg,
-  fitSrgb,
   fromCss,
   getRule,
   hex,

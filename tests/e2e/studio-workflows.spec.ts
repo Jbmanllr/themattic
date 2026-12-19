@@ -210,7 +210,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       page.getByRole("combobox", { name: "Theme", exact: true })
     ).toContainText("Imported")
 
-    // Switch to Linear (Generated mode) and validate 105-token DTCG JSON + Reduce chroma toggle
+    // Switch to Linear (Generated mode) and validate 105-token DTCG JSON in both modes
     await pick(page, "Theme", "Linear")
     await page.getByRole("button", { name: "Export", exact: true }).click()
     await dialog.waitFor()
@@ -234,11 +234,6 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     expect(lightTokens[0]!.$type).toBe("color")
     expect(lightTokens[0]!.$value.colorSpace).toBe("srgb")
 
-    const reduceSwitch = dialog.getByRole("switch", {
-      name: "Reduce chroma to fit sRGB",
-    })
-    await reduceSwitch.click()
-    expect(await reduceSwitch.getAttribute("aria-checked")).toBe("true")
     const darkDl = page.waitForEvent("download")
     await dialog
       .getByRole("link", { name: "Dark.tokens.json", exact: true })

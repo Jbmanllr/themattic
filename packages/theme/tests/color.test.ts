@@ -407,33 +407,30 @@ describe("@themattic/theme unified auditSurfaceRow & summarizeDtcg", () => {
     assert.equal(unknownPair?.score, null)
   })
 
-  it("summarizeDtcg computes gamut counts, quantized contrast totals, and DTCG JSON in one pass", () => {
+  it("summarizeDtcg computes gamut-mapped counts, quantized contrast totals, and DTCG JSON in one pass", () => {
     const basePlan = seed({ background: "#09090b", primary: "#3b82f6" }, "dark")
     const vividPlan = setRule(basePlan, "menu", "control", {
       kind: "fixed",
       value: [50, 150, 240, 0.3],
     })
 
-    const raw = summarizeDtcg(vividPlan, "dark", false)
-    const fitted = summarizeDtcg(vividPlan, "dark", true)
+    const base = summarizeDtcg(basePlan, "dark")
+    const vivid = summarizeDtcg(vividPlan, "dark")
 
-    assert.equal(raw.tokenCount, 105)
-    assert.equal(fitted.tokenCount, 105)
-    assert.ok(raw.clippedCount >= 1)
-    assert.equal(fitted.clippedCount, raw.clippedCount)
-    assert.equal(raw.data, dtcg(vividPlan, "dark", false))
-    assert.equal(fitted.data, dtcg(vividPlan, "dark", true))
+    assert.equal(vivid.tokenCount, 105)
+    assert.ok(vivid.gamutMappedCount > base.gamutMappedCount)
+    assert.equal(vivid.data, dtcg(vividPlan, "dark"))
 
-    // Verify LCH fitSrgb compatibility (#0082ad)
-    const parsedFit = JSON.parse(fitted.data) as Record<
+    // OKLCH gamut mapping, the same sRGB value the CSS export writes (#00615f)
+    const parsed = JSON.parse(vivid.data) as Record<
       string,
       Record<string, { $value: { hex: string } }>
     >
-    assert.equal(parsedFit.menu.control.$value.hex, "#0082ad")
+    assert.equal(parsed.menu.control.$value.hex, "#00615f")
 
-    // Verify contrast totals match auditGeneratedMode when not reducing chroma
+    // Contrast totals match the Generated-mode audit
     const genAudit = auditGeneratedMode(vividPlan, "dark", {})
-    assert.equal(raw.belowTarget, genAudit.totalFailed)
-    assert.equal(raw.unknownCount, genAudit.totalUnknown)
+    assert.equal(vivid.belowTarget, genAudit.totalFailed)
+    assert.equal(vivid.unknownCount, genAudit.totalUnknown)
   })
 })

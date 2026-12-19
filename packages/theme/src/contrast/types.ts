@@ -136,7 +136,7 @@ export type GeneratedFixPreview =
 export type DtcgSummary = {
   data: string
   tokenCount: number
-  clippedCount: number
+  gamutMappedCount: number
   belowTarget: number
   unknownCount: number
 }

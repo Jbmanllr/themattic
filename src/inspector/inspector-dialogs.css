@@ -451,14 +451,6 @@
   flex-wrap: wrap;
 }
 
-.dtcg-switch-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
 .dtcg-mode-card {
   display: grid;
   gap: 2px;

@@ -75,7 +75,7 @@ Run once before production launch cutover (re-run item 2 on custom-domain handof
 1. **macOS Safari + VoiceOver:** Keyboard and screen-reader announcement pass across the header, skip links, `Export` ARIA tabs, `Import` dialog, and `Contrast checks`, plus native Safari scrubbing on `/video` and `/music`.
 2. **Cold private-window production check:** Load live Cloudflare `*.workers.dev` (and later custom domain) in a cold private window and verify zero first-paint dark flash on `/`, live HTTP security/caching/`noindex` headers, plain-text `/NOTICE` + `/LICENSES/*` + `/dependencies.md`, favicons, and social card unfurl metadata.
 3. **Physical mobile touch check:** Verify physical iOS Safari and Android Chrome across `/`, `/themes`, and `/colors` (collapsed boot inspector, overlay drawer + scrim, coarse-pointer target comfort, `/colors` bottom-sheet, zero horizontal bounce).
-4. **Figma Variables ingestion spot-check:** Import exported `Light.tokens.json` and `Dark.tokens.json` (default and chroma-reduced variants) in Figma (`Variables → Import variables`) and confirm all 105 color tokens per mode ingest cleanly into one collection.
+4. **Figma Variables ingestion spot-check:** Import exported `Light.tokens.json` and `Dark.tokens.json` in Figma (`Variables → Import variables`) and confirm all 105 color tokens per mode ingest cleanly into one collection.
 
 ## Quality register
 
