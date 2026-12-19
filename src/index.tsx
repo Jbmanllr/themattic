@@ -1234,35 +1234,36 @@ export function Studio() {
                 section={foundationSection}
                 setSection={setFoundationSection}
                 themeName={name}
-                palette={draft.palette || ""}
-                paletteNames={paletteNames}
-                onPaletteChange={(palette) => {
-                  if (palette) ensurePaletteCatalog()
-                  setDraft((prev) => ({ ...prev, palette }))
+                colorSystem={{
+                  palette: draft.palette || "",
+                  paletteNames,
+                  onPaletteChange: (palette) => {
+                    if (palette) ensurePaletteCatalog()
+                    setDraft((prev) => ({ ...prev, palette }))
+                  },
+                  enabled,
+                  hasMaterial,
+                  tokensAudit,
+                  generatedAudit,
+                  onApplyContrastTokens: handleApplyContrastTokens,
+                  onApplyContrastPlan: handleApplyContrastPlan,
+                  onJumpSurfaceRole: inspectColor,
+                  pendingTokenJump,
+                  onTokenJumpHandled: handleTokenJumpHandled,
+                  plan: plans[mode],
+                  initialPlan: seeds[mode],
+                  otherPlan: plans[otherMode],
+                  onColorChange: (plan) => colorChange({ [mode]: plan }),
+                  onUpdateOther: (plan) => colorChange({ [otherMode]: plan }),
+                  onToggleContextual: (nextEnabled) =>
+                    colorChange({ enabled: nextEnabled }),
+                  selection,
+                  onSelectColor: (zone, key) => choose({ zone, key }),
+                  page,
+                  onCompareSurfaces: () => navigate("Colors"),
+                  surfaceOverridesOpen,
+                  onSurfaceOverridesOpenChange: setSurfaceOverridesOpen,
                 }}
-                enabled={enabled}
-                hasMaterial={hasMaterial}
-                tokensAudit={tokensAudit}
-                generatedAudit={generatedAudit}
-                onApplyContrastTokens={handleApplyContrastTokens}
-                onApplyContrastPlan={handleApplyContrastPlan}
-                onJumpSurfaceRole={inspectColor}
-                pendingTokenJump={pendingTokenJump}
-                onTokenJumpHandled={handleTokenJumpHandled}
-                plan={plans[mode]}
-                initialPlan={seeds[mode]}
-                otherPlan={plans[otherMode]}
-                onColorChange={(plan) => colorChange({ [mode]: plan })}
-                onUpdateOther={(plan) => colorChange({ [otherMode]: plan })}
-                onToggleContextual={(nextEnabled) =>
-                  colorChange({ enabled: nextEnabled })
-                }
-                selection={selection}
-                onSelectColor={(zone, key) => choose({ zone, key })}
-                page={page}
-                onCompareSurfaces={() => navigate("Colors")}
-                surfaceOverridesOpen={surfaceOverridesOpen}
-                onSurfaceOverridesOpenChange={setSurfaceOverridesOpen}
                 links={draft.links ?? {}}
                 onLinkChange={(group, value) =>
                   setDraft((prev) => ({

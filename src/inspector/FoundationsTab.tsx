@@ -10,19 +10,9 @@ import {
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Picker, choices } from "../Picker"
+import { Segments } from "../Segments"
 import { Percent, Spacing, type Links } from "../Sizing"
-import { Segments } from "../StudioControls"
 import { loadAllDisplayFonts } from "../themeFonts"
-
-const ColorPanel = lazy(() =>
-  import("../ColorPanel").then((m) => ({ default: m.ColorPanel }))
-)
-const MaterialPaint = lazy(() =>
-  import("../MaterialPaint").then((m) => ({ default: m.MaterialPaint }))
-)
-const ShadowEditor = lazy(() =>
-  import("../ShadowEditor").then((m) => ({ default: m.ShadowEditor }))
-)
 import {
   bars,
   dots,
@@ -38,6 +28,19 @@ import {
   type TokensContrastAudit,
 } from "@themattic/theme"
 import { ContrastChecks } from "../ContrastChecks"
+import { SHARED_SHADOW_KEYS } from "./componentFamilies"
+import {
+  CHART_DOT_KEYS,
+  DEFAULT_MONO_STACK,
+  DEFAULT_SERIF_STACK,
+  SHARED_PAINT_KEYS,
+  SHARED_PAINT_LABELS,
+  chartsAndStatusTokens,
+  directOverrideTokens,
+  fontChoices,
+  groupForToken,
+  tokenGroups,
+} from "./foundationTokens"
 import {
   ChoiceField,
   SharedGlassControls,
@@ -48,303 +51,19 @@ import {
 import { paintSummary, shadowSummary } from "./summary"
 import type { FoundationSection, InspectorHelpers } from "./types"
 
-const sharedShadowKeys = ["tm-surface-shadow", "tm-control-shadow"] as const
-const sharedPaintKeys = [
-  "tm-material-image",
-  "tm-canvas-image",
-  "tm-surface-image",
-  "tm-page-image",
-  "tm-chart-image",
-] as const
-const sharedPaintLabels: Record<string, string> = {
-  "tm-surface-image": "Shared panels",
-}
-
-type ColorTokenSpec = {
-  label: string
-  token: string
-  fallback?: (actual: Tokens) => string
-}
-
-const chartDotKeys = [
-  "chart-1",
-  "chart-2",
-  "chart-3",
-  "chart-4",
-  "chart-5",
-] as const
-
-const tokenGroups: readonly {
-  title: string
-  defaultOpen?: boolean
-  showChartDots?: boolean
-  items: readonly ColorTokenSpec[]
-}[] = [
-  {
-    title: "Base",
-    defaultOpen: true,
-    items: [
-      { label: "Background", token: "background" },
-      { label: "Foreground", token: "foreground" },
-      { label: "Card", token: "card" },
-      { label: "Card foreground", token: "card-foreground" },
-      { label: "Popover", token: "popover" },
-      { label: "Popover foreground", token: "popover-foreground" },
-    ],
-  },
-  {
-    title: "Brand & States",
-    items: [
-      { label: "Primary", token: "primary" },
-      { label: "Primary foreground", token: "primary-foreground" },
-      { label: "Secondary", token: "secondary" },
-      { label: "Secondary foreground", token: "secondary-foreground" },
-      { label: "Muted", token: "muted" },
-      { label: "Muted foreground", token: "muted-foreground" },
-      { label: "Accent", token: "accent" },
-      { label: "Accent foreground", token: "accent-foreground" },
-      { label: "Destructive", token: "destructive" },
-      { label: "Destructive foreground", token: "destructive-foreground" },
-    ],
-  },
-  {
-    title: "Borders & Inputs",
-    items: [
-      { label: "Border", token: "border" },
-      { label: "Input", token: "input" },
-      { label: "Ring", token: "ring" },
-    ],
-  },
-  {
-    title: "Charts",
-    showChartDots: true,
-    items: [
-      { label: "Chart 1", token: "chart-1" },
-      { label: "Chart 2", token: "chart-2" },
-      { label: "Chart 3", token: "chart-3" },
-      { label: "Chart 4", token: "chart-4" },
-      { label: "Chart 5", token: "chart-5" },
-    ],
-  },
-  {
-    title: "Sidebar",
-    items: [
-      { label: "Sidebar", token: "sidebar" },
-      { label: "Sidebar foreground", token: "sidebar-foreground" },
-      { label: "Sidebar primary", token: "sidebar-primary" },
-      {
-        label: "Sidebar primary foreground",
-        token: "sidebar-primary-foreground",
-      },
-      { label: "Sidebar accent", token: "sidebar-accent" },
-      {
-        label: "Sidebar accent foreground",
-        token: "sidebar-accent-foreground",
-      },
-      { label: "Sidebar border", token: "sidebar-border" },
-      { label: "Sidebar ring", token: "sidebar-ring" },
-    ],
-  },
-  {
-    title: "Hover overrides",
-    items: [
-      {
-        label: "Action primary hover",
-        token: "tm-action-primary-hover",
-        fallback: (a) => a["tm-zone-page-action-hover"] || a.primary || "",
-      },
-      {
-        label: "Button primary hover",
-        token: "tm-button-primary-hover",
-        fallback: (a) =>
-          a["tm-action-primary-hover"] ||
-          a["tm-zone-page-action-hover"] ||
-          a.primary ||
-          "",
-      },
-      {
-        label: "Action secondary hover",
-        token: "tm-action-secondary-hover",
-        fallback: (a) => a["tm-zone-page-hover"] || a.secondary || "",
-      },
-      {
-        label: "Button secondary hover",
-        token: "tm-button-secondary-hover",
-        fallback: (a) =>
-          a["tm-action-secondary-hover"] ||
-          a["tm-zone-page-hover"] ||
-          a.secondary ||
-          "",
-      },
-      {
-        label: "Action neutral hover",
-        token: "tm-action-neutral-hover",
-        fallback: (a) => a["tm-zone-page-hover"] || a.muted || "",
-      },
-      {
-        label: "Outline hover",
-        token: "tm-button-outline-hover",
-        fallback: (a) =>
-          a["tm-action-neutral-hover"] ||
-          a["tm-zone-page-hover"] ||
-          a.muted ||
-          "",
-      },
-      {
-        label: "Ghost hover",
-        token: "tm-button-ghost-hover",
-        fallback: (a) =>
-          a["tm-action-neutral-hover"] ||
-          a["tm-zone-page-hover"] ||
-          a.muted ||
-          "",
-      },
-      {
-        label: "Action destructive hover",
-        token: "tm-action-destructive-hover",
-        fallback: (a) => a.destructive || "",
-      },
-      {
-        label: "Button destructive hover",
-        token: "tm-button-destructive-hover",
-        fallback: (a) =>
-          a["tm-action-destructive-hover"] || a.destructive || "",
-      },
-    ],
-  },
-]
-
-const tokenGroupByKey = new Map<string, string>(
-  tokenGroups.flatMap((group) =>
-    group.items.map((item) => [item.token, group.title] as const)
-  )
+const ColorPanel = lazy(() =>
+  import("../ColorPanel").then((m) => ({ default: m.ColorPanel }))
+)
+const MaterialPaint = lazy(() =>
+  import("../MaterialPaint").then((m) => ({ default: m.MaterialPaint }))
+)
+const ShadowEditor = lazy(() =>
+  import("../ShadowEditor").then((m) => ({ default: m.ShadowEditor }))
 )
 
-function groupForToken(token: string): string {
-  return tokenGroupByKey.get(token) ?? "Brand & States"
-}
-
-const chartsAndStatusTokens: readonly ColorTokenSpec[] = [
-  { label: "Chart 1", token: "chart-1" },
-  { label: "Chart 2", token: "chart-2" },
-  { label: "Chart 3", token: "chart-3" },
-  { label: "Chart 4", token: "chart-4" },
-  { label: "Chart 5", token: "chart-5" },
-  { label: "Destructive", token: "destructive" },
-  { label: "Destructive foreground", token: "destructive-foreground" },
-  { label: "Muted", token: "muted" },
-]
-
-const directOverrideTokens: readonly ColorTokenSpec[] = [
-  { label: "Primary", token: "primary" },
-  { label: "Primary foreground", token: "primary-foreground" },
-  {
-    label: "Action primary hover",
-    token: "tm-action-primary-hover",
-    fallback: (a) => a["tm-zone-page-action-hover"] || a.primary || "",
-  },
-  {
-    label: "Button primary hover",
-    token: "tm-button-primary-hover",
-    fallback: (a) =>
-      a["tm-action-primary-hover"] ||
-      a["tm-zone-page-action-hover"] ||
-      a.primary ||
-      "",
-  },
-  {
-    label: "Action neutral hover",
-    token: "tm-action-neutral-hover",
-    fallback: (a) => a["tm-zone-page-hover"] || a.muted || "",
-  },
-  { label: "Secondary", token: "secondary" },
-  {
-    label: "Action secondary hover",
-    token: "tm-action-secondary-hover",
-    fallback: (a) => a["tm-zone-page-hover"] || a.secondary || "",
-  },
-  { label: "Accent", token: "accent" },
-  { label: "Background", token: "background" },
-  { label: "Foreground", token: "foreground" },
-]
-
-const defaultSerifStack =
-  'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif'
-const defaultMonoStack =
-  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'
-
-function ChartDots({ actual }: { actual: Tokens }) {
-  return (
-    <span className="chart-dots" aria-hidden="true">
-      {chartDotKeys.map((key) => (
-        <i key={key} style={{ background: actual[key] || "transparent" }} />
-      ))}
-    </span>
-  )
-}
-
-function fontChoices(stacks: string[]) {
-  const seen = new Set<string>()
-  return stacks.flatMap((value) => {
-    if (!value) return []
-    const label =
-      value === "var(--font-sans)"
-        ? "Font sans"
-        : value === "var(--font-serif)"
-          ? "Font serif"
-          : value === "var(--font-mono)"
-            ? "Font mono"
-            : value.split(",")[0].trim().replaceAll(/['"]/g, "")
-    if (seen.has(label)) return []
-    seen.add(label)
-    return [{ value, label }]
-  })
-}
-
-function showControls(el: HTMLDivElement | null) {
-  el?.scrollIntoView({ block: "start" })
-}
-
-export function FoundationsTab({
-  helpers,
-  section,
-  setSection,
-  themeName,
-  palette,
-  paletteNames,
-  onPaletteChange,
-  enabled,
-  hasMaterial,
-  tokensAudit,
-  generatedAudit,
-  onApplyContrastTokens,
-  onApplyContrastPlan,
-  onJumpSurfaceRole,
-  pendingTokenJump,
-  onTokenJumpHandled,
-  plan,
-  initialPlan,
-  otherPlan,
-  onColorChange,
-  onUpdateOther,
-  onToggleContextual,
-  selection,
-  onSelectColor,
-  page,
-  onCompareSurfaces,
-  surfaceOverridesOpen,
-  onSurfaceOverridesOpenChange,
-  links,
-  onLinkChange,
-  typefaces,
-  autoScrollMaterials,
-}: {
-  helpers: InspectorHelpers
-  section: FoundationSection | ""
-  setSection: (next: FoundationSection | "") => void
-  themeName: string
+export type FoundationsColorSystem = {
   palette: string
-  paletteNames: string[]
+  paletteNames: readonly string[]
   onPaletteChange: (next: string) => void
   enabled: boolean
   hasMaterial: boolean
@@ -371,13 +90,72 @@ export function FoundationsTab({
   onCompareSurfaces: () => void
   surfaceOverridesOpen: boolean
   onSurfaceOverridesOpenChange: (open: boolean) => void
+}
+
+function ChartDots({ actual }: { actual: Tokens }) {
+  return (
+    <span className="chart-dots" aria-hidden="true">
+      {CHART_DOT_KEYS.map((key) => (
+        <i key={key} style={{ background: actual[key] || "transparent" }} />
+      ))}
+    </span>
+  )
+}
+
+function showControls(el: HTMLDivElement | null) {
+  el?.scrollIntoView({ block: "start" })
+}
+
+export function FoundationsTab({
+  helpers,
+  section,
+  setSection,
+  themeName,
+  colorSystem,
+  links,
+  onLinkChange,
+  typefaces,
+  autoScrollMaterials,
+}: {
+  helpers: InspectorHelpers
+  section: FoundationSection | ""
+  setSection: (next: FoundationSection | "") => void
+  themeName: string
+  colorSystem: FoundationsColorSystem
   links: Links
   onLinkChange: (group: "spacing" | "padding" | "gap", value: boolean) => void
-  typefaces: string[]
+  typefaces: readonly string[]
   autoScrollMaterials: boolean
 }) {
   const { actual, base, edits, mode, pixels, edit, write, reset, indicate } =
     helpers
+  const {
+    palette,
+    paletteNames,
+    onPaletteChange,
+    enabled,
+    hasMaterial,
+    tokensAudit,
+    generatedAudit,
+    onApplyContrastTokens,
+    onApplyContrastPlan,
+    onJumpSurfaceRole,
+    pendingTokenJump,
+    onTokenJumpHandled,
+    plan,
+    initialPlan,
+    otherPlan,
+    onColorChange,
+    onUpdateOther,
+    onToggleContextual,
+    selection,
+    onSelectColor,
+    page,
+    onCompareSurfaces,
+    surfaceOverridesOpen,
+    onSurfaceOverridesOpenChange,
+  } = colorSystem
+
   const [sharedPaint, setSharedPaint] = useState<PaintTarget>(() =>
     requirePaintTarget("tm-surface-image")
   )
@@ -484,10 +262,10 @@ export function FoundationsTab({
   const serifFonts = useMemo(
     () =>
       fontChoices([
-        actual["font-serif"] || defaultSerifStack,
+        actual["font-serif"] || DEFAULT_SERIF_STACK,
         '"Source Serif 4 Variable", serif',
         '"Newsreader Variable", Georgia, serif',
-        defaultSerifStack,
+        DEFAULT_SERIF_STACK,
         "Georgia, serif",
         ...typefaces,
       ]),
@@ -497,10 +275,10 @@ export function FoundationsTab({
   const monoFonts = useMemo(
     () =>
       fontChoices([
-        actual["font-mono"] || defaultMonoStack,
+        actual["font-mono"] || DEFAULT_MONO_STACK,
         '"JetBrains Mono Variable", monospace',
         '"IBM Plex Mono", monospace',
-        defaultMonoStack,
+        DEFAULT_MONO_STACK,
         ...typefaces,
       ]),
     [actual, typefaces]
@@ -519,8 +297,8 @@ export function FoundationsTab({
   )
 
   const elevationSummary = useMemo(() => {
-    const sh = shadowSummary(actual, sharedShadowKeys)
-    const pt = paintSummary(actual, sharedPaintKeys, [
+    const sh = shadowSummary(actual, SHARED_SHADOW_KEYS)
+    const pt = paintSummary(actual, SHARED_PAINT_KEYS, [
       "tm-surface-",
       "tm-control-",
     ])
@@ -529,7 +307,7 @@ export function FoundationsTab({
   }, [actual])
 
   const paletteItems = useMemo(
-    () => [{ value: "", label: "From theme" }, ...choices(paletteNames)],
+    () => [{ value: "", label: "From theme" }, ...choices([...paletteNames])],
     [paletteNames]
   )
 
@@ -798,7 +576,7 @@ export function FoundationsTab({
           <Picker
             id="serif-choice"
             label="Font serif"
-            value={actual["font-serif"] || defaultSerifStack}
+            value={actual["font-serif"] || DEFAULT_SERIF_STACK}
             items={serifFonts}
             onChange={(font) => edit("font-serif", font)}
           />
@@ -809,7 +587,7 @@ export function FoundationsTab({
           <Picker
             id="mono-choice"
             label="Font mono"
-            value={actual["font-mono"] || defaultMonoStack}
+            value={actual["font-mono"] || DEFAULT_MONO_STACK}
             items={monoFonts}
             onChange={(font) => edit("font-mono", font)}
           />
@@ -902,7 +680,7 @@ export function FoundationsTab({
                 mode={mode}
                 edit={edit}
                 reset={reset}
-                allowedTargets={sharedShadowKeys}
+                allowedTargets={SHARED_SHADOW_KEYS}
               />
             </Suspense>
           )}
@@ -955,8 +733,8 @@ export function FoundationsTab({
                 preset={presetPaint}
                 edit={edit}
                 reset={reset(sharedPaint.key)}
-                allowedTargets={sharedPaintKeys}
-                labelOverrides={sharedPaintLabels}
+                allowedTargets={SHARED_PAINT_KEYS}
+                labelOverrides={SHARED_PAINT_LABELS}
               />
             </Suspense>
           )}

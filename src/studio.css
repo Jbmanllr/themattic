@@ -10,6 +10,7 @@
 @source "./ScreenSettingsPopover.tsx";
 @source "./DemoNavigation.tsx";
 @source "./Collection.tsx";
+@source "./collectionCovers.tsx";
 @source "./Picker.tsx";
 @source "./Segments.tsx";
 @source "./StudioAppearanceMenu.tsx";

@@ -458,6 +458,7 @@ export function StudioSubsection({
   defaultOpen = false,
   count = 0,
   trailing,
+  className,
   children,
 }: {
   title: string
@@ -466,6 +467,7 @@ export function StudioSubsection({
   defaultOpen?: boolean
   count?: number
   trailing?: ReactNode
+  className?: string
   children: ReactNode
 }) {
   return (
@@ -473,7 +475,7 @@ export function StudioSubsection({
       open={open}
       defaultOpen={open === undefined ? defaultOpen : undefined}
       onOpenChange={onOpenChange}
-      className="sub-disclosure"
+      className={cn("sub-disclosure", className)}
     >
       <CollapsibleTrigger
         render={<Button variant="ghost" size="sm" className="sub-trigger" />}

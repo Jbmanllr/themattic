@@ -18,7 +18,13 @@ import { Toggle } from "@/components/ui/toggle"
 import { Picker } from "@/Picker"
 import { PopoverContent, PopoverTitle } from "@/components/ui/popover"
 import { colorKeys, colorPairs, foregroundOf, titleOf } from "@themattic/theme"
-import type { Specimen } from "./Sample"
+
+export type Specimen = {
+  name: string
+  keywords?: string
+  note?: string
+  content: ReactNode
+}
 
 type Pair = { bg: string; fg: string; contextual: boolean }
 const pair = (bg: string, contextual = true): Pair => ({

@@ -1,13 +1,8 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
-import { ChevronRight, Copy, Scan } from "lucide-react"
+import { Copy, Scan } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Empty, EmptyDescription } from "@/components/ui/empty"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   Dialog,
   DialogClose,
@@ -20,8 +15,8 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { Picker } from "./Picker"
+import { RawCssDisclosure } from "./inspector/RawCssDisclosure"
 import {
   finishes,
   paintFamilies,
@@ -392,48 +387,20 @@ export function MaterialPaint({
           commit={commit}
         />
       </Suspense>
-      <Collapsible defaultOpen={false} className="paint-code">
-        <CollapsibleTrigger
-          render={
-            <Button variant="ghost" size="xs" className="raw-css-trigger" />
-          }
-        >
-          <ChevronRight data-icon="inline-start" />
-          Advanced · Raw CSS
-          <code className="raw-css-meta">--{key}</code>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <Textarea
-            spellCheck={false}
-            id={key}
-            aria-label={"CSS image --" + key}
-            placeholder={
-              inherited && tokens[source.key]
-                ? "Inherited from " + source.label
-                : "none"
-            }
-            key={JSON.stringify([key, own])}
-            defaultValue={own || ""}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") event.currentTarget.value = own || ""
-              if (
-                event.key === "Escape" ||
-                (event.key === "Enter" && !event.shiftKey)
-              ) {
-                event.preventDefault()
-                event.currentTarget.blur()
-              }
-            }}
-            onBlur={({ currentTarget }) => {
-              const text = currentTarget.value.trim()
-              if (text !== (own || "")) {
-                currentTarget.value = own || ""
-                commit(text)
-              }
-            }}
-          />
-        </CollapsibleContent>
-      </Collapsible>
+      <RawCssDisclosure
+        className="paint-code"
+        meta={<code className="raw-css-meta">--{key}</code>}
+        id={key}
+        ariaLabel={"CSS image --" + key}
+        placeholder={
+          inherited && tokens[source.key]
+            ? "Inherited from " + source.label
+            : "none"
+        }
+        value={own || ""}
+        resetKey={JSON.stringify([key, own])}
+        onCommit={commit}
+      />
     </div>
   )
 }

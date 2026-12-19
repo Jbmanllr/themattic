@@ -3,17 +3,15 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import { Picker } from "./Picker"
-import { Scale, Segments } from "./StudioControls"
+import { Segments } from "./Segments"
+import { Scale } from "./StudioControls"
 import { TailwindColorPicker } from "./TailwindColorPicker"
+import { SHADOW_TARGET_LABELS } from "./inspector/componentFamilies"
+import { NumericDraftInput } from "./inspector/NumericDraftInput"
+import { RawCssDisclosure } from "./inspector/RawCssDisclosure"
 import { useId, useMemo, useState, type ReactNode } from "react"
-import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2 } from "lucide-react"
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react"
 import {
   layer,
   layers,
@@ -31,26 +29,8 @@ import {
 import { safe } from "./editor"
 import "./shadow-editor.css"
 
-export const shadowTargets: Record<string, string> = {
-  "tm-card-shadow": "Card",
-  "tm-control-shadow": "Shared controls",
-  "tm-segment-shadow": "Grouped choices",
-  "tm-menu-shadow": "Menu",
-  "tm-dialog-shadow": "Dialog",
-  "tm-surface-shadow": "Shared panels",
-  "tm-field-shadow": "Fields",
-  "tm-pressed-shadow": "Button press",
-  "tm-switch-shadow": "Switch track",
-  "tm-thumb-shadow": "Switch thumb",
-  "tm-slider-shadow": "Slider thumb",
-  "tm-select-shadow": "Select",
-  "tm-tab-shadow": "Active tab",
-  "tm-segment-rest-shadow": "Resting choices",
-  "tm-button-primary-shadow": "Primary button",
-  "tm-button-secondary-shadow": "Secondary button",
-  "tm-button-outline-shadow": "Outline button",
-  "tm-button-destructive-shadow": "Destructive button",
-}
+export const shadowTargets: Readonly<Record<string, string>> =
+  SHADOW_TARGET_LABELS
 
 const axes = ["x", "y", "blur", "spread"] as const
 const labels = {
@@ -70,41 +50,20 @@ function Measure({
   value: number
   change: (v: number) => void
 }) {
-  const [draft, setDraft] = useState<string>()
   const min = kind === "blur" || kind === "alpha" ? 0 : -96
   const max = kind === "blur" ? 160 : kind === "alpha" ? 100 : 96
-  function parse(s: string) {
-    const n = Number(s.replace(",", "."))
-    if (/^-?(?:\d*[.,])?\d+$/.test(s) && n >= min && n <= max) return n
-  }
   return (
-    <Input
+    <NumericDraftInput
       className="shadow-number"
-      inputMode="decimal"
-      aria-label={"Layer " + labels[kind]}
-      value={draft ?? String(value)}
-      aria-invalid={draft !== undefined && parse(draft) === undefined}
-      onFocus={(e) => e.target.select()}
-      onChange={(e) => {
-        setDraft(e.target.value)
-        const n = parse(e.target.value)
-        if (n !== undefined) change(n)
-      }}
-      onBlur={() => setDraft(undefined)}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-          e.preventDefault()
-          const step = e.shiftKey ? 10 : e.altKey ? 0.5 : 1
-          setDraft(undefined)
-          change(
-            Math.max(
-              min,
-              Math.min(max, value + (e.key === "ArrowUp" ? step : -step))
-            )
-          )
-        }
-        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur()
-      }}
+      ariaLabel={"Layer " + labels[kind]}
+      value={value}
+      min={min}
+      max={max}
+      step={1}
+      shiftStep={10}
+      altStep={0.5}
+      commitOn="live"
+      onChange={change}
     />
   )
 }
@@ -331,41 +290,27 @@ function Stack({
               : "Custom CSS is preserved. Choose Layers to replace it, or expand Advanced · Raw CSS below."}
         </p>
       )}
-      <Collapsible defaultOpen={false} className="shadow-css">
-        <CollapsibleTrigger
-          render={
-            <Button variant="ghost" size="xs" className="raw-css-trigger" />
+      <RawCssDisclosure
+        className="shadow-css"
+        meta={<span className="raw-css-meta">{mode}</span>}
+        ariaLabel="Shadow CSS"
+        value={value}
+        resetKey={value}
+        onCommit={(text) => {
+          if (!text || text === "initial") {
+            choose("Auto")
+            return
           }
-        >
-          <ChevronRight data-icon="inline-start" />
-          Advanced · Raw CSS
-          <span className="raw-css-meta">{mode}</span>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <Textarea
-            key={value}
-            aria-label="Shadow CSS"
-            spellCheck={false}
-            defaultValue={value}
-            onBlur={(e) => {
-              const text = e.currentTarget.value.trim()
-              if (text === value) return
-              if (!text || text === "initial") {
-                choose("Auto")
-                return
-              }
-              if (text === "none") {
-                choose("None")
-                return
-              }
-              if (safe(text) && CSS.supports("box-shadow", text)) {
-                select(0)
-                commit(text)
-              } else e.currentTarget.value = value
-            }}
-          />
-        </CollapsibleContent>
-      </Collapsible>
+          if (text === "none") {
+            choose("None")
+            return
+          }
+          if (safe(text) && CSS.supports("box-shadow", text)) {
+            select(0)
+            commit(text)
+          }
+        }}
+      />
     </>
   )
 }

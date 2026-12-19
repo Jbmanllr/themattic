@@ -9,7 +9,6 @@ import {
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronRight,
   FileCode2,
   FileJson,
   FileUp,
@@ -17,11 +16,6 @@ import {
 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   Dialog,
   DialogClose,
@@ -46,6 +40,7 @@ import {
   type CssImportResult,
   type SkippedGroup,
 } from "../importCss"
+import { StudioSubsection } from "./StudioField"
 import "./inspector-dialogs.css"
 
 const MAX_SKIPPED_ROWS = 50
@@ -80,37 +75,32 @@ function SkippedDisclosure({
   const hiddenCount = Math.max(0, skippedCount - MAX_SKIPPED_ROWS)
 
   return (
-    <Collapsible defaultOpen={false} className="sub-disclosure import-skipped">
-      <CollapsibleTrigger
-        render={<Button variant="ghost" size="sm" className="sub-trigger" />}
-      >
-        <ChevronRight data-icon="inline-start" />
-        <span>Skipped declarations ({skippedCount})</span>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="import-skipped-list">
-          {visibleGroups.map((group) => (
-            <div key={group.reason} className="import-skipped-group">
-              <div className="import-skipped-reason">
-                <b>{group.reason}</b>
-                <span>{group.total}</span>
-              </div>
-              <ul>
-                {group.items.map((item, idx) => (
-                  <li key={`${group.reason}:${item.property}:${idx}`}>
-                    <code>{item.property}</code>
-                    <span className="import-skipped-val">{item.value}</span>
-                  </li>
-                ))}
-              </ul>
+    <StudioSubsection
+      title={`Skipped declarations (${skippedCount})`}
+      className="import-skipped"
+    >
+      <div className="import-skipped-list">
+        {visibleGroups.map((group) => (
+          <div key={group.reason} className="import-skipped-group">
+            <div className="import-skipped-reason">
+              <b>{group.reason}</b>
+              <span>{group.total}</span>
             </div>
-          ))}
-          {hiddenCount > 0 && (
-            <p className="import-skipped-more">+{hiddenCount} more</p>
-          )}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+            <ul>
+              {group.items.map((item, idx) => (
+                <li key={`${group.reason}:${item.property}:${idx}`}>
+                  <code>{item.property}</code>
+                  <span className="import-skipped-val">{item.value}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        {hiddenCount > 0 && (
+          <p className="import-skipped-more">+{hiddenCount} more</p>
+        )}
+      </div>
+    </StudioSubsection>
   )
 }
 

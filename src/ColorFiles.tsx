@@ -1,18 +1,12 @@
 import { useMemo, useState } from "react"
-import { Download } from "lucide-react"
-import { cn } from "cn"
-import { buttonVariants } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Picker } from "./Picker"
-import { Segments } from "./StudioControls"
 import {
-  EXPORT_COLOR_FORMAT_ITEMS,
-  EXPORT_COLOR_FORMAT_LABELS,
-  formatThemeColors,
-  parseExportColorFormatLabel,
-  type ExportColorFormat,
-} from "./exportColorFormat"
+  DownloadLink,
+  ExportColorFormatRow,
+} from "./inspector/ExportPrimitives"
+import { formatThemeColors, type ExportColorFormat } from "./exportColorFormat"
 import {
   flatten,
   serializeThemeCss,
@@ -23,20 +17,6 @@ import {
   type Surface,
   type Theme,
 } from "@themattic/theme"
-
-function FileLink({ file, data }: { file: string; data: string }) {
-  const mime = file.endsWith(".json") ? "application/json" : "text/css"
-  return (
-    <a
-      className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
-      href={"data:" + mime + ";charset=utf-8," + encodeURIComponent(data)}
-      download={file}
-    >
-      <Download data-icon="inline-start" />
-      {file}
-    </a>
-  )
-}
 
 const exportModes = ["light", "dark"] as const
 
@@ -86,7 +66,7 @@ export function ColorFiles({
           Lossless snapshot of both modes, Preset or Imported Theme, Palette,
           Surface rules, and overrides. Reopen with Import in the toolbar.
         </p>
-        <FileLink file="themattic.json" data={project} />
+        <DownloadLink file="themattic.json" data={project} />
       </section>
 
       <section className="file-section">
@@ -96,23 +76,12 @@ export function ColorFiles({
           <code>--tm-*</code> tokens. Contextual surfaces and recipes are
           flattened.
         </p>
-        <div className="export-format-row">
-          <span className="export-format-label">Color format</span>
-          <Segments
-            label="shadcn CSS color format"
-            items={EXPORT_COLOR_FORMAT_ITEMS}
-            value={EXPORT_COLOR_FORMAT_LABELS[colorFormat]}
-            onChange={(label) => {
-              const next = parseExportColorFormatLabel(label)
-              if (next) onColorFormatChange(next)
-            }}
-          />
-          {shadcnExport.gamutMappedCount > 0 && (
-            <span className="gamut-badge" role="status">
-              Gamut-mapped to sRGB ({shadcnExport.gamutMappedCount})
-            </span>
-          )}
-        </div>
+        <ExportColorFormatRow
+          label="shadcn CSS color format"
+          value={colorFormat}
+          onChange={onColorFormatChange}
+          gamutMappedCount={shadcnExport.gamutMappedCount}
+        />
         <div className="file-actions-row">
           {plans && (
             <Picker
@@ -125,7 +94,7 @@ export function ColorFiles({
               }}
             />
           )}
-          <FileLink file="shadcn.css" data={shadcnExport.cssText} />
+          <DownloadLink file="shadcn.css" data={shadcnExport.cssText} />
         </div>
       </section>
 
@@ -152,7 +121,7 @@ export function ColorFiles({
             <div className="dtcg-files-grid">
               {dtcgStats.map((stat) => (
                 <div key={stat.mode} className="dtcg-mode-card">
-                  <FileLink file={stat.file} data={stat.data} />
+                  <DownloadLink file={stat.file} data={stat.data} />
                   <small>
                     {stat.tokenCount} sRGB tokens · {stat.clippedCount}{" "}
                     {reduce ? "adjusted" : "clipped"} in sRGB

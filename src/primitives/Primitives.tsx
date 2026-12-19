@@ -1,4 +1,4 @@
-import { Backdrops, BackdropBar, SpecimenRow } from "./Backdrops"
+import { Backdrops, BackdropBar, SpecimenRow, type Specimen } from "./Backdrops"
 import { useRef, useState } from "react"
 import type { ControlSize } from "@themattic/theme"
 import { Ruler, Search, X } from "lucide-react"
@@ -23,7 +23,6 @@ import { useActions } from "./Actions"
 import { fields, choices } from "./Fields"
 import { display, layout } from "./Display"
 import { navigation, overlays } from "./Navigation"
-import type { Specimen } from "./Sample"
 import "./primitives.css"
 
 const extraLayout: Specimen[] = [

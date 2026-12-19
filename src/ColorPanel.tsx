@@ -15,6 +15,7 @@ import { Picker } from "./Picker"
 import { Scale } from "./StudioControls"
 import { TailwindColorPicker } from "./TailwindColorPicker"
 import { StudioSubsection } from "./inspector/StudioField"
+import { useNumericDraft } from "./inspector/NumericDraftInput"
 import { ContrastChecks } from "./ContrastChecks"
 import {
   buildTransferPlan,
@@ -131,18 +132,20 @@ function Measure({
   change: (value: number) => void
 }) {
   const id = useId()
-  const [draft, setDraft] = useState<string>()
-  const number = draft === undefined ? value : Number(draft.replace(",", "."))
-  const valid =
-    draft === undefined ||
-    (/^[-+]?(?:\d+[.,]?\d*|[.,]\d+)$/.test(draft) &&
-      number >= min &&
-      number <= max)
+  const { invalid, inputProps } = useNumericDraft({
+    value,
+    min,
+    max,
+    step,
+    commitOn: "blur",
+    escapeAction: "select",
+    onChange: change,
+  })
   return (
     <Field
       orientation="horizontal"
       className="cp-measure"
-      data-invalid={!valid}
+      data-invalid={invalid}
     >
       <FieldLabel htmlFor={id}>{caption}</FieldLabel>
       <Scale
@@ -155,36 +158,11 @@ function Measure({
       />
       <Input
         id={id}
-        type="text"
-        inputMode="decimal"
         aria-label={name}
-        aria-invalid={!valid}
         title={name + " (" + min + " to " + max + ")"}
-        value={draft ?? value}
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setDraft(e.currentTarget.value)}
-        onBlur={() => {
-          if (draft !== undefined && valid && number !== value) change(number)
-          setDraft(undefined)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault()
-            setDraft(undefined)
-            e.currentTarget.select()
-          } else if (e.key === "Enter") {
-            if (valid) e.currentTarget.blur()
-          } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-            e.preventDefault()
-            const by = (e.shiftKey ? 10 : e.altKey ? 0.1 : 1) * step
-            const next =
-              (valid ? number : value) + (e.key === "ArrowUp" ? by : -by)
-            setDraft(undefined)
-            change(Math.min(max, Math.max(min, +next.toFixed(5))))
-          }
-        }}
+        {...inputProps}
       />
-      {!valid && (
+      {invalid && (
         <FieldError>
           Enter a value between {min} and {max}.
         </FieldError>
