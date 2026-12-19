@@ -1,5 +1,4 @@
 import { lazy, Suspense, type ReactNode } from "react"
-import { parse } from "culori"
 import { ChevronRight, Plus } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
@@ -12,7 +11,14 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Picker } from "../Picker"
 import { Scale } from "../StudioControls"
-import { dots, frost, glass, presetToken } from "@themattic/theme"
+import {
+  dots,
+  frost,
+  glass,
+  parseCssColor,
+  presetToken,
+  resolveVarExpr,
+} from "@themattic/theme"
 import { hex } from "../editor"
 import type { InspectorHelpers } from "./types"
 
@@ -40,7 +46,6 @@ export function TokenField({
   const { actual, source, mode, pixels, edit, reset, indicate } = helpers
   const raw = actual[token] || fallback
   const shared = actual[token] === undefined
-  const colorKey = kind === "color" && /^var\(--([a-z0-9-]+)\)$/.exec(raw)?.[1]
   const unit = token.endsWith("-opacity") ? "%" : "px"
   const simple =
     (unit === "%" && /^([0-9.]+%)$/.test(raw)) || /^([0-9.]+px|0)$/.test(raw)
@@ -70,9 +75,10 @@ export function TokenField({
   ].join(" · ")
 
   if (kind === "color") {
-    const resolvedColor = (colorKey && actual[colorKey]) || raw
+    const resolvedColor =
+      resolveVarExpr(raw, actual, { initialStack: [token] }) ?? raw
     const swatchHex = hex(resolvedColor)
-    const parsedColor = parse(resolvedColor)
+    const parsedColor = parseCssColor(resolvedColor)
     const isTransparent = Boolean(parsedColor && (parsedColor.alpha ?? 1) === 0)
     return (
       <div

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { sizes } from "@themattic/theme"
 import {
   ArrowUpRight,
@@ -82,6 +82,20 @@ export function Overview() {
   const [saved, save] = useState(true)
   const [email, edit] = useState("")
   const [copied, copy] = useState(false)
+  const mountedRef = useRef(true)
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current)
+        copyTimerRef.current = null
+      }
+    }
+  }, [])
+
   const matches = members.filter(([person]) =>
     person.toLowerCase().includes(query.toLowerCase())
   )
@@ -99,8 +113,15 @@ export function Overview() {
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(location.href)
+                if (!mountedRef.current) return
                 copy(true)
-                setTimeout(() => copy(false), 1600)
+                if (copyTimerRef.current !== null) {
+                  clearTimeout(copyTimerRef.current)
+                }
+                copyTimerRef.current = setTimeout(() => {
+                  copyTimerRef.current = null
+                  copy(false)
+                }, 1600)
               } catch {
                 window.prompt("Copy link", location.href)
               }

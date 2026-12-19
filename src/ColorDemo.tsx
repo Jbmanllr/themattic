@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react"
+import { useMemo, useState, type CSSProperties } from "react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
@@ -144,9 +144,26 @@ export function ColorDemo({
     : primaryZones.includes(zone)
       ? primaryZones
       : [...primaryZones, zone]
-  const colors = matrix(plan, mode)
-  const sample = original ? matrix(initial, mode) : colors
+  const colors = useMemo(() => matrix(plan, mode), [plan, mode])
+  const sample = useMemo(
+    () => (original ? matrix(initial, mode) : colors),
+    [original, initial, mode, colors]
+  )
   const otherMode = mode === "light" ? "dark" : "light"
+  const otherColors = useMemo(
+    () => (both ? matrix(other, otherMode) : null),
+    [both, other, otherMode]
+  )
+  const pinnedColors = useMemo(
+    () => (both && pin ? matrix(pin.plan, pin.mode) : null),
+    [both, pin]
+  )
+  const previewChanges = useMemo(() => {
+    if (enabled) return []
+    return Object.entries(compile(plan, mode)).filter(
+      ([k, v]) => !k.startsWith("tm-") && !sameColor(current[k], v)
+    )
+  }, [enabled, plan, mode, current])
   const columns = both
     ? [
         {
@@ -154,7 +171,7 @@ export function ColorDemo({
           title: "Light",
           seed: mode === "light" ? initial : otherSeed,
           plan: mode === "light" ? plan : other,
-          rows: mode === "light" ? colors : matrix(other, otherMode),
+          rows: mode === "light" ? colors : (otherColors ?? colors),
           alternate: mode === "dark",
         },
         {
@@ -162,17 +179,17 @@ export function ColorDemo({
           title: "Dark",
           seed: mode === "dark" ? initial : otherSeed,
           plan: mode === "dark" ? plan : other,
-          rows: mode === "dark" ? colors : matrix(other, otherMode),
+          rows: mode === "dark" ? colors : (otherColors ?? colors),
           alternate: mode === "light",
         },
-        ...(pin
+        ...(pin && pinnedColors
           ? [
               {
                 z: zone,
                 title: "Pinned · " + pin.mode,
                 plan: pin.plan,
                 seed: pin.seed,
-                rows: matrix(pin.plan, pin.mode),
+                rows: pinnedColors,
                 alternate: false,
                 pinned: true,
               },
@@ -196,13 +213,14 @@ export function ColorDemo({
           .join(" ")
           .toLowerCase()
         if (!query.includes(filter.trim().toLowerCase())) return false
-        if (view === "Rules")
+        if (view === "Rules") {
+          const field = col.z === "page" ? "base" : col.z
           return (
             !!getRule(col.plan, col.z, k) ||
             (k === "surface" &&
-              JSON.stringify(col.plan[col.z === "page" ? "base" : col.z]) !==
-                JSON.stringify(col.seed[col.z === "page" ? "base" : col.z]))
+              col.plan[field].some((n, idx) => n !== col.seed[field][idx]))
           )
+        }
         if (view === "Gamut") return clipped(v)
         if (view === "Contrast") {
           if (
@@ -257,16 +275,11 @@ export function ColorDemo({
                   Switching to Generated mode recalculates both modes. Status
                   and chart colors stay in place.
                 </p>
-                {Object.entries(compile(plan, mode))
-                  .filter(
-                    ([k, v]) =>
-                      !k.startsWith("tm-") && !sameColor(current[k], v)
-                  )
-                  .map(([k, v]) => (
-                    <p key={k}>
-                      {k} · {current[k] || "inherited"} → {v}
-                    </p>
-                  ))}
+                {previewChanges.map(([k, v]) => (
+                  <p key={k}>
+                    {k} · {current[k] || "inherited"} → {v}
+                  </p>
+                ))}
               </CollapsibleContent>
             </Collapsible>
             <Button size="sm" onClick={enable}>

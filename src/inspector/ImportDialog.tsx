@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type DragEvent } from "react"
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react"
 import {
   AlertCircle,
   CheckCircle2,
@@ -153,28 +160,55 @@ export function ImportDialog({
     source: string
     result: CssImportResult | null
   }>({ source: "", result: null })
+  const dryRunTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isOpenRef = useRef(open)
 
-  const projectValidation = projectInput
-    ? parseProjectFile(projectInput.text, {
-        knownThemes,
-        knownPalettes,
-        validateToken: (k, v) => tokenValue(k, v),
-      })
-    : null
+  const projectValidation = useMemo(
+    () =>
+      projectInput
+        ? parseProjectFile(projectInput.text, {
+            knownThemes,
+            knownPalettes,
+            validateToken: (k, v) => tokenValue(k, v),
+          })
+        : null,
+    [projectInput, knownThemes, knownPalettes]
+  )
 
-  useEffect(() => {
-    if (projectInput || !cssText.trim()) return
-    const snapshot = cssText
-    const timer = setTimeout(() => {
+  function cancelDryRun() {
+    if (dryRunTimerRef.current !== null) {
+      clearTimeout(dryRunTimerRef.current)
+      dryRunTimerRef.current = null
+    }
+  }
+
+  function scheduleDryRun(snapshot: string) {
+    cancelDryRun()
+    if (!snapshot.trim()) {
+      setDryRunState({ source: "", result: null })
+      return
+    }
+    dryRunTimerRef.current = setTimeout(() => {
+      dryRunTimerRef.current = null
+      if (!isOpenRef.current) return
       setDryRunState({
         source: snapshot,
         result: parseCssImport(snapshot),
       })
     }, DRY_RUN_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [cssText, projectInput])
+  }
+
+  useEffect(() => {
+    isOpenRef.current = open
+    if (!open) cancelDryRun()
+    return () => {
+      isOpenRef.current = false
+      cancelDryRun()
+    }
+  }, [open])
 
   function resetAll() {
+    cancelDryRun()
     setDragging(false)
     setCssText("")
     setCssFilename("")
@@ -200,7 +234,10 @@ export function ImportDialog({
     }
     try {
       const text = await f.text()
+      if (!isOpenRef.current) return
       if (lower.endsWith(".json")) {
+        cancelDryRun()
+        setDryRunState({ source: "", result: null })
         setProjectInput({ filename: f.name, text })
         setCssText("")
         setCssFilename("")
@@ -208,9 +245,10 @@ export function ImportDialog({
         setProjectInput(null)
         setCssFilename(f.name)
         setCssText(text)
+        scheduleDryRun(text)
       }
     } catch {
-      setFileError(`Could not read “${f.name}”.`)
+      if (isOpenRef.current) setFileError(`Could not read “${f.name}”.`)
     }
   }
 
@@ -371,8 +409,10 @@ export function ImportDialog({
                     variant="ghost"
                     type="button"
                     onClick={() => {
+                      cancelDryRun()
                       setCssText("")
                       setCssFilename("")
+                      setDryRunState({ source: "", result: null })
                     }}
                   >
                     Clear
@@ -388,8 +428,10 @@ export function ImportDialog({
                 }
                 value={cssText}
                 onChange={(e) => {
+                  const next = e.target.value
                   setFileError("")
-                  setCssText(e.target.value)
+                  setCssText(next)
+                  scheduleDryRun(next)
                 }}
               />
             </div>

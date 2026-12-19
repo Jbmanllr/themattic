@@ -23,6 +23,14 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Picker } from "./Picker"
 import {
+  finishes,
+  paintFamilies,
+  previewFill,
+  resolvePaintState,
+  targetName,
+  targetScope,
+} from "./materialPaintModel"
+import {
   paintTargetByKey,
   paintTargets,
   resolvePaint,
@@ -36,72 +44,6 @@ import "./material-paint.css"
 const GradientEditor = lazy(() =>
   import("./GradientEditor").then((m) => ({ default: m.GradientEditor }))
 )
-
-const finishes = [
-  { label: "Off", value: "none" },
-  {
-    label: "Dome",
-    value:
-      "linear-gradient(155deg, rgb(255 255 255 / 29%), transparent 45%, rgb(0 0 0 / 12%))",
-  },
-  {
-    label: "Well",
-    value:
-      "linear-gradient(170deg, rgb(0 0 0 / 15%), transparent 45%, rgb(255 255 255 / 18%))",
-  },
-  {
-    label: "Gloss",
-    value:
-      "linear-gradient(180deg, rgb(255 255 255 / 30%), rgb(255 255 255 / 8%) 47%, transparent 49%)",
-  },
-  {
-    label: "Grain",
-    value:
-      "repeating-linear-gradient(0deg, rgb(0 0 0 / 3%) 0px 1px, rgb(255 255 255 / 8%) 1px 2px)",
-  },
-]
-const allFamilies = paintTargets.filter((t) => t.key === t.family)
-
-// Representative fill only. Contextual colors still resolve in the live preview.
-function previewFill(target: PaintTarget, tokens: Tokens) {
-  const family = target.family
-  const primary = tokens.primary
-  if (target.key === "tm-menu-image") return tokens.popover
-  if (target.key === "tm-dialog-image")
-    return tokens["tm-dialog-fill"] ?? tokens.popover
-  if (target.key === "tm-slider-thumb-image")
-    return tokens["tm-slider-fill"] ?? tokens.background
-  if (target.state === "hover")
-    return family === "tm-primary-image"
-      ? (tokens["tm-button-primary-hover"] ??
-          tokens["tm-zone-page-action-hover"] ??
-          primary)
-      : (tokens["tm-zone-page-hover"] ?? tokens.muted)
-  switch (family) {
-    case "tm-page-image":
-    case "tm-canvas-image":
-      return tokens.background
-    case "tm-field-image":
-      return (
-        tokens["tm-field-fill"] ??
-        tokens["tm-zone-page-field"] ??
-        tokens.background
-      )
-    case "tm-secondary-image":
-      return tokens["tm-zone-page-control"] ?? tokens.secondary
-    case "tm-switch-image":
-      return tokens["tm-switch-on-fill"] ?? primary
-    case "tm-thumb-image":
-      return tokens["tm-thumb-fill"] ?? tokens.background
-    case "tm-selected-image":
-      return tokens["tm-segment-active-fill"] ?? primary
-    case "tm-primary-image":
-    case "tm-range-image":
-      return primary
-    default:
-      return tokens["tm-card-fill"] ?? tokens.card
-  }
-}
 
 type Props = {
   target: PaintTarget
@@ -118,22 +60,6 @@ type Props = {
   allowedTargets?: readonly string[]
   /** Optional display label overrides keyed by target key. */
   labelOverrides?: Record<string, string>
-}
-
-function targetName(t: PaintTarget) {
-  const parent = t.parent && paintTargetByKey.get(t.parent)
-  if (!t.state || !parent) return t.label
-  return parent.label + (t.state === "hover" ? " · Hover" : " · Pressed")
-}
-
-function targetScope(t: PaintTarget) {
-  if (t.key === "tm-material-image") return "Default"
-  if (
-    t.key === t.family &&
-    !t.selector &&
-    paintTargets.some((child) => child.parent === t.key)
-  )
-    return "Family"
 }
 
 function CopyTargets({
@@ -275,8 +201,8 @@ export function MaterialPaint({
   const families = useMemo(
     () =>
       allowedFamilies?.length
-        ? allFamilies.filter((f) => allowedFamilies.includes(f.key))
-        : allFamilies,
+        ? paintFamilies.filter((f) => allowedFamilies.includes(f.key))
+        : paintFamilies,
     [allowedFamilies]
   )
   const group = useMemo(
@@ -293,17 +219,13 @@ export function MaterialPaint({
         : paintTargets.filter((t) => t.parent === component && t.state),
     [exactList, component]
   )
-  const { source, value, reference } = resolvePaint(target, tokens)
-  const own = tokens[key]
-  const inherited = source.key !== key
+  const { source, value, own, inherited, lighting, description } =
+    resolvePaintState(target, tokens, preset)
   const commit = (v: string) => edit(key, v)
   const select = (k: string) => {
     const next = paintTargetByKey.get(k)
     if (next) choose(next)
   }
-  const name = reference
-    ? (paintTargetByKey.get(reference)?.label ?? "--" + reference)
-    : source.label
   const overrides = useMemo(
     () =>
       paintTargets
@@ -311,19 +233,6 @@ export function MaterialPaint({
         .map((t) => t.label),
     [key, tokens]
   )
-  const lighting = finishes.find((f) => f.value === value)
-  const description =
-    inherited || reference
-      ? tokens[source.key]
-        ? "Follows " + name
-        : "No gradient"
-      : own === "none"
-        ? "Paint off"
-        : !own
-          ? "No gradient"
-          : own === preset
-            ? "Theme default"
-            : "Custom gradient"
 
   const showExactPicker = exactList && exactList.length > 1
   const showFamilyPicker = !exactList && families.length > 1

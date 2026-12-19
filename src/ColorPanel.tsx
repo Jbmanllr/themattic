@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import { ChevronRight, Pipette, RotateCcw } from "lucide-react"
 import { cn } from "cn"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -17,19 +17,24 @@ import { TailwindColorPicker } from "./TailwindColorPicker"
 import { StudioSubsection } from "./inspector/StudioField"
 import { ContrastChecks } from "./ContrastChecks"
 import {
-  auditSurfaceRow,
+  buildTransferPlan,
+  derivedZones,
+  diffColorPlans,
+  isRuleKindChoice,
+  originColor,
+  resolveOriginAndDelta,
+  switchRuleKind,
+} from "./colorPlanOps"
+import {
   clipped,
-  compute,
   cssVal,
   difference,
   fromCss,
-  getRule,
   hex,
   labels,
   matrix,
   oklch,
   origins,
-  parent,
   planSchema,
   roles,
   setRule,
@@ -39,7 +44,6 @@ import {
   type Color,
   type GeneratedContrastAudit,
   type Mode,
-  type Origin,
   type Plan,
   type Role,
   type Row,
@@ -189,7 +193,6 @@ function Measure({
   )
 }
 
-const derived = zones.filter((z) => z !== "page")
 const channels = [
   { name: "L", max: 100, step: 0.1 },
   { name: "C", max: 150, step: 0.1 },
@@ -475,10 +478,6 @@ function SurfaceEditor({
   )
 }
 
-function originColor(plan: Plan, row: Row, origin: Origin) {
-  return origin === "base" || origin === "accent" ? plan[origin] : row[origin]
-}
-
 function RoleEditor({
   plan,
   mode,
@@ -495,12 +494,12 @@ function RoleEditor({
   const [error, setError] = useState("")
   const scope = local ? zone : "all"
   const rule = plan.overrides[scope + "/" + key]
-  const effective = getRule(plan, zone, key)
   const scopeName = surfaces[zone] + " only"
-  const visibleSource =
-    effective?.kind === "fixed" ? undefined : (effective?.from ?? parent[key])
-  const visibleDelta =
-    visibleSource && difference(row[key], originColor(plan, row, visibleSource))
+  const {
+    effective,
+    origin: visibleSource,
+    delta: visibleDelta,
+  } = resolveOriginAndDelta(plan, row, zone, key)
 
   function change(next: Rule | undefined) {
     const checked = planSchema.safeParse(setRule(plan, scope, key, next))
@@ -513,20 +512,18 @@ function RoleEditor({
   }
 
   function choose(kind: string) {
-    if (kind === "auto") return change(undefined)
-    // Keep an exception out of the initial value for an all-surfaces edit.
-    const current =
-      !local && own ? compute(plan, mode, "all", row.surface) : row
-    const basis = local ? effective : rule
-    const from = basis && basis.kind !== "fixed" ? basis.from : parent[key]
-    if (kind === "token") change({ kind, from })
-    if (kind === "fixed") change({ kind, value: current[key] })
-    if (kind === "relative")
-      change({
-        kind,
-        from,
-        value: difference(current[key], originColor(plan, current, from)),
+    if (!isRuleKindChoice(kind)) return
+    change(
+      switchRuleKind({
+        plan,
+        mode,
+        zone,
+        key,
+        row,
+        local,
+        nextKind: kind,
       })
+    )
   }
 
   const allowed = sources(key)
@@ -644,20 +641,10 @@ function ColorDiff({
   after: Plan
   mode: Mode
 }) {
-  const prior = matrix(before, mode)
-  const next = matrix(after, mode)
-  const changed = zones.flatMap((zone) =>
-    roles.flatMap((role) => {
-      const from = prior[zone][role],
-        to = next[zone][role]
-      return cssVal(from) === cssVal(to) ? [] : [{ zone, role, from, to }]
-    })
+  const { changed, beforeIssues, afterIssues } = useMemo(
+    () => diffColorPlans(before, after, mode),
+    [before, after, mode]
   )
-  const misses = (rows: Record<Surface, Row>) =>
-    zones.reduce((sum, zone) => {
-      const summary = auditSurfaceRow(rows[zone], zone)
-      return sum + summary.failed + summary.unknown
-    }, 0)
   return (
     <div className="cp-diff">
       <p>
@@ -665,7 +652,7 @@ function ColorDiff({
         changed
       </p>
       <p>
-        Failed or unknown checks · {misses(prior)} → {misses(next)}
+        Failed or unknown checks · {beforeIssues} → {afterIssues}
       </p>
       {changed.length > 0 && (
         <div
@@ -693,62 +680,13 @@ function ColorDiff({
   )
 }
 
-function describe(rule: Rule | undefined) {
-  if (!rule) return "Inherited"
-  if (rule.kind === "fixed") return cssVal(rule.value)
-  return (
-    origins[rule.from] +
-    (rule.kind === "token" ? "" : " Δ " + rule.value.join(" "))
-  )
-}
-
 function Transfer({ plan, mode, other, updateOther }: PanelProps) {
   const target = mode === "dark" ? "light" : "dark"
   const [picked, choose] = useState<string[]>([])
-  const next: Plan = { ...other, overrides: { ...other.overrides } }
-  const items: { key: string; label: string; before: string; after: string }[] =
-    []
-  for (const field of ["base", "accent", "contrast", ...derived] as const) {
-    const label =
-      field === "base"
-        ? "Base"
-        : field === "accent"
-          ? "Accent"
-          : field === "contrast"
-            ? "Contrast"
-            : surfaces[field] + " offsets"
-    function describeValue(p: Plan) {
-      if (field === "contrast") return p[field] + "%"
-      if (field === "base" || field === "accent") return cssVal(p[field])
-      return "Δ " + p[field].join(" ")
-    }
-    const before = describeValue(other),
-      after = describeValue(plan)
-    if (before === after) continue
-    items.push({ key: field, label, before, after })
-    if (picked.includes(field)) {
-      if (field === "contrast") next.contrast = plan.contrast
-      else next[field] = plan[field]
-    }
-  }
-  for (const zone of ["all", ...zones] as const)
-    for (const role of roles) {
-      const key = zone + "/" + role
-      const rule = plan.overrides[key]
-      if (!rule) continue
-      const before = describe(other.overrides[key]),
-        after = describe(rule)
-      if (before === after) continue
-      const label =
-        labels[role] +
-        " · " +
-        (zone === "all" ? "All surfaces" : surfaces[zone])
-      items.push({ key, label, before, after })
-      if (picked.includes(key)) next.overrides[key] = rule
-    }
-  const attempt = items.some((item) => picked.includes(item.key))
-    ? planSchema.safeParse(next)
-    : undefined
+  const { items, attempt } = useMemo(
+    () => buildTransferPlan(plan, other, picked),
+    [plan, other, picked]
+  )
   return (
     <Collapsible onOpenChange={() => choose([])}>
       <CollapsibleTrigger
@@ -831,11 +769,12 @@ function ColorSettings(props: PanelProps) {
     onSurfaceOverridesOpenChange,
   } = props
   const { zone, key } = selection
-  const rows = matrix(plan, mode)
+  const rows = useMemo(() => matrix(plan, mode), [plan, mode])
   const row = rows[zone]
   const surfaceOverrideCount =
     Object.keys(plan.overrides).length +
-    derived.filter((z) => !initial[z].every((n, i) => n === plan[z][i])).length
+    derivedZones.filter((z) => !initial[z].every((n, i) => n === plan[z][i]))
+      .length
   return (
     <>
       <div className="cp-settings">
@@ -911,14 +850,14 @@ function ColorSettings(props: PanelProps) {
           >
             <ChevronRight data-icon="inline-start" /> Derived surfaces
             <span className="cp-chips">
-              {derived.map((z) => (
+              {derivedZones.map((z) => (
                 <Swatch key={z} color={rows[z].surface} />
               ))}
             </span>
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="cp-list">
-              {derived.map((z) => (
+              {derivedZones.map((z) => (
                 <Button
                   key={z}
                   size="sm"

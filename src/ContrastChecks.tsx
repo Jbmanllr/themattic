@@ -63,7 +63,10 @@ type ActivePreview =
   | {
       mode: "tokens"
       scope: "single" | "all"
-      snapshotKey: string
+      snapshot: {
+        readonly mode: Mode
+        readonly tokens: Tokens
+      }
       changes: ContrastColorChange[]
       affectedPairs: ContrastAffectedPair[]
       unsolved: ContrastUnsolvedItem[]
@@ -72,7 +75,12 @@ type ActivePreview =
   | {
       mode: "generated"
       scope: "single" | "all"
-      snapshotKey: string
+      snapshot: {
+        readonly mode: Mode
+        readonly selectedZone: Surface
+        readonly plan: Plan
+        readonly edits: Tokens
+      }
       changes: ContrastColorChange[]
       affectedPairs: ContrastAffectedPair[]
       unsolved: ContrastUnsolvedItem[]
@@ -107,23 +115,22 @@ export function ContrastChecks(props: ContrastChecksProps) {
   const [preview, setPreview] = useState<ActivePreview | null>(null)
   const [unsolvableMsg, setUnsolvableMsg] = useState("")
 
-  const kind = props.kind
-  const mode = props.mode
-  const tokensProp = props.kind === "tokens" ? props.tokens : null
-  const planProp = props.kind === "generated" ? props.plan : null
-  const editsProp = props.kind === "generated" ? props.edits : null
-  const selectedZoneProp =
-    props.kind === "generated" ? props.selectedZone : null
-
-  const snapshotKey = useMemo(() => {
-    if (kind === "tokens") {
-      return `tokens:${mode}:${JSON.stringify(tokensProp)}`
-    }
-    return `generated:${mode}:${selectedZoneProp}:${JSON.stringify(planProp)}:${JSON.stringify(editsProp)}`
-  }, [kind, mode, tokensProp, planProp, editsProp, selectedZoneProp])
-
   const activePreview =
-    preview && preview.snapshotKey === snapshotKey ? preview : null
+    preview === null
+      ? null
+      : props.kind === "tokens" && preview.mode === "tokens"
+        ? preview.snapshot.mode === props.mode &&
+          preview.snapshot.tokens === props.tokens
+          ? preview
+          : null
+        : props.kind === "generated" && preview.mode === "generated"
+          ? preview.snapshot.mode === props.mode &&
+            preview.snapshot.selectedZone === props.selectedZone &&
+            preview.snapshot.plan === props.plan &&
+            preview.snapshot.edits === props.edits
+            ? preview
+            : null
+          : null
 
   const pairs: readonly ContrastPairResult[] =
     props.kind === "tokens"
@@ -185,7 +192,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
       setPreview({
         mode: "tokens",
         scope: "single",
-        snapshotKey,
+        snapshot: { mode: props.mode, tokens: props.tokens },
         changes: result.changes,
         affectedPairs: result.affectedPairs,
         unsolved: result.unsolved,
@@ -206,7 +213,12 @@ export function ContrastChecks(props: ContrastChecksProps) {
       setPreview({
         mode: "generated",
         scope: "single",
-        snapshotKey,
+        snapshot: {
+          mode: props.mode,
+          selectedZone: props.selectedZone,
+          plan: props.plan,
+          edits: props.edits,
+        },
         changes: result.changes,
         affectedPairs: result.affectedPairs,
         unsolved: result.unsolved,
@@ -228,7 +240,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
       setPreview({
         mode: "tokens",
         scope: "all",
-        snapshotKey,
+        snapshot: { mode: props.mode, tokens: props.tokens },
         changes: result.changes,
         affectedPairs: result.affectedPairs,
         unsolved: result.unsolved,
@@ -249,7 +261,12 @@ export function ContrastChecks(props: ContrastChecksProps) {
       setPreview({
         mode: "generated",
         scope: "all",
-        snapshotKey,
+        snapshot: {
+          mode: props.mode,
+          selectedZone: props.selectedZone,
+          plan: props.plan,
+          edits: props.edits,
+        },
         changes: result.changes,
         affectedPairs: result.affectedPairs,
         unsolved: result.unsolved,

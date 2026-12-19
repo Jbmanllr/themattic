@@ -34,7 +34,12 @@ import {
   parseExportColorFormatLabel,
   type ExportColorFormat,
 } from "../exportColorFormat"
-import { deriveFontInstallHints } from "../fontHints"
+import {
+  adapterCoverageStats,
+  buildActiveThemeFontSetup,
+  cssImportOrder,
+  installCommands,
+} from "./exportSnippets"
 import {
   serializeThemeCss,
   type Mode,
@@ -43,31 +48,15 @@ import {
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import rules from "@themattic/core/rules.json"
 import "./inspector-dialogs.css"
 
-const coverageEntries = Object.entries(rules.files)
-  .map(([file, list]) => ({ file, count: list.length }))
-  .sort((a, b) => a.file.localeCompare(b.file))
-const totalStockFiles = Object.keys(rules.upstream.components).length
-const adaptedFileCount = coverageEntries.length
-const passThroughCount = Math.max(0, totalStockFiles - adaptedFileCount)
-const totalClassLists = coverageEntries.reduce((sum, r) => sum + r.count, 0)
-
-const installCommands = [
-  "pnpm add -D @themattic/core",
-  "pnpm exec themattic sync --from stock --out src/components/ui",
-  "pnpm exec themattic sync --check",
-].join("\n")
-
-const cssImportOrder = [
-  '@import "tailwindcss";',
-  '@source not "../stock";',
-  '@import "tw-animate-css";',
-  '@import "shadcn/tailwind.css";',
-  '@import "@themattic/core";',
-  '@import "./theme.css";',
-].join("\n")
+const {
+  entries: coverageEntries,
+  totalStockFiles,
+  adaptedFileCount,
+  passThroughCount,
+  totalClassLists,
+} = adapterCoverageStats
 
 const tabs = ["CSS", "Files", "Install", "Stock classes"] as const
 export type ExportTab = (typeof tabs)[number]
@@ -185,29 +174,10 @@ export function ExportDialog({
     }
   }, [theme, colorFormat])
 
-  const fontHints = useMemo(
-    () => deriveFontInstallHints(activeTokens),
+  const fontSetup = useMemo(
+    () => buildActiveThemeFontSetup(activeTokens),
     [activeTokens]
   )
-
-  const fontSnippet = useMemo(() => {
-    if (fontHints.systemOnly) {
-      return "/* Active theme uses system fonts only — no @fontsource packages needed. */"
-    }
-    const parts: string[] = []
-    if (fontHints.installCommand) {
-      parts.push(fontHints.installCommand)
-    }
-    if (fontHints.cssImports) {
-      parts.push(fontHints.cssImports)
-    }
-    if (fontHints.unlistedFamilies.length > 0) {
-      parts.push(
-        `/* Load custom/commercial fonts separately: ${fontHints.unlistedFamilies.join(", ")} */`
-      )
-    }
-    return parts.join("\n\n")
-  }, [fontHints])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -330,14 +300,8 @@ export function ExportDialog({
             />
             <CopyableBlock
               title="3. Active theme fonts"
-              note={
-                fontHints.systemOnly
-                  ? "This theme uses system fonts only — no external font package is required."
-                  : fontHints.unlistedFamilies.length > 0
-                    ? `Commercial, custom, or unlisted font families detected (${fontHints.unlistedFamilies.join(", ")}): load those families from your own font host or license.`
-                    : `@themattic/core ships zero font binaries. Install and import these @fontsource packages for the active theme (${fontHints.packages.map((p) => p.family).join(", ")}).`
-              }
-              code={fontSnippet}
+              note={fontSetup.note}
+              code={fontSetup.snippet}
               copyLabel="Copy active theme font setup"
               onWarn={onWarn}
             />

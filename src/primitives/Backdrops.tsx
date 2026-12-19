@@ -68,8 +68,17 @@ type Settings = {
 }
 const Backgrounds = createContext<Settings | null>(null)
 const Row = createContext("")
+
+function useBackdrops(): Settings {
+  const ctx = useContext(Backgrounds)
+  if (!ctx) {
+    throw new Error("useBackdrops must be used within <Backdrops>")
+  }
+  return ctx
+}
+
 function useColors(scope: string) {
-  const { values, set, handle } = useContext(Backgrounds)!
+  const { values, set, handle } = useBackdrops()
   const owner = scope.split("/")[0]
   const colors = values[scope] ?? values[owner] ?? values[root] ?? base
   return {
@@ -102,7 +111,7 @@ function ColorHint({
   colors: Pair
   children: ReactElement
 }) {
-  const { hint } = useContext(Backgrounds)!
+  const { hint } = useBackdrops()
   return (
     <BaseTooltip.Trigger
       handle={hint}
@@ -320,7 +329,7 @@ export function Backdrops({ children }: { children: ReactNode }) {
   )
 }
 export function BackdropBar() {
-  const { values, reset } = useContext(Backgrounds)!
+  const { values, reset } = useBackdrops()
   const { colors, change } = useColors(root)
   const overrides = Object.keys(values).filter((k) => k !== root)
 

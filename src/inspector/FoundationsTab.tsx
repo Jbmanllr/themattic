@@ -427,8 +427,9 @@ export function FoundationsTab({
   )
 
   useEffect(() => {
-    if (!pendingTokenJump) return
-    scheduleTokenJump(pendingTokenJump.token, onTokenJumpHandled)
+    if (pendingTokenJump) {
+      scheduleTokenJump(pendingTokenJump.token, onTokenJumpHandled)
+    }
     return cancelPendingJump
   }, [
     pendingTokenJump,
@@ -436,8 +437,6 @@ export function FoundationsTab({
     scheduleTokenJump,
     cancelPendingJump,
   ])
-
-  useEffect(() => cancelPendingJump, [cancelPendingJump])
 
   useEffect(() => {
     if (section === "typography") void loadAllDisplayFonts()
