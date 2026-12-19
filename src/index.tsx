@@ -2,6 +2,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -70,9 +71,11 @@ import { formatPreviewUrl } from "./routeCodec"
 import { FONT_TOKEN_KEYS } from "./fontCatalog"
 import { detectDisplayFonts, loadDisplayFonts } from "./themeFonts"
 import {
+  IMPORTED_THEME_LABEL,
   MODES,
   catalogProfiles,
   diffRecipe,
+  draftThemeLabel,
   partitionPresetNames,
   resolveStudioTheme,
 } from "./shell/themeResolution"
@@ -143,6 +146,8 @@ function shallowEqualRecord(
 export function Studio() {
   const frame = useRef<HTMLIFrameElement>(null)
   const toggleInspectorRef = useRef<HTMLButtonElement>(null)
+  // Where keyboard focus goes when a notice button removes itself.
+  const themeTriggerRef = useRef<HTMLButtonElement>(null)
 
   const {
     draft,
@@ -160,7 +165,10 @@ export function Studio() {
     knownThemes: themeNameSet,
     knownPalettes: paletteNameSet,
   })
-  const { name, edits, mode, custom } = draft
+  const { source: draftSource, edits, mode } = draft
+  const imported = draftSource.kind === "imported"
+  const presetName = draftSource.kind === "preset" ? draftSource.name : null
+  const themeLabel = draftThemeLabel(draftSource)
 
   const [selection, choose] = useState<Selection>({
     zone: "page",
@@ -169,8 +177,6 @@ export function Studio() {
   const [original, compare] = useState(false)
   const [host, mount] = useState<HTMLElement | null>(null)
   const [pixels, setPixels] = useState<Record<string, number>>({})
-  const historyByTheme = useRef(new Map<string, Draft>())
-  const [hasImportedHistory, setHasImportedHistory] = useState(false)
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [term, search] = useState("")
@@ -187,6 +193,10 @@ export function Studio() {
   const [importOpen, setImportOpen] = useState(false)
   const [error, warn] = useState("")
   const [statusMessage, announce] = useState("")
+  // The Draft a Preset switch produced in place of one with edits. Its notice
+  // shows only while that very Draft is current, so any edit, Undo or further
+  // switch ends it without a timer.
+  const [switchNoticeDraft, setSwitchNoticeDraft] = useState<Draft | null>(null)
   const [pendingTokenJump, setPendingTokenJump] = useState<{
     token: string
     tick: number
@@ -275,21 +285,25 @@ export function Studio() {
   } = useStudioCatalogs({
     defaultThemeName,
     defaultTheme,
-    activeThemeName: name,
-    custom,
+    activePresetName: presetName,
     activePaletteName: draft.palette,
     needFullThemes: browsing,
     onError: warn,
   })
 
-  const themeLoaded = Boolean(custom || Object.hasOwn(themeCatalog, name))
-  const source = custom || themeCatalog[name] || defaultTheme
+  const themeLoaded =
+    presetName === null || Object.hasOwn(themeCatalog, presetName)
+  const source =
+    draftSource.kind === "imported"
+      ? draftSource.theme
+      : themeCatalog[draftSource.name] || defaultTheme
   const colors = draft.palette ? paletteCatalog[draft.palette] : undefined
   const recipeId = draft.palette || "default"
   const recipe = draft.recipes?.[recipeId]
-  const activeProfileName = themeLoaded ? name : defaultName
   const profile =
-    draft.palette || custom ? undefined : catalogProfiles[activeProfileName]
+    draft.palette || presetName === null
+      ? undefined
+      : catalogProfiles[themeLoaded ? presetName : defaultName]
 
   const {
     base,
@@ -304,14 +318,14 @@ export function Studio() {
     () =>
       resolveStudioTheme({
         source,
-        custom,
+        imported,
         edits,
         paletteColors: colors,
         profile,
         recipe,
         mode,
       }),
-    [source, custom, edits, colors, profile, recipe, mode]
+    [source, imported, edits, colors, profile, recipe, mode]
   )
 
   const neededDisplayFonts = useMemo(
@@ -732,28 +746,38 @@ export function Studio() {
 
   function changeTheme(next: string) {
     if (browsing) returnToDemo()
-    if (next === name) return
-    if (next !== "Imported") ensureThemeCatalog()
+    if (next === presetName || !themeNameSet.has(next)) return
+    ensureThemeCatalog()
     compare(false)
-    historyByTheme.current.set(name, draft)
-    if (name === "Imported") setHasImportedHistory(true)
-    const cached = historyByTheme.current.get(next)
-    setDraft((prev) => ({
-      ...(cached || emptyDraft()),
-      mode: prev.mode,
-      name: next,
-    }))
-    announce(`Applied ${next} theme.`)
+    const applied: Draft = {
+      ...emptyDraft(),
+      mode,
+      source: { kind: "preset", name: next },
+    }
+    setDraft(applied, { newStep: true })
+    // With edits to lose, the visible notice's live region carries the
+    // sentence: saying it here too would read it twice. Emptying this one
+    // makes the next announcement a change, even one that repeats the last.
+    const replacesEdits = count > 0 || imported
+    setSwitchNoticeDraft(replacesEdits ? applied : null)
+    announce(replacesEdits ? "" : `Applied ${next}.`)
   }
 
+  // "Imported" joins the list in the render that selects it, so the picker's
+  // value is always one of its items, and leaves one render after the
+  // selection moves off it. Base UI's Select otherwise sees its selected item
+  // unmount in the commit that changes the value and reports its mount-time
+  // value as a new choice.
+  const deferredImported = useDeferredValue(imported)
+  const listImported = imported || deferredImported
   const themeChoices = useMemo(
     () =>
       choices([
-        ...(custom || hasImportedHistory ? ["Imported"] : []),
+        ...(listImported ? [IMPORTED_THEME_LABEL] : []),
         ...originals,
         ...featured,
       ]),
-    [custom, hasImportedHistory]
+    [listImported]
   )
 
   return (
@@ -843,8 +867,9 @@ export function Studio() {
           </a>
           <Picker
             label="Theme"
-            value={name}
+            value={themeLabel}
             onChange={changeTheme}
+            triggerRef={themeTriggerRef}
             className="themePick"
             items={themeChoices}
           >
@@ -1027,7 +1052,43 @@ export function Studio() {
                     type="button"
                     className="studio-notice-dismiss"
                     aria-label="Dismiss status notice"
-                    onClick={() => setStatusNotice("")}
+                    onClick={() => {
+                      setStatusNotice("")
+                      themeTriggerRef.current?.focus()
+                    }}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
+              )}
+              {switchNoticeDraft === draft && undo && (
+                <div className="studio-notice studio-notice-status">
+                  <span className="studio-notice-text">
+                    {`Applied ${themeLabel}. Undo restores your previous edits.`}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    type="button"
+                    className="studio-notice-action"
+                    onClick={() => {
+                      undo()
+                      announce("Restored your previous edits.")
+                      themeTriggerRef.current?.focus()
+                    }}
+                  >
+                    Restore edits
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    type="button"
+                    className="studio-notice-dismiss"
+                    aria-label="Dismiss Preset switch notice"
+                    onClick={() => {
+                      setSwitchNoticeDraft(null)
+                      themeTriggerRef.current?.focus()
+                    }}
                   >
                     <X aria-hidden="true" />
                   </Button>
@@ -1068,7 +1129,7 @@ export function Studio() {
             >
               <Collection
                 mode={mode}
-                current={name}
+                current={themeLabel}
                 onPick={changeTheme}
                 themes={themeCatalog}
                 featured={featured}
@@ -1233,7 +1294,7 @@ export function Studio() {
                 helpers={helpers}
                 section={foundationSection}
                 setSection={setFoundationSection}
-                themeName={name}
+                themeName={themeLabel}
                 colorSystem={{
                   palette: draft.palette || "",
                   paletteNames,
@@ -1285,7 +1346,7 @@ export function Studio() {
             >
               <ComponentsTab
                 helpers={helpers}
-                themeName={name}
+                themeName={themeLabel}
                 family={componentFamily}
                 setFamily={setComponentFamily}
                 buttonSize={buttonSize}
@@ -1346,47 +1407,48 @@ export function Studio() {
             knownPalettes={paletteNameSet}
             generatedMode={enabled}
             onImportProject={(incoming, filename) => {
-              if (!incoming.custom) {
+              if (incoming.source.kind === "preset") {
                 ensureThemeCatalog(
                   "Failed to load theme catalog. Try re-importing or switching themes."
                 )
               }
               if (incoming.palette) ensurePaletteCatalog()
-              historyByTheme.current.set(name, draft)
-              if (name === "Imported") setHasImportedHistory(true)
-              setDraft(incoming)
+              setDraft(incoming, { newStep: true })
               compare(false)
               warn("")
               announce(`Imported project ${filename}.`)
               if (browsing) returnToDemo()
             }}
             onImportCss={(payload: CssImportCommit) => {
-              historyByTheme.current.set(name, draft)
-              if (name === "Imported") setHasImportedHistory(true)
               if (payload.merge) {
-                setDraft((prev) => ({
-                  ...prev,
-                  edits: {
-                    light: { ...prev.edits.light, ...payload.theme.light },
-                    dark: { ...prev.edits.dark, ...payload.theme.dark },
-                  },
-                }))
+                setDraft(
+                  (prev) => ({
+                    ...prev,
+                    edits: {
+                      light: { ...prev.edits.light, ...payload.theme.light },
+                      dark: { ...prev.edits.dark, ...payload.theme.dark },
+                    },
+                  }),
+                  { newStep: true }
+                )
                 announce(
                   `Merged ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )
               } else {
-                setDraft((prev) => ({
-                  name: "Imported",
-                  mode:
-                    payload.lightCount > 0 && payload.darkCount === 0
-                      ? "light"
-                      : payload.darkCount > 0 && payload.lightCount === 0
-                        ? "dark"
-                        : prev.mode,
-                  edits: empty(),
-                  palette: "",
-                  custom: payload.importedBase,
-                }))
+                setDraft(
+                  (prev) => ({
+                    source: { kind: "imported", theme: payload.importedBase },
+                    palette: "",
+                    mode:
+                      payload.lightCount > 0 && payload.darkCount === 0
+                        ? "light"
+                        : payload.darkCount > 0 && payload.lightCount === 0
+                          ? "dark"
+                          : prev.mode,
+                    edits: empty(),
+                  }),
+                  { newStep: true }
+                )
                 announce(
                   `Imported ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )

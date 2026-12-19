@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Picker } from "./Picker"
+import { tokenValue } from "./editor"
 import { RawCssDisclosure } from "./inspector/RawCssDisclosure"
 import {
   finishes,
@@ -399,7 +400,12 @@ export function MaterialPaint({
         }
         value={own || ""}
         resetKey={JSON.stringify([key, own])}
-        onCommit={commit}
+        onCommit={(text) => {
+          // The same check `edit` applies, made here so rejected text is kept.
+          if (text && tokenValue(key, text, true) === undefined) return false
+          commit(text)
+          return true
+        }}
       />
     </div>
   )

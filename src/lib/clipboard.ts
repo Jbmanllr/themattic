@@ -1,9 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
+/**
+ * Whether `text` reached the clipboard. Always answers asynchronously: where
+ * `navigator.clipboard` is undefined (an insecure context), the TypeError is a
+ * `false` like any rejected write.
+ */
+async function writeClipboardText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function useClipboardCopy({
   resetMs = 1500,
 }: { resetMs?: number } = {}) {
-  const [copied, setCopied] = useState(false)
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle")
   const mountedRef = useRef(true)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -20,35 +34,34 @@ export function useClipboardCopy({
 
   const copy = useCallback(
     async (text: string, onFallback?: () => void) => {
-      try {
-        await navigator.clipboard.writeText(text)
-        if (!mountedRef.current) return
-        setCopied(true)
-        if (timerRef.current !== null) {
-          clearTimeout(timerRef.current)
-        }
-        timerRef.current = setTimeout(() => {
-          timerRef.current = null
-          if (mountedRef.current) setCopied(false)
-        }, resetMs)
-      } catch {
-        if (mountedRef.current) onFallback?.()
+      // Leaving "failed" first makes a repeated failure a new status message:
+      // the write answers asynchronously, after this reset has rendered.
+      setStatus((current) => (current === "failed" ? "idle" : current))
+      const written = await writeClipboardText(text)
+      if (!mountedRef.current) return
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current)
+        timerRef.current = null
       }
+      if (!written) {
+        setStatus("failed")
+        onFallback?.()
+        return
+      }
+      setStatus("copied")
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null
+        if (mountedRef.current) setStatus("idle")
+      }, resetMs)
     },
     [resetMs]
   )
 
-  return { copied, copy }
+  return { copied: status === "copied", failed: status === "failed", copy }
 }
 
 export async function copyWithToast(value: string): Promise<boolean> {
-  let ok: boolean
-  try {
-    await navigator.clipboard.writeText(value)
-    ok = true
-  } catch {
-    ok = false
-  }
+  const ok = await writeClipboardText(value)
   const { toast } = await import("sonner")
   if (ok) {
     toast.success("Copied to clipboard")

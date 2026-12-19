@@ -3,12 +3,13 @@ import type { VarResolver } from "../color.ts"
 import {
   clipped,
   compute,
-  fitSrgb,
+  exportRgb,
   formatDtcgRows,
   labels,
   matrix,
   roles,
   zones,
+  type Color,
   type Plan,
   type Role,
   type Row,
@@ -176,7 +177,8 @@ export function auditTokensMode(
 function evaluateSurfaceRow(
   row: Row,
   zone: Surface,
-  zoneState?: ZoneDirectState
+  zoneState?: ZoneDirectState,
+  toSrgb: (color: Color) => Rgb = lchToRgb
 ): SurfaceContrastSummary {
   const locked = zoneState?.locked
   const unresolved = zoneState?.unresolved
@@ -185,7 +187,7 @@ function evaluateSurfaceRow(
   const effectiveRgb: Partial<Record<Role, Rgb | undefined>> = {}
   for (const role of roles) {
     effectiveRgb[role] =
-      locked && locked.has(role) ? overrideRgb?.[role] : lchToRgb(row[role])
+      locked && locked.has(role) ? overrideRgb?.[role] : toSrgb(row[role])
   }
 
   const surfaceRgb = effectiveRgb.surface
@@ -320,63 +322,31 @@ export function auditGeneratedMode(
 }
 
 /**
- * Serialize a Generated `Plan` to W3C DTCG JSON alongside sRGB gamut clipping
- * and unified quantized WCAG contrast counts across all 7 Surfaces × 15 roles.
+ * Serialize a Generated `Plan` to W3C DTCG JSON alongside the count of tokens
+ * gamut-mapped to sRGB and unified quantized WCAG contrast counts across all
+ * 7 Surfaces × 15 roles. The contrast counts read the sRGB colors the file
+ * contains, so an out-of-sRGB color counts as it was gamut-mapped.
  */
-export function summarizeDtcg(
-  plan: Plan,
-  mode: Mode,
-  reduceChroma = false
-): DtcgSummary {
+export function summarizeDtcg(plan: Plan, mode: Mode): DtcgSummary {
   const rows = matrix(plan, mode)
-  let clippedCount = 0
+  let gamutMappedCount = 0
   let belowTarget = 0
   let unknownCount = 0
 
-  const effectiveForZone = (zone: Surface): Row => {
-    const rawRow = rows[zone]
+  for (const zone of zones) {
+    const row = rows[zone]
     for (const role of roles) {
-      if (clipped(rawRow[role])) clippedCount++
+      if (clipped(row[role])) gamutMappedCount++
     }
-    const effectiveRow: Row = reduceChroma
-      ? {
-          surface: fitSrgb(rawRow.surface),
-          control: fitSrgb(rawRow.control),
-          hover: fitSrgb(rawRow.hover),
-          ink: fitSrgb(rawRow.ink),
-          muted: fitSrgb(rawRow.muted),
-          border: fitSrgb(rawRow.border),
-          primary: fitSrgb(rawRow.primary),
-          actionHover: fitSrgb(rawRow.actionHover),
-          onPrimary: fitSrgb(rawRow.onPrimary),
-          text: fitSrgb(rawRow.text),
-          field: fitSrgb(rawRow.field),
-          fieldEdge: fitSrgb(rawRow.fieldEdge),
-          fieldHover: fitSrgb(rawRow.fieldHover),
-          ring: fitSrgb(rawRow.ring),
-          active: fitSrgb(rawRow.active),
-        }
-      : rawRow
-    const summary = auditSurfaceRow(effectiveRow, zone)
+    const summary = evaluateSurfaceRow(row, zone, undefined, exportRgb)
     belowTarget += summary.failed
     unknownCount += summary.unknown
-    return effectiveRow
-  }
-
-  const effectiveRows: Record<Surface, Row> = {
-    page: effectiveForZone("page"),
-    dialog: effectiveForZone("dialog"),
-    menu: effectiveForZone("menu"),
-    card: effectiveForZone("card"),
-    sidebar: effectiveForZone("sidebar"),
-    selected: effectiveForZone("selected"),
-    tooltip: effectiveForZone("tooltip"),
   }
 
   return {
-    data: formatDtcgRows(effectiveRows, false),
+    data: formatDtcgRows(rows),
     tokenCount: zones.length * roles.length,
-    clippedCount,
+    gamutMappedCount,
     belowTarget,
     unknownCount,
   }

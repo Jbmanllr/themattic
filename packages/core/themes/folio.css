@@ -99,7 +99,6 @@
   --tm-dialog-shadow: 0px 4px 12px -4px rgb(55 22 42 / 12%), 0px 24px 60px -16px rgb(55 22 42 / 28%);
   --tm-heading-font: var(--font-serif);
   --tm-heading-size: var(--text-4xl);
-  --tm-figure-size: var(--text-4xl);
   --tm-heading-weight: 510;
   --tm-heading-tracking: -0.035em;
   --tm-title-size: var(--text-xl);
@@ -125,7 +124,6 @@
   --tm-badge-height: calc(var(--spacing)*5.5);
   --tm-sidebar-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*3);
   --tm-sidebar-gap: calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing)))*2.5);
-  --tm-region-gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing)))*6) calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing)))*6);
   --tm-card-header-gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing)))*1);
   --tm-card-width: 0px;
   --tm-card-footer-fill: transparent;
@@ -150,7 +148,6 @@
   --tm-tab-active-border: transparent transparent var(--primary);
   --tm-tab-shadow: 0px 1px 0px 0px var(--primary);
   --tm-tab-vertical-inset: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*1.5);
-  --tm-chart-radius: var(--radius-md) var(--radius-md) 0px 0px;
   --tm-badge-radius: var(--radius-md);
   --tm-tab-radius: 0px;
   --tm-sidebar-radius: var(--radius);

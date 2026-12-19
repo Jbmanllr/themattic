@@ -14,13 +14,15 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { pathToFileURL } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   roles as chromaRoles,
-  serializeThemeCss,
+  serializeConsumerThemeCss,
+  studioOnlyTokens,
   zoneRoles,
   zones,
 } from "@themattic/theme"
+import { palettes } from "@themattic/theme/palettes"
 import {
   atomicWriteFile,
   isDirectRun,
@@ -368,14 +370,22 @@ describe("Theme generation contracts (themes.mjs)", () => {
   it("enforces themeSchema, token key safety, CSS value safety, and zero NFD filename collisions", () => {
     const cleanThemes = {
       Sample: {
-        light: { background: "#ffffff", foreground: "#111111" },
+        light: {
+          background: "#ffffff",
+          foreground: "#111111",
+          "tm-chart-radius": "0",
+        },
         dark: { background: "#111111", foreground: "#ffffff" },
       },
     }
     const ok = validateEmittedThemes(cleanThemes, {})
     assert.equal(ok.cssFiles.length, 1)
     assert.equal(ok.cssFiles[0][0], "sample.css")
-    assert.equal(ok.cssFiles[0][1], serializeThemeCss(cleanThemes.Sample))
+    assert.equal(
+      ok.cssFiles[0][1],
+      serializeConsumerThemeCss(cleanThemes.Sample)
+    )
+    assert.ok(!ok.cssFiles[0][1].includes("--tm-chart-radius"))
 
     // Reject internal or malformed token keys
     assert.throws(
@@ -560,6 +570,136 @@ describe("Zones parity with @themattic/theme (zones.mjs)", () => {
           `Expected zoneCss() to bind --_tm-zone-${role} for ${surface}`
         )
       }
+    }
+  })
+})
+
+describe("Core custom property namespaces (ADR 0003)", () => {
+  /** @param {string} file */
+  const readCore = (file) => readFileSync(join(coreRoot, file), "utf8")
+  /**
+   * @param {string} dir
+   * @param {string} ext
+   */
+  const readCoreFiles = (dir, ext) =>
+    readdirSync(join(coreRoot, dir))
+      .filter((file) => file.endsWith(ext))
+      .map((file) => readCore(join(dir, file)))
+  /**
+   * @param {string} dir
+   * @param {string} ext
+   */
+  const readCoreDir = (dir, ext) => readCoreFiles(dir, ext).join("\n")
+
+  // `--name: value` declarations in CSS and `[--name:value]` utilities in class lists.
+  const DECLARATION_RE = /(?<![\w-])(--[\w-]+)\s*:/g
+  /** @param {string} text */
+  const declared = (text) =>
+    new Set([...text.matchAll(DECLARATION_RE)].map((match) => match[1]))
+  /** @param {string} name */
+  const namespace = (name) => name.slice(2).split("-")[0]
+
+  const stockShadcn = new Set([
+    ...declared(readCoreDir("stock", ".tsx")),
+    ...Object.keys(palettes.Neutral.light).map((key) => "--" + key),
+  ])
+  const tailwindNamespaces = new Set(
+    [
+      ...declared(
+        readFileSync(
+          fileURLToPath(import.meta.resolve("tailwindcss/theme.css")),
+          "utf8"
+        )
+      ),
+    ].map(namespace)
+  )
+
+  /** @param {string} generated */
+  const coreOwnedUnprefixed = (generated) =>
+    [...declared(generated)]
+      .filter(
+        (name) =>
+          !name.startsWith("--tm-") &&
+          !name.startsWith("--_tm-") &&
+          !name.startsWith("--tw-") &&
+          !stockShadcn.has(name) &&
+          // First segment only: a leaked --radius-raised would pass as Tailwind's.
+          !tailwindNamespaces.has(namespace(name))
+      )
+      .sort()
+
+  it("defines only --card-inline and --card-gap outside the --tm-*, --_tm-*, stock shadcn/ui, and Tailwind namespaces", () => {
+    const generated = [
+      readCore("core.css"),
+      readCore("rules.json"),
+      readCoreDir("themes", ".css"),
+    ].join("\n")
+
+    assert.deepEqual(coreOwnedUnprefixed(generated), [
+      "--card-gap",
+      "--card-inline",
+    ])
+    for (const name of ["--card-gap", "--card-inline"]) {
+      assert.ok(
+        generated.includes(`(${name})`),
+        `Expected a generated rule to read ${name}`
+      )
+    }
+
+    // The census still sees a leaked internal next to stock, Tailwind, and tm names.
+    assert.deepEqual(
+      coreOwnedUnprefixed(
+        ".a { --raised-border: 1px; --card-spacing: 0px; --radius-lg: 2px; --tw-ease: linear; --background: #fff; --tm-x: 1; --_tm-y: 2; }"
+      ),
+      ["--raised-border"]
+    )
+  })
+
+  it("publishes theme sheets whose every --tm-* token is read by Core, never a Studio-only token", () => {
+    // A read passes the token to a function: `var()`, a container `style()`
+    // query, or Tailwind's `utility-(--name)`. A declaration is not a read.
+    /** @param {string} text */
+    const read = (text) =>
+      new Set(
+        [...text.matchAll(/\(\s*(--tm-[\w-]+)/g)].map((match) => match[1])
+      )
+    /**
+     * @param {string} sheets
+     * @param {string} core
+     */
+    const unread = (sheets, core) => {
+      const coreReads = read(core)
+      const sheetReads = read(sheets)
+      return [...declared(sheets)]
+        .filter(
+          (name) =>
+            name.startsWith("--tm-") &&
+            !coreReads.has(name) &&
+            !sheetReads.has(name)
+        )
+        .sort()
+    }
+
+    const sheets = readCoreFiles("themes", ".css")
+    const core = readCore("core.css") + readCore("rules.json")
+    assert.equal(sheets.length, 23)
+    assert.deepEqual(unread(sheets.join("\n"), core), [])
+
+    // The census still sees a token that Core only declares, or nothing reads.
+    assert.deepEqual(
+      unread(
+        ":root { --tm-a: 1; --tm-b: 2; --tm-c: var(--tm-d); --tm-d: 3; --tm-e: cut; --tm-f: 4px; }",
+        ".x { --tm-a: 0; color: var(--tm-b); } @container style(--tm-e: cut) {} .y { @apply p-(--tm-f); }"
+      ),
+      ["--tm-a", "--tm-c"]
+    )
+
+    const coreTokens = new Set(core.match(/--tm-[\w-]+/g))
+    for (const key of studioOnlyTokens) {
+      assert.ok(
+        !coreTokens.has("--" + key),
+        `Core reads --${key}, so consumer theme sheets must keep it`
+      )
     }
   })
 })

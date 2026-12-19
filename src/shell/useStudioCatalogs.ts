@@ -14,16 +14,15 @@ const DEFAULT_PALETTE_ERROR =
 export function useStudioCatalogs({
   defaultThemeName,
   defaultTheme,
-  activeThemeName,
-  custom,
+  activePresetName,
   activePaletteName,
   needFullThemes,
   onError,
 }: {
   defaultThemeName: string
   defaultTheme: Theme
-  activeThemeName: string
-  custom: Theme | null
+  /** The **Draft**'s **Preset**, or `null` when it starts from an imported **Theme**. */
+  activePresetName: string | null
   activePaletteName: string
   needFullThemes: boolean
   onError: (message: string) => void
@@ -92,14 +91,13 @@ export function useStudioCatalogs({
 
   useEffect(() => {
     if (
-      (!custom && !Object.hasOwn(themes, activeThemeName)) ||
+      (activePresetName !== null && !Object.hasOwn(themes, activePresetName)) ||
       (needFullThemes && !themesLoaded)
     ) {
       ensureThemeCatalog()
     }
   }, [
-    custom,
-    activeThemeName,
+    activePresetName,
     themes,
     needFullThemes,
     themesLoaded,

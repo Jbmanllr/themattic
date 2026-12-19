@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -8,24 +8,74 @@ import {
 } from "@/components/ui/collapsible"
 import { Textarea } from "@/components/ui/textarea"
 
-export function RawCssDisclosure({
-  className,
-  meta,
-  id,
-  ariaLabel,
-  placeholder,
-  value,
-  resetKey,
-  onCommit,
-}: {
-  className?: string
-  meta: ReactNode
+type RawCssFieldProps = {
   id?: string
   ariaLabel: string
   placeholder?: string
   value: string
+  /** Returns whether the CSS was accepted. Rejected text stays in the field. */
+  onCommit: (trimmed: string) => boolean
+}
+
+function RawCssField({
+  id,
+  ariaLabel,
+  placeholder,
+  value,
+  onCommit,
+}: RawCssFieldProps) {
+  const [invalid, setInvalid] = useState(false)
+  const errorId = useId()
+  return (
+    <>
+      <Textarea
+        id={id}
+        aria-label={ariaLabel}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? errorId : undefined}
+        spellCheck={false}
+        placeholder={placeholder}
+        defaultValue={value}
+        // Editing withdraws the error, so the next rejection is a new alert.
+        onChange={() => setInvalid(false)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.currentTarget.value = value
+          }
+          if (
+            event.key === "Escape" ||
+            (event.key === "Enter" && !event.shiftKey)
+          ) {
+            event.preventDefault()
+            event.currentTarget.blur()
+          }
+        }}
+        onBlur={({ currentTarget }) => {
+          const text = currentTarget.value.trim()
+          const accepted = text === value || onCommit(text)
+          // An accepted commit that leaves the value unchanged gets no remount.
+          if (accepted) currentTarget.value = value
+          setInvalid(!accepted)
+        }}
+      />
+      {invalid && (
+        <small id={errorId} role="alert" className="hint">
+          Invalid CSS. The last valid value is still active.
+        </small>
+      )}
+    </>
+  )
+}
+
+export function RawCssDisclosure({
+  className,
+  meta,
+  resetKey,
+  ...field
+}: RawCssFieldProps & {
+  className?: string
+  meta: ReactNode
   resetKey: string
-  onCommit: (trimmed: string) => void
 }) {
   return (
     <Collapsible defaultOpen={false} className={className}>
@@ -39,32 +89,7 @@ export function RawCssDisclosure({
         {meta}
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <Textarea
-          key={resetKey}
-          id={id}
-          aria-label={ariaLabel}
-          spellCheck={false}
-          placeholder={placeholder}
-          defaultValue={value}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.currentTarget.value = value
-            }
-            if (
-              event.key === "Escape" ||
-              (event.key === "Enter" && !event.shiftKey)
-            ) {
-              event.preventDefault()
-              event.currentTarget.blur()
-            }
-          }}
-          onBlur={({ currentTarget }) => {
-            const text = currentTarget.value.trim()
-            if (text === value) return
-            currentTarget.value = value
-            onCommit(text)
-          }}
-        />
+        <RawCssField key={resetKey} {...field} />
       </CollapsibleContent>
     </Collapsible>
   )

@@ -150,8 +150,6 @@
   --tm-heading-size: 2rem;
   --tm-heading-weight: 890;
   --tm-heading-tracking: -0.04em;
-  --tm-figure-size: 2.625rem;
-  --tm-figure-color: var(--primary);
   --tm-title-size: 1.375rem;
   --tm-title-weight: 850;
   --tm-title-tracking: -0.035em;
@@ -174,7 +172,6 @@
   --tm-card-footer-fill: transparent;
   --tm-card-footer-width: 0px;
   --tm-card-footer-inset: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*5);
-  --tm-region-gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing)))*6) calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing)))*6);
   --tm-overlay-blur: 5px;
   --tm-duration: 165ms;
   --tm-control-easing: cubic-bezier(0.2, 0.85, 0.35, 1);
@@ -190,10 +187,6 @@
   --tm-slider-track-thickness: calc(var(--spacing)*2.5);
   --tm-slider-shadow: var(--tm-thumb-shadow);
   --tm-switch-shadow: var(--tm-segment-shadow);
-  --tm-chart-radius: var(--radius);
-  --tm-chart-image: radial-gradient(ellipse 76% 9px at 32% 2px, rgb(255 255 255 / 36%), transparent 80%), linear-gradient(90deg, transparent, rgb(255 255 255 / 12%) 30%, transparent 64%, rgb(52 6 116 / 22%)), linear-gradient(180deg, var(--chart-1), color-mix(in srgb, var(--chart-1) 85%, var(--primary)));
-  --tm-chart-alt-fill: radial-gradient(ellipse 76% 9px at 32% 2px, rgb(255 255 255 / 36%), transparent 80%), linear-gradient(90deg, transparent, rgb(255 255 255 / 12%) 30%, transparent 64%, rgb(52 6 116 / 22%)), linear-gradient(180deg, var(--chart-2), color-mix(in srgb, var(--chart-2) 85%, var(--primary)));
-  --tm-chart-alt-opacity: 100%;
   --tm-tabs-padding: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*1) calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*1);
   --tm-tabs-fill: var(--muted);
   --tm-tab-radius: var(--radius);

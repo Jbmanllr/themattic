@@ -1,13 +1,11 @@
-import {
-  converter,
-  clampChroma,
-  formatHex,
-  formatHex8,
-  type Rgb,
-  type Lch,
-} from "culori"
+import { converter, formatHex, formatHex8, type Rgb, type Lch } from "culori"
 import { z } from "zod"
-import { createVarResolver, isOutOfSrgbGamut, parseCssColor } from "./color.ts"
+import {
+  createVarResolver,
+  isOutOfSrgbGamut,
+  mapToSrgb,
+  parseCssColor,
+} from "./color.ts"
 import type { Mode, Tokens } from "./types.ts"
 
 export const zones = [
@@ -586,26 +584,22 @@ export function compile(p: Plan, mode: Mode): Tokens {
   return tokens
 }
 
-// Reduce C at fixed L and H. At the endpoints only neutral black or white
-// is displayable, and converting either back from RGB loses the original hue.
-export function fitSrgb(color: Color): Color {
-  const [l, , h, a] = color
-  if (l === 0 || l === 100) return [l, 0, h, a]
-  if (!clipped(color)) return color
-  return [l, clampChroma(native(color), "lch", "rgb").c, h, a]
+// The sRGB value an export writes. Colors outside sRGB are gamut-mapped in
+// OKLCH (`mapToSrgb`), exactly as the CSS export maps them.
+export function exportRgb(c: Color): Rgb {
+  if (!clipped(c)) return rgb(c)
+  const { r, g, b } = mapToSrgb(native(c))
+  return { mode: "rgb", r: clamp(r), g: clamp(g), b: clamp(b), alpha: c[3] }
 }
 
-export function formatDtcgRows(
-  rows: Record<Surface, Row>,
-  reduceChroma = false
-): string {
+export function formatDtcgRows(rows: Record<Surface, Row>): string {
   const groups = Object.fromEntries(
     zones.map((zone) => [
       zone,
       Object.fromEntries(
         roles.map((key) => {
           const value = rows[zone][key]
-          const { r, g, b } = rgb(reduceChroma ? fitSrgb(value) : value)
+          const { r, g, b } = exportRgb(value)
           return [
             key,
             {
@@ -625,6 +619,6 @@ export function formatDtcgRows(
   return JSON.stringify(groups, null, 2)
 }
 
-export function dtcg(p: Plan, mode: Mode, reduceChroma = false): string {
-  return formatDtcgRows(matrix(p, mode), reduceChroma)
+export function dtcg(p: Plan, mode: Mode): string {
+  return formatDtcgRows(matrix(p, mode))
 }

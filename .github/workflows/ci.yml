@@ -25,6 +25,7 @@ jobs:
       is_draft: ${{ steps.classify.outputs.is_draft }}
       prose_only: ${{ steps.classify.outputs.prose_only }}
       base_sha: ${{ steps.classify.outputs.base_sha }}
+      trailer_base: ${{ steps.classify.outputs.trailer_base }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,22 +37,35 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            # HEAD is the PR merge commit: its first parent is the tip of the
+            # base branch, its second the PR head. From the first parent the
+            # range holds exactly the PR's own commits and changes. The event
+            # payload's base SHA can lag that tip, and a range from it also
+            # takes in what other pull requests already merged.
+            if ! git rev-parse --verify --quiet "HEAD^2^{commit}" > /dev/null; then
+              echo "::error::Expected HEAD to be the pull request merge commit."
+              exit 1
+            fi
+            BASE_SHA="$(git rev-parse "HEAD^1")"
+            TRAILER_BASE="$BASE_SHA"
+          else
+            BASE_SHA="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+            # A manual run has no pull request: the trailer check covers the
+            # branch's own commits, from its merge base with the default branch.
+            TRAILER_BASE="origin/main"
+          fi
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "trailer_base=$TRAILER_BASE" >> "$GITHUB_OUTPUT"
+
           if [ "$EVENT_NAME" = "pull_request" ] && [ "$PR_DRAFT" = "true" ]; then
             echo "is_draft=true" >> "$GITHUB_OUTPUT"
             echo "prose_only=false" >> "$GITHUB_OUTPUT"
-            echo "base_sha=$PR_BASE_SHA" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           echo "is_draft=false" >> "$GITHUB_OUTPUT"
-
-          BASE_SHA="${PR_BASE_SHA}"
-          if [ -z "$BASE_SHA" ]; then
-            BASE_SHA="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
-          fi
-          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
 
           if ! git merge-base --is-ancestor "$BASE_SHA" HEAD 2>/dev/null; then
             echo "prose_only=false" >> "$GITHUB_OUTPUT"
@@ -96,6 +110,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [plan]
     if: needs.plan.outputs.is_draft != 'true' && needs.plan.outputs.prose_only == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -120,16 +137,32 @@ jobs:
       - name: Run diff secret scan
         run: node scripts/ci-gate-integrity.mjs --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
 
-      - name: Inspect gate/policy edits
+      # On a pull request, reads the PR description live, not from the event
+      # payload, so that adding the trailer there and re-running this job
+      # clears the failure. A manual run has no description to read: only the
+      # commit messages of the branch count.
+      - name: Require Quality-change trailer for gate/test-floor edits
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/ci-gate-integrity.mjs --check-diff --base "${{ needs.plan.outputs.base_sha }}"
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          TRAILER_BASE: ${{ needs.plan.outputs.trailer_base }}
+        run: |
+          PR_BODY=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            PR_BODY="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
+          fi
+          export PR_BODY
+          node scripts/ci-gate-integrity.mjs --check-diff --base "$TRAILER_BASE"
 
   t1:
     name: T1 checks (format, lint, types, drift, unit, integrity)
     runs-on: ubuntu-latest
     needs: [plan]
     if: needs.plan.outputs.is_draft != 'true' && needs.plan.outputs.prose_only != 'true'
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -157,10 +190,23 @@ jobs:
       - name: Run diff secret scan
         run: node scripts/ci-gate-integrity.mjs --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
 
-      - name: Report test/gate/threshold diff summary
+      # On a pull request, reads the PR description live, not from the event
+      # payload, so that adding the trailer there and re-running this job
+      # clears the failure. A manual run has no description to read: only the
+      # commit messages of the branch count.
+      - name: Require Quality-change trailer for gate/test-floor edits
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/ci-gate-integrity.mjs --check-diff --base "${{ needs.plan.outputs.base_sha }}"
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          TRAILER_BASE: ${{ needs.plan.outputs.trailer_base }}
+        run: |
+          PR_BODY=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            PR_BODY="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
+          fi
+          export PR_BODY
+          node scripts/ci-gate-integrity.mjs --check-diff --base "$TRAILER_BASE"
 
   build:
     name: Build Studio & check asset budgets

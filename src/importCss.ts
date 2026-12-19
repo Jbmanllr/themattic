@@ -284,16 +284,6 @@ export function parseCssImport(text: string): CssImportResult {
     if (!decl.prop.startsWith("--")) return
     const key = decl.prop.slice(2)
 
-    if (key.startsWith("themattic-")) {
-      skipped.push({
-        property: decl.prop,
-        value: decl.value,
-        mode: targets[0] ?? "other",
-        reason: "Legacy --themattic-* variable ignored",
-      })
-      return
-    }
-
     if (key.startsWith("_tm-") || key.startsWith("studio-")) {
       skipped.push({
         property: decl.prop,

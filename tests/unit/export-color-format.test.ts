@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   formatColorValue,
+  formatConsumerThemeCss,
   formatThemeColors,
 } from "../../src/exportColorFormat.ts"
 import { deriveFontInstallHints } from "../../src/fontHints.ts"
@@ -96,6 +97,26 @@ describe("exportColorFormat — OKLCH / HEX / HSL / RGB + perceptual sRGB gamut 
     // Internal/studio stripped
     assert.equal(formatted.theme.light["studio-chrome-bg"], undefined)
     assert.equal(formatted.theme.light["_tm-raised-border"], undefined)
+  })
+
+  it("counts gamut-mapped colors only among the tokens the theme.css export contains", () => {
+    // An imported Theme: both colors are outside sRGB, one in a Studio-only token.
+    const imported: Theme = {
+      light: {
+        primary: "oklch(0.7 0.35 150)",
+        "tm-figure-color": "oklch(0.7 0.35 150)",
+      },
+      dark: { "tm-figure-color": "oklch(0.6 0.4 30)" },
+    }
+
+    const hex = formatConsumerThemeCss(imported, "hex")
+    assert.equal(hex.gamutMappedCount, 1)
+    assert.match(
+      hex.sheet,
+      /^:root \{\n {2}--primary: #[0-9a-f]{6};\n\}\n\.dark \{\n\n\}\n$/
+    )
+
+    assert.equal(formatConsumerThemeCss(imported, "oklch").gamutMappedCount, 0)
   })
 
   it("never treats bare numeric font weights or #-less hex strings as CSS colors", () => {

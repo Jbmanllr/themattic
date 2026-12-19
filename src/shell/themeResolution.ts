@@ -4,6 +4,7 @@ import {
   seedPlans,
   shouldStripZoneDefault,
   type DraftRecipe,
+  type DraftSource,
   type Mode,
   type Plans,
   type Theme,
@@ -14,6 +15,13 @@ import collectionMeta from "../generated/collection.json" with { type: "json" }
 import profileData from "../generated/profiles.json" with { type: "json" }
 
 export const MODES = ["light", "dark"] as const
+
+export const IMPORTED_THEME_LABEL = "Imported"
+
+/** Display name of what a **Draft** starts from: its **Preset**, or the imported **Theme**. */
+export function draftThemeLabel(source: DraftSource): string {
+  return source.kind === "preset" ? source.name : IMPORTED_THEME_LABEL
+}
 
 export type CollectionThemeName = keyof typeof collectionMeta
 
@@ -63,23 +71,24 @@ export function partitionPresetNames(
 }
 
 /**
- * Derives the working base Theme from a Preset or Imported Theme by applying
- * preset radius linking (when `--radius` is edited on a non-custom Preset) and
- * layering an optional Palette while stripping conflicting literal color tokens.
+ * Derives the working base Theme from a Preset or imported Theme by applying
+ * preset radius linking (when `--radius` is edited on a Preset, never on an
+ * imported Theme) and layering an optional Palette while stripping conflicting
+ * literal color tokens.
  */
 export function applyRadiusAndPalette({
   source,
-  custom,
+  imported,
   radiusEdit,
   paletteColors,
 }: {
   source: Theme
-  custom: Theme | null
+  imported: boolean
   radiusEdit: string | undefined
   paletteColors: Theme | undefined
 }): Theme {
   const next: Theme = { light: { ...source.light }, dark: { ...source.dark } }
-  if (!custom && radiusEdit) {
+  if (!imported && radiusEdit) {
     for (const [key, value] of Object.entries(next.light)) {
       if (
         key.endsWith("-radius") &&
@@ -129,7 +138,7 @@ export type ResolvedStudioTheme = {
  */
 export function resolveStudioTheme({
   source,
-  custom,
+  imported,
   edits,
   paletteColors,
   profile,
@@ -137,7 +146,7 @@ export function resolveStudioTheme({
   mode,
 }: {
   source: Theme
-  custom: Theme | null
+  imported: boolean
   edits: Theme
   paletteColors: Theme | undefined
   profile: CatalogProfile | undefined
@@ -146,7 +155,7 @@ export function resolveStudioTheme({
 }): ResolvedStudioTheme {
   const base = applyRadiusAndPalette({
     source,
-    custom,
+    imported,
     radiusEdit: edits.light.radius,
     paletteColors,
   })

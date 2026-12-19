@@ -1,7 +1,13 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { describe, it } from "node:test"
@@ -444,6 +450,40 @@ describe("check-budgets seam", () => {
       )
     } finally {
       failFx.cleanup()
+    }
+  })
+
+  it("CLI still checks budgets when invoked through a symlinked path", () => {
+    const linkRoot = mkdtempSync(join(tmpdir(), "themattic-budgets-link-"))
+    const failFx = createFixture({
+      fonts: {
+        "bad-latin-400.woff": Buffer.alloc(512, 1),
+      },
+    })
+    try {
+      symlinkSync(join(ROOT, "scripts"), join(linkRoot, "scripts"), "dir")
+      assert.throws(
+        () =>
+          execFileSync(
+            process.execPath,
+            [
+              join(linkRoot, "scripts/check-budgets.mjs"),
+              "--output-dir",
+              failFx.outputDir,
+              "--screens-dir",
+              failFx.screensDir,
+            ],
+            { encoding: "utf8", stdio: "pipe" }
+          ),
+        (err: unknown) =>
+          typeof err === "object" &&
+          err !== null &&
+          "status" in err &&
+          (err as { status: number }).status === 1
+      )
+    } finally {
+      failFx.cleanup()
+      rmSync(linkRoot, { recursive: true, force: true })
     }
   })
 

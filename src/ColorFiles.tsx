@@ -1,6 +1,4 @@
 import { useMemo, useState } from "react"
-import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 import { Picker } from "./Picker"
 import {
   DownloadLink,
@@ -38,7 +36,6 @@ export function ColorFiles({
   onColorFormatChange: (next: ExportColorFormat) => void
 }) {
   const [zone, setZone] = useState(selected)
-  const [reduce, setReduce] = useState(false)
 
   const shadcnExport = useMemo(() => {
     const flat = flatten(theme, plans, zone)
@@ -54,9 +51,9 @@ export function ColorFiles({
     return exportModes.map((m) => ({
       mode: m,
       file: (m === "dark" ? "Dark" : "Light") + ".tokens.json",
-      ...summarizeDtcg(plans[m], m, reduce),
+      ...summarizeDtcg(plans[m], m),
     }))
-  }, [plans, reduce])
+  }, [plans])
 
   return (
     <div className="theme-files">
@@ -109,22 +106,13 @@ export function ColorFiles({
               files into one collection.{" "}
               {overrides ? "Direct CSS overrides are excluded." : ""}
             </p>
-            <Label htmlFor="fit-gamut" className="dtcg-switch-row">
-              <Switch
-                id="fit-gamut"
-                size="sm"
-                checked={reduce}
-                onCheckedChange={setReduce}
-              />{" "}
-              Reduce chroma to fit sRGB
-            </Label>
             <div className="dtcg-files-grid">
               {dtcgStats.map((stat) => (
                 <div key={stat.mode} className="dtcg-mode-card">
                   <DownloadLink file={stat.file} data={stat.data} />
                   <small>
-                    {stat.tokenCount} sRGB tokens · {stat.clippedCount}{" "}
-                    {reduce ? "adjusted" : "clipped"} in sRGB
+                    {stat.tokenCount} sRGB tokens · {stat.gamutMappedCount}{" "}
+                    gamut-mapped to sRGB
                   </small>
                   <small>
                     {stat.belowTarget} below target · {stat.unknownCount}{" "}

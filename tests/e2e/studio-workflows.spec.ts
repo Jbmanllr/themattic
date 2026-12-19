@@ -4,8 +4,9 @@ import {
   STUDIO_DRAFT_STORAGE_KEY,
 } from "../../src/storage.ts"
 import { expect, test } from "../helpers/fixtures.ts"
-import { pick } from "../helpers/pickers.ts"
+import { options, pick } from "../helpers/pickers.ts"
 import {
+  openFoundations,
   importCssPasteViaDialog,
   importFileViaDialog,
   importInvalidFileViaDialog,
@@ -210,7 +211,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       page.getByRole("combobox", { name: "Theme", exact: true })
     ).toContainText("Imported")
 
-    // Switch to Linear (Generated mode) and validate 105-token DTCG JSON + Reduce chroma toggle
+    // Switch to Linear (Generated mode) and validate 105-token DTCG JSON in both modes
     await pick(page, "Theme", "Linear")
     await page.getByRole("button", { name: "Export", exact: true }).click()
     await dialog.waitFor()
@@ -234,11 +235,6 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     expect(lightTokens[0]!.$type).toBe("color")
     expect(lightTokens[0]!.$value.colorSpace).toBe("srgb")
 
-    const reduceSwitch = dialog.getByRole("switch", {
-      name: "Reduce chroma to fit sRGB",
-    })
-    await reduceSwitch.click()
-    expect(await reduceSwitch.getAttribute("aria-checked")).toBe("true")
     const darkDl = page.waitForEvent("download")
     await dialog
       .getByRole("link", { name: "Dark.tokens.json", exact: true })
@@ -293,6 +289,10 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       }))
     ).toEqual({ tag: "BUTTON", role: null })
     await dismissStatusBtn.click()
+    // The dismissed button is gone: focus moves to the Theme picker, not <body>
+    await expect(
+      page.getByRole("combobox", { name: "Theme", exact: true })
+    ).toBeFocused()
     await expect(page.locator(".studio-notice-status")).toHaveCount(0)
     await expect(statusRegion).toHaveCount(1)
 
@@ -452,5 +452,146 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect.poll(() => readStoredDraft(page)).not.toEqual(beforeGenDraft)
     await page.getByRole("button", { name: "Undo", exact: true }).click()
     await expect.poll(() => readStoredDraft(page)).toEqual(beforeGenDraft)
+  })
+
+  test("Preset switch is one Undo step, always applies the Preset pristine, and lists Imported only for an imported Draft @smoke", async ({
+    page,
+  }) => {
+    const primary = previewFrame(page).locator("[data-test=primary]")
+    const primaryColor = () =>
+      primary.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const themeCombo = page.getByRole("combobox", {
+      name: "Theme",
+      exact: true,
+    })
+    const undo = page.getByRole("button", { name: "Undo", exact: true })
+    const reset = page.locator(".reset-btn")
+    const announcement = page.locator('.sr-only[role="status"]')
+    const switchNotice = page.locator(
+      '.studio-live-region[role="status"] .studio-notice-status'
+    )
+    const restoreEdits = switchNotice.getByRole("button", {
+      name: "Restore edits",
+      exact: true,
+    })
+    const undoRestores = "Applied Luma. Undo restores your previous edits."
+    const editedPrimary = "rgb(20, 184, 166)"
+
+    await page.goto("/")
+    await primary.waitFor()
+
+    // Switching from a pristine Draft discards nothing: no visible notice
+    await pick(page, "Theme", "Nova")
+    await expect(announcement).toHaveText("Applied Nova.")
+    await expect(switchNotice).toHaveCount(0)
+
+    await importCssPasteViaDialog(
+      page,
+      ":root { --primary: #0f766e; } .dark { --primary: #14b8a6; }",
+      { merge: true }
+    )
+    await expect.poll(primaryColor).toBe(editedPrimary)
+    await expect(reset).toBeEnabled()
+
+    // Switching away says, visibly and once, that Undo brings the edits back
+    await pick(page, "Theme", "Luma")
+    await expect(switchNotice.locator(".studio-notice-text")).toHaveText(
+      undoRestores
+    )
+    await expect(announcement).toHaveText("")
+    await expect(themeCombo).toContainText("Luma")
+    await expect(reset).toBeDisabled()
+
+    // One Undo restores the previous Draft with its edits, and ends the notice
+    await undo.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect.poll(primaryColor).toBe(editedPrimary)
+    await expect(switchNotice).toHaveCount(0)
+
+    // The notice's own action is that same one Undo step
+    await pick(page, "Theme", "Luma")
+    await expect(themeCombo).toContainText("Luma")
+    await restoreEdits.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect.poll(primaryColor).toBe(editedPrimary)
+    await expect(switchNotice).toHaveCount(0)
+    await expect(announcement).toHaveText("Restored your previous edits.")
+    // The clicked button is gone: focus moves to the Theme picker, not <body>
+    await expect(themeCombo).toBeFocused()
+
+    // Dismissing the notice keeps the switch, and Undo still restores
+    await pick(page, "Theme", "Luma")
+    await expect(switchNotice.locator(".studio-notice-text")).toHaveText(
+      undoRestores
+    )
+    await switchNotice
+      .getByRole("button", {
+        name: "Dismiss Preset switch notice",
+        exact: true,
+      })
+      .click()
+    await expect(switchNotice).toHaveCount(0)
+    await expect(themeCombo).toBeFocused()
+    await expect(themeCombo).toContainText("Luma")
+    await undo.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect.poll(primaryColor).toBe(editedPrimary)
+
+    // Undo the edit and the first switch, then reselect Nova: no edits return
+    await undo.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect(reset).toBeDisabled()
+    await undo.click()
+    await expect(themeCombo).toContainText("Linear")
+    await pick(page, "Theme", "Nova")
+    await expect(themeCombo).toContainText("Nova")
+    await expect(reset).toBeDisabled()
+    await expect.poll(primaryColor).not.toBe(editedPrimary)
+
+    // "Imported" is offered only while the Draft itself is imported
+    await importCssPasteViaDialog(
+      page,
+      ":root { --primary: #1a56db; } .dark { --primary: #3b82f6; }"
+    )
+    await expect(themeCombo).toContainText("Imported")
+    await expect.poll(() => options(page, "Theme")).toContain("Imported")
+    await pick(page, "Theme", "Luma")
+    await expect(themeCombo).toContainText("Luma")
+    await expect(switchNotice.locator(".studio-notice-text")).toHaveText(
+      undoRestores
+    )
+    await expect.poll(() => options(page, "Theme")).not.toContain("Imported")
+    await undo.click()
+    await expect(themeCombo).toContainText("Imported")
+    await expect.poll(() => options(page, "Theme")).toContain("Imported")
+    await undo.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect.poll(() => options(page, "Theme")).not.toContain("Imported")
+
+    // A slider drag whose pointerup has not reached the window (still held
+    // here; lost outside the window in the field) must not absorb a Preset
+    // switch made from the keyboard: Undo still lands on the dragged edit
+    await expect(reset).toBeDisabled()
+    await openFoundations(page, "Scale & Radius")
+    const line = page.locator("#tm-control-height").locator("..")
+    await line.scrollIntoViewIfNeeded()
+    const knob = (await line.locator("[data-slot=slider-thumb]").boundingBox())!
+    const x = knob.x + knob.width / 2
+    const y = knob.y + knob.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 24, y)
+    await expect(reset).toBeEnabled()
+    await themeCombo.focus()
+    await page.keyboard.press("Enter")
+    await page.getByRole("option", { name: "Luma", exact: true }).press("Enter")
+    await page.mouse.up()
+    await expect(themeCombo).toContainText("Luma")
+    await expect(switchNotice.locator(".studio-notice-text")).toHaveText(
+      undoRestores
+    )
+    await restoreEdits.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect(reset).toBeEnabled()
   })
 })

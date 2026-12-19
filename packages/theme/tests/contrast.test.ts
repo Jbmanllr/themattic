@@ -16,6 +16,39 @@ import {
   type Tokens,
 } from "../src/index.ts"
 
+// Counts every `Math.pow` call the colour math makes during `run`: culori
+// calls it once per channel for each rgb <-> linear-rgb conversion and again
+// to cube in its OKLab conversions. The count is the colour math a solve
+// spends and repeats exactly from run to run.
+function countPowCalls<T>(run: () => T): {
+  result: T
+  calls: number
+  ms: number
+} {
+  const original = Math.pow
+  let calls = 0
+  Math.pow = (x: number, y: number) => {
+    calls++
+    return original(x, y)
+  }
+  const t0 = performance.now()
+  try {
+    const result = run()
+    return { result, calls, ms: performance.now() - t0 }
+  } finally {
+    Math.pow = original
+  }
+}
+
+// Exact work counts for Fix all on the fixtures below. A higher count means
+// the solver lost the "precompute unaffected pairs/backdrops" optimisation
+// (without it the solver re-audits everything per lightness candidate and
+// spends several times this); a lower one means the counter went partly blind
+// or the solver does less work. Either way the count is re-measured: a
+// legitimate change re-pins them with a `Quality-change:` trailer.
+const TOKENS_FIX_ALL_POW_CALLS = 169_795
+const GENERATED_FIX_ALL_POW_CALLS = 153_512
+
 const baseLightTokens: Tokens = {
   background: "#ffffff",
   foreground: "#111111",
@@ -354,7 +387,7 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
     }
   })
 
-  it("solves multi-failing Tokens and Generated Fix all quickly (< 50ms) with alias-regression protection", () => {
+  it("solves multi-failing Tokens and Generated Fix all in their exact Math.pow call counts (colour math), with alias-regression protection", (t) => {
     const manyBroken: Tokens = {
       ...baseLightTokens,
       foreground: "#c0c0c0",
@@ -378,9 +411,8 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       "tm-button-outline-hover": "#555555",
     }
 
-    const t0 = performance.now()
-    const tokBatch = solveTokensFixAll(manyBroken, "light")
-    const tokMs = performance.now() - t0
+    const tok = countPowCalls(() => solveTokensFixAll(manyBroken, "light"))
+    const tokBatch = tok.result
     assert.equal(tokBatch.ok, true)
     if (tokBatch.ok) {
       const after = auditTokensMode(
@@ -389,9 +421,10 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       )
       assert.equal(after.failed, 0)
     }
-    assert.ok(
-      tokMs < 50,
-      `Expected solveTokensFixAll to finish in < 50ms, took ${tokMs.toFixed(1)}ms`
+    assert.equal(
+      tok.calls,
+      TOKENS_FIX_ALL_POW_CALLS,
+      "solveTokensFixAll must make exactly the pinned number of Math.pow calls (colour math)"
     )
 
     // Verify var(--...) alias regression guard still works: editing foreground
@@ -449,17 +482,22 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
     }
     const brokenPlan = { ...plans.light, overrides: brokenOverrides }
 
-    const t1 = performance.now()
-    const genBatch = solveGeneratedFixAll(brokenPlan, "light", {})
-    const genMs = performance.now() - t1
+    const gen = countPowCalls(() =>
+      solveGeneratedFixAll(brokenPlan, "light", {})
+    )
+    const genBatch = gen.result
     assert.equal(genBatch.ok, true)
     if (genBatch.ok) {
       const after = auditGeneratedMode(genBatch.nextPlan, "light", {})
       assert.equal(after.totalFailed, 0)
     }
-    assert.ok(
-      genMs < 50,
-      `Expected solveGeneratedFixAll across all 7 surfaces to finish in < 50ms, took ${genMs.toFixed(1)}ms`
+    assert.equal(
+      gen.calls,
+      GENERATED_FIX_ALL_POW_CALLS,
+      "solveGeneratedFixAll across all 7 surfaces must make exactly the pinned number of Math.pow calls (colour math)"
+    )
+    t.diagnostic(
+      `Fix all Math.pow calls (colour math): Tokens ${tok.calls}, Generated ${gen.calls}; wall time (target < 50 ms, not gated): Tokens ${tok.ms.toFixed(1)} ms, Generated ${gen.ms.toFixed(1)} ms`
     )
   })
 })

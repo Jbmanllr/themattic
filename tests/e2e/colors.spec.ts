@@ -15,7 +15,6 @@ test.use({
 })
 
 interface StoredDraft {
-  name?: string
   recipes?: {
     default?: {
       light?: {
@@ -243,10 +242,6 @@ test("Generated color workbench: 7 surfaces, 105 tokens, hover simulation, compa
   }
   expect(b.dialog!.control!.$value.hex).toBe("#cc4a1f")
   expect(a.dialog!.control!.$value.hex).not.toBe("#cc4a1f")
-
-  await page.getByRole("switch", { name: "Reduce chroma to fit sRGB" }).click()
-  const fitted = JSON.parse(await file("Dark.tokens.json")) as typeof b
-  expect(fitted.dialog!.control!.$value.hex).toBe(b.dialog!.control!.$value.hex)
 
   await pick(page, "Export surface", "Dialog")
   const css = await file("shadcn.css")

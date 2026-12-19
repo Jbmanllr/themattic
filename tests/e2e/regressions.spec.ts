@@ -281,7 +281,9 @@ test.describe("Core regressions", () => {
     await page.reload()
     await h.ready()
     expect(await h.theme.innerText()).toBe("Imported")
-    const corruptPayload = '{"version":1,"draft":{"name":"Bogus"}}'
+    // A Draft saved in the retired name/custom shape is unreadable, not migrated
+    const corruptPayload =
+      '{"version":1,"draft":{"name":"Nova","palette":"","mode":"dark","edits":{"light":{},"dark":{}},"custom":null}}'
     await page.evaluate(
       ([k, v]) => localStorage.setItem(k!, v!),
       [STUDIO_DRAFT_STORAGE_KEY, corruptPayload]

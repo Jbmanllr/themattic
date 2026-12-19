@@ -109,9 +109,6 @@
   --tm-heading-font: "Barlow Condensed", sans-serif;
   --tm-heading-weight: 800;
   --tm-heading-size: 2.5rem;
-  --tm-figure-size: 2.75rem;
-  --tm-chart-radius: calc(var(--radius) * 0.25);
-  --tm-region-gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing)))*5) calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing)))*4);
   --tm-heading-tracking: -0.015em;
   --tm-heading-case: uppercase;
   --tm-title-size: 1.375rem;

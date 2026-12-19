@@ -5,6 +5,7 @@ import { z } from "zod"
 import collection from "../../src/generated/collection.json" with { type: "json" }
 import profilesJson from "../../src/generated/profiles.json" with { type: "json" }
 import themesJson from "../../src/generated/themes.json" with { type: "json" }
+import { formatColorValue } from "../../src/exportColorFormat.ts"
 
 const { resolveTheme, seedPlans } = engine
 
@@ -353,39 +354,162 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     }
   })
 
-  it("maps out-of-gamut colors to sRGB in fitSrgb and optional DTCG gamut fitting", () => {
+  it("gamut-maps out-of-sRGB colors in DTCG with OKLCH chroma reduction and leaves in-gamut tokens untouched", () => {
     const customColor: engine.Color = [27.25, 12.5, 340, 0.5]
     const vivid: engine.Color = [50, 150, 240, 0.3]
-    const mapped = engine.fitSrgb(vivid)
-    assert.deepEqual(engine.fitSrgb([100, 5, 280, 0.4]), [100, 0, 280, 0.4])
-    assert.deepEqual(engine.fitSrgb([0, 5, 280, 0.4]), [0, 0, 280, 0.4])
-    assert.deepEqual(engine.fitSrgb(customColor), customColor)
-    assert.deepEqual(engine.fitSrgb(mapped), mapped)
-    assert.deepEqual([mapped[0], mapped[2], mapped[3]], [50, 240, 0.3])
-    assert.ok(mapped[1] > 36.99 && mapped[1] < 37.03)
-    assert.equal(engine.clipped(mapped), false)
+    assert.equal(engine.clipped(vivid), true)
+    assert.equal(engine.clipped(customColor), false)
 
-    const vividPlan = engine.setRule(dark, "menu", "control", {
+    const fixed = (value: engine.Color): engine.Rule => ({
       kind: "fixed",
-      value: vivid,
+      value,
     })
-    const clipExport = dtcgDocumentSchema.parse(
+    let vividPlan = engine.setRule(dark, "menu", "control", fixed(vivid))
+    vividPlan = engine.setRule(
+      vividPlan,
+      "dialog",
+      "control",
+      fixed(customColor)
+    )
+    vividPlan = engine.setRule(
+      vividPlan,
+      "card",
+      "control",
+      fixed([100, 5, 280, 0.4])
+    )
+    vividPlan = engine.setRule(
+      vividPlan,
+      "sidebar",
+      "control",
+      fixed([0, 5, 280, 0.4])
+    )
+
+    const baseExport = dtcgDocumentSchema.parse(
+      JSON.parse(engine.dtcg(dark, "dark"))
+    )
+    const vividExport = dtcgDocumentSchema.parse(
       JSON.parse(engine.dtcg(vividPlan, "dark"))
     )
-    const fitExport = dtcgDocumentSchema.parse(
-      JSON.parse(engine.dtcg(vividPlan, "dark", true))
+    assert.deepEqual(vividExport.page, baseExport.page)
+    assert.equal(vividExport.page.onPrimary.$value.hex, "#ffffff")
+    assert.equal(vividExport.dialog.control.$value.hex, "#503a47")
+
+    const mapped = vividExport.menu.control.$value
+    assert.equal(mapped.hex, "#00615f")
+    assert.equal(mapped.alpha, 0.3)
+    assert.ok(
+      mapped.components.every((channel) => channel >= 0 && channel <= 1)
     )
-    assert.deepEqual(clipExport.page.control, fitExport.page.control)
-    assert.equal(fitExport.page.onPrimary.$value.hex, "#ffffff")
-    assert.equal(
-      clipExport.menu.control.$value.hex,
-      engine.hex(vivid).slice(0, 7)
-    )
-    const fitColor = fitExport.menu.control.$value
-    assert.equal(fitColor.hex, "#0082ad")
-    assert.equal(fitColor.alpha, 0.3)
-    assert.notEqual(fitColor.hex, clipExport.menu.control.$value.hex)
+    assert.notEqual(mapped.hex, engine.hex(vivid).slice(0, 7))
+    assert.equal(vividExport.card.control.$value.hex, "#ffffff")
+    assert.equal(vividExport.sidebar.control.$value.hex, "#000000")
     assert.deepEqual(engine.matrix(vividPlan, "dark").menu.control, vivid)
+  })
+
+  it("writes the same sRGB HEX to DTCG as the CSS export for every token, in or out of gamut", () => {
+    let plan = engine.setRule(dark, "menu", "control", {
+      kind: "fixed",
+      value: [50, 150, 240, 0.3],
+    })
+    plan = engine.setRule(plan, "card", "primary", {
+      kind: "fixed",
+      value: [60, 120, 140, 1],
+    })
+    const rows = engine.matrix(plan, "dark")
+    const exported = dtcgDocumentSchema.parse(
+      JSON.parse(engine.dtcg(plan, "dark"))
+    )
+
+    let gamutMapped = 0
+    for (const zone of engine.zones) {
+      for (const role of engine.roles) {
+        const css = formatColorValue(engine.cssVal(rows[zone][role]), "hex")
+        if (css.gamutMapped) gamutMapped++
+        assert.equal(
+          exported[zone]?.[role]?.$value.hex,
+          css.value.slice(0, 7),
+          `${zone} ${role}`
+        )
+      }
+    }
+    assert.ok(gamutMapped >= 2)
+    assert.equal(
+      engine.summarizeDtcg(plan, "dark").gamutMappedCount,
+      gamutMapped
+    )
+    assert.equal(
+      formatColorValue(engine.cssVal(rows.card.primary), "hex").gamutMapped,
+      true
+    )
+  })
+
+  /** Contrast pairs below target among the colors a DTCG file contains. */
+  function belowTargetInFile(data: string) {
+    const exported = dtcgDocumentSchema.parse(JSON.parse(data))
+    let failed = 0
+    for (const zone of engine.zones) {
+      const row = Object.fromEntries(
+        engine.roles.map((role) => {
+          const value = exported[zone]?.[role]?.$value
+          assert.ok(value, `${zone} ${role}`)
+          const [r, g, b] = value.components
+          const color = engine.fromCss(
+            `color(srgb ${r} ${g} ${b} / ${value.alpha ?? 1})`
+          )
+          assert.ok(color, `${zone} ${role}`)
+          return [role, color]
+        })
+      ) as engine.Row
+      failed += engine.auditSurfaceRow(row, zone).failed
+    }
+    return failed
+  }
+
+  it("counts DTCG contrast failures on the gamut-mapped colors the file contains", () => {
+    // Out of sRGB, each lands on the other side of a target once mapped in
+    // OKLCH than when each channel is clamped.
+    const cases = [
+      { role: "primary", value: [35, 120, 240, 1], belowTarget: 23 },
+      { role: "muted", value: [50, 150, 240, 1], belowTarget: 24 },
+    ] as const
+    for (const { role, value, belowTarget } of cases) {
+      const plan = engine.setRule(dark, "card", role, {
+        kind: "fixed",
+        value: [...value],
+      })
+      const summary = engine.summarizeDtcg(plan, "dark")
+      assert.equal(summary.belowTarget, belowTarget, `card ${role}`)
+      assert.equal(
+        summary.belowTarget,
+        belowTargetInFile(summary.data),
+        `card ${role}`
+      )
+    }
+  })
+
+  it("keeps every built-in Preset's DTCG contrast counts equal to its Surface audit", () => {
+    const names = Object.keys(themes)
+    assert.equal(names.length, 23)
+    for (const name of names) {
+      const plans = seedPlans(themes[name], profiles[name])
+      for (const mode of ["light", "dark"] as const) {
+        const rows = engine.matrix(plans[mode], mode)
+        const audits = engine.zones.map((zone) =>
+          engine.auditSurfaceRow(rows[zone], zone)
+        )
+        const summary = engine.summarizeDtcg(plans[mode], mode)
+        assert.equal(
+          summary.belowTarget,
+          audits.reduce((sum, audit) => sum + audit.failed, 0),
+          `${name} ${mode} below target`
+        )
+        assert.equal(
+          summary.unknownCount,
+          audits.reduce((sum, audit) => sum + audit.unknown, 0),
+          `${name} ${mode} unknown`
+        )
+      }
+    }
   })
 
   it("preserves resolveTheme cascade and surface-scope invariants (F1, F2, F5)", () => {

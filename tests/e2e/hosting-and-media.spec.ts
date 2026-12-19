@@ -183,7 +183,7 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
     expect(bootChrome.themeColor).toBe("#f5f5f5")
     expect(bootChrome.title).toBe("Themattic — Theme Studio for shadcn/ui")
 
-    // 7. Route normalization: /overview -> /, /THEMES -> /themes, legacy #Route -> /route
+    // 7. Route normalization: /overview -> /, /THEMES -> /themes; a URL hash never selects the route
     await page.goto("/overview")
     await page.waitForURL(/\/$/)
     expect(new URL(page.url()).pathname).toBe("/")
@@ -193,21 +193,9 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
     expect(new URL(page.url()).pathname).toBe("/themes")
     expect(await page.title()).toBe("Themes · Themattic")
 
-    await page.goto("/#Themes")
-    await page.waitForURL(/\/themes$/)
-    expect(new URL(page.url()).hash).toBe("")
-    expect(new URL(page.url()).pathname).toBe("/themes")
-
-    await page.goto("/#Charts/area")
-    await page.waitForURL(/\/charts\/area$/)
-    expect(new URL(page.url()).hash).toBe("")
-    expect(new URL(page.url()).pathname).toBe("/charts/area")
-
-    await page.goto("/?panel=materials#Overview")
-    await page.waitForURL(/\/\?panel=materials$/)
-    expect(new URL(page.url()).pathname).toBe("/")
-    expect(new URL(page.url()).search).toBe("?panel=materials")
-    expect(new URL(page.url()).hash).toBe("")
+    await page.goto("/colors#themes")
+    await expect(page).toHaveTitle("Colors · Themattic")
+    expect(new URL(page.url()).pathname).toBe("/colors")
   })
 
   test("Native video (/video) and audio (/music) load valid metadata over Range Worker with zero media errors", async ({

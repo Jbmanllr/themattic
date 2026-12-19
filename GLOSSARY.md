@@ -37,8 +37,8 @@ A standalone light-and-dark color set that can be layered onto any **Preset** or
 _Avoid_: Color preset, color scheme, swatch set
 
 **Surface**:
-A named visual container layer within a **Theme** (such as page, card, dialog, menu, sidebar, selection, or tooltip) with its own background tone and contextually derived foreground, control, border, and focus colors.
-_Avoid_: Zone, elevation layer, container theme
+A named visual container layer within a **Theme** (such as page, card, dialog, menu, sidebar, selection, or tooltip) with its own background tone and contextually derived foreground, control, border, and focus colors. Tokens and code identifiers spell a **Surface** `zone` (`--tm-zone-<surface>-<role>`): the same concept under its token-family name, because `--tm-surface-*` already names the material tokens that all panels share.
+_Avoid_: Zone (in prose and UI), elevation layer, container theme
 
 **Draft**:
 The user's single active working state in **Studio**—combining a chosen **Preset** or imported **Theme**, an optional **Palette**, color-generation settings, and in-progress edits across light and dark modes.
