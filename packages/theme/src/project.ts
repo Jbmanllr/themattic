@@ -155,24 +155,26 @@ export const studioOnlyTokens: readonly string[] = [
 
 const studioOnlyTokenSet: ReadonlySet<string> = new Set(studioOnlyTokens)
 
-function serializeTokenBlocks(
-  theme: Theme,
-  keep: (key: string) => boolean
-): string {
+/** Every valid token of a **Theme**, as **Studio** applies it to its own pages. */
+export function serializeThemeCss(theme: Theme): string {
   const block = (selector: string, vars: Tokens) =>
     selector +
     " {\n" +
     Object.entries(vars)
-      .filter(([k]) => keep(k))
+      .filter(([k]) => isValidTokenKey(k))
       .map(([k, v]) => "  --" + k + ": " + v + ";")
       .join("\n") +
     "\n}\n"
   return block(":root", theme.light) + block(".dark", theme.dark)
 }
 
-/** Every valid token of a **Theme**, as **Studio** applies it to its own pages. */
-export function serializeThemeCss(theme: Theme): string {
-  return serializeTokenBlocks(theme, isValidTokenKey)
+/** A **Theme** without its `studioOnlyTokens`: what a consumer theme sheet holds. */
+export function consumerTheme(theme: Theme): Theme {
+  const consumed = (tokens: Tokens): Tokens =>
+    Object.fromEntries(
+      Object.entries(tokens).filter(([key]) => !studioOnlyTokenSet.has(key))
+    )
+  return { light: consumed(theme.light), dark: consumed(theme.dark) }
 }
 
 /**
@@ -181,10 +183,7 @@ export function serializeThemeCss(theme: Theme): string {
  * `studioOnlyTokens`, which nothing in **Core** reads.
  */
 export function serializeConsumerThemeCss(theme: Theme): string {
-  return serializeTokenBlocks(
-    theme,
-    (key) => isValidTokenKey(key) && !studioOnlyTokenSet.has(key)
-  )
+  return serializeThemeCss(consumerTheme(theme))
 }
 
 export function serializeStoredDraft(draft: Draft): string {

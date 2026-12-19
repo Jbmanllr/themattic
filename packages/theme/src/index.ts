@@ -85,6 +85,7 @@ export {
   DRAFT_SCHEMA_VERSION,
   PROJECT_FORMAT,
   PROJECT_SCHEMA_VERSION,
+  consumerTheme,
   countDraftEdits,
   isSafeCssValue,
   isValidTokenKey,

@@ -21,7 +21,10 @@ import {
 } from "@/components/ui/table"
 import { Changes } from "../Changes"
 import { ColorFiles } from "../ColorFiles"
-import { formatThemeColors, type ExportColorFormat } from "../exportColorFormat"
+import {
+  formatConsumerThemeCss,
+  type ExportColorFormat,
+} from "../exportColorFormat"
 import { useClipboardCopy } from "../lib/clipboard"
 import { DownloadLink, ExportColorFormatRow } from "./ExportPrimitives"
 import { StudioSubsection } from "./StudioField"
@@ -31,14 +34,7 @@ import {
   cssImportOrder,
   installCommands,
 } from "./exportSnippets"
-import {
-  serializeConsumerThemeCss,
-  type Mode,
-  type Plans,
-  type Surface,
-  type Theme,
-  type Tokens,
-} from "@themattic/theme"
+import type { Mode, Plans, Surface, Theme, Tokens } from "@themattic/theme"
 import "./inspector-dialogs.css"
 
 const {
@@ -129,13 +125,10 @@ export function ExportDialog({
   const [colorFormat, setColorFormat] = useState<ExportColorFormat>("oklch")
   const { copied: copiedCss, copy: copyCss } = useClipboardCopy()
 
-  const formattedCss = useMemo(() => {
-    const converted = formatThemeColors(theme, colorFormat)
-    return {
-      sheet: serializeConsumerThemeCss(converted.theme),
-      gamutMappedCount: converted.gamutMappedCount,
-    }
-  }, [theme, colorFormat])
+  const formattedCss = useMemo(
+    () => formatConsumerThemeCss(theme, colorFormat),
+    [theme, colorFormat]
+  )
 
   const fontSetup = useMemo(
     () => buildActiveThemeFontSetup(activeTokens),

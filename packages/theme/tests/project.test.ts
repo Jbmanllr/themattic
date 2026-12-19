@@ -4,6 +4,7 @@ import {
   DRAFT_SCHEMA_VERSION,
   PROJECT_FORMAT,
   PROJECT_SCHEMA_VERSION,
+  consumerTheme,
   isSafeCssValue,
   isValidTokenKey,
   parseProjectFile,
@@ -122,6 +123,13 @@ describe("@themattic/theme format constants, CSS serialization & safe CSS valida
       assert.equal(
         serializeThemeCss(only),
         `:root {\n  --${key}: 0;\n}\n.dark {\n  --${key}: 1;\n}\n`
+      )
+      assert.deepEqual(
+        consumerTheme({
+          light: { ...only.light, radius: "4px" },
+          dark: only.dark,
+        }),
+        { light: { radius: "4px" }, dark: {} }
       )
 
       const draft = sampleDraft()

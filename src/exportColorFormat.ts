@@ -7,10 +7,12 @@ import {
   type Rgb,
 } from "culori"
 import {
+  consumerTheme,
   isOutOfSrgbGamut,
   isValidTokenKey,
   mapToSrgb,
   parseCssColor,
+  serializeThemeCss,
   tryFormatOklch,
   type Theme,
   type Tokens,
@@ -157,5 +159,21 @@ export function formatThemeColors(
   return {
     theme: { light: light.tokens, dark: dark.tokens },
     gamutMappedCount: light.gamutMappedCount + dark.gamutMappedCount,
+  }
+}
+
+/**
+ * **Studio**'s `theme.css` export in one color format: the consumer theme
+ * sheet and the count of the colors in it that were gamut-mapped to sRGB.
+ * Tokens the sheet omits are dropped before the count.
+ */
+export function formatConsumerThemeCss(
+  theme: Theme,
+  format: ExportColorFormat
+): { sheet: string; gamutMappedCount: number } {
+  const formatted = formatThemeColors(consumerTheme(theme), format)
+  return {
+    sheet: serializeThemeCss(formatted.theme),
+    gamutMappedCount: formatted.gamutMappedCount,
   }
 }
