@@ -105,15 +105,16 @@ All quantitative floors and gate invariants enforced automatically across T1–T
 
 ### 3. Visual, contrast, and runtime baselines
 
-| Suite                                            | Floor / Invariant                                                                                                          | Engine baseline   | Enforced in       |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------- | ----------------- |
-| All Playwright specs                             | `0` `pageerror`, `0` `console.error`, `0` `Base UI` warnings, `0` unexpected HTTP `>= 400` responses                       | Chromium + WebKit | T2, T3            |
-| Studio chrome WCAG 2.2 AA (`studio-a11y-and-ux`) | Text `>= 4.5:1`, focus ring (`>= 2px`) & active control borders `>= 3:1` in Light, Dark, and Match modes                   | Chromium + WebKit | T2 (`@smoke`), T3 |
-| `motif-contrast`                                 | All 216 pixel-sampled motif label backgrounds `>= 4.5:1` (`Prisme` light `--tm-finish-opacity: 82%`, peak glint `50%`)     | Chromium + WebKit | T3 (`test:audit`) |
-| `flagships`                                      | Computed colors within `<= 1/255` per RGB channel across all 14 gallery Presets × light/dark                               | Chromium + WebKit | T3 (`test:e2e`)   |
-| `linear-pixels`                                  | Paired shadcn vs reference CSS button width `< 0.01px` and `<= 1/255` max per-RGB-channel deviation                        | Chromium + WebKit | T3 (`test:audit`) |
-| `examples-layout`                                | All 20 screens × 23 Presets × light/dark × 7 widths (`320`–`1536`): `<= 1px` overflow, `0` overlapping Rove map pins       | Chromium          | T3 (`test:audit`) |
-| `directions`                                     | All 8 direction Presets × light/dark: `52` specimens, `17` portals, WCAG AA contrast, `0` missing slots, `<= 1px` overflow | Chromium + WebKit | T3 (`test:audit`) |
+| Suite                                                         | Floor / Invariant                                                                                                                                                         | Engine baseline      | Enforced in       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------- |
+| All Playwright specs                                          | `0` `pageerror`, `0` `console.error`, `0` `Base UI` warnings, `0` unexpected HTTP `>= 400` responses                                                                      | Chromium + WebKit    | T2, T3            |
+| Studio chrome WCAG 2.2 AA (`studio-a11y-and-ux`)              | Text `>= 4.5:1`, focus ring (`>= 2px`) & active control borders `>= 3:1` in Light, Dark, and Match modes                                                                  | Chromium + WebKit    | T2 (`@smoke`), T3 |
+| `motif-contrast`                                              | All 216 pixel-sampled motif label backgrounds `>= 4.5:1` (`Prisme` light `--tm-finish-opacity: 82%`, peak glint `50%`)                                                    | Chromium + WebKit    | T3 (`test:audit`) |
+| `flagships`                                                   | Computed colors within `<= 1/255` per RGB channel across all 14 gallery Presets × light/dark                                                                              | Chromium + WebKit    | T3 (`test:e2e`)   |
+| `linear-pixels`                                               | Paired shadcn vs reference CSS button width `< 0.01px` and `<= 1/255` max per-RGB-channel deviation                                                                       | Chromium + WebKit    | T3 (`test:audit`) |
+| `examples-layout`                                             | All 20 screens × 23 Presets × light/dark × 7 widths (`320`–`1536`): `<= 1px` overflow, `0` overlapping Rove map pins                                                      | Chromium             | T3 (`test:audit`) |
+| `directions`                                                  | All 8 direction Presets × light/dark: `52` specimens, `17` portals, WCAG AA contrast, `0` missing slots, `<= 1px` overflow                                                | Chromium + WebKit    | T3 (`test:audit`) |
+| Fix all solver work (`packages/theme/tests/contrast.test.ts`) | sRGB transfer-function evaluations per solve on the multi-failing fixtures: Tokens `<= 169,795`, Generated `<= 153,512` (wall time target `< 50 ms`, reported, not gated) | Node (`node --test`) | T1 (`test:unit`)  |
 
 ### 4. Gate-floor integrity rules
 

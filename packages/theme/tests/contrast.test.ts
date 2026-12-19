@@ -16,6 +16,36 @@ import {
   type Tokens,
 } from "../src/index.ts"
 
+// Counts sRGB transfer-function evaluations during `run`: culori calls
+// `Math.pow` once per channel for each rgb <-> linear-rgb conversion, so the
+// count is the colour math a solve spends and repeats exactly from run to run.
+function countTransferEvals<T>(run: () => T): {
+  result: T
+  evals: number
+  ms: number
+} {
+  const original = Math.pow
+  let evals = 0
+  Math.pow = (x: number, y: number) => {
+    evals++
+    return original(x, y)
+  }
+  const t0 = performance.now()
+  try {
+    const result = run()
+    return { result, evals, ms: performance.now() - t0 }
+  } finally {
+    Math.pow = original
+  }
+}
+
+// Work ceilings for Fix all on the fixtures below. They protect the
+// "precompute unaffected pairs/backdrops" optimisation: without it the solver
+// re-audits everything per lightness candidate and spends several times this.
+// A legitimate solver change re-pins them with a `Quality-change:` trailer.
+const TOKENS_FIX_ALL_MAX_TRANSFER_EVALS = 169_795
+const GENERATED_FIX_ALL_MAX_TRANSFER_EVALS = 153_512
+
 const baseLightTokens: Tokens = {
   background: "#ffffff",
   foreground: "#111111",
@@ -354,7 +384,7 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
     }
   })
 
-  it("solves multi-failing Tokens and Generated Fix all quickly (< 50ms) with alias-regression protection", () => {
+  it("solves multi-failing Tokens and Generated Fix all within their transfer-function evaluation ceilings, with alias-regression protection", (t) => {
     const manyBroken: Tokens = {
       ...baseLightTokens,
       foreground: "#c0c0c0",
@@ -378,9 +408,8 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       "tm-button-outline-hover": "#555555",
     }
 
-    const t0 = performance.now()
-    const tokBatch = solveTokensFixAll(manyBroken, "light")
-    const tokMs = performance.now() - t0
+    const tok = countTransferEvals(() => solveTokensFixAll(manyBroken, "light"))
+    const tokBatch = tok.result
     assert.equal(tokBatch.ok, true)
     if (tokBatch.ok) {
       const after = auditTokensMode(
@@ -390,8 +419,12 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       assert.equal(after.failed, 0)
     }
     assert.ok(
-      tokMs < 50,
-      `Expected solveTokensFixAll to finish in < 50ms, took ${tokMs.toFixed(1)}ms`
+      tok.evals > 0,
+      "The counter no longer sees culori's sRGB transfer function"
+    )
+    assert.ok(
+      tok.evals <= TOKENS_FIX_ALL_MAX_TRANSFER_EVALS,
+      `Expected solveTokensFixAll to spend <= ${TOKENS_FIX_ALL_MAX_TRANSFER_EVALS} transfer-function evaluations, spent ${tok.evals}`
     )
 
     // Verify var(--...) alias regression guard still works: editing foreground
@@ -449,17 +482,25 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
     }
     const brokenPlan = { ...plans.light, overrides: brokenOverrides }
 
-    const t1 = performance.now()
-    const genBatch = solveGeneratedFixAll(brokenPlan, "light", {})
-    const genMs = performance.now() - t1
+    const gen = countTransferEvals(() =>
+      solveGeneratedFixAll(brokenPlan, "light", {})
+    )
+    const genBatch = gen.result
     assert.equal(genBatch.ok, true)
     if (genBatch.ok) {
       const after = auditGeneratedMode(genBatch.nextPlan, "light", {})
       assert.equal(after.totalFailed, 0)
     }
     assert.ok(
-      genMs < 50,
-      `Expected solveGeneratedFixAll across all 7 surfaces to finish in < 50ms, took ${genMs.toFixed(1)}ms`
+      gen.evals > 0,
+      "The counter no longer sees culori's sRGB transfer function"
+    )
+    assert.ok(
+      gen.evals <= GENERATED_FIX_ALL_MAX_TRANSFER_EVALS,
+      `Expected solveGeneratedFixAll across all 7 surfaces to spend <= ${GENERATED_FIX_ALL_MAX_TRANSFER_EVALS} transfer-function evaluations, spent ${gen.evals}`
+    )
+    t.diagnostic(
+      `Fix all transfer-function evaluations: Tokens ${tok.evals}, Generated ${gen.evals}; wall time (target < 50 ms, not gated): Tokens ${tok.ms.toFixed(1)} ms, Generated ${gen.ms.toFixed(1)} ms`
     )
   })
 })
