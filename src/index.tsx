@@ -41,6 +41,7 @@ import {
   serializeProjectFile,
   serializeThemeCss,
   type ControlSize,
+  type Draft,
   type DraftRecipe,
   type Plan,
   type Role,
@@ -190,6 +191,10 @@ export function Studio() {
   const [importOpen, setImportOpen] = useState(false)
   const [error, warn] = useState("")
   const [statusMessage, announce] = useState("")
+  // The Draft a Preset switch produced in place of one with edits. Its notice
+  // shows only while that very Draft is current, so any edit, Undo or further
+  // switch ends it without a timer.
+  const [switchNoticeDraft, setSwitchNoticeDraft] = useState<Draft | null>(null)
   const [pendingTokenJump, setPendingTokenJump] = useState<{
     token: string
     tick: number
@@ -742,16 +747,18 @@ export function Studio() {
     if (next === presetName || !themeNameSet.has(next)) return
     ensureThemeCatalog()
     compare(false)
-    setDraft((prev) => ({
+    const applied: Draft = {
       ...emptyDraft(),
-      mode: prev.mode,
+      mode,
       source: { kind: "preset", name: next },
-    }))
-    announce(
-      count > 0 || imported
-        ? `Applied ${next}. Undo restores your previous edits.`
-        : `Applied ${next}.`
-    )
+    }
+    setDraft(applied)
+    // With edits to lose, the visible notice's live region carries the
+    // sentence: saying it here too would read it twice. Emptying this one
+    // makes the next announcement a change, even one that repeats the last.
+    const replacesEdits = count > 0 || imported
+    setSwitchNoticeDraft(replacesEdits ? applied : null)
+    announce(replacesEdits ? "" : `Applied ${next}.`)
   }
 
   // "Imported" joins the list in the render that selects it, so the picker's
@@ -1043,6 +1050,35 @@ export function Studio() {
                     className="studio-notice-dismiss"
                     aria-label="Dismiss status notice"
                     onClick={() => setStatusNotice("")}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
+              )}
+              {switchNoticeDraft === draft && undo && (
+                <div className="studio-notice studio-notice-status">
+                  <span className="studio-notice-text">
+                    {`Applied ${themeLabel}. Undo restores your previous edits.`}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    type="button"
+                    className="studio-notice-action"
+                    onClick={() => {
+                      undo()
+                      announce("Restored your previous edits.")
+                    }}
+                  >
+                    Restore edits
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    type="button"
+                    className="studio-notice-dismiss"
+                    aria-label="Dismiss Preset switch notice"
+                    onClick={() => setSwitchNoticeDraft(null)}
                   >
                     <X aria-hidden="true" />
                   </Button>

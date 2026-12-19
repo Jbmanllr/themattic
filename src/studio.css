@@ -803,8 +803,12 @@ nav,
   min-width: 0;
 }
 
+.studio-notice-action,
 .studio-notice-dismiss {
   flex: none;
+}
+
+.studio-notice-dismiss {
   color: inherit;
 }
 

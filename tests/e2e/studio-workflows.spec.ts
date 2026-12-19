@@ -462,12 +462,24 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     const undo = page.getByRole("button", { name: "Undo", exact: true })
     const reset = page.locator(".reset-btn")
     const announcement = page.locator('.sr-only[role="status"]')
+    const switchNotice = page.locator(
+      '.studio-live-region[role="status"] .studio-notice-status'
+    )
+    const restoreEdits = switchNotice.getByRole("button", {
+      name: "Restore edits",
+      exact: true,
+    })
+    const undoRestores = "Applied Luma. Undo restores your previous edits."
     const editedPrimary = "rgb(20, 184, 166)"
 
     await page.goto("/")
     await primary.waitFor()
 
+    // Switching from a pristine Draft discards nothing: no visible notice
     await pick(page, "Theme", "Nova")
+    await expect(announcement).toHaveText("Applied Nova.")
+    await expect(switchNotice).toHaveCount(0)
+
     await importCssPasteViaDialog(
       page,
       ":root { --primary: #0f766e; } .dark { --primary: #14b8a6; }",
@@ -476,15 +488,43 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect.poll(primaryColor).toBe(editedPrimary)
     await expect(reset).toBeEnabled()
 
-    // Switching away announces that Undo brings the edits back
+    // Switching away says, visibly and once, that Undo brings the edits back
     await pick(page, "Theme", "Luma")
-    await expect(announcement).toHaveText(
-      "Applied Luma. Undo restores your previous edits."
+    await expect(switchNotice.locator(".studio-notice-text")).toHaveText(
+      undoRestores
     )
+    await expect(announcement).toHaveText("")
     await expect(themeCombo).toContainText("Luma")
     await expect(reset).toBeDisabled()
 
-    // One Undo restores the previous Draft with its edits
+    // One Undo restores the previous Draft with its edits, and ends the notice
+    await undo.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect.poll(primaryColor).toBe(editedPrimary)
+    await expect(switchNotice).toHaveCount(0)
+
+    // The notice's own action is that same one Undo step
+    await pick(page, "Theme", "Luma")
+    await expect(themeCombo).toContainText("Luma")
+    await restoreEdits.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect.poll(primaryColor).toBe(editedPrimary)
+    await expect(switchNotice).toHaveCount(0)
+    await expect(announcement).toHaveText("Restored your previous edits.")
+
+    // Dismissing the notice keeps the switch, and Undo still restores
+    await pick(page, "Theme", "Luma")
+    await expect(switchNotice.locator(".studio-notice-text")).toHaveText(
+      undoRestores
+    )
+    await switchNotice
+      .getByRole("button", {
+        name: "Dismiss Preset switch notice",
+        exact: true,
+      })
+      .click()
+    await expect(switchNotice).toHaveCount(0)
+    await expect(themeCombo).toContainText("Luma")
     await undo.click()
     await expect(themeCombo).toContainText("Nova")
     await expect.poll(primaryColor).toBe(editedPrimary)
@@ -509,6 +549,9 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect.poll(() => options(page, "Theme")).toContain("Imported")
     await pick(page, "Theme", "Luma")
     await expect(themeCombo).toContainText("Luma")
+    await expect(switchNotice.locator(".studio-notice-text")).toHaveText(
+      undoRestores
+    )
     await expect.poll(() => options(page, "Theme")).not.toContain("Imported")
     await undo.click()
     await expect(themeCombo).toContainText("Imported")
