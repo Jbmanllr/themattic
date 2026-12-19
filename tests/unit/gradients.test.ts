@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { themeSchema } from "@themattic/theme"
-import { z } from "zod"
+import { themeCatalogSchema } from "@themattic/theme"
 import {
   angleDegrees,
   encodeLayers,
@@ -16,7 +15,7 @@ import {
 } from "../../src/gradients.ts"
 import themesJson from "../../src/generated/themes.json" with { type: "json" }
 
-const themes = z.record(z.string(), themeSchema).parse(themesJson)
+const themes = themeCatalogSchema.parse(themesJson)
 
 function expectGradient(layer: Layer | undefined): Gradient {
   assert.ok(layer, "Expected gradient layer")

@@ -8,7 +8,7 @@ import themesJson from "../../src/generated/themes.json" with { type: "json" }
 
 const { resolveTheme, seedPlans } = engine
 
-const themes = z.record(z.string(), engine.themeSchema).parse(themesJson)
+const themes = engine.themeCatalogSchema.parse(themesJson)
 const profiles = engine.profilesSchema.parse(profilesJson)
 
 const linearProfile =

@@ -17,6 +17,9 @@ export const themeSchema = z.strictObject({
   dark: tokensSchema,
 })
 
+/** **Preset** and **Palette** catalogs keyed by display name. */
+export const themeCatalogSchema = z.record(z.string(), themeSchema)
+
 const draftRecipeSchema = z.strictObject({
   enabled: z.boolean(),
   light: planSchema.optional(),

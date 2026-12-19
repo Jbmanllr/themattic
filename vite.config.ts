@@ -3,12 +3,10 @@ import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 import { cloudflare } from "@cloudflare/vite-plugin"
 import tailwindcss from "@tailwindcss/vite"
-import { themeSchema } from "@themattic/theme"
+import { themeCatalogSchema } from "@themattic/theme"
 import react from "@vitejs/plugin-react"
 import { defineConfig, loadEnv, type Plugin } from "vite"
-import { z } from "zod"
 
-const themeCatalogSchema = z.record(z.string(), themeSchema)
 const require = createRequire(import.meta.url)
 
 function legalNoticesPlugin(): Plugin {

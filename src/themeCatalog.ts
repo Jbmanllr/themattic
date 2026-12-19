@@ -1,4 +1,4 @@
-import type { Theme } from "@themattic/theme"
+import { themeCatalogSchema, type Theme } from "@themattic/theme"
 
 let themesPromise: Promise<Record<string, Theme>> | null = null
 let palettesPromise: Promise<Record<string, Theme>> | null = null
@@ -6,7 +6,7 @@ let palettesPromise: Promise<Record<string, Theme>> | null = null
 export function loadThemeCatalog(): Promise<Record<string, Theme>> {
   if (!themesPromise) {
     themesPromise = import("./generated/themes.json")
-      .then((mod) => mod.default as Record<string, Theme>)
+      .then((mod) => themeCatalogSchema.parse(mod.default))
       .catch((err: unknown) => {
         themesPromise = null
         throw err

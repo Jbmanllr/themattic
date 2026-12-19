@@ -94,6 +94,7 @@ export {
   serializeProjectFile,
   serializeStoredDraft,
   serializeThemeCss,
+  themeCatalogSchema,
   themeSchema,
   truncateRecoveryPayload,
   type Draft,
