@@ -16,35 +16,38 @@ import {
   type Tokens,
 } from "../src/index.ts"
 
-// Counts sRGB transfer-function evaluations during `run`: culori calls
-// `Math.pow` once per channel for each rgb <-> linear-rgb conversion, so the
-// count is the colour math a solve spends and repeats exactly from run to run.
-function countTransferEvals<T>(run: () => T): {
+// Counts every `Math.pow` call the colour math makes during `run`: culori
+// calls it once per channel for each rgb <-> linear-rgb conversion and again
+// to cube in its OKLab conversions. The count is the colour math a solve
+// spends and repeats exactly from run to run.
+function countPowCalls<T>(run: () => T): {
   result: T
-  evals: number
+  calls: number
   ms: number
 } {
   const original = Math.pow
-  let evals = 0
+  let calls = 0
   Math.pow = (x: number, y: number) => {
-    evals++
+    calls++
     return original(x, y)
   }
   const t0 = performance.now()
   try {
     const result = run()
-    return { result, evals, ms: performance.now() - t0 }
+    return { result, calls, ms: performance.now() - t0 }
   } finally {
     Math.pow = original
   }
 }
 
-// Work ceilings for Fix all on the fixtures below. They protect the
-// "precompute unaffected pairs/backdrops" optimisation: without it the solver
-// re-audits everything per lightness candidate and spends several times this.
-// A legitimate solver change re-pins them with a `Quality-change:` trailer.
-const TOKENS_FIX_ALL_MAX_TRANSFER_EVALS = 169_795
-const GENERATED_FIX_ALL_MAX_TRANSFER_EVALS = 153_512
+// Exact work counts for Fix all on the fixtures below. A higher count means
+// the solver lost the "precompute unaffected pairs/backdrops" optimisation
+// (without it the solver re-audits everything per lightness candidate and
+// spends several times this); a lower one means the counter went partly blind
+// or the solver does less work. Either way the count is re-measured: a
+// legitimate change re-pins them with a `Quality-change:` trailer.
+const TOKENS_FIX_ALL_POW_CALLS = 169_795
+const GENERATED_FIX_ALL_POW_CALLS = 153_512
 
 const baseLightTokens: Tokens = {
   background: "#ffffff",
@@ -384,7 +387,7 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
     }
   })
 
-  it("solves multi-failing Tokens and Generated Fix all within their transfer-function evaluation ceilings, with alias-regression protection", (t) => {
+  it("solves multi-failing Tokens and Generated Fix all in their exact Math.pow call counts (colour math), with alias-regression protection", (t) => {
     const manyBroken: Tokens = {
       ...baseLightTokens,
       foreground: "#c0c0c0",
@@ -408,7 +411,7 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       "tm-button-outline-hover": "#555555",
     }
 
-    const tok = countTransferEvals(() => solveTokensFixAll(manyBroken, "light"))
+    const tok = countPowCalls(() => solveTokensFixAll(manyBroken, "light"))
     const tokBatch = tok.result
     assert.equal(tokBatch.ok, true)
     if (tokBatch.ok) {
@@ -418,13 +421,10 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       )
       assert.equal(after.failed, 0)
     }
-    assert.ok(
-      tok.evals > 0,
-      "The counter no longer sees culori's sRGB transfer function"
-    )
-    assert.ok(
-      tok.evals <= TOKENS_FIX_ALL_MAX_TRANSFER_EVALS,
-      `Expected solveTokensFixAll to spend <= ${TOKENS_FIX_ALL_MAX_TRANSFER_EVALS} transfer-function evaluations, spent ${tok.evals}`
+    assert.equal(
+      tok.calls,
+      TOKENS_FIX_ALL_POW_CALLS,
+      "solveTokensFixAll must make exactly the pinned number of Math.pow calls (colour math)"
     )
 
     // Verify var(--...) alias regression guard still works: editing foreground
@@ -482,7 +482,7 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
     }
     const brokenPlan = { ...plans.light, overrides: brokenOverrides }
 
-    const gen = countTransferEvals(() =>
+    const gen = countPowCalls(() =>
       solveGeneratedFixAll(brokenPlan, "light", {})
     )
     const genBatch = gen.result
@@ -491,16 +491,13 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       const after = auditGeneratedMode(genBatch.nextPlan, "light", {})
       assert.equal(after.totalFailed, 0)
     }
-    assert.ok(
-      gen.evals > 0,
-      "The counter no longer sees culori's sRGB transfer function"
-    )
-    assert.ok(
-      gen.evals <= GENERATED_FIX_ALL_MAX_TRANSFER_EVALS,
-      `Expected solveGeneratedFixAll across all 7 surfaces to spend <= ${GENERATED_FIX_ALL_MAX_TRANSFER_EVALS} transfer-function evaluations, spent ${gen.evals}`
+    assert.equal(
+      gen.calls,
+      GENERATED_FIX_ALL_POW_CALLS,
+      "solveGeneratedFixAll across all 7 surfaces must make exactly the pinned number of Math.pow calls (colour math)"
     )
     t.diagnostic(
-      `Fix all transfer-function evaluations: Tokens ${tok.evals}, Generated ${gen.evals}; wall time (target < 50 ms, not gated): Tokens ${tok.ms.toFixed(1)} ms, Generated ${gen.ms.toFixed(1)} ms`
+      `Fix all Math.pow calls (colour math): Tokens ${tok.calls}, Generated ${gen.calls}; wall time (target < 50 ms, not gated): Tokens ${tok.ms.toFixed(1)} ms, Generated ${gen.ms.toFixed(1)} ms`
     )
   })
 })
