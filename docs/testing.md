@@ -114,7 +114,7 @@ All quantitative floors and gate invariants enforced automatically across T1–T
 | `linear-pixels`                                               | Paired shadcn vs reference CSS button width `< 0.01px` and `<= 1/255` max per-RGB-channel deviation                                                                             | Chromium + WebKit    | T3 (`test:audit`) |
 | `examples-layout`                                             | All 20 screens × 23 Presets × light/dark × 7 widths (`320`–`1536`): `<= 1px` overflow, `0` overlapping Rove map pins                                                            | Chromium             | T3 (`test:audit`) |
 | `directions`                                                  | All 8 direction Presets × light/dark: `52` specimens, `17` portals, WCAG AA contrast, `0` missing slots, `<= 1px` overflow                                                      | Chromium + WebKit    | T3 (`test:audit`) |
-| Fix all solver work (`packages/theme/tests/contrast.test.ts`) | `Math.pow` calls (colour math) per solve on the multi-failing fixtures: Tokens exactly `169,795`, Generated exactly `153,512` (wall time target `< 50 ms`, reported, not gated) | Node (`node --test`) | T1 (`test:unit`)  |
+| Fix all solver work (`packages/theme/tests/contrast.test.ts`) | `Math.pow` calls (colour math) per solve on the multi-failing fixtures: Tokens exactly `135,820`, Generated exactly `153,512` (wall time target `< 50 ms`, reported, not gated) | Node (`node --test`) | T1 (`test:unit`)  |
 
 ### 4. Gate-floor integrity rules
 
