@@ -1,115 +1,23 @@
 import { arc, bars, dots, glass, gradientBars } from "@themattic/theme"
 import { control, gx, gy, px, py, times } from "./spacing.mjs"
-
-const grid = (n) => times("var(--spacing)", n)
-const inset = (n) => times(py, n) + " " + times(px, n)
-const flat = "0 0 #0000"
+import {
+  expandPalette,
+  fadedAction,
+  flat,
+  grid,
+  inset,
+  shared,
+} from "./theme-kit.mjs"
 
 // The palette engine needs literal colors for every role. Keep ink and accent
 // consistent on surfaces that share the same polarity as the page.
-function palette(tokens) {
-  return {
-    ...tokens,
-    "card-foreground": tokens.foreground,
-    "popover-foreground": tokens.foreground,
-    "primary-foreground": tokens.card,
-    "secondary-foreground": tokens.foreground,
-    "accent-foreground": tokens.foreground,
-    "chart-1": tokens.primary,
-    "sidebar-foreground": tokens.foreground,
-    "sidebar-primary": tokens.primary,
-    "sidebar-primary-foreground": tokens.card,
-    "sidebar-accent-foreground": tokens.foreground,
-    "sidebar-border": tokens.border,
-    "sidebar-ring": tokens.ring,
-    "tm-field-hover-border": tokens.primary,
-    "tm-dialog-fill": tokens.card,
-    "tm-tooltip-fill": tokens.foreground,
-    "tm-tooltip-foreground": tokens.card,
-  }
-}
-
-export const fadedAction = {
-  "tm-action-height": "clamp(82px, 33cqi, 145px)",
-  "tm-action-mask-image": "linear-gradient(black 30%, transparent 84%)",
-}
-
-export const shared = {
-  spacing: "0.25rem",
-  "tm-control-height-xs": times(control, 7),
-  "tm-control-height-sm": times(control, 8.5),
-  "tm-action-padding-xs": times(px, 2),
-  "tm-action-padding-sm": times(px, 2.5),
-  "tm-action-padding": times(px, 3.5),
-  "tm-action-padding-lg": times(px, 4),
-  "tm-action-size-xs": "var(--text-xs)",
-  "tm-action-size-sm": "0.875rem",
-  "tm-action-size": "var(--text-sm)",
-  "tm-action-size-lg": "var(--text-base)",
-  "tm-action-leading": "1.35",
-  "tm-action-radius-sm": "var(--tm-control-radius)",
-  "tm-action-radius-xs": "var(--tm-control-radius)",
-  "tm-field-size": "var(--text-base)",
-  "tm-field-leading": "1.375",
-  "tm-field-padding": times(px, 3),
-  "tm-field-invalid-border": "var(--destructive)",
-  "tm-input-gap": times(gx, 2),
-  "tm-select-base-radius-sm": "var(--tm-control-radius)",
-  "tm-select-size": "var(--text-sm)",
-  "tm-select-weight": "500",
-  "tm-select-base-padding-end": times(px, 3),
-  "tm-select-padding-y": times(py, 1),
-  "tm-label-weight": "600",
-  "tm-button-clip": "border-box",
-  "tm-button-gap": times(gx, 1.5),
-  "tm-button-secondary-pressed-fill": "var(--primary)",
-  "tm-button-secondary-pressed-foreground": "var(--primary-foreground)",
-  "tm-button-secondary-pressed-hover":
-    "color-mix(in srgb, var(--primary) 88%, var(--primary-foreground))",
-  "tm-outline-edge": "var(--input)",
-  "tm-button-outline-hover-border": "var(--primary)",
-  "tm-link-decoration": "underline",
-  "tm-badge-height": grid(5.5),
-  "tm-badge-size": "0.8125rem",
-  "tm-badge-weight": "600",
-  "tm-badge-secondary-fill": "var(--secondary)",
-  "tm-badge-secondary-foreground": "var(--primary)",
-  "tm-card-title-leading": "1.25",
-  "tm-card-header-gap": times(gy, 0.5),
-  "tm-dialog-title-leading": "1.25",
-  "tm-alert-title-leading": "var(--tm-dialog-title-leading)",
-  "tm-description-leading": "1.43",
-  "tm-sidebar-padding": times(px, 3),
-  "tm-sidebar-gap": times(gx, 2),
-  "tm-menu-item-gap": times(gx, 2),
-  "tm-menu-item-height": "var(--tm-control-height-sm)",
-  "tm-menu-item-padding": times(px, 2.5),
-  "tm-command-item-height": "var(--tm-menu-item-height)",
-  "tm-tab-rest-foreground": "var(--foreground)",
-  "tm-command-placeholder-color": "var(--foreground)",
-  "tm-command-field-fill": "var(--card)",
-  "tm-command-input-height": "var(--tm-control-base-height)",
-  "tm-dialog-padding": inset(6),
-  "tm-popover-padding": inset(4),
-  "tm-tab-height": "100%",
-  "tm-tab-padding": times(px, 2.5),
-  "tm-tab-vertical-inset": times(py, 1.5),
-  "tm-switch-edge": grid(0.5),
-  "tm-thumb-fill": "var(--primary-foreground)",
-  "tm-slider-fill": "var(--card)",
-  "tm-slider-edge": "2px",
-  "tm-slider-border": "var(--primary)",
-  "tm-slider-track-fill": "var(--input)",
-  "tm-slider-interaction-opacity": "100%",
-  "tm-focus-opacity": "100%",
-  "tm-focus-width": "2px",
-  "tm-control-ring-width": "0px",
-  "tm-control-outline-width": "var(--tm-focus-width)",
-  "tm-attachment-focus-width": "var(--tm-focus-width)",
-  "tm-button-focus-offset": "2px",
-  "tm-input-focus-offset": "2px",
-  "tm-select-focus-offset": "2px",
-}
+const palette = (tokens) =>
+  expandPalette(tokens, (t) => ({
+    "tm-field-hover-border": t.primary,
+    "tm-dialog-fill": t.card,
+    "tm-tooltip-fill": t.foreground,
+    "tm-tooltip-foreground": t.card,
+  }))
 
 const planar = {
   "font-sans": '"Source Sans 3 Variable", "Segoe UI", sans-serif',

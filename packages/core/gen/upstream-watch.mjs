@@ -9,8 +9,8 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { pathToFileURL } from "node:url"
 import { sha256 } from "./hash.mjs"
+import { isDirectRun } from "./io.mjs"
 import {
   createUpstreamSession,
   isRetryableError,
@@ -290,6 +290,15 @@ function runCliSyncVerification(cliPath, filesMap) {
   }
 }
 
+/**
+ * @param {object} options
+ * @param {string} options.repo
+ * @param {string} options.token
+ * @param {typeof fetch} [options.fetchImpl]
+ * @param {number} [options.maxAttempts]
+ * @param {number} [options.baseDelayMs]
+ * @param {(ms: number) => Promise<void>} [options.sleep]
+ */
 export function createGitHubIssueClient({
   repo,
   token,
@@ -316,6 +325,7 @@ export function createGitHubIssueClient({
         })
         if (!res.ok) {
           const text = await res.text()
+          /** @type {Error & { status?: number }} */
           const error = new Error(
             `GitHub API ${init.method ?? "GET"} ${path} failed (${res.status}): ${text}`
           )
@@ -335,8 +345,10 @@ export function createGitHubIssueClient({
 
   return {
     async findOpenDriftIssue() {
-      const issues = await request(
-        `/issues?state=open&labels=${encodeURIComponent(DRIFT_LABEL)}&per_page=10`
+      const issues = /** @type {any[]} */ (
+        await request(
+          `/issues?state=open&labels=${encodeURIComponent(DRIFT_LABEL)}&per_page=10`
+        )
       )
       return issues.find((issue) => !issue.pull_request) ?? null
     },
@@ -378,6 +390,17 @@ export function createGitHubIssueClient({
   }
 }
 
+/**
+ * @param {object} [options]
+ * @param {string} [options.coreRoot]
+ * @param {any} [options.adapter]
+ * @param {any} [options.issueClient]
+ * @param {boolean} [options.includeIgnored]
+ * @param {(filesMap: Map<string, string>) => string[]} [options.syncVerifier]
+ * @param {number} [options.maxAttempts]
+ * @param {number} [options.baseDelayMs]
+ * @param {(ms: number) => Promise<void>} [options.sleep]
+ */
 export async function runUpstreamWatch({
   coreRoot = resolve(import.meta.dirname, ".."),
   adapter,
@@ -470,10 +493,7 @@ async function main() {
   )
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (isDirectRun(import.meta.url)) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1

@@ -1,8 +1,12 @@
-import { shared, fadedAction } from "./directions.mjs"
 import { control, gx, gy, px, py, times } from "./spacing.mjs"
-
-const grid = (steps) => times("var(--spacing)", steps)
-const inset = (steps) => times(py, steps) + " " + times(px, steps)
+import {
+  expandPalette,
+  fadedAction,
+  flat,
+  grid,
+  inset,
+  shared,
+} from "./theme-kit.mjs"
 
 const layers = (...images) => images.join(", ")
 
@@ -146,28 +150,14 @@ function reflections(dark) {
   }
 }
 
-function palette(colors) {
-  return {
-    ...colors,
-    "card-foreground": colors.foreground,
-    "popover-foreground": colors.foreground,
-    "secondary-foreground": colors.foreground,
-    "accent-foreground": colors.foreground,
-    "chart-1": colors.primary,
-    "sidebar-foreground": colors.foreground,
-    "sidebar-primary": colors.primary,
-    "sidebar-primary-foreground": colors["primary-foreground"],
-    "sidebar-accent": colors.accent,
-    "sidebar-accent-foreground": colors.foreground,
-    "sidebar-border": colors.border,
-    "sidebar-ring": colors.ring,
-    "tm-sidebar-hover": colors["tm-action-secondary-hover"],
-    "tm-field-hover-border": colors.primary,
-    "tm-tooltip-fill": colors.popover,
-    "tm-tooltip-foreground": colors.foreground,
-    "tm-dialog-fill": colors.card,
-  }
-}
+const palette = (colors) =>
+  expandPalette(colors, (c) => ({
+    "tm-sidebar-hover": c["tm-action-secondary-hover"],
+    "tm-field-hover-border": c.primary,
+    "tm-tooltip-fill": c.popover,
+    "tm-tooltip-foreground": c.foreground,
+    "tm-dialog-fill": c.card,
+  }))
 
 const Liquid = {
   style: "Liquid Glass",
@@ -295,7 +285,7 @@ const Liquid = {
     "tm-segment-gap": times(gx, 0.5),
     "tm-segment-border": "transparent",
     "tm-segment-rest-fill": "transparent",
-    "tm-segment-rest-shadow": "0 0 #0000",
+    "tm-segment-rest-shadow": flat,
     "tm-segment-active-hover":
       "var(--tm-zone-page-action-hover, var(--tm-action-primary-hover))",
     "tm-button-secondary-pressed-hover":

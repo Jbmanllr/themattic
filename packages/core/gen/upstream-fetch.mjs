@@ -79,6 +79,16 @@ export function isRetryableError(error) {
   return true
 }
 
+/**
+ * @template T
+ * @param {(attempt: number) => Promise<T>} fn
+ * @param {object} [options]
+ * @param {number} [options.maxAttempts]
+ * @param {number} [options.baseDelayMs]
+ * @param {(ms: number) => Promise<void>} [options.sleep]
+ * @param {(error: unknown, attempt: number) => boolean} [options.shouldRetry]
+ * @returns {Promise<T>}
+ */
 export async function withRetry(
   fn,
   {
@@ -197,18 +207,20 @@ export function createShadcnAdapter({
         { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
       )
       if (!res.ok) {
+        /** @type {Error & { status?: number }} */
         const error = new Error(
           `GitHub API failed fetching ${repo} HEAD: HTTP ${res.status}`
         )
         error.status = res.status
         throw error
       }
-      const data = await res.json()
+      const data = /** @type {any} */ (await res.json())
       const sha = String(data.sha ?? "")
       const rawDate = String(
         data.commit?.committer?.date ?? data.commit?.author?.date ?? ""
       )
       if (!/^[0-9a-f]{40}$/.test(sha)) {
+        /** @type {Error & { retryable?: boolean }} */
         const error = new Error(`Invalid commit SHA from GitHub API: ${sha}`)
         error.retryable = false
         throw error

@@ -1,7 +1,12 @@
-import { shared, fadedAction } from "./directions.mjs"
 import { control, gx, gy, px, py, times } from "./spacing.mjs"
-
-const grid = (steps) => times("var(--spacing)", steps)
+import {
+  expandPalette,
+  fadedAction,
+  flat,
+  grid,
+  inset,
+  shared,
+} from "./theme-kit.mjs"
 
 // The top left catches the light. On press the highlight moves under the lip.
 const press =
@@ -9,26 +14,13 @@ const press =
 const bar = (color) =>
   `radial-gradient(ellipse 76% 9px at 32% 2px, rgb(255 255 255 / 36%), transparent 80%), linear-gradient(90deg, transparent, rgb(255 255 255 / 12%) 30%, transparent 64%, rgb(52 6 116 / 22%)), linear-gradient(180deg, var(--${color}), color-mix(in srgb, var(--${color}) 85%, var(--primary)))`
 
-function palette(t) {
-  return {
-    ...t,
-    "card-foreground": t.foreground,
-    "popover-foreground": t.foreground,
-    "secondary-foreground": t.foreground,
-    "accent-foreground": t.foreground,
-    "sidebar-foreground": t.foreground,
-    "sidebar-primary": t.primary,
-    "sidebar-primary-foreground": t["primary-foreground"],
-    "sidebar-accent": t.accent,
-    "sidebar-accent-foreground": t.foreground,
-    "sidebar-border": t.border,
-    "sidebar-ring": t.ring,
-    "tm-sidebar-hover": t.accent,
-    "tm-field-hover-border": t.primary,
-    "tm-tooltip-foreground": t.foreground,
-    "tm-tooltip-fill": t.popover,
-  }
-}
+const palette = (t) =>
+  expandPalette(t, (c) => ({
+    "tm-sidebar-hover": c.accent,
+    "tm-field-hover-border": c.primary,
+    "tm-tooltip-foreground": c.foreground,
+    "tm-tooltip-fill": c.popover,
+  }))
 
 const Clay = {
   style: "Claymorphism",
@@ -104,7 +96,7 @@ const Clay = {
     "tm-dialog-radius": "var(--tm-card-radius)",
     "tm-menu-radius": "calc(var(--radius) * 1.25)",
     "tm-menu-item-radius": "calc(var(--radius) * 0.75)",
-    "tm-menu-padding": times(py, 1.5) + " " + times(px, 1.5),
+    "tm-menu-padding": inset(1.5),
     "tm-surface-width": "0px",
     "tm-card-steps": "6",
     "tm-card-steps-sm": "4.5",
@@ -143,7 +135,7 @@ const Clay = {
     "tm-chart-image": bar("chart-1"),
     "tm-chart-alt-fill": bar("chart-2"),
     "tm-chart-alt-opacity": "100%",
-    "tm-tabs-padding": times(py, 1) + " " + times(px, 1),
+    "tm-tabs-padding": inset(1),
     "tm-tabs-fill": "var(--muted)",
     "tm-tab-radius": "var(--radius)",
     "tm-tab-trigger-radius": "calc(var(--radius) * 0.8)",
@@ -157,7 +149,7 @@ const Clay = {
     "tm-segment-radius": "var(--radius)",
     "tm-segment-border": "transparent",
     "tm-segment-rest-fill": "transparent",
-    "tm-segment-rest-shadow": "0 0 #0000",
+    "tm-segment-rest-shadow": flat,
     "tm-segment-toggle-active-fill": "var(--accent)",
     "tm-segment-toggle-active-foreground": "var(--accent-foreground)",
     "tm-segment-tab-active-fill": "var(--secondary)",

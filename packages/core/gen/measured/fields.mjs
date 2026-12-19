@@ -1,13 +1,31 @@
-const step = (n) => "calc(var(--spacing) * " + n + ")"
-const mix = (percent) =>
-  "color-mix(in oklab, var(--input) " + percent + "%, transparent)"
-const md = "max(0px, calc(var(--radius) - 2px))"
-const xl = "var(--radius-xl)"
-const x2 = "calc(var(--radius) * 1.8)"
-const x3 = "calc(var(--radius) * 2.2)"
-const x4 = "calc(var(--radius) * 2.6)"
+import {
+  colorMix,
+  md,
+  spacedStep,
+  TW_SHADOW_XS,
+  x2,
+  x3,
+  x4,
+  xl,
+} from "../css-helpers.mjs"
 
+/** @param {number} percent */
+const inputMix = (percent) => colorMix("var(--input)", percent)
+
+/**
+ * Stage 1 of the measured-theme pipeline: establish root radius relationships,
+ * stock field fills/paddings/insets, and badge metrics.
+ *
+ * @param {string} name
+ * @param {Record<string, string>} light
+ * @param {Record<string, string>} dark
+ */
 export function fieldTheme(name, light, dark) {
+  /**
+   * @param {string} key
+   * @param {string} value
+   * @param {Record<string, string>} [target]
+   */
   function set(key, value, target = light) {
     target["tm-" + key] = value
   }
@@ -34,44 +52,46 @@ export function fieldTheme(name, light, dark) {
   if (name === "Mira") {
     set("card-radius", "var(--radius)")
     set("button-radius-xs", "max(0px, calc(var(--radius) - 4px))")
-    set("field-fill", mix(20))
-    set("field-fill", mix(30), dark)
-    set("input-padding-y", step(0.5))
-    set("select-padding-y", step(1.5))
-    set("native-select-padding-y", step(0.5))
-    set("native-select-inset", step(6))
+    set("field-fill", inputMix(20))
+    set("field-fill", inputMix(30), dark)
+    set("input-padding-y", spacedStep(0.5))
+    set("select-padding-y", spacedStep(1.5))
+    set("native-select-padding-y", spacedStep(0.5))
+    set("native-select-inset", spacedStep(6))
     set("native-select-size-sm", "0.625rem")
     set("badge-radius", "9999px")
     set("badge-size", "0.625rem")
   }
   if (compact) set("field-invalid-width", name === "Mira" ? "2px" : "1px")
   if (["Sera", "Mira"].includes(name)) {
-    set("select-icon-size", step(3.5))
+    set("select-icon-size", spacedStep(3.5))
     set("badge-leading", name === "Mira" ? "1.625" : "1.4285714286")
   }
   if (name === "Mira") {
-    set("addon-gap", step(1))
-    set("badge-outline-fill", mix(20))
-    set("badge-outline-fill", mix(30), dark)
+    set("addon-gap", spacedStep(1))
+    set("badge-outline-fill", inputMix(20))
+    set("badge-outline-fill", inputMix(30), dark)
   }
-  if (name === "Maia") set("badge-outline-fill", mix(30))
+  if (name === "Maia") set("badge-outline-fill", inputMix(30))
   if (["Mira", "Luma", "Maia", "Sera"].includes(name))
-    set("addon-inset", step(2))
-  if (["Luma", "Maia", "Sera"].includes(name)) set("addon-padding-y", step(3))
-  if (["Luma", "Sera"].includes(name)) set("group-textarea-inset", step(2.5))
+    set("addon-inset", spacedStep(2))
+  if (["Luma", "Maia", "Sera"].includes(name))
+    set("addon-padding-y", spacedStep(3))
+  if (["Luma", "Sera"].includes(name))
+    set("group-textarea-inset", spacedStep(2.5))
   if (name === "Vega") {
-    set("field-shadow", "0 1px 2px 0 rgb(0 0 0 / 5%)")
-    set("field-disabled-fill", mix(30), dark)
+    set("field-shadow", TW_SHADOW_XS)
+    set("field-disabled-fill", inputMix(30), dark)
   }
   if (soft) {
     set("field-border", "transparent")
-    set("field-fill", mix(50))
+    set("field-fill", inputMix(50))
     set("badge-radius", name === "Rhea" ? x2 : x3)
   }
   if (name === "Rhea") {
     set("control-radius", x2)
     set("card-radius", "min(24px, " + x4 + ")")
-    set("native-select-padding", step(2.5))
+    set("native-select-padding", spacedStep(2.5))
   }
   if (name === "Luma") {
     set("control-radius", x4)
@@ -86,11 +106,11 @@ export function fieldTheme(name, light, dark) {
     set("control-radius", x4)
     set("card-radius", x2)
     set("textarea-radius", xl)
-    set("field-fill", mix(30))
+    set("field-fill", inputMix(30))
   }
-  if (soft || name === "Maia") set("select-base-padding-end", step(3))
+  if (soft || name === "Maia") set("select-base-padding-end", spacedStep(3))
   if (["Luma", "Maia", "Sera"].includes(name))
-    set("textarea-padding-y", step(3))
+    set("textarea-padding-y", spacedStep(3))
   if (["Vega", "Rhea", "Luma", "Maia"].includes(name))
     set("native-select-padding-y-sm", "var(--spacing)")
   if (name === "Lyra" || name === "Sera") set("badge-radius", "0px")
@@ -100,8 +120,8 @@ export function fieldTheme(name, light, dark) {
     set("field-fill", "transparent")
     set("select-dark-hover", "transparent")
     set("select-base-padding-end", "0px")
-    set("native-select-padding-y", step(2))
-    set("native-select-padding-y-sm", step(2))
+    set("native-select-padding-y", spacedStep(2))
+    set("native-select-padding-y-sm", spacedStep(2))
     set("field-invalid-width", "0px")
     set("field-focus-edge", "transparent transparent var(--ring) transparent")
     set(
@@ -110,7 +130,9 @@ export function fieldTheme(name, light, dark) {
     )
     set(
       "field-invalid-border",
-      "transparent transparent color-mix(in oklab, var(--destructive) 50%, transparent) transparent",
+      "transparent transparent " +
+        colorMix("var(--destructive)", 50) +
+        " transparent",
       dark
     )
     for (const k of ["primary", "secondary", "destructive"])
@@ -120,7 +142,7 @@ export function fieldTheme(name, light, dark) {
     for (const k of ["secondary", "ghost"])
       set("badge-" + k + "-foreground", "var(--muted-foreground)")
     set("badge-height", "auto")
-    set("badge-gap", step(1.5))
+    set("badge-gap", spacedStep(1.5))
     for (const k of ["padding", "inset", "edge"]) set("badge-" + k, "0px")
     set("badge-size", "0.625rem")
     set("badge-weight", "600")

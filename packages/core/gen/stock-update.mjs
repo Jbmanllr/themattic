@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util"
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { pathToFileURL } from "node:url"
+import { isDirectRun } from "./io.mjs"
 import { createUpstreamSession } from "./upstream-fetch.mjs"
 
 function splitCsv(value) {
@@ -12,6 +12,17 @@ function splitCsv(value) {
     .filter(Boolean)
 }
 
+/**
+ * @param {object} [options]
+ * @param {string} [options.coreRoot]
+ * @param {any} [options.adapter]
+ * @param {string[]} [options.components]
+ * @param {string[]} [options.add]
+ * @param {string} [options.commit]
+ * @param {string} [options.date]
+ * @param {boolean} [options.dryRun]
+ * @param {(ms: number) => Promise<void>} [options.sleep]
+ */
 export async function runStockUpdate({
   coreRoot = resolve(import.meta.dirname, ".."),
   adapter,
@@ -172,10 +183,7 @@ async function main() {
   if (result.added.length) console.log("  added:", result.added.join(", "))
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (isDirectRun(import.meta.url)) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1

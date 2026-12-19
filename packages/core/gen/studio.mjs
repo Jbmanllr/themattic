@@ -1,8 +1,11 @@
-import { shared, fadedAction } from "./directions.mjs"
-import { control, gx, gy, px, py, times } from "./spacing.mjs"
-
-const grid = (n) => times("var(--spacing)", n)
-const inset = (n) => times(py, n) + " " + times(px, n)
+import { control, gx, gy, py, times } from "./spacing.mjs"
+import {
+  expandPalette,
+  fadedAction,
+  grid,
+  inset,
+  shared,
+} from "./theme-kit.mjs"
 
 // The short, uneven grain catches the same light on every faceplate.
 const satin =
@@ -21,27 +24,15 @@ const meter = (peak, signal) =>
   `linear-gradient(180deg, var(--${peak}) 0 3px, var(--card) 3px 5px, transparent 5px), ` +
   `repeating-linear-gradient(0deg, var(--${signal}) 0 4px, color-mix(in srgb, var(--card) 58%, var(--${signal})) 4px 5px)`
 
-function panel(p) {
-  return {
-    ...p,
-    "card-foreground": p.foreground,
-    "popover-foreground": p.foreground,
-    "secondary-foreground": p.foreground,
-    "accent-foreground": p.foreground,
-    "sidebar-foreground": p.foreground,
-    "sidebar-primary": p.primary,
-    "sidebar-primary-foreground": p["primary-foreground"],
-    "sidebar-accent-foreground": p.foreground,
-    "sidebar-border": p.border,
-    "sidebar-ring": p.ring,
-    "chart-1": p.primary,
-    "tm-field-hover-border": p.primary,
-    "tm-dialog-fill": p.card,
-    "tm-sidebar-hover": p["sidebar-accent"],
-    "tm-tooltip-fill": p.foreground,
-    "tm-tooltip-foreground": p.card,
-  }
-}
+const panel = (p) =>
+  expandPalette(p, (c) => ({
+    "chart-1": c.primary,
+    "tm-field-hover-border": c.primary,
+    "tm-dialog-fill": c.card,
+    "tm-sidebar-hover": c["sidebar-accent"],
+    "tm-tooltip-fill": c.foreground,
+    "tm-tooltip-foreground": c.card,
+  }))
 
 const Studio = {
   style: "Skeuomorphism",
