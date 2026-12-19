@@ -132,6 +132,18 @@ All public theme tokens use the `--tm-*` namespace alongside standard shadcn/ui 
 - `--spacing` drives Tailwind's default spacing grid; optional `--tm-spacing-x` / `--tm-spacing-y` split horizontal and vertical axes, with finer overrides `--tm-padding-x`, `--tm-padding-y`, `--tm-gap-x`, and `--tm-gap-y`.
 - `--tm-control-scale` multiplies the vertical step used by control height formulas (`--tm-control-height-xs`, `--tm-control-height-sm`, `--tm-control-base-height`, `--tm-control-height-lg`). Component tokens (e.g. `--tm-button-height-sm`) override family tokens, and local utility classes passed via `className` always win through `cn`.
 
+### Per-card spacing
+
+Stock components size a card's padding and gaps from one `--card-spacing` variable. **Core** splits it per axis on the card root so horizontal padding, vertical padding, and gaps can follow different theme tokens: `--card-spacing` (block padding), `--card-inline` (inline padding), and `--card-gap` (gap between card sections). `--card-inline` and `--card-gap` are the only custom properties **Core** defines outside the `--tm-*` and `--_tm-*` namespaces; they stay unprefixed because you override them per card, next to `--card-spacing`.
+
+Under **Core** the stock override `[--card-spacing:0px]` zeroes only the vertical axis. Set the siblings too:
+
+```tsx
+<Card className="[--card-gap:0px] [--card-inline:0px] [--card-spacing:0px]" />
+```
+
+To change card spacing for a whole theme, set `--tm-card-space` / `--tm-card-space-sm` (a length) or `--tm-card-steps` / `--tm-card-steps-sm` (a multiple of the spacing step) instead.
+
 ### Contextual surfaces
 
 Optional `--tm-zone-{surface}-{role}` tokens define surface-specific foreground, control, border, hover, active, and focus colors. `zone` is the token-family name for a **Surface**; `--tm-surface-*` is a different family: the material tokens that card, dialog, and menu panels share (see below). Controls resolve against their nearest ancestor Surface (`page`, `card`, `dialog`, `menu`, `sidebar`, `selected`, `tooltip`, or `custom`). Portaled content starts a clean surface context at its shadcn `data-slot`, inheriting root theme variables automatically.

@@ -14,13 +14,14 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { pathToFileURL } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   roles as chromaRoles,
   serializeThemeCss,
   zoneRoles,
   zones,
 } from "@themattic/theme"
+import { palettes } from "@themattic/theme/palettes"
 import {
   atomicWriteFile,
   isDirectRun,
@@ -561,5 +562,82 @@ describe("Zones parity with @themattic/theme (zones.mjs)", () => {
         )
       }
     }
+  })
+})
+
+describe("Core custom property namespaces (ADR 0003)", () => {
+  /** @param {string} file */
+  const readCore = (file) => readFileSync(join(coreRoot, file), "utf8")
+  /**
+   * @param {string} dir
+   * @param {string} ext
+   */
+  const readCoreDir = (dir, ext) =>
+    readdirSync(join(coreRoot, dir))
+      .filter((file) => file.endsWith(ext))
+      .map((file) => readCore(join(dir, file)))
+      .join("\n")
+
+  // `--name: value` declarations in CSS and `[--name:value]` utilities in class lists.
+  const DECLARATION_RE = /(?<![\w-])(--[\w-]+)\s*:/g
+  /** @param {string} text */
+  const declared = (text) =>
+    new Set([...text.matchAll(DECLARATION_RE)].map((match) => match[1]))
+  /** @param {string} name */
+  const namespace = (name) => name.slice(2).split("-")[0]
+
+  const stockShadcn = new Set([
+    ...declared(readCoreDir("stock", ".tsx")),
+    ...Object.keys(palettes.Neutral.light).map((key) => "--" + key),
+  ])
+  const tailwindNamespaces = new Set(
+    [
+      ...declared(
+        readFileSync(
+          fileURLToPath(import.meta.resolve("tailwindcss/theme.css")),
+          "utf8"
+        )
+      ),
+    ].map(namespace)
+  )
+
+  /** @param {string} generated */
+  const coreOwnedUnprefixed = (generated) =>
+    [...declared(generated)]
+      .filter(
+        (name) =>
+          !name.startsWith("--tm-") &&
+          !name.startsWith("--_tm-") &&
+          !name.startsWith("--tw-") &&
+          !stockShadcn.has(name) &&
+          !tailwindNamespaces.has(namespace(name))
+      )
+      .sort()
+
+  it("defines only --card-inline and --card-gap outside the --tm-*, --_tm-*, stock shadcn/ui, and Tailwind namespaces", () => {
+    const generated = [
+      readCore("core.css"),
+      readCore("rules.json"),
+      readCoreDir("themes", ".css"),
+    ].join("\n")
+
+    assert.deepEqual(coreOwnedUnprefixed(generated), [
+      "--card-gap",
+      "--card-inline",
+    ])
+    for (const name of ["--card-gap", "--card-inline"]) {
+      assert.ok(
+        generated.includes(`(${name})`),
+        `Expected a generated rule to read ${name}`
+      )
+    }
+
+    // The census still sees a leaked internal next to stock, Tailwind, and tm names.
+    assert.deepEqual(
+      coreOwnedUnprefixed(
+        ".a { --raised-border: 1px; --card-spacing: 0px; --radius-lg: 2px; --tw-ease: linear; --background: #fff; --tm-x: 1; --_tm-y: 2; }"
+      ),
+      ["--raised-border"]
+    )
   })
 })
