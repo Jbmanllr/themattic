@@ -9,7 +9,6 @@ import {
 } from "react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { paintTargetByKey } from "../paintResolve"
 import { Picker, choices } from "../Picker"
 import { Percent, Spacing, type Links } from "../Sizing"
 import { Segments } from "../StudioControls"
@@ -28,6 +27,8 @@ import {
   bars,
   dots,
   gradientBars,
+  presetToken,
+  requirePaintTarget,
   type GeneratedContrastAudit,
   type PaintTarget,
   type Plan,
@@ -377,10 +378,8 @@ export function FoundationsTab({
 }) {
   const { actual, base, edits, mode, pixels, edit, write, reset, indicate } =
     helpers
-  const [sharedPaint, setSharedPaint] = useState<PaintTarget>(
-    () =>
-      paintTargetByKey.get("tm-surface-image") ??
-      paintTargetByKey.get("tm-material-image")!
+  const [sharedPaint, setSharedPaint] = useState<PaintTarget>(() =>
+    requirePaintTarget("tm-surface-image")
   )
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     Base: true,
@@ -535,9 +534,7 @@ export function FoundationsTab({
     [paletteNames]
   )
 
-  const presetPaint =
-    (mode === "dark" ? base.dark[sharedPaint.key] : undefined) ??
-    base.light[sharedPaint.key]
+  const presetPaint = presetToken(base, mode, sharedPaint.key)
 
   return (
     <div className="inspector-sections">

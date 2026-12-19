@@ -7,59 +7,46 @@ import {
   parseCssColor,
   type Mode,
   type Theme,
-  type Tokens,
 } from "@themattic/theme"
 import { off } from "./shadows.ts"
 
-export type { Mode, Theme, Tokens }
 export const empty = (): Theme => ({ light: {}, dark: {} })
 export const suffix = (s: string) => (s === "default" ? "" : "-" + s)
-
-export function css(t: Theme) {
-  const block = (selector: string, vars: Tokens) =>
-    selector +
-    " {\n" +
-    Object.entries(vars)
-      .filter(([k]) => isValidTokenKey(k))
-      .map(([k, v]) => "  --" + k + ": " + v + ";")
-      .join("\n") +
-    "\n}\n"
-  return block(":root", t.light) + block(".dark", t.dark)
-}
 
 export function hex(value: string) {
   return formatHexSafe(value)
 }
 
-type BrowserDomLike = {
-  document?: {
-    createElement?: (tag: string) => {
-      style: {
-        cssText: string
-        getPropertyValue: (name: string) => string
-      }
-    }
-  }
-  CSS?: {
-    supports?: (property: string, value: string) => boolean
-  }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return (
+    (typeof value === "object" || typeof value === "function") && value !== null
+  )
 }
 
-function browserGlobals(): BrowserDomLike {
-  return globalThis as BrowserDomLike
+function probeCssDeclaration(value: string): boolean {
+  const doc: unknown = Reflect.get(globalThis, "document")
+  if (!isRecord(doc) || typeof doc.createElement !== "function") return true
+  const el: unknown = Reflect.apply(doc.createElement, doc, ["span"])
+  if (!isRecord(el) || !isRecord(el.style)) return true
+  const style = el.style
+  if (typeof style.getPropertyValue !== "function") return true
+  style.cssText = "--probe:" + value + ";--end:1"
+  return (
+    Reflect.apply(style.getPropertyValue, style, ["--end"]) === "1" &&
+    Boolean(Reflect.apply(style.getPropertyValue, style, ["--probe"]))
+  )
+}
+
+function cssSupportsProperty(prop: string, value: string): boolean {
+  const cssObj: unknown = Reflect.get(globalThis, "CSS")
+  if (!isRecord(cssObj) || typeof cssObj.supports !== "function") return true
+  return Boolean(Reflect.apply(cssObj.supports, cssObj, [prop, value]))
 }
 
 export function safe(value: string) {
   if (!isSafeCssValue(value)) return false
   if (!/['"()[\]]/.test(value)) return true
-  const createElement = browserGlobals().document?.createElement
-  if (typeof createElement !== "function") return true
-  const probe = createElement.call(browserGlobals().document, "span").style
-  probe.cssText = "--probe:" + value + ";--end:1"
-  return (
-    probe.getPropertyValue("--end") === "1" &&
-    !!probe.getPropertyValue("--probe")
-  )
+  return probeCssDeclaration(value)
 }
 
 export function isAxis(k: string) {
@@ -245,9 +232,6 @@ export function tokenValue(k: string, raw: string, fromField = false) {
   if (prop === "opacity" && parseFloat(v) > 100) return
   if ((prop === "color" || prop === "border-color") && !isCssColorExpression(v))
     return
-  const cssSupports = browserGlobals().CSS?.supports
-  if (prop && typeof cssSupports === "function") {
-    if (!cssSupports.call(browserGlobals().CSS, prop, v)) return
-  }
+  if (prop && !cssSupportsProperty(prop, v)) return
   return v
 }

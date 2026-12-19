@@ -9,11 +9,11 @@ import editorial from "./editorial.mjs"
 import tactile from "./tactile.mjs"
 import {
   foundation,
-  palettes,
   profilesSchema,
   resolveTheme,
   seedPlans,
 } from "@themattic/theme"
+import { palettes } from "@themattic/theme/palettes"
 import { linearTheme, linearCurve } from "./linear-theme.mjs"
 import { dimension } from "./spacing.mjs"
 import { actionTheme } from "./actions.mjs"

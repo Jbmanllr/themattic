@@ -4,10 +4,6 @@ import {
   DRAFT_SCHEMA_VERSION,
   PROJECT_FORMAT,
   PROJECT_SCHEMA_VERSION,
-  STUDIO_DRAFT_RECOVERY_KEY,
-  STUDIO_DRAFT_STORAGE_KEY,
-  STUDIO_PALETTE_VIEW_STORAGE_KEY,
-  STUDIO_THEME_STORAGE_KEY,
   isSafeCssValue,
   isValidTokenKey,
   parseProjectFile,
@@ -15,8 +11,8 @@ import {
   seed,
   serializeProjectFile,
   serializeStoredDraft,
+  serializeThemeCss,
   setRule,
-  studioThemePrefSchema,
   type Draft,
 } from "../src/index.ts"
 
@@ -55,25 +51,39 @@ function sampleDraft(): Draft {
   }
 }
 
-describe("@themattic/theme storage constants & safe CSS validation", () => {
-  it("exports canonical versioned storage keys and format identifiers", () => {
-    assert.equal(STUDIO_DRAFT_STORAGE_KEY, "themattic.studio.draft")
-    assert.equal(STUDIO_DRAFT_RECOVERY_KEY, "themattic.studio.draft.recovery")
-    assert.equal(STUDIO_THEME_STORAGE_KEY, "themattic.studio.theme")
-    assert.equal(
-      STUDIO_PALETTE_VIEW_STORAGE_KEY,
-      "themattic.studio.paletteView"
-    )
+describe("@themattic/theme format constants, CSS serialization & safe CSS validation", () => {
+  it("exports canonical format identifiers and schema versions", () => {
     assert.equal(PROJECT_FORMAT, "themattic.project")
     assert.equal(DRAFT_SCHEMA_VERSION, 1)
     assert.equal(PROJECT_SCHEMA_VERSION, 1)
   })
 
-  it("validates studio theme chrome preference enum", () => {
-    assert.equal(studioThemePrefSchema.parse("light"), "light")
-    assert.equal(studioThemePrefSchema.parse("dark"), "dark")
-    assert.equal(studioThemePrefSchema.parse("match"), "match")
-    assert.equal(studioThemePrefSchema.safeParse("system").success, false)
+  it("serializes light and dark theme tokens to CSS while stripping invalid/internal keys", () => {
+    const cssText = serializeThemeCss({
+      light: {
+        background: "#ffffff",
+        "tm-button-radius": "8px",
+        "_tm-internal": "1px",
+        "studio-chrome": "#000",
+        constructor: "bad",
+      },
+      dark: {
+        background: "#111111",
+      },
+    })
+    assert.equal(
+      cssText,
+      [
+        ":root {",
+        "  --background: #ffffff;",
+        "  --tm-button-radius: 8px;",
+        "}",
+        ".dark {",
+        "  --background: #111111;",
+        "}",
+        "",
+      ].join("\n")
+    )
   })
 
   it("validates token keys and rejects internal or studio-only keys", () => {

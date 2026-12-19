@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { sizes } from "@themattic/theme"
 import {
   ArrowUpRight,
   Check,
@@ -347,7 +348,7 @@ export function Overview() {
           </CardHeader>
           <CardContent>
             <div className="sizes">
-              {(["xs", "sm", "default", "lg"] as const).map((s) => (
+              {sizes.map((s) => (
                 <div key={s}>
                   <Button size={s} onClick={() => change(density + 1)}>
                     Copy

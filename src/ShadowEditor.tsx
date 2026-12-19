@@ -22,7 +22,13 @@ import {
   layerLimit,
   type Layer,
 } from "./shadows"
-import { safe, type Tokens, type Mode, type Theme } from "./editor"
+import {
+  presetToken,
+  type Mode,
+  type Theme,
+  type Tokens,
+} from "@themattic/theme"
+import { safe } from "./editor"
 import "./shadow-editor.css"
 
 export const shadowTargets: Record<string, string> = {
@@ -409,8 +415,7 @@ export function ShadowEditor({
     () => keys.map((value) => ({ value, label: shadowTargets[value] })),
     [keys]
   )
-  const preset =
-    (mode === "dark" ? base.dark[target] : undefined) ?? base.light[target]
+  const preset = presetToken(base, mode, target)
   const hasPreset = Boolean(preset && preset !== "initial")
   return (
     <div className="shadow-editor">

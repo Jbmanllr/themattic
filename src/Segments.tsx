@@ -7,7 +7,7 @@ export function Segments({
   onChange,
 }: {
   label: string
-  items: string[]
+  items: readonly string[]
   value: string
   onChange: (item: string) => void
 }) {

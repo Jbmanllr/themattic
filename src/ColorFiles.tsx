@@ -6,7 +6,6 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Picker } from "./Picker"
 import { Segments } from "./StudioControls"
-import { css, type Theme } from "./editor"
 import {
   EXPORT_COLOR_FORMAT_ITEMS,
   EXPORT_COLOR_FORMAT_LABELS,
@@ -16,11 +15,13 @@ import {
 } from "./exportColorFormat"
 import {
   flatten,
+  serializeThemeCss,
   summarizeDtcg,
   surfaces,
   zones,
   type Plans,
   type Surface,
+  type Theme,
 } from "@themattic/theme"
 
 function FileLink({ file, data }: { file: string; data: string }) {
@@ -63,7 +64,7 @@ export function ColorFiles({
     const flat = flatten(theme, plans, zone)
     const formatted = formatThemeColors(flat, colorFormat)
     return {
-      cssText: css(formatted.theme),
+      cssText: serializeThemeCss(formatted.theme),
       gamutMappedCount: formatted.gamutMappedCount,
     }
   }, [theme, plans, zone, colorFormat])

@@ -2,12 +2,13 @@ import { off, layers } from "../shadows"
 import { parseLayers } from "../gradients"
 import {
   glassScope,
+  paintTargetByKey,
+  resolvePaint,
   type Mode,
   type PaintTarget,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { paintTargetByKey, resolvePaint } from "../paintResolve"
 import { activeEditedKeys } from "../editor"
 import type { ComponentFamily } from "./types"
 

@@ -27,7 +27,6 @@ import {
 import { Changes } from "../Changes"
 import { ColorFiles } from "../ColorFiles"
 import { Segments } from "../StudioControls"
-import { css } from "../editor"
 import {
   EXPORT_COLOR_FORMAT_ITEMS,
   EXPORT_COLOR_FORMAT_LABELS,
@@ -36,7 +35,14 @@ import {
   type ExportColorFormat,
 } from "../exportColorFormat"
 import { deriveFontInstallHints } from "../fontHints"
-import type { Mode, Plans, Surface, Theme, Tokens } from "@themattic/theme"
+import {
+  serializeThemeCss,
+  type Mode,
+  type Plans,
+  type Surface,
+  type Theme,
+  type Tokens,
+} from "@themattic/theme"
 import rules from "@themattic/core/rules.json"
 
 const coverageEntries = Object.entries(rules.files)
@@ -173,7 +179,7 @@ export function ExportDialog({
   const formattedCss = useMemo(() => {
     const converted = formatThemeColors(theme, colorFormat)
     return {
-      sheet: css(converted.theme),
+      sheet: serializeThemeCss(converted.theme),
       gamutMappedCount: converted.gamutMappedCount,
     }
   }, [theme, colorFormat])

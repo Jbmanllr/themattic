@@ -1,17 +1,126 @@
 import foundation from "./foundation.json" with { type: "json" }
-import palettes from "./palettes.json" with { type: "json" }
 import zoneDefaultsData from "./zone-defaults.json" with { type: "json" }
 
 export type { Mode, Theme, Tokens } from "./types.ts"
-export * from "./paintTargets.ts"
-export * from "./finishes.ts"
-export * from "./model.ts"
-export * from "./profiles.ts"
-export * from "./color.ts"
-export * from "./chroma.ts"
-export * from "./colorTheme.ts"
-export * from "./project.ts"
-export * from "./contrast/index.ts"
+export { defaultPalette } from "./defaultPalette.ts"
+export {
+  glassScope,
+  paintTargetByKey,
+  paintTargets,
+  requirePaintTarget,
+  resolvePaint,
+  swatch,
+  type PaintTarget,
+} from "./paintTargets.ts"
+export { arc, bars, dots, frost, glass, gradientBars } from "./finishes.ts"
+export {
+  colorKeys,
+  colorPairs,
+  foregroundOf,
+  presetToken,
+  sizes,
+  titleOf,
+  type ControlSize,
+} from "./model.ts"
+export {
+  bareHexPattern,
+  createVarResolver,
+  formatHexSafe,
+  formatOklch,
+  isOutOfSrgbGamut,
+  mapToSrgb,
+  parseCssColor,
+  resolveVarExpr,
+  sameColor,
+  splitVarCall,
+  tryFormatOklch,
+  type ParsedVarCall,
+  type VarResolver,
+  type VarResolverOptions,
+} from "./color.ts"
+export {
+  clipped,
+  compile,
+  compute,
+  cssVal,
+  custom,
+  difference,
+  dtcg,
+  fitSrgb,
+  fromCss,
+  getRule,
+  hex,
+  labels,
+  matrix,
+  offset,
+  oklch,
+  origins,
+  parent,
+  planSchema,
+  rgb,
+  roles,
+  seed,
+  setRule,
+  sources,
+  surfaces,
+  zones,
+  type Color,
+  type Origin,
+  type Plan,
+  type Role,
+  type Row,
+  type Rule,
+  type Surface,
+} from "./chroma.ts"
+export {
+  backdropRules,
+  directTokens,
+  flatten,
+  profilesSchema,
+  resolveTheme,
+  seedPlans,
+  shouldStripZoneDefault,
+  type Plans,
+} from "./colorTheme.ts"
+export {
+  DRAFT_SCHEMA_VERSION,
+  PROJECT_FORMAT,
+  PROJECT_SCHEMA_VERSION,
+  countDraftEdits,
+  isSafeCssValue,
+  isValidTokenKey,
+  parseProjectFile,
+  parseStoredDraft,
+  serializeProjectFile,
+  serializeStoredDraft,
+  serializeThemeCss,
+  themeSchema,
+  truncateRecoveryPayload,
+  type Draft,
+  type DraftRecipe,
+  type DraftValidationOptions,
+  type ParseProjectResult,
+  type ParseStoredDraftResult,
+  type TokenValidator,
+} from "./project.ts"
+export {
+  auditGeneratedMode,
+  auditSurfaceRow,
+  auditTokensMode,
+  quantizedOver,
+  resolveTokenColor,
+  solveGeneratedFixAll,
+  solveGeneratedPairFix,
+  solveTokensFixAll,
+  solveTokensPairFix,
+  summarizeDtcg,
+  type ContrastAffectedPair,
+  type ContrastColorChange,
+  type ContrastPairResult,
+  type ContrastUnsolvedItem,
+  type GeneratedContrastAudit,
+  type TokensContrastAudit,
+} from "./contrast/index.ts"
 
-export { foundation, palettes }
-export const { zoneDefaults, zoneRoles, zoneOverrides } = zoneDefaultsData
+export { foundation }
+export const { zoneRoles } = zoneDefaultsData

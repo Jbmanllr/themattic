@@ -109,20 +109,14 @@ const isolatedDirectOverrides = [
   "tm-zone-sidebar-accent-foreground",
 ] as const
 
-const flattenedZoneTargets: Record<string, string> = {
-  card: "tm-zone-card-surface",
-  "card-foreground": "tm-zone-card-text",
-  popover: "tm-zone-menu-surface",
-  "popover-foreground": "tm-zone-menu-text",
-  sidebar: "tm-zone-sidebar-surface",
-  "sidebar-foreground": "tm-zone-sidebar-text",
-  "sidebar-primary": "tm-zone-sidebar-primary",
-  "sidebar-primary-foreground": "tm-zone-sidebar-on-primary",
-  "sidebar-accent": "tm-zone-sidebar-active",
-  "sidebar-accent-foreground": "tm-zone-sidebar-text",
-  "sidebar-border": "tm-zone-sidebar-border",
-  "sidebar-ring": "tm-zone-sidebar-ring",
-}
+const flattenedZoneTargets: Record<string, string> = Object.fromEntries(
+  Object.entries(defaults.zoneOverrides).filter(
+    ([key]) =>
+      !key.startsWith("tm-") &&
+      key !== "background" &&
+      key !== "accent-foreground"
+  )
+)
 
 function isLiteralOverride(value: string | undefined): boolean {
   return (
@@ -305,8 +299,8 @@ export function flatten(theme: Theme, plans: Plans | null, zone: Surface) {
     for (const [key, source] of Object.entries(flattenedZoneTargets)) {
       const value =
         key === "sidebar-accent-foreground"
-          ? (pickFlatToken(theme[m]["tm-zone-sidebar-accent-foreground"]) ??
-            pickFlatToken(theme[m][source]))
+          ? (pickFlatToken(theme[m][source]) ??
+            pickFlatToken(theme[m]["tm-zone-sidebar-text"]))
           : pickFlatToken(theme[m][source])
       if (value) t[key] = value
     }

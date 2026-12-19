@@ -29,10 +29,8 @@ import {
   type Gradient,
   type Stop,
 } from "./gradients"
-import { swatch } from "./paintResolve"
+import { swatch } from "@themattic/theme"
 import "./gradient-editor.css"
-
-export { swatch }
 
 const types = {
   linear: "Linear",

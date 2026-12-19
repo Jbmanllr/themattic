@@ -5,10 +5,7 @@ import {
   type Response,
 } from "@playwright/test"
 import { rgb } from "culori"
-
-export const STUDIO_DRAFT_KEY = "themattic.studio.draft"
-export const STUDIO_DRAFT_RECOVERY_KEY = "themattic.studio.draft.recovery"
-export const STUDIO_THEME_KEY = "themattic.studio.theme"
+import { STUDIO_DRAFT_STORAGE_KEY } from "../../src/storage.ts"
 
 export interface ErrorCollector {
   readonly errors: string[]
@@ -111,7 +108,7 @@ export async function readStoredDraft<T = Record<string, unknown>>(
     if (!raw) return null
     const parsed = JSON.parse(raw) as { version?: number; draft?: unknown }
     return (parsed.draft ?? null) as T | null
-  }, STUDIO_DRAFT_KEY)
+  }, STUDIO_DRAFT_STORAGE_KEY)
 }
 
 export async function openImportDialog(page: Page): Promise<Locator> {

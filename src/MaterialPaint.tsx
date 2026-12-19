@@ -22,9 +22,11 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Picker } from "./Picker"
-import { paintTargetByKey, resolvePaint, swatch } from "./paintResolve"
 import {
+  paintTargetByKey,
   paintTargets,
+  resolvePaint,
+  swatch,
   type Mode,
   type PaintTarget,
   type Tokens,
@@ -33,8 +35,6 @@ import {
 const GradientEditor = lazy(() =>
   import("./GradientEditor").then((m) => ({ default: m.GradientEditor }))
 )
-
-export { paintTargetByKey, resolvePaint }
 
 const finishes = [
   { label: "Off", value: "none" },

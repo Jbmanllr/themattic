@@ -3,7 +3,7 @@ import { ArrowUpRight, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import collection from "./generated/collection.json"
 import themeData from "./generated/themes.json"
-import type { Mode, Theme, Tokens } from "./editor"
+import type { Mode, Theme, Tokens } from "@themattic/theme"
 import { loadAllDisplayFonts } from "./themeFonts"
 import "./collection.css"
 

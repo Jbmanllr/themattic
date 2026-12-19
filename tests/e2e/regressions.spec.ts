@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs"
-import { palettes } from "@themattic/theme"
+import { palettes } from "@themattic/theme/palettes"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { formatColorValue } from "../../src/exportColorFormat.ts"
+import {
+  STUDIO_DRAFT_RECOVERY_KEY,
+  STUDIO_DRAFT_STORAGE_KEY,
+} from "../../src/storage.ts"
 import { options, pick } from "../helpers/pickers.ts"
 import {
-  STUDIO_DRAFT_KEY,
-  STUDIO_DRAFT_RECOVERY_KEY,
   attachErrorListeners,
   expectColorWithinRgb,
   importFileViaDialog,
@@ -289,7 +291,7 @@ test.describe("Core regressions", () => {
     const corruptPayload = '{"version":1,"draft":{"name":"Bogus"}}'
     await page.evaluate(
       ([k, v]) => localStorage.setItem(k!, v!),
-      [STUDIO_DRAFT_KEY, corruptPayload]
+      [STUDIO_DRAFT_STORAGE_KEY, corruptPayload]
     )
     await page.reload()
     await h.ready()

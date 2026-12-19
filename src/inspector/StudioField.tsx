@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Picker } from "../Picker"
 import { Scale } from "../StudioControls"
-import { dots, frost, glass } from "@themattic/theme"
+import { dots, frost, glass, presetToken } from "@themattic/theme"
 import { hex } from "../editor"
 import type { InspectorHelpers } from "./types"
 
@@ -225,8 +225,7 @@ export function ChoiceField({
 }) {
   const { actual, base, mode, edit, write, reset, indicate } = helpers
   const value = actual[token] ?? fallback
-  const preset =
-    (mode === "dark" ? base.dark[token] : undefined) ?? base.light[token]
+  const preset = presetToken(base, mode, token)
   const items = Object.entries(options).map(([optLabel, optValue]) => ({
     label: optLabel,
     value: optValue,

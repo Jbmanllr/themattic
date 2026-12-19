@@ -33,9 +33,6 @@ import { Picker, choices } from "./Picker"
 import { Segments } from "./Segments"
 import type { Selection } from "./ColorDemo"
 import {
-  STUDIO_DRAFT_RECOVERY_KEY,
-  STUDIO_DRAFT_STORAGE_KEY,
-  STUDIO_THEME_STORAGE_KEY,
   auditGeneratedMode,
   auditTokensMode,
   backdropRules,
@@ -46,27 +43,35 @@ import {
   seedPlans,
   serializeProjectFile,
   serializeStoredDraft,
+  serializeThemeCss,
   shouldStripZoneDefault,
   truncateRecoveryPayload,
+  type ControlSize,
   type Draft,
   type DraftRecipe,
   type Plan,
   type Role,
   type Surface,
+  type Theme,
   type Tokens,
 } from "@themattic/theme"
 import { useTimeline } from "./useTimeline"
 import {
   activeEditedKeys,
-  css,
   empty,
   isGlassTint,
   tokenValue,
   isColorToken,
   needsMode,
   isAxis,
-  type Theme,
 } from "./editor"
+import {
+  STUDIO_DRAFT_RECOVERY_KEY,
+  STUDIO_DRAFT_STORAGE_KEY,
+  STUDIO_THEME_STORAGE_KEY,
+  studioThemePrefSchema,
+  type StudioThemePref,
+} from "./storage"
 import type { ExportTab } from "./inspector/ExportDialog"
 import type { CssImportCommit } from "./inspector/ImportDialog"
 import { useElementInspect } from "./inspector/useElementInspect"
@@ -76,7 +81,6 @@ import type {
   InspectMatch,
   InspectorHelpers,
   InspectorTab,
-  StudioThemePref,
 } from "./inspector/types"
 import {
   formatPreviewUrl,
@@ -143,7 +147,6 @@ const defaultName = defaultThemeName
 const typefaces = [...bootTypefaces]
 
 const modes = ["light", "dark"] as const
-const STUDIO_THEME_KEY = STUDIO_THEME_STORAGE_KEY
 
 const popupSelector =
   '[data-slot="dialog-content"],' +
@@ -185,8 +188,10 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 function loadStudioThemePref(): StudioThemePref {
   try {
-    const raw = localStorage.getItem(STUDIO_THEME_KEY)
-    if (raw === "light" || raw === "dark" || raw === "match") return raw
+    const parsed = studioThemePrefSchema.safeParse(
+      localStorage.getItem(STUDIO_THEME_STORAGE_KEY)
+    )
+    if (parsed.success) return parsed.data
   } catch {
     /* Storage is optional. */
   }
@@ -333,7 +338,7 @@ function Studio() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STUDIO_THEME_KEY, studioThemePref)
+      localStorage.setItem(STUDIO_THEME_STORAGE_KEY, studioThemePref)
     } catch {
       /* Storage is optional. */
     }
@@ -389,9 +394,7 @@ function Studio() {
   const [surfaceOverridesOpen, setSurfaceOverridesOpen] = useState(
     () => page === "Colors"
   )
-  const [buttonSize, setButtonSize] = useState<"xs" | "sm" | "default" | "lg">(
-    "default"
-  )
+  const [buttonSize, setButtonSize] = useState<ControlSize>("default")
   const [inputKind, setInputKind] = useState<"Input" | "Select">("Input")
   const [selectSize, setSelectSize] = useState<"sm" | "default">("default")
 
@@ -603,10 +606,12 @@ function Studio() {
     [enabled, plans, mode, edits, actual]
   )
 
-  const sheet = useMemo(() => css(t), [t])
+  const sheet = useMemo(() => serializeThemeCss(t), [t])
   const previewSheet = useMemo(() => {
     if (page === "Colors" && (original || !enabled)) {
-      return css(resolveTheme(base, empty(), original ? seeds : plans))
+      return serializeThemeCss(
+        resolveTheme(base, empty(), original ? seeds : plans)
+      )
     }
     if (page === "Primitives" && enabled) {
       return sheet + "\n" + backdropRules(plans[mode], mode, actual)

@@ -1,7 +1,8 @@
 import { useEffect, type RefObject } from "react"
+import type { ControlSize } from "@themattic/theme"
 import type { InspectMatch } from "./types"
 
-function detectButtonSize(el: Element): "xs" | "sm" | "default" | "lg" {
+function detectButtonSize(el: Element): ControlSize {
   const cls = el.getAttribute("class") ?? ""
   if (cls.includes("tm-button-height-xs")) return "xs"
   if (cls.includes("tm-button-height-sm")) return "sm"

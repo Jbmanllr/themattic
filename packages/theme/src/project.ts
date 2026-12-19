@@ -1,45 +1,36 @@
 import { z } from "zod"
 import { planSchema } from "./chroma.ts"
-import type { Mode, Theme } from "./types.ts"
-
-export const STUDIO_DRAFT_STORAGE_KEY = "themattic.studio.draft"
-export const STUDIO_DRAFT_RECOVERY_KEY = "themattic.studio.draft.recovery"
-export const STUDIO_THEME_STORAGE_KEY = "themattic.studio.theme"
-export const STUDIO_PALETTE_VIEW_STORAGE_KEY = "themattic.studio.paletteView"
+import type { Mode, Theme, Tokens } from "./types.ts"
 
 export const PROJECT_FORMAT = "themattic.project"
 export const DRAFT_SCHEMA_VERSION = 1
 export const PROJECT_SCHEMA_VERSION = 1
 
-export const MAX_RECOVERY_PAYLOAD_BYTES = 256 * 1024
+const MAX_RECOVERY_PAYLOAD_BYTES = 256 * 1024
 
 const modes = ["light", "dark"] as const satisfies readonly Mode[]
 
-export const studioThemePrefSchema = z.enum(["light", "dark", "match"])
-export type StudioThemePref = z.infer<typeof studioThemePrefSchema>
-
-export const tokensSchema = z.record(z.string(), z.string())
+const tokensSchema = z.record(z.string(), z.string())
 
 export const themeSchema = z.strictObject({
   light: tokensSchema,
   dark: tokensSchema,
 })
 
-export const draftRecipeSchema = z.strictObject({
+const draftRecipeSchema = z.strictObject({
   enabled: z.boolean(),
   light: planSchema.optional(),
   dark: planSchema.optional(),
 })
 export type DraftRecipe = z.infer<typeof draftRecipeSchema>
 
-export const draftLinksSchema = z.strictObject({
+const draftLinksSchema = z.strictObject({
   spacing: z.boolean().optional(),
   padding: z.boolean().optional(),
   gap: z.boolean().optional(),
 })
-export type DraftLinks = z.infer<typeof draftLinksSchema>
 
-export const draftSchema = z.strictObject({
+const draftSchema = z.strictObject({
   recipes: z.record(z.string(), draftRecipeSchema).optional(),
   name: z.string(),
   palette: z.string(),
@@ -50,18 +41,18 @@ export const draftSchema = z.strictObject({
 })
 export type Draft = z.infer<typeof draftSchema>
 
-export const storedDraftEnvelopeSchema = z.strictObject({
+const storedDraftEnvelopeSchema = z.strictObject({
   version: z.literal(DRAFT_SCHEMA_VERSION),
   draft: draftSchema,
 })
-export type StoredDraftEnvelope = z.infer<typeof storedDraftEnvelopeSchema>
+type StoredDraftEnvelope = z.infer<typeof storedDraftEnvelopeSchema>
 
-export const projectFileSchema = z.strictObject({
+const projectFileSchema = z.strictObject({
   format: z.literal(PROJECT_FORMAT),
   version: z.literal(PROJECT_SCHEMA_VERSION),
   draft: draftSchema,
 })
-export type ProjectFile = z.infer<typeof projectFileSchema>
+type ProjectFile = z.infer<typeof projectFileSchema>
 
 const FORBIDDEN_TOKEN_KEYS = new Set(["__proto__", "constructor", "prototype"])
 
@@ -133,6 +124,18 @@ function hasAnyToken(theme: Theme): boolean {
   return (
     Object.keys(theme.light).length > 0 || Object.keys(theme.dark).length > 0
   )
+}
+
+export function serializeThemeCss(theme: Theme): string {
+  const block = (selector: string, vars: Tokens) =>
+    selector +
+    " {\n" +
+    Object.entries(vars)
+      .filter(([k]) => isValidTokenKey(k))
+      .map(([k, v]) => "  --" + k + ": " + v + ";")
+      .join("\n") +
+    "\n}\n"
+  return block(":root", theme.light) + block(".dark", theme.dark)
 }
 
 export function serializeStoredDraft(draft: Draft): string {

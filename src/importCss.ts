@@ -1,9 +1,11 @@
 import postcss, { type AtRule, type Declaration, type Rule } from "postcss"
-import { parse as parseColor } from "culori"
 import {
   colorKeys,
+  defaultPalette,
   foundation,
-  palettes,
+  parseCssColor,
+  roles,
+  zones,
   type Mode,
   type Theme,
 } from "@themattic/theme"
@@ -44,12 +46,6 @@ export type CssImportResult =
 
 const recognizedNonTmKeys = new Set<string>([
   ...colorKeys,
-  "sidebar",
-  "sidebar-foreground",
-  "sidebar-primary",
-  "sidebar-primary-foreground",
-  "sidebar-accent",
-  "sidebar-accent-foreground",
   "sidebar-border",
   "sidebar-ring",
   "font-sans",
@@ -107,8 +103,14 @@ const recognizedNonTmKeys = new Set<string>([
 
 const recognizedTmKeys = new Set<string>(generatedKeys)
 
-const validZoneTokenPattern =
-  /^tm-zone-(?:(?:page|dialog|menu|card|sidebar|selected|tooltip|custom)-(?:surface|control|hover|ink|muted|border|primary|action-hover|on-primary|text|field|field-edge|field-hover|ring|active|outline-edge)|accent-foreground|sidebar-accent-foreground)$/
+const zoneNames = [...zones, "custom"].join("|")
+const zoneRoleNames = [
+  ...roles.map((role) => role.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())),
+  "outline-edge",
+].join("|")
+const validZoneTokenPattern = new RegExp(
+  `^tm-zone-(?:(?:${zoneNames})-(?:${zoneRoleNames})|accent-foreground|sidebar-accent-foreground)$`
+)
 
 function isRecognizedTokenKey(key: string): boolean {
   return (
@@ -130,7 +132,7 @@ function normalizeImportedColorValue(key: string, raw: string): string {
   if (!hslMatch) return trimmed
   const [, h, s, l, a] = hslMatch
   const candidate = a ? `hsl(${h} ${s} ${l} / ${a})` : `hsl(${h} ${s} ${l})`
-  return parseColor(candidate) ? candidate : trimmed
+  return parseCssColor(candidate) ? candidate : trimmed
 }
 
 function classifySelectorModes(
@@ -442,18 +444,18 @@ export function buildImportedBaseTheme(imported: Theme): Theme {
       light: { ...imported.light },
       dark: imported.dark.background
         ? { ...imported.dark }
-        : { ...palettes.Default.dark, ...imported.dark },
+        : { ...defaultPalette.dark, ...imported.dark },
     }
   }
 
   return {
     light: {
       ...foundation,
-      ...palettes.Default.light,
+      ...defaultPalette.light,
       ...imported.light,
     },
     dark: {
-      ...palettes.Default.dark,
+      ...defaultPalette.dark,
       ...imported.dark,
     },
   }

@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises"
 import { expect, test } from "@playwright/test"
+import {
+  STUDIO_DRAFT_RECOVERY_KEY,
+  STUDIO_DRAFT_STORAGE_KEY,
+} from "../../src/storage.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
-  STUDIO_DRAFT_KEY,
-  STUDIO_DRAFT_RECOVERY_KEY,
   attachErrorListeners,
   importCssPasteViaDialog,
   importFileViaDialog,
@@ -270,7 +272,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
         localStorage.removeItem(recoveryKey!)
         localStorage.setItem(draftKey!, raw!)
       },
-      [STUDIO_DRAFT_KEY, STUDIO_DRAFT_RECOVERY_KEY, corruptRaw]
+      [STUDIO_DRAFT_STORAGE_KEY, STUDIO_DRAFT_RECOVERY_KEY, corruptRaw]
     )
     await page.reload()
     await page.frameLocator("iframe").locator("#workspace").waitFor()
@@ -309,14 +311,20 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     ).toBe(corruptRaw)
     // Draft key remains untouched (autosave paused) until first edit
     expect(
-      await page.evaluate((key) => localStorage.getItem(key), STUDIO_DRAFT_KEY)
+      await page.evaluate(
+        (key) => localStorage.getItem(key),
+        STUDIO_DRAFT_STORAGE_KEY
+      )
     ).toBe(corruptRaw)
 
     // First edit resumes autosave cleanly without losing recovery slot
     await page.getByRole("button", { name: "light", exact: true }).click()
     await expect
       .poll(() =>
-        page.evaluate((key) => localStorage.getItem(key), STUDIO_DRAFT_KEY)
+        page.evaluate(
+          (key) => localStorage.getItem(key),
+          STUDIO_DRAFT_STORAGE_KEY
+        )
       )
       .not.toBe(corruptRaw)
     expect(await readStoredDraft(page)).toMatchObject({ mode: "light" })

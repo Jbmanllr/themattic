@@ -8,7 +8,6 @@ import {
 } from "@/components/ui/collapsible"
 import { Label } from "@/components/ui/label"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { paintTargetByKey } from "../paintResolve"
 import { Picker } from "../Picker"
 import { Segments } from "../StudioControls"
 
@@ -18,7 +17,16 @@ const MaterialPaint = lazy(() =>
 const ShadowEditor = lazy(() =>
   import("../ShadowEditor").then((m) => ({ default: m.ShadowEditor }))
 )
-import { arc, glassScope, type PaintTarget } from "@themattic/theme"
+import {
+  arc,
+  glassScope,
+  paintTargetByKey,
+  presetToken,
+  requirePaintTarget,
+  sizes,
+  type ControlSize,
+  type PaintTarget,
+} from "@themattic/theme"
 import { suffix } from "../editor"
 import {
   ChoiceField,
@@ -134,9 +142,7 @@ function InlinePaintDisclosure({
   if (!target) return null
   const { actual, base, mode, edit, write, reset } = helpers
   const active = Boolean(actual[targetKey] && actual[targetKey] !== "none")
-  const preset =
-    (mode === "dark" ? base.dark[targetKey] : undefined) ??
-    base.light[targetKey]
+  const preset = presetToken(base, mode, targetKey)
   return (
     <Collapsible defaultOpen={false} className="sub-disclosure">
       <CollapsibleTrigger
@@ -195,8 +201,8 @@ export function ComponentsTab({
   themeName: string
   family: ComponentFamily
   setFamily: (next: ComponentFamily) => void
-  buttonSize: "xs" | "sm" | "default" | "lg"
-  setButtonSize: (next: "xs" | "sm" | "default" | "lg") => void
+  buttonSize: ControlSize
+  setButtonSize: (next: ControlSize) => void
   inputKind: "Input" | "Select"
   setInputKind: (next: "Input" | "Select") => void
   selectSize: "sm" | "default"
@@ -207,19 +213,19 @@ export function ComponentsTab({
   const { actual, base, edits, mode, edit, write, reset, activeToken } = helpers
 
   const [buttonPaint, setButtonPaint] = useState<PaintTarget>(() =>
-    paintTargetByKey.get("tm-primary-image")!
+    requirePaintTarget("tm-primary-image")
   )
   const [inputPaint, setInputPaint] = useState<PaintTarget>(() =>
-    paintTargetByKey.get("tm-field-image")!
+    requirePaintTarget("tm-field-image")
   )
   const [menuPaint, setMenuPaint] = useState<PaintTarget>(() =>
-    paintTargetByKey.get("tm-menu-image")!
+    requirePaintTarget("tm-menu-image")
   )
   const [segmentedPaint, setSegmentedPaint] = useState<PaintTarget>(() =>
-    paintTargetByKey.get("tm-selected-image")!
+    requirePaintTarget("tm-selected-image")
   )
   const [switchPaint, setSwitchPaint] = useState<PaintTarget>(() =>
-    paintTargetByKey.get("tm-switch-image")!
+    requirePaintTarget("tm-switch-image")
   )
   const [segmentScope, setSegmentScope] = useState("")
 
@@ -264,8 +270,7 @@ export function ComponentsTab({
     }
   }, [actual])
 
-  const presetOf = (key: string) =>
-    (mode === "dark" ? base.dark[key] : undefined) ?? base.light[key]
+  const presetOf = (key: string) => presetToken(base, mode, key)
 
   // Button geometry tokens
   const btnUnit = suffix(buttonSize)
@@ -322,17 +327,15 @@ export function ComponentsTab({
     : buttonPaint
   const buttonLocalGlass = glassScope(buttonBaseTarget)
   const secondaryGlass = glassScope(
-    paintTargetByKey.get("tm-button-secondary-image")!
+    requirePaintTarget("tm-button-secondary-image")
   )
-  const outlineGlass = glassScope(
-    paintTargetByKey.get("tm-button-outline-image")!
-  )
+  const outlineGlass = glassScope(requirePaintTarget("tm-button-outline-image"))
 
   // Input glass resolution
   const inputLocalGlass = glassScope(inputPaint)
 
   // Card glass & frames
-  const cardTarget = paintTargetByKey.get("tm-card-image")!
+  const cardTarget = requirePaintTarget("tm-card-image")
   const cardGlass = glassScope(cardTarget)!
   const defaultFrameShape = actual["tm-finish-cut"] ? "cut" : "auto"
   const frameShape = actual["tm-frame-shape"] ?? defaultFrameShape
@@ -388,17 +391,11 @@ export function ComponentsTab({
           <StudioSection title="Size & Geometry" defaultOpen>
             <Segments
               label="Button size"
-              items={["xs", "sm", "default", "lg"]}
+              items={sizes}
               value={buttonSize}
               onChange={(next) => {
-                if (
-                  next === "xs" ||
-                  next === "sm" ||
-                  next === "default" ||
-                  next === "lg"
-                ) {
-                  setButtonSize(next)
-                }
+                const match = sizes.find((s) => s === next)
+                if (match) setButtonSize(match)
               }}
             />
             <TokenField

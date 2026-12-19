@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Toggle } from "@/components/ui/toggle"
 import { Scale } from "./StudioControls"
-import type { Tokens } from "./editor"
+import type { Tokens } from "@themattic/theme"
 
 const groups = ["spacing", "padding", "gap"] as const
 type Group = (typeof groups)[number]
