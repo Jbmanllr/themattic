@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { sizes } from "@themattic/theme"
+import { sizes, type ControlSize } from "@themattic/theme"
 import { Sample, type Specimen } from "./Sample"
 
 const icons = ["icon-xs", "icon-sm", "icon", "icon-lg"] as const
@@ -135,7 +135,9 @@ function Variants({
   )
 }
 
-export function useActions(chooseSize: (size: string) => void): Specimen[] {
+export function useActions(
+  chooseSize: (size: ControlSize) => void
+): Specimen[] {
   const [variant, choose] = useState<Variant>("default")
   return [
     {

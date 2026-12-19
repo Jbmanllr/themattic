@@ -1,13 +1,8 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
-import { ChevronRight, Copy, Scan } from "lucide-react"
+import { Copy, Scan } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Empty, EmptyDescription } from "@/components/ui/empty"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   Dialog,
   DialogClose,
@@ -20,87 +15,30 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { Picker } from "./Picker"
-import { paintTargetByKey, resolvePaint, swatch } from "./paintResolve"
+import { RawCssDisclosure } from "./inspector/RawCssDisclosure"
 import {
+  finishes,
+  paintFamilies,
+  previewFill,
+  resolvePaintState,
+  targetName,
+  targetScope,
+} from "./materialPaintModel"
+import {
+  paintTargetByKey,
   paintTargets,
+  resolvePaint,
+  swatch,
   type Mode,
   type PaintTarget,
   type Tokens,
 } from "@themattic/theme"
+import "./material-paint.css"
 
 const GradientEditor = lazy(() =>
   import("./GradientEditor").then((m) => ({ default: m.GradientEditor }))
 )
-
-export { paintTargetByKey, resolvePaint }
-
-const finishes = [
-  { label: "Off", value: "none" },
-  {
-    label: "Dome",
-    value:
-      "linear-gradient(155deg, rgb(255 255 255 / 29%), transparent 45%, rgb(0 0 0 / 12%))",
-  },
-  {
-    label: "Well",
-    value:
-      "linear-gradient(170deg, rgb(0 0 0 / 15%), transparent 45%, rgb(255 255 255 / 18%))",
-  },
-  {
-    label: "Gloss",
-    value:
-      "linear-gradient(180deg, rgb(255 255 255 / 30%), rgb(255 255 255 / 8%) 47%, transparent 49%)",
-  },
-  {
-    label: "Grain",
-    value:
-      "repeating-linear-gradient(0deg, rgb(0 0 0 / 3%) 0px 1px, rgb(255 255 255 / 8%) 1px 2px)",
-  },
-]
-const allFamilies = paintTargets.filter((t) => t.key === t.family)
-
-// Representative fill only. Contextual colors still resolve in the live preview.
-function previewFill(target: PaintTarget, tokens: Tokens) {
-  const family = target.family
-  const primary = tokens.primary
-  if (target.key === "tm-menu-image") return tokens.popover
-  if (target.key === "tm-dialog-image")
-    return tokens["tm-dialog-fill"] ?? tokens.popover
-  if (target.key === "tm-slider-thumb-image")
-    return tokens["tm-slider-fill"] ?? tokens.background
-  if (target.state === "hover")
-    return family === "tm-primary-image"
-      ? (tokens["tm-button-primary-hover"] ??
-          tokens["tm-zone-page-action-hover"] ??
-          primary)
-      : (tokens["tm-zone-page-hover"] ?? tokens.muted)
-  switch (family) {
-    case "tm-page-image":
-    case "tm-canvas-image":
-      return tokens.background
-    case "tm-field-image":
-      return (
-        tokens["tm-field-fill"] ??
-        tokens["tm-zone-page-field"] ??
-        tokens.background
-      )
-    case "tm-secondary-image":
-      return tokens["tm-zone-page-control"] ?? tokens.secondary
-    case "tm-switch-image":
-      return tokens["tm-switch-on-fill"] ?? primary
-    case "tm-thumb-image":
-      return tokens["tm-thumb-fill"] ?? tokens.background
-    case "tm-selected-image":
-      return tokens["tm-segment-active-fill"] ?? primary
-    case "tm-primary-image":
-    case "tm-range-image":
-      return primary
-    default:
-      return tokens["tm-card-fill"] ?? tokens.card
-  }
-}
 
 type Props = {
   target: PaintTarget
@@ -117,22 +55,6 @@ type Props = {
   allowedTargets?: readonly string[]
   /** Optional display label overrides keyed by target key. */
   labelOverrides?: Record<string, string>
-}
-
-function targetName(t: PaintTarget) {
-  const parent = t.parent && paintTargetByKey.get(t.parent)
-  if (!t.state || !parent) return t.label
-  return parent.label + (t.state === "hover" ? " · Hover" : " · Pressed")
-}
-
-function targetScope(t: PaintTarget) {
-  if (t.key === "tm-material-image") return "Default"
-  if (
-    t.key === t.family &&
-    !t.selector &&
-    paintTargets.some((child) => child.parent === t.key)
-  )
-    return "Family"
 }
 
 function CopyTargets({
@@ -274,8 +196,8 @@ export function MaterialPaint({
   const families = useMemo(
     () =>
       allowedFamilies?.length
-        ? allFamilies.filter((f) => allowedFamilies.includes(f.key))
-        : allFamilies,
+        ? paintFamilies.filter((f) => allowedFamilies.includes(f.key))
+        : paintFamilies,
     [allowedFamilies]
   )
   const group = useMemo(
@@ -292,17 +214,13 @@ export function MaterialPaint({
         : paintTargets.filter((t) => t.parent === component && t.state),
     [exactList, component]
   )
-  const { source, value, reference } = resolvePaint(target, tokens)
-  const own = tokens[key]
-  const inherited = source.key !== key
+  const { source, value, own, inherited, lighting, description } =
+    resolvePaintState(target, tokens, preset)
   const commit = (v: string) => edit(key, v)
   const select = (k: string) => {
     const next = paintTargetByKey.get(k)
     if (next) choose(next)
   }
-  const name = reference
-    ? (paintTargetByKey.get(reference)?.label ?? "--" + reference)
-    : source.label
   const overrides = useMemo(
     () =>
       paintTargets
@@ -310,19 +228,6 @@ export function MaterialPaint({
         .map((t) => t.label),
     [key, tokens]
   )
-  const lighting = finishes.find((f) => f.value === value)
-  const description =
-    inherited || reference
-      ? tokens[source.key]
-        ? "Follows " + name
-        : "No gradient"
-      : own === "none"
-        ? "Paint off"
-        : !own
-          ? "No gradient"
-          : own === preset
-            ? "Theme default"
-            : "Custom gradient"
 
   const showExactPicker = exactList && exactList.length > 1
   const showFamilyPicker = !exactList && families.length > 1
@@ -482,48 +387,20 @@ export function MaterialPaint({
           commit={commit}
         />
       </Suspense>
-      <Collapsible defaultOpen={false} className="paint-code">
-        <CollapsibleTrigger
-          render={
-            <Button variant="ghost" size="xs" className="raw-css-trigger" />
-          }
-        >
-          <ChevronRight data-icon="inline-start" />
-          Advanced · Raw CSS
-          <code className="raw-css-meta">--{key}</code>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <Textarea
-            spellCheck={false}
-            id={key}
-            aria-label={"CSS image --" + key}
-            placeholder={
-              inherited && tokens[source.key]
-                ? "Inherited from " + source.label
-                : "none"
-            }
-            key={JSON.stringify([key, own])}
-            defaultValue={own || ""}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") event.currentTarget.value = own || ""
-              if (
-                event.key === "Escape" ||
-                (event.key === "Enter" && !event.shiftKey)
-              ) {
-                event.preventDefault()
-                event.currentTarget.blur()
-              }
-            }}
-            onBlur={({ currentTarget }) => {
-              const text = currentTarget.value.trim()
-              if (text !== (own || "")) {
-                currentTarget.value = own || ""
-                commit(text)
-              }
-            }}
-          />
-        </CollapsibleContent>
-      </Collapsible>
+      <RawCssDisclosure
+        className="paint-code"
+        meta={<code className="raw-css-meta">--{key}</code>}
+        id={key}
+        ariaLabel={"CSS image --" + key}
+        placeholder={
+          inherited && tokens[source.key]
+            ? "Inherited from " + source.label
+            : "none"
+        }
+        value={own || ""}
+        resetKey={JSON.stringify([key, own])}
+        onCommit={commit}
+      />
     </div>
   )
 }

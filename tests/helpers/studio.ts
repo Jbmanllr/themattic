@@ -1,26 +1,18 @@
 import {
   expect,
+  type FrameLocator,
   type Locator,
   type Page,
-  type Response,
 } from "@playwright/test"
 import { rgb } from "culori"
-
-export const STUDIO_DRAFT_KEY = "themattic.studio.draft"
-export const STUDIO_DRAFT_RECOVERY_KEY = "themattic.studio.draft.recovery"
-export const STUDIO_THEME_KEY = "themattic.studio.theme"
+import { STUDIO_DRAFT_STORAGE_KEY } from "../../src/storage.ts"
 
 export interface ErrorCollector {
   readonly errors: string[]
   assertNoErrors(): void
 }
 
-export function attachErrorListeners(
-  page: Page,
-  options?: {
-    allowResponse?: (response: Response) => boolean
-  }
-): ErrorCollector {
+export function attachErrorListeners(page: Page): ErrorCollector {
   const errors: string[] = []
   page.on("pageerror", (err) => {
     errors.push(`pageerror: ${err.message}`)
@@ -34,7 +26,7 @@ export function attachErrorListeners(
     }
   })
   page.on("response", (response) => {
-    if (response.status() >= 400 && !options?.allowResponse?.(response)) {
+    if (response.status() >= 400) {
       errors.push(`http ${response.status()}: ${response.url()}`)
     }
   })
@@ -111,7 +103,7 @@ export async function readStoredDraft<T = Record<string, unknown>>(
     if (!raw) return null
     const parsed = JSON.parse(raw) as { version?: number; draft?: unknown }
     return (parsed.draft ?? null) as T | null
-  }, STUDIO_DRAFT_KEY)
+  }, STUDIO_DRAFT_STORAGE_KEY)
 }
 
 export async function openImportDialog(page: Page): Promise<Locator> {
@@ -219,4 +211,52 @@ export async function importCssPasteViaDialog(
   await submit.click()
   await dialog.waitFor({ state: "hidden" })
   await settleFrames(page)
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+export function previewFrame(page: Page): FrameLocator {
+  return page.frameLocator("iframe")
+}
+
+export function sectionTrigger(page: Page, title: string): Locator {
+  return page.locator("aside .fold").filter({
+    has: page.locator(".fold-title", {
+      hasText: new RegExp(`^${escapeRegExp(title)}$`),
+    }),
+  })
+}
+
+export async function openSection(page: Page, title: string): Promise<void> {
+  const trigger = sectionTrigger(page, title)
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click()
+  }
+}
+
+export async function openFoundations(
+  page: Page,
+  title?: string
+): Promise<void> {
+  await page.getByRole("button", { name: "Foundations", exact: true }).click()
+  if (title) await openSection(page, title)
+}
+
+export async function openComponent(
+  page: Page,
+  family: string,
+  title?: string
+): Promise<void> {
+  await page.getByRole("button", { name: "Components", exact: true }).click()
+  await page.locator(".component-pill").filter({ hasText: family }).click()
+  if (title) await openSection(page, title)
+}
+
+export async function openRawCss(page: Page, scope?: Locator): Promise<void> {
+  const trigger = (scope ?? page).locator(".raw-css-trigger").first()
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click()
+  }
 }

@@ -1,8 +1,15 @@
-import { compareSemver, parseSemver } from "../src/tokens.mjs"
+import {
+  compareSemver,
+  isPlainObject,
+  isReplaceMap,
+  isStringArray,
+  parseSemver,
+} from "../src/tokens.mjs"
 
 export const MAX_ALTERNATIVES_PER_SITE = 2
 
 const ALLOWED_ALTERNATIVE_KEYS = new Set([
+  "targetMatch",
   "deprecatedIn",
   "removeIn",
   "note",
@@ -16,12 +23,13 @@ const ALLOWED_ALTERNATIVE_KEYS = new Set([
  * Centrally declared, strictly bounded transition alternatives for prior
  * upstream shadcn/ui Base Nova token shapes.
  *
- * Each entry targets a specific `(file, key)` site rule and declares ONLY
- * token deltas (`match`, `remove`, `replace`, `add`) plus lifecycle metadata
- * (`deprecatedIn`, `removeIn`, `note`).
+ * Each entry targets a specific `(file, key)` site rule (with optional
+ * `targetMatch: string[]` when a `(file, key)` has multiple rules) and
+ * declares ONLY token deltas (`match`, `remove`, `replace`, `add`) plus
+ * lifecycle metadata (`deprecatedIn`, `removeIn`, `note`).
  *
  * Constraints enforced by `validateTransitions` and unit tests:
- * - At most 2 alternatives per `(file, key)` site.
+ * - At most 2 alternatives per `(file, key)` site rule.
  * - For `0.x` releases, `removeIn` must be at most one minor release after
  *   `deprecatedIn` (e.g. `deprecatedIn: "0.1.1"` -> `removeIn: "0.2.0"`).
  * - Every active alternative must satisfy `removeIn > package.json version`.
@@ -42,14 +50,11 @@ const ALLOWED_ALTERNATIVE_KEYS = new Set([
  */
 export const transitions = {}
 
-function isStringArray(value) {
-  return Array.isArray(value) && value.every((item) => typeof item === "string")
-}
-
-function isReplaceMap(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false
-  return Object.entries(value).every(
-    ([k, v]) => typeof k === "string" && isStringArray(v)
+function isNonEmptyStringArray(value) {
+  return (
+    isStringArray(value) &&
+    value.length > 0 &&
+    value.every((item) => item.trim().length > 0)
   )
 }
 
@@ -60,20 +65,16 @@ export function validateTransitions(registry, packageVersion) {
   }
 
   for (const [file, siteMap] of Object.entries(registry)) {
-    if (!siteMap || typeof siteMap !== "object" || Array.isArray(siteMap)) {
+    if (!isPlainObject(siteMap)) {
       throw new Error(`Invalid transitions map for ${file}`)
     }
     for (const [key, list] of Object.entries(siteMap)) {
       if (!Array.isArray(list)) {
         throw new Error(`Transitions for ${file} (${key}) must be an array`)
       }
-      if (list.length > MAX_ALTERNATIVES_PER_SITE) {
-        throw new Error(
-          `${file} (${key}) has ${list.length} alternatives; max allowed is ${MAX_ALTERNATIVES_PER_SITE}`
-        )
-      }
+      const countsByTarget = new Map()
       for (const alt of list) {
-        if (!alt || typeof alt !== "object" || Array.isArray(alt)) {
+        if (!isPlainObject(alt)) {
           throw new Error(
             `Alternative in ${file} (${key}) must be a plain object`
           )
@@ -85,6 +86,24 @@ export function validateTransitions(registry, packageVersion) {
             )
           }
         }
+        if (
+          alt.targetMatch !== undefined &&
+          !isNonEmptyStringArray(alt.targetMatch)
+        ) {
+          throw new Error(
+            `Invalid targetMatch in transition ${file} (${key}): must be a non-empty array of strings`
+          )
+        }
+        const targetSig = alt.targetMatch
+          ? [...new Set(alt.targetMatch)].sort().join("\0")
+          : ""
+        const nextCount = (countsByTarget.get(targetSig) ?? 0) + 1
+        if (nextCount > MAX_ALTERNATIVES_PER_SITE) {
+          throw new Error(
+            `${file} (${key}) has ${nextCount} alternatives; max allowed is ${MAX_ALTERNATIVES_PER_SITE}`
+          )
+        }
+        countsByTarget.set(targetSig, nextCount)
         const dep = parseSemver(alt.deprecatedIn)
         const rem = parseSemver(alt.removeIn)
         if (!dep) {
@@ -147,22 +166,46 @@ export function validateTransitions(registry, packageVersion) {
 export function attachTransitions(filesRules, registry, packageVersion) {
   validateTransitions(registry, packageVersion)
   for (const [file, siteMap] of Object.entries(registry)) {
-    const rules = filesRules[file]
+    const rules = Object.hasOwn(filesRules, file) ? filesRules[file] : undefined
     if (!rules) {
       throw new Error(`Transition targets unknown file ${file}`)
     }
     for (const [key, list] of Object.entries(siteMap)) {
       if (list.length === 0) continue
-      const matches = rules.filter((rule) => rule.key === key)
-      if (matches.length !== 1) {
-        throw new Error(
-          `Transition ${file} (${key}) matched ${matches.length} rules; expected 1`
+      const keyMatches = rules.filter((rule) => rule.key === key)
+      const byRule = new Map()
+      for (const alt of list) {
+        const matches = alt.targetMatch
+          ? keyMatches.filter((rule) => {
+              const ruleMatchSet = new Set(rule.match ?? [])
+              return alt.targetMatch.every((token) => ruleMatchSet.has(token))
+            })
+          : keyMatches
+        if (matches.length !== 1) {
+          const selectorDesc = alt.targetMatch
+            ? ` [targetMatch: ${alt.targetMatch.join(", ")}]`
+            : ""
+          throw new Error(
+            `Transition ${file} (${key})${selectorDesc} matched ${matches.length} rules; expected 1`
+          )
+        }
+        const targetRule = matches[0]
+        const runtimeAlt = { ...alt }
+        delete runtimeAlt.targetMatch
+        const bucket = byRule.get(targetRule) ?? []
+        bucket.push(runtimeAlt)
+        byRule.set(targetRule, bucket)
+      }
+      for (const [targetRule, bucket] of byRule.entries()) {
+        if (bucket.length > MAX_ALTERNATIVES_PER_SITE) {
+          throw new Error(
+            `${file} (${key}) has ${bucket.length} alternatives; max allowed is ${MAX_ALTERNATIVES_PER_SITE}`
+          )
+        }
+        targetRule.alternatives = [...bucket].sort((a, b) =>
+          compareSemver(b.deprecatedIn, a.deprecatedIn)
         )
       }
-      const ordered = [...list].sort((a, b) =>
-        compareSemver(b.deprecatedIn, a.deprecatedIn)
-      )
-      matches[0].alternatives = ordered
     }
   }
 }

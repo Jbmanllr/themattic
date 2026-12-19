@@ -1,8 +1,5 @@
 import type { ReactNode } from "react"
-import type { StudioThemePref } from "@themattic/theme"
-import type { Mode, Theme, Tokens } from "../editor"
-
-export type { StudioThemePref }
+import type { ControlSize, Mode, Theme, Tokens } from "@themattic/theme"
 
 export type InspectorTab = "foundations" | "components"
 
@@ -15,7 +12,7 @@ export type ComponentFamily =
 export type InspectMatch = {
   family: ComponentFamily
   label: string
-  size?: "xs" | "sm" | "default" | "lg"
+  size?: ControlSize
   inputKind?: "Input" | "Select"
 }
 

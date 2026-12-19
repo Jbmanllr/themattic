@@ -29,12 +29,73 @@ export function normalizeStockContent(content, { rsc = false } = {}) {
   return normalized
 }
 
+const FETCH_TIMEOUT_MS = 15_000
+
+const NON_RETRYABLE_ERROR_CODES = new Set([
+  "NOT_FOUND",
+  "GONE",
+  "UNAUTHORIZED",
+  "FORBIDDEN",
+  "NOT_CONFIGURED",
+  "INVALID_CONFIG",
+  "MISSING_ENV_VARS",
+  "LOCAL_FILE_ERROR",
+  "PARSE_ERROR",
+  "VALIDATION_ERROR",
+])
+
+export function isRetryableError(error) {
+  if (!error || typeof error !== "object") return true
+  if (error.retryable === false) return false
+  if (
+    error instanceof SyntaxError ||
+    error.name === "AbortError" ||
+    error.name === "ZodError" ||
+    error.name === "ValidationError"
+  ) {
+    return false
+  }
+  const status =
+    typeof error.status === "number"
+      ? error.status
+      : typeof error.statusCode === "number"
+        ? error.statusCode
+        : typeof error.response?.status === "number"
+          ? error.response.status
+          : null
+  if (status !== null) {
+    return status === 429 || status >= 500
+  }
+  if (
+    typeof error.code === "string" &&
+    NON_RETRYABLE_ERROR_CODES.has(error.code)
+  ) {
+    return false
+  }
+  if (typeof error.message === "string") {
+    const httpMatch = /\b(?:HTTP\s+|failed\s+\()(4\d\d)\b/i.exec(error.message)
+    if (httpMatch && Number(httpMatch[1]) !== 429) return false
+  }
+  return true
+}
+
+/**
+ * @template T
+ * @param {(attempt: number) => Promise<T>} fn
+ * @param {object} [options]
+ * @param {number} [options.maxAttempts]
+ * @param {number} [options.baseDelayMs]
+ * @param {(ms: number) => Promise<void>} [options.sleep]
+ * @param {(error: unknown, attempt: number) => boolean} [options.shouldRetry]
+ * @returns {Promise<T>}
+ */
 export async function withRetry(
   fn,
   {
     maxAttempts = 3,
     baseDelayMs = 1000,
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    shouldRetry = isRetryableError,
   } = {}
 ) {
   let lastError
@@ -43,10 +104,11 @@ export async function withRetry(
       return await fn(attempt)
     } catch (error) {
       lastError = error
-      if (attempt < maxAttempts) {
-        const delay = baseDelayMs * 2 ** (attempt - 1)
-        await sleep(delay)
+      if (attempt >= maxAttempts || !shouldRetry(error, attempt)) {
+        throw error
       }
+      const delay = baseDelayMs * 2 ** (attempt - 1)
+      await sleep(delay)
     }
   }
   throw lastError
@@ -100,6 +162,7 @@ function buildConfig(baseConfig, dir, { rtl }) {
 export function createShadcnAdapter({
   style = "base-nova",
   repo = "shadcn-ui/ui",
+  fetchImpl = fetch,
 } = {}) {
   return {
     async getRegistryIndex() {
@@ -139,22 +202,28 @@ export function createShadcnAdapter({
       if (process.env.GITHUB_TOKEN) {
         headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
       }
-      const res = await fetch(
+      const res = await fetchImpl(
         `https://api.github.com/repos/${repo}/commits/main`,
-        { headers }
+        { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
       )
       if (!res.ok) {
-        throw new Error(
+        /** @type {Error & { status?: number }} */
+        const error = new Error(
           `GitHub API failed fetching ${repo} HEAD: HTTP ${res.status}`
         )
+        error.status = res.status
+        throw error
       }
-      const data = await res.json()
+      const data = /** @type {any} */ (await res.json())
       const sha = String(data.sha ?? "")
       const rawDate = String(
         data.commit?.committer?.date ?? data.commit?.author?.date ?? ""
       )
       if (!/^[0-9a-f]{40}$/.test(sha)) {
-        throw new Error(`Invalid commit SHA from GitHub API: ${sha}`)
+        /** @type {Error & { retryable?: boolean }} */
+        const error = new Error(`Invalid commit SHA from GitHub API: ${sha}`)
+        error.retryable = false
+        throw error
       }
       return {
         sha,
@@ -179,7 +248,7 @@ export function createUpstreamSession({
     })
 
   let cachedUiNames = null
-  let cachedDeps = null
+  const cachedDeps = new Map()
   let cachedCommit = null
 
   async function getUiComponentNames() {
@@ -197,19 +266,23 @@ export function createUpstreamSession({
   }
 
   async function resolveStubDependencies(names, config) {
-    if (cachedDeps) return cachedDeps
+    const sortedNames = [...new Set(names)].sort()
+    const cacheKey = `${config.style ?? ""}\0${Boolean(config.rsc)}\0${config.iconLibrary ?? ""}\0${sortedNames.join(",")}`
+    const cached = cachedDeps.get(cacheKey)
+    if (cached) return cached
     const resolved = await withRetry(
-      () => effectiveAdapter.resolveRegistryItems(names, { config }),
+      () => effectiveAdapter.resolveRegistryItems(sortedNames, { config }),
       { maxAttempts, baseDelayMs, sleep }
     )
     const allDeps = [
       ...(resolved.dependencies ?? []),
       ...(resolved.devDependencies ?? []),
     ]
-    cachedDeps = Object.fromEntries(
+    const deps = Object.fromEntries(
       allDeps.map((dep) => [dep.replace(/(?!^)@.*$/, ""), "*"])
     )
-    return cachedDeps
+    cachedDeps.set(cacheKey, deps)
+    return deps
   }
 
   async function getLatestCommit() {

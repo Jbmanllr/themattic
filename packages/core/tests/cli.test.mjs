@@ -535,4 +535,331 @@ describe("themattic CLI", () => {
       ws.cleanup()
     }
   })
+
+  it("rejects dangling symlinks in --out and at --out without creating targets (exit 2)", () => {
+    const ws = makeTempWorkspace()
+    try {
+      copyFileSync(join(stockDir, "card.tsx"), join(ws.src, "card.tsx"))
+
+      // 1. Broken/dangling symlink inside --out pointing to non-existent target
+      mkdirSync(ws.out, { recursive: true })
+      const missingTarget = join(ws.root, "should-never-be-created.tsx")
+      symlinkSync(missingTarget, join(ws.out, "card.tsx"))
+
+      const brokenFileRes = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        ws.out,
+        "--replace",
+      ])
+      assert.equal(brokenFileRes.status, 2, brokenFileRes.stderr)
+      assert.equal(brokenFileRes.stderr.includes("    at "), false)
+      assert.equal(
+        existsSync(missingTarget),
+        false,
+        "CLI must never create the target of a broken symlink"
+      )
+
+      // 2. Broken/dangling symlink at --out itself
+      const brokenOut = join(ws.root, "broken-out-link")
+      const missingOutTarget = join(ws.root, "missing-out-dir")
+      symlinkSync(missingOutTarget, brokenOut)
+
+      const brokenOutRes = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        brokenOut,
+      ])
+      assert.equal(brokenOutRes.status, 2, brokenOutRes.stderr)
+      assert.equal(brokenOutRes.stderr.includes("    at "), false)
+      assert.equal(existsSync(missingOutTarget), false)
+
+      // 3. Nested path under a dangling symlink at --out (<dangling-symlink>/sub)
+      const brokenOutSub = join(brokenOut, "sub")
+      const brokenOutSubRes = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        brokenOutSub,
+      ])
+      assert.equal(brokenOutSubRes.status, 2, brokenOutSubRes.stderr)
+      assert.equal(brokenOutSubRes.stderr.includes("    at "), false)
+      assert.equal(existsSync(missingOutTarget), false)
+
+      // 4. ENOTDIR paths (--from <file>/sub, --from <symlink-to-file>/, --out <file>/sub)
+      const regularFile = join(ws.root, "plain-file.txt")
+      writeFileSync(regularFile, "not a directory\n")
+      const linkToFile = join(ws.root, "link-to-file")
+      symlinkSync(regularFile, linkToFile)
+
+      const fromNotDirRes = runCli([
+        "sync",
+        "--from",
+        join(regularFile, "sub"),
+        "--out",
+        join(ws.root, "unused-out-1"),
+      ])
+      assert.equal(fromNotDirRes.status, 2, fromNotDirRes.stderr)
+      assert.equal(fromNotDirRes.stderr.includes("    at "), false)
+
+      const fromTrailingSlashLinkRes = runCli([
+        "sync",
+        "--from",
+        `${linkToFile}/`,
+        "--out",
+        join(ws.root, "unused-out-2"),
+      ])
+      assert.equal(
+        fromTrailingSlashLinkRes.status,
+        2,
+        fromTrailingSlashLinkRes.stderr
+      )
+      assert.equal(fromTrailingSlashLinkRes.stderr.includes("    at "), false)
+
+      const outNotDirRes = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        join(regularFile, "sub"),
+      ])
+      assert.equal(outNotDirRes.status, 2, outNotDirRes.stderr)
+      assert.equal(outNotDirRes.stderr.includes("    at "), false)
+
+      // 5. Directory named *.tsx inside --out reports non-regular file (exit 2)
+      const dirOut = join(ws.root, "dir-out")
+      mkdirSync(join(dirOut, "card.tsx"), { recursive: true })
+      const dirDestRes = runCli(["sync", "--from", ws.src, "--out", dirOut])
+      assert.equal(dirDestRes.status, 2, dirDestRes.stderr)
+      assert.match(dirDestRes.stderr, /not a regular file/i)
+      assert.equal(dirDestRes.stderr.includes("    at "), false)
+    } finally {
+      ws.cleanup()
+    }
+  })
+
+  it("rejects directories and symlinks named *.tsx in --from with UsageError (exit 2)", () => {
+    const ws = makeTempWorkspace()
+    try {
+      mkdirSync(join(ws.src, "foo.tsx"), { recursive: true })
+      const dirRes = runCli(["sync", "--from", ws.src, "--out", ws.out])
+      assert.equal(dirRes.status, 2, dirRes.stderr)
+      assert.equal(dirRes.stderr.includes("    at "), false)
+      assert.equal(dirRes.stderr.includes("EISDIR"), false)
+
+      rmSync(join(ws.src, "foo.tsx"), { recursive: true, force: true })
+      const external = join(ws.root, "external.tsx")
+      writeFileSync(external, "export const x = 1\n")
+      symlinkSync(external, join(ws.src, "bar.tsx"))
+      const linkRes = runCli(["sync", "--from", ws.src, "--out", ws.out])
+      assert.equal(linkRes.status, 2, linkRes.stderr)
+      assert.equal(linkRes.stderr.includes("    at "), false)
+    } finally {
+      ws.cleanup()
+    }
+  })
+
+  it("rejects malformed rules.json structures with UsageError (exit 2) instead of uncaught TypeError", () => {
+    const ws = makeTempWorkspace()
+    try {
+      copyFileSync(join(stockDir, "button.tsx"), join(ws.src, "button.tsx"))
+
+      const isolatedPkg = join(ws.root, "isolated-bad-rules")
+      mkdirSync(join(isolatedPkg, "dist"), { recursive: true })
+      copyFileSync(cliPath, join(isolatedPkg, "dist/cli.mjs"))
+      copyFileSync(
+        join(coreRoot, "package.json"),
+        join(isolatedPkg, "package.json")
+      )
+      const isolatedCli = join(isolatedPkg, "dist/cli.mjs")
+
+      const invalidDocs = [
+        { schemaVersion: 1, files: [] },
+        { schemaVersion: 1, files: { "button.tsx": "not-an-array" } },
+        {
+          schemaVersion: 1,
+          files: { "button.tsx": [{ key: 123, replace: "bad" }] },
+        },
+        {
+          schemaVersion: 1,
+          files: {
+            "button.tsx": [
+              {
+                key: "buttonVariants/base",
+                replace: { "bg-primary": "not-an-array" },
+              },
+            ],
+          },
+        },
+        {
+          schemaVersion: 1,
+          files: {
+            "button.tsx": [
+              {
+                key: "buttonVariants/base",
+                alternatives: [
+                  { deprecatedIn: "invalid", removeIn: "0.2.0", note: "bad" },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          schemaVersion: 1,
+          files: {
+            "button.tsx": [
+              {
+                key: "buttonVariants/base",
+                alternatives: [
+                  {
+                    deprecatedIn: ["0.1.1"],
+                    removeIn: ["0.2.0"],
+                    note: "non-string semver array",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ]
+
+      for (const badDoc of invalidDocs) {
+        writeFileSync(
+          join(isolatedPkg, "rules.json"),
+          JSON.stringify(badDoc, null, 2)
+        )
+        const res = spawnSync(
+          process.execPath,
+          [isolatedCli, "sync", "--from", ws.src, "--out", ws.out],
+          { encoding: "utf8", cwd: ws.root }
+        )
+        assert.equal(
+          res.status,
+          2,
+          `Expected exit 2 for malformed rules.json ${JSON.stringify(badDoc)}, got ${res.status}: ${res.stderr}`
+        )
+        assert.equal(res.stderr.includes("    at "), false)
+      }
+    } finally {
+      ws.cleanup()
+    }
+  })
+
+  it("reports stale banner-marked orphans alongside sync errors on --check", () => {
+    const ws = makeTempWorkspace()
+    try {
+      copyFileSync(join(stockDir, "button.tsx"), join(ws.src, "button.tsx"))
+      copyFileSync(join(stockDir, "card.tsx"), join(ws.src, "card.tsx"))
+
+      assert.equal(
+        runCli(["sync", "--from", ws.src, "--out", ws.out]).status,
+        0
+      )
+
+      // Break button.tsx so errors.length > 0 AND remove card.tsx so out/card.tsx is an orphan
+      const originalButton = readFileSync(join(stockDir, "button.tsx"), "utf8")
+      writeFileSync(
+        join(ws.src, "button.tsx"),
+        originalButton.replace("hover:bg-primary/80", "hover:bg-rose-900")
+      )
+      rmSync(join(ws.src, "card.tsx"))
+
+      const checkRes = runCli([
+        "sync",
+        "--from",
+        ws.src,
+        "--out",
+        ws.out,
+        "--check",
+      ])
+      assert.equal(checkRes.status, 1)
+      assert.match(checkRes.stderr, /button\.tsx/)
+      assert.match(checkRes.stderr, /hover:bg-primary\/80/)
+      assert.match(checkRes.stderr, /Stale generated orphan.*card\.tsx/)
+    } finally {
+      ws.cleanup()
+    }
+  })
+
+  it("does not collide deprecation warnings across duplicate (file, key) rules", () => {
+    const ws = makeTempWorkspace()
+    try {
+      const rules = JSON.parse(
+        readFileSync(join(coreRoot, "rules.json"), "utf8")
+      )
+      const tabRules = rules.files["tabs.tsx"].filter(
+        (r) => r.key === "TabsTrigger/cn"
+      )
+      assert.equal(tabRules.length, 2)
+
+      // Attach 0.1.1 alternatives to BOTH TabsTrigger/cn rules
+      tabRules[0].alternatives = [
+        {
+          deprecatedIn: "0.1.1",
+          removeIn: "0.2.0",
+          note: "First TabsTrigger rule legacy token",
+          replace: {
+            ...tabRules[0].replace,
+            "h-[calc(100%-2px)]": tabRules[0].replace["h-[calc(100%-1px)]"],
+          },
+        },
+      ]
+      delete tabRules[0].alternatives[0].replace["h-[calc(100%-1px)]"]
+
+      tabRules[1].alternatives = [
+        {
+          deprecatedIn: "0.1.1",
+          removeIn: "0.2.0",
+          note: "Second TabsTrigger rule legacy token",
+          replace: {
+            ...tabRules[1].replace,
+            "dark:data-active:bg-input/40":
+              tabRules[1].replace["dark:data-active:bg-input/30"],
+          },
+        },
+      ]
+      delete tabRules[1].alternatives[0].replace["dark:data-active:bg-input/30"]
+
+      const isolatedPkg = join(ws.root, "isolated-dup-warn")
+      mkdirSync(join(isolatedPkg, "dist"), { recursive: true })
+      copyFileSync(cliPath, join(isolatedPkg, "dist/cli.mjs"))
+      copyFileSync(
+        join(coreRoot, "package.json"),
+        join(isolatedPkg, "package.json")
+      )
+      writeFileSync(
+        join(isolatedPkg, "rules.json"),
+        JSON.stringify(rules, null, 2)
+      )
+
+      const stockTabs = readFileSync(join(stockDir, "tabs.tsx"), "utf8")
+      const legacyTabs = stockTabs
+        .replace("h-[calc(100%-1px)]", "h-[calc(100%-2px)]")
+        .replace("dark:data-active:bg-input/30", "dark:data-active:bg-input/40")
+      writeFileSync(join(ws.src, "tabs.tsx"), legacyTabs)
+
+      const res = spawnSync(
+        process.execPath,
+        [
+          join(isolatedPkg, "dist/cli.mjs"),
+          "sync",
+          "--from",
+          ws.src,
+          "--out",
+          ws.out,
+        ],
+        { encoding: "utf8", cwd: ws.root }
+      )
+      assert.equal(res.status, 0, res.stderr)
+      assert.match(res.stderr, /First TabsTrigger rule legacy token/)
+      assert.match(res.stderr, /Second TabsTrigger rule legacy token/)
+    } finally {
+      ws.cleanup()
+    }
+  })
 })

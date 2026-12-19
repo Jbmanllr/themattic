@@ -1,26 +1,24 @@
-import { px, py, gx, gy, times } from "./spacing.mjs"
+import {
+  NO_SHADOW_UTILITY,
+  shadowUtility,
+  typed,
+  unit,
+} from "./css-helpers.mjs"
+import { gx, gy, px, py, times } from "./spacing.mjs"
+
 // Maintenance only. Keep the original utility modifiers and let cn merge local classes.
-const unit = (n) => "calc(var(--spacing)*" + n + ")"
-const zero = "0_0_#0000"
-const xl = "var(--radius-xl)"
-const x2 = "calc(var(--radius) * 1.8)"
-const x3 = "calc(var(--radius) * 2.2)"
-const x4 = "calc(var(--radius) * 2.6)"
-const md = "max(0px, calc(var(--radius) - 2px))"
-const std = "var(--radius)"
-const glow = (n, fallback) =>
-  "shadow-[shadow:var(--tm-" + n + "-shadow," + fallback + ")]"
-const text = (size, leading) => "text-[length:" + size + "]/[" + leading + "]"
-const copy = text(
+const copy = typed(
   "var(--tm-surface-size,var(--text-sm))",
   "var(--tm-surface-leading,var(--text-sm--line-height))"
 )
 
+/** @param {import("./token-plan.mjs").TokenPlan} plan */
 function thumb(plan) {
   const interaction = [
     "ring-[length:var(--tm-slider-interaction-width,3px)]",
     "ring-[color:color-mix(in_oklab,var(--_tm-zone-ring,var(--ring))_var(--tm-slider-interaction-opacity,50%),transparent)]",
   ]
+  /** @param {string} prefix */
   const state = (prefix) => interaction.map((c) => prefix + ":" + c)
   plan.replace("size-3", [
     "h-[var(--tm-slider-thumb-height)]",
@@ -38,7 +36,7 @@ function thumb(plan) {
   plan.replace("ring-ring/50", [
     "ring-[length:var(--tm-slider-ring,0px)]",
     "ring-black/10",
-    glow("slider", zero),
+    shadowUtility("slider", NO_SHADOW_UTILITY),
   ])
   plan.replace("hover:ring-3", state("hover"))
   plan.replace("active:ring-3", state("active"))
@@ -48,6 +46,13 @@ function thumb(plan) {
   ])
 }
 
+/**
+ * Stock AST focus-ring transforms shared across controls and surfaces.
+ *
+ * @param {string} file
+ * @param {string} key
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ */
 export function focusClasses(file, key, plan) {
   if (file === "slider.tsx" && plan.has("hover:ring-3")) {
     plan.add("tm-focus")
@@ -113,6 +118,7 @@ export function focusClasses(file, key, plan) {
   if (control) plan.replace("outline-none", "tm-control-focus")
 
   const tokens = plan.currentTokens()
+  /** @type {string[]} */
   const prefixes = []
   for (const tok of tokens) {
     const m = /^(\S+:)ring-ring\/50$/.exec(tok)
@@ -148,6 +154,10 @@ export function focusClasses(file, key, plan) {
   if (changed) plan.add("tm-focus")
 }
 
+/**
+ * @param {string} owner
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ */
 function tabs(owner, plan) {
   if (owner === "tabsListVariants") {
     plan.replace("bg-muted", [
@@ -206,7 +216,7 @@ function tabs(owner, plan) {
       "group-data-[variant=default]/tabs-list:not-data-active:hover:bg-[color:var(--tm-tab-hover,var(--tm-action-neutral-hover,var(--_tm-zone-hover,var(--tm-tab-rest-fill,transparent))))]",
       "group-data-[variant=default]/tabs-list:not-data-active:hover:border-[color:var(--tm-tab-hover-border,var(--tm-tab-rest-border,transparent))]",
       "group-data-[variant=default]/tabs-list:not-data-active:" +
-        glow("tab-rest", zero)
+        shadowUtility("tab-rest", NO_SHADOW_UTILITY)
     )
   }
   plan.replace(
@@ -215,7 +225,7 @@ function tabs(owner, plan) {
   )
   plan.replace(
     "text-sm",
-    text(
+    typed(
       "var(--tm-tab-size,var(--text-sm))",
       "var(--tm-tab-leading,var(--text-sm--line-height))"
     )
@@ -238,10 +248,15 @@ function tabs(owner, plan) {
   plan.replace(/:size-4$/, ":size-[var(--tm-tab-icon-size," + unit(4) + ")]")
   plan.replace(
     /^(.*)data-active:shadow-sm$/,
-    "$1data-active:" + glow("tab", "var(--_tm-seg-tab-shadow,var(--shadow-sm))")
+    "$1data-active:" +
+      shadowUtility("tab", "var(--_tm-seg-tab-shadow,var(--shadow-sm))")
   )
 }
 
+/**
+ * @param {string} owner
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ */
 function heading(owner, plan) {
   const card = owner === "CardTitle"
   const alert = owner === "AlertDialogTitle"
@@ -260,11 +275,11 @@ function heading(owner, plan) {
       : "var(--tm-dialog-title-leading,1)"
   plan.remove("leading-none")
   plan.remove("leading-snug")
-  plan.replace("text-base", text(size, leading))
+  plan.replace("text-base", typed(size, leading))
   plan.replace(
     /^(.*)\/card:text-sm$/,
     "$1/card:" +
-      text(
+      typed(
         "var(--tm-card-title-size-sm,var(--tm-title-size,var(--text-sm)))",
         leading
       )
@@ -276,6 +291,10 @@ function heading(owner, plan) {
   ])
 }
 
+/**
+ * @param {string} owner
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ */
 function card(owner, plan) {
   const radius = "var(--tm-card-radius,var(--radius-xl))"
   const inner = "var(--tm-card-inner-radius," + radius + ")"
@@ -314,6 +333,7 @@ function card(owner, plan) {
     (_, prefix, n) => {
       const suffix = n === "3" ? "-sm" : ""
       const size = "var(--tm-card-steps" + suffix + "," + n + ")"
+      /** @param {string} axis */
       const length = (axis) =>
         "var(--tm-card-space" + suffix + "," + times(axis, size) + ")"
       return [
@@ -348,6 +368,15 @@ const dialogs = new Set([
   "DrawerContent",
   "SheetContent",
 ])
+
+/**
+ * Stock AST class-list transforms for cards, dialogs, menus, tooltips, tabs,
+ * sliders, commands, and overlays.
+ *
+ * @param {string} file
+ * @param {string} key
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ */
 export function surfaceClasses(file, key, plan) {
   const owner = key.split("/")[0]
   if (file === "slider.tsx" && plan.has("data-horizontal:h-1")) {
@@ -412,7 +441,7 @@ export function surfaceClasses(file, key, plan) {
       "text-[color:var(--tm-tooltip-foreground,var(--_tm-zone-text,var(--background)))]",
       "ring-[length:var(--tm-tooltip-width,0px)]",
       "ring-[color:var(--tm-tooltip-border,var(--_tm-zone-border,transparent))]",
-      glow("tooltip", zero),
+      shadowUtility("tooltip", NO_SHADOW_UTILITY),
     ])
     return
   }
@@ -451,7 +480,7 @@ export function surfaceClasses(file, key, plan) {
   ) {
     plan.replace(
       "text-sm",
-      text(
+      typed(
         "var(--tm-description-size,var(--text-sm))",
         "var(--tm-description-leading,var(--text-sm--line-height))"
       )
@@ -539,13 +568,13 @@ export function surfaceClasses(file, key, plan) {
     : null
   const fallback = shadowMatch
     ? "var(--shadow-" + (shadowMatch[1] || "sm") + ")"
-    : zero
+    : NO_SHADOW_UTILITY
   const sharedShadow =
     "var(--tm-" + role + "-shadow,var(--tm-surface-shadow," + fallback + "))"
   const elevation = navigation
-    ? glow("navigation", sharedShadow)
+    ? shadowUtility("navigation", sharedShadow)
     : owner.endsWith("SubContent")
-      ? glow("submenu", sharedShadow)
+      ? shadowUtility("submenu", sharedShadow)
       : "shadow-[shadow:" + sharedShadow + "]"
   let border =
     "var(--tm-" +
@@ -594,248 +623,4 @@ export function surfaceClasses(file, key, plan) {
   } else {
     plan.add(elevation)
   }
-}
-
-// The registry's elevation steps expressed in the editor's editable layer format.
-const shadows = {
-  xs: "0px 1px 2px 0px rgb(0 0 0 / 5%)",
-  sm: "0px 1px 3px 0px rgb(0 0 0 / 10%), 0px 1px 2px -1px rgb(0 0 0 / 10%)",
-  md: "0px 4px 6px -1px rgb(0 0 0 / 10%), 0px 2px 4px -2px rgb(0 0 0 / 10%)",
-  lg: "0px 10px 15px -3px rgb(0 0 0 / 10%), 0px 4px 6px -4px rgb(0 0 0 / 10%)",
-  xl: "0px 20px 25px -5px rgb(0 0 0 / 10%), 0px 8px 10px -6px rgb(0 0 0 / 10%)",
-  xxl: "0px 25px 50px -12px rgb(0 0 0 / 25%)",
-}
-const none = "0 0 #0000"
-const border = (opacity) =>
-  "color-mix(in oklab, var(--foreground) " + opacity + "%, transparent)"
-const compactSize = "var(--text-xs)"
-const small = "var(--text-sm)"
-const large = "var(--text-lg)"
-const flat = "0px"
-const pill = "9999px"
-
-export function surfaceTheme(name, light, dark) {
-  const set = (settings, mode = light) => {
-    for (const [k, v] of Object.entries(settings)) mode["tm-" + k] = v
-  }
-  const sliderWidth =
-    { Vega: 4, Maia: 4, Rhea: 4, Luma: 4 }[name] ||
-    parseFloat(light["tm-focus-width"])
-  set({
-    "slider-interaction-width": sliderWidth + "px",
-    "slider-interaction-opacity": light["tm-focus-opacity"],
-  })
-  if (sliderWidth !== parseFloat(light["tm-focus-width"]))
-    set({ "slider-focus-width": sliderWidth + "px" })
-  if (name === "Linear") {
-    set({ "tab-leading": "1.4" })
-    return
-  }
-  const compact = ["Mira", "Lyra"].includes(name)
-  const soft = ["Rhea", "Luma"].includes(name)
-  const sharp = ["Sera", "Lyra"].includes(name)
-  const broad = soft || name === "Maia"
-  const standard = ["Nova", "Mira", "Lyra"].includes(name)
-  set({
-    "menu-radius": sharp
-      ? flat
-      : name === "Vega"
-        ? md
-        : name === "Luma"
-          ? x3
-          : broad
-            ? x2
-            : std,
-    "dialog-radius": sharp
-      ? flat
-      : name === "Rhea"
-        ? "min(" + x4 + ", 24px)"
-        : broad
-          ? x4
-          : xl,
-    "attachment-focus-width": "1px",
-  })
-  if (!standard) set({ "dialog-padding": unit(6), "popover-padding": unit(4) })
-  if (name === "Luma" || name === "Sera") set({ "menu-padding": unit(1.5) })
-  if (soft || name === "Maia") {
-    set({ "menu-border": border(5), "dialog-border": border(5) })
-    if (soft) {
-      set({
-        "card-border": border(5),
-        "card-shadow": name === "Luma" ? shadows.md : shadows.sm,
-        "menu-shadow": shadows.lg,
-        "dialog-shadow": shadows.xl,
-      })
-      set(
-        {
-          "card-border": border(10),
-          "menu-border": border(10),
-          "dialog-border": border(10),
-        },
-        dark
-      )
-    } else {
-      set({ "dropdown-border": border(10) }, dark)
-      set({
-        "navigation-shadow": shadows.sm,
-        "menu-shadow": shadows.xxl,
-        "card-inner-radius": xl,
-      })
-    }
-  }
-  if (name === "Vega")
-    set({
-      "card-shadow": shadows.xs,
-      "navigation-radius": std,
-      "hover-card-radius": std,
-    })
-  if (name === "Rhea")
-    set({
-      "popover-radius": x3,
-      "hover-card-radius": x3,
-      "navigation-radius": x3,
-      "command-radius": x3,
-      "sidebar-focus-width": "3px",
-    })
-  if (name === "Mira") set({ "navigation-radius": xl })
-  if (name === "Mira" || name === "Sera") set({ "submenu-shadow": shadows.md })
-  if (name === "Sera")
-    set({
-      "card-shadow": shadows.sm,
-      "card-border": border(5),
-      "dialog-shadow": shadows.md,
-      "navigation-shadow": shadows.md,
-    })
-  if (name !== "Nova" && name !== "Lyra")
-    set({
-      "card-footer-width": flat,
-      "card-footer-inset": flat,
-      "card-bottom-factor": "1",
-    })
-  if (name !== "Nova") set({ "card-footer-fill": "transparent" })
-  if (compact)
-    set({
-      "surface-size": compactSize,
-      "surface-leading": "1.625",
-      "description-size": compactSize,
-      "description-leading": "1.625",
-      "title-size": small,
-      "dialog-title-leading": "var(--text-sm--line-height)",
-      "alert-title-leading": "var(--text-sm--line-height)",
-    })
-  if (name !== "Nova")
-    set({
-      "card-title-leading": compact ? "var(--text-sm--line-height)" : "1.5",
-    })
-  if (broad) set({ "card-title-size-sm": "var(--text-base)" })
-  if (name === "Vega" || broad)
-    set({
-      "alert-title-size": large,
-      "alert-title-leading": "var(--text-lg--line-height)",
-    })
-  if (name === "Sera")
-    set({
-      "title-size": large,
-      "title-weight": "600",
-      "title-case": "uppercase",
-      "title-tracking": "0.05em",
-      "card-title-leading": "var(--text-lg--line-height)",
-      "alert-title-leading": "var(--text-lg--line-height)",
-      "description-leading": "1.625",
-    })
-  if (soft || name === "Vega" || name === "Maia")
-    set({
-      "slider-thumb-height": unit(4),
-      "slider-thumb-width": unit(name === "Luma" ? 6 : 4),
-      "slider-shadow": soft ? shadows.md : shadows.sm,
-      "slider-border": "var(--primary)",
-    })
-  if (soft || name === "Maia" || name === "Sera")
-    set({ "card-header-gap": unit(name === "Maia" ? 2 : 1.5) })
-  const trackSteps = { Vega: 1.5, Luma: 2, Maia: 3, Sera: 0.5 }
-  if (trackSteps[name])
-    set({ "slider-track-thickness": unit(trackSteps[name]) })
-  if (soft || name === "Sera")
-    set({
-      "slider-track-fill":
-        "color-mix(in oklab, var(--input) " +
-        (soft ? 90 : 50) +
-        "%, transparent)",
-    })
-  if (soft) {
-    set({ "slider-edge": flat, "slider-ring": "1px" })
-    set({ "tab-active-border": "transparent" }, dark)
-  }
-  if (name === "Sera")
-    set({
-      "slider-edge": flat,
-      "slider-fill": "var(--primary)",
-      "field-focus-width": flat,
-    })
-  if (sharp) set({ "slider-radius": flat, "tab-radius": flat })
-  if (name === "Mira") set({ "slider-radius": md, "tabs-height": unit(8) })
-  if (name === "Rhea") set({ "slider-radius": x2, "tab-radius": x2 })
-  if (name === "Maia")
-    set({ "slider-radius": x4, "tab-radius": x4, "tab-trigger-radius": xl })
-  if (name === "Luma") set({ "tab-radius": pill })
-  if (name === "Luma" || name === "Sera")
-    set({ "tabs-padding": "var(--spacing)", "tab-gap": unit(2) })
-  if (compact || name === "Sera")
-    set({
-      "tab-size": compactSize,
-      "tab-leading": "var(--text-xs--line-height)",
-    })
-  if (name === "Vega" || name === "Maia")
-    set({
-      "tab-padding": unit(2),
-      "tab-inset": "var(--spacing)",
-      "tab-icon-padding": unit(1.5),
-    })
-  if (name === "Luma")
-    set({
-      "tab-padding": unit(3),
-      "tab-inset": "var(--spacing)",
-      "tab-icon-padding": unit(2),
-    })
-  if (name === "Sera")
-    set({
-      "tab-padding": unit(4),
-      "tab-inset": unit(1.5),
-      "tab-icon-padding": unit(2.5),
-      "tab-weight": "600",
-      "tab-case": "uppercase",
-      "tab-tracking": "0.05em",
-    })
-  if (name === "Mira" || name === "Sera") set({ "tab-icon-size": unit(3.5) })
-  if (name !== "Nova" && name !== "Vega") set({ "tab-shadow": none })
-  if (compact) set({ "tab-vertical-inset": unit(1.25) })
-  if (soft) set({ "tab-vertical-padding": unit(3) })
-  if (name === "Rhea")
-    set({
-      "tabs-vertical-padding": "var(--spacing)",
-      "tab-icon-padding": unit(1.5),
-    })
-  if (name === "Luma") set({ "tab-vertical-radius": x2 })
-  if (name === "Maia")
-    set({ "tab-vertical-padding": unit(2.5), "tabs-vertical-radius": x2 })
-  if (name === "Maia" || name === "Luma")
-    set({ "tab-vertical-inset": unit(1.5) })
-  if (name === "Sera") set({ "tab-vertical-inset": unit(2) })
-  if (name === "Lyra") set({ "menu-padding": flat })
-  if (name === "Vega") set({ "dialog-title-size": small })
-  if (light["tm-focus-width"] !== "3px")
-    set({ "compact-focus-width": "3px", "toggle-focus-width": "3px" })
-  if (light["tm-focus-opacity"] !== "50%")
-    set({
-      "compact-focus-color":
-        "color-mix(in oklab, var(--_tm-zone-ring,var(--ring)) 50%, transparent)",
-    })
-  if (compact) set({ "radio-focus-width": "3px" })
-  if (name === "Mira")
-    set({
-      "radio-focus-color":
-        "color-mix(in oklab, var(--_tm-zone-ring,var(--ring)) 50%, transparent)",
-      "toggle-focus-color":
-        "color-mix(in oklab, var(--_tm-zone-ring,var(--ring)) 50%, transparent)",
-    })
 }

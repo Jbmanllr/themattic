@@ -1,5 +1,9 @@
+import { formatRgb, interpolateWithPremultipliedAlpha, rgb } from "culori"
+import { parseCssColor } from "@themattic/theme"
+
 // Keep CSS values (including var(), color-mix() and omitted stop positions)
 // as authored. Numeric controls are a view over them, never a storage format.
+const round = (n: number) => Number(n.toFixed(3))
 export type Stop = { color: string; position: string; end: string }
 type Center = { x: string; y: string }
 type Geometry =
@@ -215,7 +219,11 @@ export function angleDegrees(g: Gradient): number | undefined {
     : ((degrees % 360) + 360) % 360
 }
 
-export function positionUnit({ stops }: Gradient): string | undefined {
+export function positionUnit({
+  stops,
+}: {
+  stops: readonly Stop[]
+}): string | undefined {
   let unit = ""
   for (const { position, end } of stops) {
     for (const point of [position, end]) {
@@ -231,7 +239,7 @@ export function positionUnit({ stops }: Gradient): string | undefined {
 
 // Distribute omitted stops between the preceding stop's *end* and the
 // following start. Keep offsets outside the rail (common for large glows).
-export function stopPositions(gradient: Gradient): number[] {
+export function stopPositions(gradient: { stops: readonly Stop[] }): number[] {
   const unit = positionUnit(gradient)
   if (!unit) return []
   const { stops } = gradient
@@ -252,4 +260,170 @@ export function stopPositions(gradient: Gradient): number[] {
     previous = stop.end ? Math.max(fixed, parseFloat(stop.end)) : fixed
   }
   return positions
+}
+
+export function isGradientKind(value: string): value is Kind {
+  return value === "linear" || value === "radial" || value === "conic"
+}
+
+export function changeGradientKind(
+  gradient: Gradient,
+  nextKind: Kind
+): Gradient {
+  if (nextKind === gradient.kind) return gradient
+  const next = makeGradient(nextKind)
+  if (
+    gradient.kind !== "radial" &&
+    next.kind !== "radial" &&
+    !gradient.angle.startsWith("to ")
+  ) {
+    next.angle = gradient.angle
+  }
+  if (gradient.kind !== "linear" && next.kind !== "linear") {
+    next.x = gradient.x
+    next.y = gradient.y
+  }
+  const unit = positionUnit(gradient)
+  const positions = stopPositions(gradient)
+  // Conic gradients take angles or percentages, never lengths.
+  const convert =
+    (nextKind === "conic" || gradient.kind === "conic") &&
+    Boolean(unit) &&
+    unit !== "%" &&
+    positions.length > 0
+  const max =
+    (unit && positionExtent(unit)) ||
+    Math.max(
+      1,
+      ...positions,
+      ...gradient.stops.map((stop) => parseFloat(stop.end) || 0)
+    )
+  const percent = (text: string) =>
+    text ? round((parseFloat(text) * 100) / max) + "%" : ""
+  return {
+    ...next,
+    repeating: gradient.repeating,
+    stops: convert
+      ? gradient.stops.map((s) => ({
+          ...s,
+          position: percent(s.position),
+          end: percent(s.end),
+        }))
+      : gradient.stops,
+  }
+}
+
+export function tintStopColor(hex: string, alpha: number): string | undefined {
+  if (!Number.isFinite(alpha)) return undefined
+  const parsed = parseCssColor(hex)
+  const c = parsed ? rgb(parsed) : undefined
+  if (
+    !c ||
+    !Number.isFinite(c.r) ||
+    !Number.isFinite(c.g) ||
+    !Number.isFinite(c.b)
+  ) {
+    return undefined
+  }
+  const clamped = Math.min(100, Math.max(0, alpha))
+  if (clamped === 100) return hex.trim()
+  return (
+    "rgb(" +
+    [c.r, c.g, c.b].map((v) => round(v * 255)).join(" ") +
+    " / " +
+    round(clamped) +
+    "%)"
+  )
+}
+
+export type InsertedStopResult = {
+  stops: Stop[]
+  index: number
+  stop: Stop | undefined
+}
+
+export function insertMidpointStop(
+  stops: readonly Stop[],
+  index: number
+): InsertedStopResult {
+  if (stops.length < 2) {
+    return {
+      stops: [...stops],
+      index: Math.max(0, stops.length - 1),
+      stop: stops[0],
+    }
+  }
+  const clampedIndex = Math.max(0, Math.min(index, stops.length - 1))
+  const at = Math.min(clampedIndex + 1, stops.length - 1)
+  const unit = positionUnit({ stops })
+  const coords = stopPositions({ stops })
+  const prevStop = stops[at - 1]
+  const nextStop = stops[at]
+  const start = prevStop.end
+    ? Math.max(parseFloat(prevStop.end), coords[at - 1])
+    : coords[at - 1]
+  const position =
+    unit && coords.length === stops.length
+      ? round((start + coords[at]) / 2) + unit
+      : ""
+  const before = prevStop.color
+  const after = nextStop.color
+  const mid =
+    parseCssColor(before) && parseCssColor(after)
+      ? formatRgb(
+          interpolateWithPremultipliedAlpha([before, after], "rgb")(0.5)
+        )
+      : "color-mix(in srgb, " + before + ", " + after + ")"
+  const inserted: Stop = { position, color: mid, end: "" }
+  return {
+    stops: stops.toSpliced(at, 0, inserted),
+    index: at,
+    stop: inserted,
+  }
+}
+
+export type StopRail = {
+  unit: string | undefined
+  positions: number[]
+  min: number
+  max: number
+  ramp: string
+}
+
+export function buildStopRail(stops: readonly Stop[]): StopRail {
+  const unit = positionUnit({ stops })
+  const positions = stopPositions({ stops })
+  const min = Math.min(0, ...positions)
+  const max = Math.max(
+    (unit && positionExtent(unit)) || 1,
+    ...positions,
+    ...stops.map((stop) => parseFloat(stop.end) || 0)
+  )
+  if (!unit || positions.length !== stops.length) {
+    return { unit, positions, min, max, ramp: "" }
+  }
+  const loc = (n: number) => round(((n - min) * 100) / (max - min)) + "%"
+  const ramp =
+    "linear-gradient(to right, " +
+    stops
+      .map(
+        (item, j) =>
+          item.color +
+          " " +
+          loc(positions[j]) +
+          (item.end ? " " + loc(parseFloat(item.end)) : "")
+      )
+      .join(", ") +
+    ")"
+  return { unit, positions, min, max, ramp }
+}
+
+// A single var() defers CSS grammar checks until computed-value time.
+// Replace stop colors with "black" so geometry and stop positions can be
+// validated independently with CSS.supports().
+export function stripVarForValidation(gradient: Gradient): string {
+  return layerCss({
+    ...gradient,
+    stops: gradient.stops.map((stop) => ({ ...stop, color: "black" })),
+  })
 }

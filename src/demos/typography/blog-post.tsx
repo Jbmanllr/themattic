@@ -15,7 +15,7 @@ import {
   Share2,
 } from "lucide-react"
 import { useState } from "react"
-import { copyText } from "@/theme/clipboard"
+import { copyWithToast } from "@/lib/clipboard"
 import { Composer } from "../conversation"
 import author from "../assets/avatars/person-1.webp"
 import image from "../assets/marketing/blog-3.webp"
@@ -202,7 +202,7 @@ export function BlogPost() {
                 variant="ghost"
                 size="sm"
                 onClick={() =>
-                  copyText(
+                  void copyWithToast(
                     "The Future of Web Development: Embracing Modern Technologies"
                   )
                 }

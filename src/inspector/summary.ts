@@ -1,182 +1,31 @@
-import { off, layers } from "../shadows"
-import { parseLayers } from "../gradients"
+import { off, layers } from "../shadows.ts"
+import { parseLayers } from "../gradients.ts"
 import {
-  glassScope,
+  paintTargetByKey,
+  resolvePaint,
   type Mode,
   type PaintTarget,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { paintTargetByKey, resolvePaint } from "../paintResolve"
-import { activeEditedKeys } from "../editor"
-import type { ComponentFamily } from "./types"
+import { activeEditedKeys } from "../editor.ts"
+import {
+  COMPONENT_FAMILIES,
+  glassPrefixesForTargets,
+} from "./componentFamilies.ts"
+import type { ComponentFamily } from "./types.ts"
 
 export const componentFamilyTokens: Record<ComponentFamily, readonly string[]> =
   {
-    buttons: [
-      "tm-button-height",
-      "tm-button-height-xs",
-      "tm-button-height-sm",
-      "tm-button-height-lg",
-      "tm-button-radius",
-      "tm-button-radius-xs",
-      "tm-button-radius-sm",
-      "tm-button-radius-lg",
-      "tm-button-padding",
-      "tm-button-padding-xs",
-      "tm-button-padding-sm",
-      "tm-button-padding-lg",
-      "tm-button-size",
-      "tm-button-primary-shadow",
-      "tm-button-secondary-shadow",
-      "tm-button-outline-shadow",
-      "tm-button-destructive-shadow",
-      "tm-pressed-shadow",
-      "tm-primary-image",
-      "tm-button-primary-hover-image",
-      "tm-button-primary-pressed-image",
-      "tm-secondary-image",
-      "tm-button-secondary-image",
-      "tm-button-secondary-hover-image",
-      "tm-button-secondary-pressed-image",
-      "tm-button-outline-image",
-      "tm-button-outline-hover-image",
-      "tm-button-outline-pressed-image",
-      "tm-button-secondary-filter",
-      "tm-button-secondary-blur",
-      "tm-button-secondary-opacity",
-      "tm-button-outline-filter",
-      "tm-button-outline-blur",
-      "tm-button-outline-opacity",
-    ],
-    inputs: [
-      "tm-input-height",
-      "tm-input-radius",
-      "tm-input-padding",
-      "tm-input-gap",
-      "tm-select-height",
-      "tm-select-height-sm",
-      "tm-select-radius",
-      "tm-select-radius-sm",
-      "tm-select-padding",
-      "tm-select-padding-sm",
-      "tm-select-padding-end",
-      "tm-select-padding-end-sm",
-      "tm-field-shadow",
-      "tm-select-shadow",
-      "tm-field-image",
-      "tm-input-image",
-      "tm-textarea-image",
-      "tm-input-group-image",
-      "tm-select-image",
-      "tm-native-select-image",
-      "tm-input-filter",
-      "tm-input-blur",
-      "tm-input-opacity",
-      "tm-textarea-filter",
-      "tm-textarea-blur",
-      "tm-textarea-opacity",
-      "tm-input-group-filter",
-      "tm-input-group-blur",
-      "tm-input-group-opacity",
-      "tm-select-filter",
-      "tm-select-blur",
-      "tm-select-opacity",
-      "tm-native-select-filter",
-      "tm-native-select-blur",
-      "tm-native-select-opacity",
-    ],
-    cards: [
-      "tm-card-fill",
-      "tm-card-radius",
-      "tm-card-space",
-      "tm-card-space-sm",
-      "tm-card-width",
-      "tm-card-border",
-      "tm-card-shadow",
-      "tm-card-image",
-      "tm-card-filter",
-      "tm-card-blur",
-      "tm-card-opacity",
-      "tm-finish-frame",
-      "tm-card-frame",
-      "tm-frame-shape",
-      "tm-frame-radius",
-      "tm-finish-cut",
-      "tm-finish-inset",
-      "tm-finish-width",
-      "tm-frame-style",
-      "tm-frame-color",
-      "tm-frame-opacity",
-      "tm-frame-image",
-      "tm-card-rule",
-      "tm-finish-color",
-      "tm-title-rule-height",
-      "tm-title-rule-image",
-      "tm-action-image",
-      "tm-action-height",
-      "tm-action-mask-image",
-    ],
-    menus: [
-      "tm-menu-radius",
-      "tm-dialog-radius",
-      "tm-menu-shadow",
-      "tm-dialog-shadow",
-      "tm-menu-image",
-      "tm-dialog-image",
-      "tm-menu-filter",
-      "tm-menu-blur",
-      "tm-menu-opacity",
-      "tm-dialog-filter",
-      "tm-dialog-blur",
-      "tm-dialog-opacity",
-      "tm-dialog-frame",
-      "tm-dialog-rule",
-      "tm-finish-color",
-    ],
-    segmented: [
-      "tm-segment-fill",
-      "tm-segment-padding",
-      "tm-segment-gap",
-      "tm-segment-cut",
-      "tm-glint-color",
-      "tm-segment-active-fill",
-      "tm-segment-active-foreground",
-      "tm-segment-button-active-fill",
-      "tm-segment-button-active-foreground",
-      "tm-segment-toggle-active-fill",
-      "tm-segment-toggle-active-foreground",
-      "tm-segment-tab-active-fill",
-      "tm-segment-tab-active-foreground",
-      "tm-segment-shadow",
-      "tm-segment-rest-shadow",
-      "tm-tab-shadow",
-      "tm-selected-image",
-      "tm-selected-button-image",
-      "tm-selected-toggle-image",
-      "tm-selected-tab-image",
-      "tm-finish-filter",
-      "tm-finish-blur",
-      "tm-finish-opacity",
-    ],
-    switches: [
-      "tm-switch-on-fill",
-      "tm-switch-off-fill",
-      "tm-thumb-fill",
-      "tm-switch-shadow",
-      "tm-thumb-shadow",
-      "tm-slider-shadow",
-      "tm-switch-image",
-      "tm-thumb-image",
-      "tm-switch-thumb-image",
-      "tm-slider-thumb-image",
-      "tm-range-image",
-      "tm-progress-image",
-      "tm-slider-range-image",
-    ],
+    buttons: COMPONENT_FAMILIES.buttons.allTokens,
+    inputs: COMPONENT_FAMILIES.inputs.allTokens,
+    cards: COMPONENT_FAMILIES.cards.allTokens,
+    menus: COMPONENT_FAMILIES.menus.allTokens,
+    segmented: COMPONENT_FAMILIES.segmented.allTokens,
+    switches: COMPONENT_FAMILIES.switches.allTokens,
   }
 
-export { activeEditedKeys }
+export { activeEditedKeys, glassPrefixesForTargets }
 
 export function familyOverrideMap(
   edits: Theme,
@@ -184,12 +33,14 @@ export function familyOverrideMap(
 ): Record<ComponentFamily, boolean> {
   const active = activeEditedKeys(edits, mode)
   return {
-    buttons: componentFamilyTokens.buttons.some((k) => active.has(k)),
-    inputs: componentFamilyTokens.inputs.some((k) => active.has(k)),
-    cards: componentFamilyTokens.cards.some((k) => active.has(k)),
-    menus: componentFamilyTokens.menus.some((k) => active.has(k)),
-    segmented: componentFamilyTokens.segmented.some((k) => active.has(k)),
-    switches: componentFamilyTokens.switches.some((k) => active.has(k)),
+    buttons: COMPONENT_FAMILIES.buttons.allTokens.some((k) => active.has(k)),
+    inputs: COMPONENT_FAMILIES.inputs.allTokens.some((k) => active.has(k)),
+    cards: COMPONENT_FAMILIES.cards.allTokens.some((k) => active.has(k)),
+    menus: COMPONENT_FAMILIES.menus.allTokens.some((k) => active.has(k)),
+    segmented: COMPONENT_FAMILIES.segmented.allTokens.some((k) =>
+      active.has(k)
+    ),
+    switches: COMPONENT_FAMILIES.switches.allTokens.some((k) => active.has(k)),
   }
 }
 
@@ -265,17 +116,6 @@ export function paintSummary(
   }
   if (anyPaint) return { label: "Custom", active: true }
   return { label: "Auto", active: false }
-}
-
-export function glassPrefixesForTargets(targetKeys: readonly string[]) {
-  const prefixes: string[] = []
-  for (const key of targetKeys) {
-    const target = paintTargetByKey.get(key)
-    if (!target) continue
-    const scope = glassScope(target)
-    if (scope) prefixes.push(scope.prefix)
-  }
-  return prefixes
 }
 
 export function ornamentsSummary(

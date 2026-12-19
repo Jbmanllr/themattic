@@ -13,12 +13,88 @@ import {
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { extname, join, resolve } from "node:path"
-import { chromium, webkit } from "playwright"
+import { chromium, webkit } from "@playwright/test"
 
 const repoRoot = resolve(import.meta.dirname, "..")
 const coreRoot = join(repoRoot, "packages/core")
 const rootPkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"))
 const corePkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
+const rootDeps = { ...rootPkg.dependencies, ...rootPkg.devDependencies }
+
+function parseCatalogEntry(line) {
+  const keyMatch = /^\s+(?:"([^"]+)"|'([^']+)'|([^:\s]+)):\s*(.*)$/.exec(line)
+  if (!keyMatch) {
+    throw new Error(
+      `Malformed pnpm-workspace.yaml catalog entry: ${line.trim()}`
+    )
+  }
+  const key = keyMatch[1] ?? keyMatch[2] ?? keyMatch[3]
+  const raw = keyMatch[4].trim()
+  let value
+  if (raw.startsWith('"')) {
+    const quoted = /^"([^"]*)"\s*(?:#.*)?$/.exec(raw)
+    if (!quoted) {
+      throw new Error(`Unterminated double-quoted catalog value for ${key}`)
+    }
+    value = quoted[1].trim()
+  } else if (raw.startsWith("'")) {
+    const quoted = /^'([^']*)'\s*(?:#.*)?$/.exec(raw)
+    if (!quoted) {
+      throw new Error(`Unterminated single-quoted catalog value for ${key}`)
+    }
+    value = quoted[1].trim()
+  } else {
+    value = raw.replace(/(?:^|\s+)#.*$/, "").trim()
+  }
+  if (!value) {
+    throw new Error(`Empty pnpm-workspace.yaml catalog value for ${key}`)
+  }
+  return [key, value]
+}
+
+function readWorkspaceCatalog(workspaceYamlPath) {
+  const lines = readFileSync(workspaceYamlPath, "utf8").split(/\r?\n/)
+  const catalog = Object.create(null)
+  let inCatalog = false
+  for (const line of lines) {
+    if (!inCatalog) {
+      if (/^catalog:\s*(?:#.*)?$/.test(line)) inCatalog = true
+      continue
+    }
+    if (line.trim() === "" || /^\s*#/.test(line)) continue
+    if (!/^\s/.test(line)) break
+    const [key, value] = parseCatalogEntry(line)
+    catalog[key] = value
+  }
+  return catalog
+}
+
+const workspaceCatalog = readWorkspaceCatalog(
+  join(repoRoot, "pnpm-workspace.yaml")
+)
+
+function resolveRootDepVersion(name) {
+  const raw = rootDeps[name]
+  assert.equal(
+    typeof raw,
+    "string",
+    `Expected ${name} in root package.json dependencies or devDependencies`
+  )
+  if (raw === "catalog:" || raw === "catalog:default") {
+    const resolved = workspaceCatalog[name]
+    assert.ok(
+      typeof resolved === "string" && resolved.trim().length > 0,
+      `Expected non-empty ${name} in pnpm-workspace.yaml catalog:`
+    )
+    return resolved
+  }
+  assert.equal(
+    raw.startsWith("catalog:"),
+    false,
+    `Unsupported catalog protocol for ${name}: ${raw}`
+  )
+  return raw
+}
 
 function runOrThrow(cmd, args, options = {}) {
   const res = spawnSync(cmd, args, { encoding: "utf8", ...options })
@@ -234,23 +310,23 @@ try {
         private: true,
         type: "module",
         dependencies: {
-          "@base-ui/react": rootPkg.dependencies["@base-ui/react"],
-          "class-variance-authority":
-            rootPkg.dependencies["class-variance-authority"],
-          cn: rootPkg.dependencies.cn,
-          "lucide-react": rootPkg.dependencies["lucide-react"],
-          react: rootPkg.dependencies.react,
-          "react-dom": rootPkg.dependencies["react-dom"],
-          shadcn: rootPkg.dependencies.shadcn,
-          "tw-animate-css": rootPkg.dependencies["tw-animate-css"],
+          "@base-ui/react": resolveRootDepVersion("@base-ui/react"),
+          "class-variance-authority": resolveRootDepVersion(
+            "class-variance-authority"
+          ),
+          cn: resolveRootDepVersion("cn"),
+          "lucide-react": resolveRootDepVersion("lucide-react"),
+          react: resolveRootDepVersion("react"),
+          "react-dom": resolveRootDepVersion("react-dom"),
+          shadcn: resolveRootDepVersion("shadcn"),
+          "tw-animate-css": resolveRootDepVersion("tw-animate-css"),
         },
         devDependencies: {
-          "@tailwindcss/vite": rootPkg.dependencies["@tailwindcss/vite"],
+          "@tailwindcss/vite": resolveRootDepVersion("@tailwindcss/vite"),
           "@themattic/core": `file:${tgzPath}`,
-          "@vitejs/plugin-react":
-            rootPkg.devDependencies["@vitejs/plugin-react"],
-          tailwindcss: rootPkg.dependencies.tailwindcss,
-          vite: rootPkg.devDependencies.vite,
+          "@vitejs/plugin-react": resolveRootDepVersion("@vitejs/plugin-react"),
+          tailwindcss: resolveRootDepVersion("tailwindcss"),
+          vite: resolveRootDepVersion("vite"),
         },
       },
       null,

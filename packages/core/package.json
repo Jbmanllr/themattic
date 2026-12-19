@@ -63,6 +63,7 @@
     "@babel/parser": "7.29.0",
     "@themattic/theme": "workspace:*",
     "esbuild": "^0.28.2",
-    "shadcn": "4.23.1"
+    "shadcn": "4.23.1",
+    "tailwindcss": "catalog:"
   }
 }

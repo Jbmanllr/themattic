@@ -1,5 +1,6 @@
-import { expect, test, type FrameLocator, type Page } from "@playwright/test"
-import { attachErrorListeners } from "../helpers/studio.ts"
+import type { FrameLocator, Page } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
+import { previewFrame } from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1440, height: 940 },
@@ -10,8 +11,7 @@ test("Rove multi-page demo navigation via clean paths, booking flow, journal, no
   page,
 }) => {
   test.setTimeout(90_000)
-  const collector = attachErrorListeners(page)
-  const frame = page.frameLocator("iframe")
+  const frame = previewFrame(page)
   const button = (name: string, doc: Page | FrameLocator = frame) =>
     doc.getByRole("button", { name, exact: true })
 
@@ -137,6 +137,4 @@ test("Rove multi-page demo navigation via clean paths, booking flow, journal, no
   expect(
     await button("Upvote Sunrise at West Bay").getAttribute("aria-pressed")
   ).toBe("true")
-
-  collector.assertNoErrors()
 })

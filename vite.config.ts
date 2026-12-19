@@ -1,19 +1,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 import { cloudflare } from "@cloudflare/vite-plugin"
 import tailwindcss from "@tailwindcss/vite"
+import { themeCatalogSchema } from "@themattic/theme"
 import react from "@vitejs/plugin-react"
 import { defineConfig, loadEnv, type Plugin } from "vite"
-import { z } from "zod"
 
-const bootstrapThemesSchema = z.record(
-  z.string(),
-  z.object({
-    light: z.record(z.string(), z.string()),
-    dark: z.record(z.string(), z.string()),
-  })
-)
-const bootstrapPalettesSchema = z.record(z.string(), z.unknown())
+const require = createRequire(import.meta.url)
 
 function legalNoticesPlugin(): Plugin {
   const rootDir = import.meta.dirname
@@ -89,7 +83,7 @@ function themeBootstrapPlugin(): Plugin {
   const resolvedPalettesId = "\0" + palettesId
   const rootDir = import.meta.dirname
   const themesPath = resolve(rootDir, "src/generated/themes.json")
-  const palettesPath = resolve(rootDir, "packages/theme/src/palettes.json")
+  const palettesPath = require.resolve("@themattic/theme/palettes.json")
 
   return {
     name: "themattic-theme-bootstrap",
@@ -100,13 +94,19 @@ function themeBootstrapPlugin(): Plugin {
     },
     load(id) {
       if (id === resolvedPalettesId) {
-        return `export default ${readFileSync(palettesPath, "utf8")};`
+        this.addWatchFile(palettesPath)
+        const palettes = themeCatalogSchema.parse(
+          JSON.parse(readFileSync(palettesPath, "utf8"))
+        )
+        return `export default ${JSON.stringify(palettes)};`
       }
       if (id !== resolvedBootstrapId) return null
-      const themes = bootstrapThemesSchema.parse(
+      this.addWatchFile(themesPath)
+      this.addWatchFile(palettesPath)
+      const themes = themeCatalogSchema.parse(
         JSON.parse(readFileSync(themesPath, "utf8"))
       )
-      const palettes = bootstrapPalettesSchema.parse(
+      const palettes = themeCatalogSchema.parse(
         JSON.parse(readFileSync(palettesPath, "utf8"))
       )
       const themeNames = Object.keys(themes)
@@ -123,6 +123,7 @@ function themeBootstrapPlugin(): Plugin {
               light["font-serif"],
               light["font-mono"],
               light["tm-heading-font"],
+              light["tm-action-font"],
             ])
             .filter((v): v is string => Boolean(v && !v.startsWith("var(")))
         )

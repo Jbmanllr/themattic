@@ -1,6 +1,10 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { options, pick } from "../helpers/pickers.ts"
-import { attachErrorListeners, settleFrames } from "../helpers/studio.ts"
+import {
+  openFoundations,
+  previewFrame,
+  settleFrames,
+} from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1470, height: 1040 },
@@ -11,8 +15,7 @@ test("Slider pointer coalescing, linked spacing axes, em/rem units, font lists, 
   page,
 }) => {
   test.setTimeout(90_000)
-  const collector = attachErrorListeners(page)
-  const f = page.frameLocator("iframe")
+  const f = previewFrame(page)
   const target = (label: string) =>
     page.getByRole("button", { name: label, exact: true })
   const click = (name: string) => target(name).click()
@@ -21,19 +24,6 @@ test("Slider pointer coalescing, linked spacing axes, em/rem units, font lists, 
     await el.fill(v)
     await el.press("Enter")
     await settleFrames(page)
-  }
-  const section = (title: string) =>
-    page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", {
-        hasText: new RegExp("^" + title + "$"),
-      }),
-    })
-  const panel = async (name: string) => {
-    await click("Foundations")
-    const trigger = section(name)
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
   }
   const key = (k: string, btn: string) =>
     page
@@ -51,7 +41,7 @@ test("Slider pointer coalescing, linked spacing axes, em/rem units, font lists, 
   await page.goto("/primitives")
   await f.locator(".primitive-row").first().waitFor()
   await pick(page, "Theme", "Nova")
-  await panel("Scale & Radius")
+  await openFoundations(page, "Scale & Radius")
 
   for (const token of ["tm-control-height", "tm-action-padding"]) {
     const line = page.locator("#" + token).locator("..")
@@ -91,7 +81,7 @@ test("Slider pointer coalescing, linked spacing axes, em/rem units, font lists, 
   await expect.poll(() => rect("Role sm")).toBe(14)
   await expect.poll(() => rect("Role default")).toBe(16)
   await reset()
-  await panel("Scale & Radius")
+  await openFoundations(page, "Scale & Radius")
   await page.getByRole("button", { name: /Spacing overrides/ }).click()
   await click("Link spacing axes")
   await key("spacing-x", "End")
@@ -132,7 +122,7 @@ test("Slider pointer coalescing, linked spacing axes, em/rem units, font lists, 
   await expect.poll(() => rect("Edit default button")).toBe(32.5)
 
   await pick(page, "Theme", "Linear")
-  await panel("Typography")
+  await openFoundations(page, "Typography")
   for (const menu of ["Font sans", "Heading font", "Font serif", "Font mono"]) {
     const names = await options(page, menu)
     expect(names).toHaveLength(new Set(names).size)
@@ -171,6 +161,4 @@ test("Slider pointer coalescing, linked spacing axes, em/rem units, font lists, 
   await fix.click()
   await click("Apply fix")
   expect(await fix.count()).toBe(0)
-
-  collector.assertNoErrors()
 })

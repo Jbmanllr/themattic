@@ -1,8 +1,14 @@
-import { useEffect, useId, useRef, useState, type DragEvent } from "react"
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react"
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronRight,
   FileCode2,
   FileJson,
   FileUp,
@@ -10,11 +16,6 @@ import {
 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   Dialog,
   DialogClose,
@@ -39,6 +40,8 @@ import {
   type CssImportResult,
   type SkippedGroup,
 } from "../importCss"
+import { StudioSubsection } from "./StudioField"
+import "./inspector-dialogs.css"
 
 const MAX_SKIPPED_ROWS = 50
 const DRY_RUN_DEBOUNCE_MS = 150
@@ -72,37 +75,32 @@ function SkippedDisclosure({
   const hiddenCount = Math.max(0, skippedCount - MAX_SKIPPED_ROWS)
 
   return (
-    <Collapsible defaultOpen={false} className="sub-disclosure import-skipped">
-      <CollapsibleTrigger
-        render={<Button variant="ghost" size="sm" className="sub-trigger" />}
-      >
-        <ChevronRight data-icon="inline-start" />
-        <span>Skipped declarations ({skippedCount})</span>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="import-skipped-list">
-          {visibleGroups.map((group) => (
-            <div key={group.reason} className="import-skipped-group">
-              <div className="import-skipped-reason">
-                <b>{group.reason}</b>
-                <span>{group.total}</span>
-              </div>
-              <ul>
-                {group.items.map((item, idx) => (
-                  <li key={`${group.reason}:${item.property}:${idx}`}>
-                    <code>{item.property}</code>
-                    <span className="import-skipped-val">{item.value}</span>
-                  </li>
-                ))}
-              </ul>
+    <StudioSubsection
+      title={`Skipped declarations (${skippedCount})`}
+      className="import-skipped"
+    >
+      <div className="import-skipped-list">
+        {visibleGroups.map((group) => (
+          <div key={group.reason} className="import-skipped-group">
+            <div className="import-skipped-reason">
+              <b>{group.reason}</b>
+              <span>{group.total}</span>
             </div>
-          ))}
-          {hiddenCount > 0 && (
-            <p className="import-skipped-more">+{hiddenCount} more</p>
-          )}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+            <ul>
+              {group.items.map((item, idx) => (
+                <li key={`${group.reason}:${item.property}:${idx}`}>
+                  <code>{item.property}</code>
+                  <span className="import-skipped-val">{item.value}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        {hiddenCount > 0 && (
+          <p className="import-skipped-more">+{hiddenCount} more</p>
+        )}
+      </div>
+    </StudioSubsection>
   )
 }
 
@@ -152,28 +150,55 @@ export function ImportDialog({
     source: string
     result: CssImportResult | null
   }>({ source: "", result: null })
+  const dryRunTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isOpenRef = useRef(open)
 
-  const projectValidation = projectInput
-    ? parseProjectFile(projectInput.text, {
-        knownThemes,
-        knownPalettes,
-        validateToken: (k, v) => tokenValue(k, v),
-      })
-    : null
+  const projectValidation = useMemo(
+    () =>
+      projectInput
+        ? parseProjectFile(projectInput.text, {
+            knownThemes,
+            knownPalettes,
+            validateToken: (k, v) => tokenValue(k, v),
+          })
+        : null,
+    [projectInput, knownThemes, knownPalettes]
+  )
 
-  useEffect(() => {
-    if (projectInput || !cssText.trim()) return
-    const snapshot = cssText
-    const timer = setTimeout(() => {
+  function cancelDryRun() {
+    if (dryRunTimerRef.current !== null) {
+      clearTimeout(dryRunTimerRef.current)
+      dryRunTimerRef.current = null
+    }
+  }
+
+  function scheduleDryRun(snapshot: string) {
+    cancelDryRun()
+    if (!snapshot.trim()) {
+      setDryRunState({ source: "", result: null })
+      return
+    }
+    dryRunTimerRef.current = setTimeout(() => {
+      dryRunTimerRef.current = null
+      if (!isOpenRef.current) return
       setDryRunState({
         source: snapshot,
         result: parseCssImport(snapshot),
       })
     }, DRY_RUN_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [cssText, projectInput])
+  }
+
+  useEffect(() => {
+    isOpenRef.current = open
+    if (!open) cancelDryRun()
+    return () => {
+      isOpenRef.current = false
+      cancelDryRun()
+    }
+  }, [open])
 
   function resetAll() {
+    cancelDryRun()
     setDragging(false)
     setCssText("")
     setCssFilename("")
@@ -199,7 +224,10 @@ export function ImportDialog({
     }
     try {
       const text = await f.text()
+      if (!isOpenRef.current) return
       if (lower.endsWith(".json")) {
+        cancelDryRun()
+        setDryRunState({ source: "", result: null })
         setProjectInput({ filename: f.name, text })
         setCssText("")
         setCssFilename("")
@@ -207,9 +235,10 @@ export function ImportDialog({
         setProjectInput(null)
         setCssFilename(f.name)
         setCssText(text)
+        scheduleDryRun(text)
       }
     } catch {
-      setFileError(`Could not read “${f.name}”.`)
+      if (isOpenRef.current) setFileError(`Could not read “${f.name}”.`)
     }
   }
 
@@ -370,8 +399,10 @@ export function ImportDialog({
                     variant="ghost"
                     type="button"
                     onClick={() => {
+                      cancelDryRun()
                       setCssText("")
                       setCssFilename("")
+                      setDryRunState({ source: "", result: null })
                     }}
                   >
                     Clear
@@ -387,8 +418,10 @@ export function ImportDialog({
                 }
                 value={cssText}
                 onChange={(e) => {
+                  const next = e.target.value
                   setFileError("")
-                  setCssText(e.target.value)
+                  setCssText(next)
+                  scheduleDryRun(next)
                 }}
               />
             </div>

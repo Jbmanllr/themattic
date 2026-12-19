@@ -1,28 +1,32 @@
+import {
+  NO_SHADOW_UTILITY,
+  parseColorToken,
+  shadowUtility,
+  typed,
+  unit,
+  v,
+} from "./css-helpers.mjs"
+import { gx, gy, px, times } from "./spacing.mjs"
 import { hoverColor } from "./zones.mjs"
-import { px, gx, gy, times } from "./spacing.mjs"
+
 // Prepared once for the pinned Base stock. The consumer sees ordinary utilities.
-const v = (name, fallback) =>
-  "var(--tm-" + name + (fallback ? "," + fallback : "") + ")"
-const clear = "0_0_#0000"
-const shadow = (name, fallback = clear) =>
-  "shadow-[shadow:" + v(name + "-shadow", fallback) + "]"
-const type = (size, leading) => "text-[length:" + size + "]/[" + leading + "]"
+/** @param {string} role */
 const radius = (role) => v(role + "-radius", v("control-radius"))
 const svg = "[&_svg:not([class*='size-'])]:size-"
-const step = (x) => "calc(var(--spacing)*" + x + ")"
 
+/**
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ * @param {string} role
+ * @param {string | undefined} variant
+ */
 function hover(plan, role, variant) {
   const id = role === "toggle" ? role : "button-" + variant
-  const family = ["outline", "ghost", undefined].includes(variant)
-    ? "neutral"
-    : variant
+  const family =
+    variant === undefined || ["outline", "ghost"].includes(variant)
+      ? "neutral"
+      : variant
   plan.replace(/(^|.*:)hover:(bg|text)-([^\s]+)$/, (_, prefix, prop, color) => {
-    const [base, alpha] = color.split("/")
-    const fallback = color.startsWith("[")
-      ? color.slice(1, -1)
-      : alpha
-        ? "color-mix(in_oklab,var(--" + base + ")_" + alpha + "%,transparent)"
-        : "var(--" + base + ")"
+    const fallback = parseColorToken(color)
     const tail = prop === "bg" ? "-hover" : "-hover-foreground"
     const contextual = hoverColor(family, prop, fallback)
     const surface =
@@ -40,6 +44,11 @@ function hover(plan, role, variant) {
   })
 }
 
+/**
+ * @param {string} role
+ * @param {string} kind
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ */
 function actionSize(role, kind, plan) {
   const button = role === "button"
   const icon = kind.startsWith("icon")
@@ -49,6 +58,10 @@ function actionSize(role, kind, plan) {
     role + "-height" + suffix,
     v("control-height" + suffix, suffix ? undefined : v("control-base-height"))
   )
+  /**
+   * @param {string} name
+   * @param {string} fallback
+   */
   const select = (name, fallback) =>
     suffix ? v(role + "-" + name + suffix, fallback) : fallback
   const compact = size === "xs" || size === "sm"
@@ -96,7 +109,7 @@ function actionSize(role, kind, plan) {
   const iconKind = icon ? "icon" : role
   const iconSize = v(
     iconKind + "-svg" + suffix,
-    step(
+    unit(
       icon
         ? size === "xs"
           ? 3
@@ -120,6 +133,10 @@ function actionSize(role, kind, plan) {
 
   if (icon) return
 
+  /**
+   * @param {string} key
+   * @param {string} fallback
+   */
   const family = (key, fallback) =>
     suffix ? v("action-" + key + suffix, fallback) : fallback
   const pad = select(
@@ -173,6 +190,10 @@ function actionSize(role, kind, plan) {
   }
 
   if (suffix) {
+    /**
+     * @param {string} key
+     * @param {string} local
+     */
     const metric = (key, local) =>
       select(key, v(role + "-" + key, family(key, "var(--_tm-" + local + ")")))
     const leading = compact
@@ -189,13 +210,18 @@ function actionSize(role, kind, plan) {
           )
         )
       : metric("leading", "leading")
-    const typeClass = type(metric("size", "type"), leading)
+    const typeClass = typed(metric("size", "type"), leading)
     if (!plan.replace(/^text-(?:xs|\[0\.8rem\])$/, typeClass)) {
       plan.add(typeClass)
     }
   }
 }
 
+/**
+ * @param {string} role
+ * @param {string} key
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ */
 function groupClasses(role, key, plan) {
   const base = radius(role)
   const outer = "var(--_tm-action-outer," + base + ")"
@@ -207,15 +233,15 @@ function groupClasses(role, key, plan) {
     )
     plan.replace(
       "text-sm",
-      type(v("action-size", "var(--text-sm)"), v("action-leading", "20px"))
+      typed(v("action-size", "var(--text-sm)"), v("action-leading", "20px"))
     )
     plan.replace("font-medium", "font-[number:var(--tm-action-weight,500)]")
-    plan.replace(svg + "4", svg + "[" + v("button-svg", step(4)) + "]")
+    plan.replace(svg + "4", svg + "[" + v("button-svg", unit(4)) + "]")
     plan.add(
       "[text-transform:var(--tm-action-case,none)]",
       "border-[color:var(--tm-button-group-border,var(--_tm-zone-border,var(--border)))]",
       "border-b-[color:var(--tm-button-group-bottom,var(--tm-button-group-border,var(--_tm-zone-border,var(--border))))]",
-      shadow("action-outline")
+      shadowUtility("action-outline")
     )
     return
   }
@@ -237,7 +263,8 @@ function groupClasses(role, key, plan) {
         "]"
     )
     plan.add(
-      "data-[spacing=0]:data-[variant=outline]:" + shadow("action-outline")
+      "data-[spacing=0]:data-[variant=outline]:" +
+        shadowUtility("action-outline")
     )
     return
   }
@@ -255,6 +282,7 @@ function groupClasses(role, key, plan) {
   plan.replace(/border-([lt])-0$/, "border-$1-[length:var(--_tm-seam,0px)]")
 }
 
+/** @param {import("./token-plan.mjs").TokenPlan} plan */
 function switchClasses(plan) {
   const border = "var(--_tm-switch-inner-edge)",
     inset = v("switch-inset", "0px")
@@ -276,7 +304,7 @@ function switchClasses(plan) {
     plan.add(
       "data-checked:border-[color:var(--tm-switch-on-border,transparent)]",
       "data-unchecked:border-[color:var(--tm-switch-off-border,transparent)]",
-      shadow("switch")
+      shadowUtility("switch")
     )
   }
   plan.replace(
@@ -340,11 +368,19 @@ function switchClasses(plan) {
     plan.add(
       "shrink-0",
       "not-dark:[background-clip:var(--tm-thumb-clip,border-box)]",
-      shadow("thumb")
+      shadowUtility("thumb")
     )
   }
 }
 
+/**
+ * Stock AST class-list transforms for button, toggle, button-group,
+ * toggle-group, and switch components.
+ *
+ * @param {string} file
+ * @param {string} key
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ */
 export function actionClasses(file, key, plan) {
   const role = file.replace(".tsx", "")
   if (role === "switch" || role === "button")
@@ -382,7 +418,7 @@ export function actionClasses(file, key, plan) {
     }
     plan.add(button ? "tm-action" : ["tm-action", "tm-toggle"])
     plan.remove("rounded-lg")
-    plan.replace("text-sm", type("var(--_tm-type)", "var(--_tm-leading)"))
+    plan.replace("text-sm", typed("var(--_tm-type)", "var(--_tm-leading)"))
     plan.replace("font-medium", "font-[number:var(--tm-action-weight,500)]")
     plan.replace(
       "bg-clip-padding",
@@ -401,7 +437,10 @@ export function actionClasses(file, key, plan) {
       if (variant === "primary") plan.add("tm-primary")
       plan.add(
         "shadow-[shadow:var(--_tm-press-depth," +
-          v("button-" + variant + "-shadow", v("control-shadow", clear)) +
+          v(
+            "button-" + variant + "-shadow",
+            v("control-shadow", NO_SHADOW_UTILITY)
+          ) +
           ")]"
       )
     }
@@ -502,123 +541,13 @@ export function actionClasses(file, key, plan) {
     plan.add(
       "border-[length:var(--tm-toggle-edge,0px)]",
       "border-[color:var(--tm-toggle-border,transparent)]",
-      shadow("toggle"),
-      "aria-pressed:" + shadow("toggle-active", v("toggle-shadow", clear))
+      shadowUtility("toggle"),
+      "aria-pressed:" +
+        shadowUtility("toggle-active", v("toggle-shadow", NO_SHADOW_UTILITY))
     )
   }
   if (!button && part === "variant" && variant === "outline") {
-    plan.add(shadow("action-outline"))
+    plan.add(shadowUtility("action-outline"))
   }
   hover(plan, role, variant)
-}
-
-// Stock differences are resolved when the presets are built, never at render time.
-export function actionTheme(name, light, dark) {
-  function set(key, value, mode = light) {
-    mode["tm-" + key] = value
-  }
-  for (const size of ["xs", "sm"]) {
-    const old = "tm-button-radius-" + size
-    if (light[old] != null) {
-      set("action-radius-" + size, light[old])
-      delete light[old]
-    }
-  }
-  if (name === "Linear") {
-    set("button-clip", "border-box")
-    set("action-inset-sm", "2px")
-    set("action-inset-xs", "2px")
-    set("action-inset", "2px")
-    set("action-inset-lg", "2px")
-  }
-  for (const size of ["sm", "xs"]) {
-    const key = "tm-action-leading-" + size
-    if ((size === "sm" && name === "Nova") || name === "Mira") delete light[key]
-    else light[key] ??= "var(--tm-action-leading)"
-  }
-  if (name === "Mira") {
-    set("group-radius-xs", "calc(var(--radius) - 4px)")
-    set("action-button-leading-sm", "var(--tm-action-leading)")
-    set("toggle-size-sm", "0.625rem")
-    set("toggle-base-leading", "1.3333333333")
-
-    set("button-gap", step(1))
-    set("action-inset-sm", step(0.5))
-    set("button-svg-xs", step(2.5))
-    set("button-svg-sm", step(3))
-    set("button-svg", step(3.5))
-    set("icon-svg-xs", step(2.5))
-    set("icon-svg-sm", step(3))
-    set("icon-svg", step(3.5))
-    set("toggle-svg-sm", step(3))
-    set("action-invalid-width", "2px")
-  }
-  if (name === "Lyra") set("action-invalid-width", "1px")
-  if (!["Nova", "Mira", "Linear"].includes(name))
-    set("toggle-svg-sm", step(name === "Sera" ? 3.5 : 4))
-  if (["Vega", "Rhea", "Luma", "Maia"].includes(name))
-    set("button-svg-sm", step(4))
-  if (name === "Vega") {
-    set("action-outline-shadow", "0 1px 2px 0 rgb(0 0 0 / 5%)")
-    set("switch-shadow", "0 1px 2px 0 rgb(0 0 0 / 5%)")
-  }
-  if (name === "Rhea") set("toggle-base-padding", step(2.5))
-  if (["Rhea", "Luma", "Maia"].includes(name)) set("action-inset-lg", step(1))
-  if (["Luma", "Maia"].includes(name)) set("toggle-group-padding", step(3))
-  if (["Rhea", "Luma", "Maia", "Sera"].includes(name))
-    set("toggle-group-rest-radius", "0px")
-  if (name === "Maia") set("toggle-group-radius", "calc(var(--radius) * 2.2)")
-  if (name === "Sera") {
-    set("button-svg", step(3.5))
-    set("button-svg-lg", step(3.5))
-    set("toggle-svg", step(3.5))
-    set("toggle-svg-lg", step(3.5))
-    set("icon-svg", step(3.5))
-    set("icon-svg-sm", step(3.5))
-    set("icon-svg-lg", step(3.5))
-    set("toggle-gap", step(1.5))
-    set("action-inset", step(2))
-    set("action-inset-xs", step(1))
-    set("action-inset-lg", step(3))
-    set("toggle-group-padding", step(6))
-    set("toggle-group-inset", step(2))
-    set("button-group-fill", "transparent")
-    set("button-group-border", "transparent")
-    set("button-group-bottom", "var(--input)")
-    set("action-invalid-width", "2px")
-    set("link-decoration", "underline")
-    set("switch-inset", step(0.25))
-    set("switch-off-border", "color-mix(in oklab,var(--input) 50%,transparent)")
-  }
-  if (name === "Luma") {
-    set("thumb-width", step(6))
-    set("thumb-width-sm", step(4))
-  }
-  if (["Rhea", "Luma", "Sera"].includes(name))
-    set("switch-on-border", "var(--primary)")
-  if (["Rhea", "Luma"].includes(name)) {
-    set("switch-edge", "2px")
-    set("thumb-clip", "padding-box")
-    set(
-      "thumb-shadow",
-      "0 1px 3px 0 rgb(0 0 0 / 10%), 0 1px 2px -1px rgb(0 0 0 / 10%)"
-    )
-    set("switch-off-opacity", "90%")
-  } else if (name !== "Sera") set("switch-off-opacity", "80%", dark)
-
-  if (["Rhea", "Luma", "Sera"].includes(name)) {
-    set("outline-base", "transparent", dark)
-    set("outline-active", "30%", dark)
-  }
-  if (["Mira", "Maia"].includes(name)) {
-    if (name === "Mira") set("outline-base", "transparent")
-    else set("outline-tint", "30%")
-    set("outline-active", "50%")
-    if (name === "Mira") set("outline-base", "initial", dark)
-    if (name === "Mira") set("outline-active", "30%", dark)
-  }
-  if (name === "Sera") set("outline-base", "transparent")
-  if (["Rhea", "Luma", "Sera", "Maia", "Mira"].includes(name))
-    set("outline-edge", "var(--border)", dark)
-  else set("outline-focus", "var(--input)", dark)
 }

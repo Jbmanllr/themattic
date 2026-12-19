@@ -1,29 +1,20 @@
-import { shared, fadedAction } from "./directions.mjs"
 import { control, gx, gy, px, py, times } from "./spacing.mjs"
+import {
+  expandPalette,
+  fadedAction,
+  flat,
+  grid,
+  inset,
+  shared,
+} from "./theme-kit.mjs"
 
-const grid = (n) => times("var(--spacing)", n)
-const inset = (n) => times(py, n) + " " + times(px, n)
-
-function palette(t) {
-  return {
-    ...t,
-    "card-foreground": t.foreground,
-    "popover-foreground": t.foreground,
-    "secondary-foreground": t.foreground,
-    "accent-foreground": t.foreground,
-    "sidebar-foreground": t.foreground,
-    "sidebar-primary": t.primary,
-    "sidebar-primary-foreground": t["primary-foreground"],
-    "sidebar-accent": t.accent,
-    "sidebar-accent-foreground": t.foreground,
-    "sidebar-border": t.border,
-    "sidebar-ring": t.ring,
-    "tm-sidebar-hover": t.secondary,
-    "tm-field-hover-border": t.primary,
-    "tm-tooltip-fill": t.popover,
-    "tm-tooltip-foreground": t.foreground,
-  }
-}
+const palette = (t) =>
+  expandPalette(t, (c) => ({
+    "tm-sidebar-hover": c.secondary,
+    "tm-field-hover-border": c.primary,
+    "tm-tooltip-fill": c.popover,
+    "tm-tooltip-foreground": c.foreground,
+  }))
 
 // Let light collect along the curved lips of the four overlapping petals.
 // Keep the centre open so the page colour shows through the frost.
@@ -144,7 +135,7 @@ const Glass = {
     "tm-segment-padding": times(py, 1),
     "tm-segment-gap": times(gx, 0.5),
     "tm-segment-rest-fill": "transparent",
-    "tm-segment-rest-shadow": "0 0 #0000",
+    "tm-segment-rest-shadow": flat,
     "tm-segment-border": "transparent",
     "tm-switch-radius": "var(--radius)",
     "tm-switch-height": grid(6),

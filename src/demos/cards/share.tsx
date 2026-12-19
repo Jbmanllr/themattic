@@ -5,7 +5,7 @@ import { cardStyle } from "./card-style"
 import person3 from "../assets/avatars/person-3.webp"
 import person4 from "../assets/avatars/person-4.webp"
 import person5 from "../assets/avatars/person-5.webp"
-import { copyText } from "@/theme/clipboard"
+import { copyWithToast } from "@/lib/clipboard"
 import {
   Avatar,
   AvatarBadge,
@@ -235,7 +235,7 @@ export function CardsShare() {
           <Button
             variant="outline"
             disabled={!shared}
-            onClick={() => copyText(link)}
+            onClick={() => void copyWithToast(link)}
           >
             Copy Link
           </Button>

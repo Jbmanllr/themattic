@@ -1,3 +1,5 @@
+import { formatHexSafe } from "@themattic/theme"
+
 export const layerLimit = 5
 export const off = "0 0 #0000"
 export type Layer = {
@@ -12,14 +14,17 @@ export type Layer = {
 export function layer(y = 4, blur = 12, alpha = 12, spread = 0): Layer {
   return { x: 0, y, blur, spread, alpha, color: "#000000" }
 }
+function rgbChannels(color: string): string {
+  const hex = formatHexSafe(color, "#000000")
+  const r = Number.parseInt(hex.slice(1, 3), 16)
+  const g = Number.parseInt(hex.slice(3, 5), 16)
+  const b = Number.parseInt(hex.slice(5, 7), 16)
+  return `${r} ${g} ${b}`
+}
 export function encodeLayers(list: Layer[]) {
   return list
     .map(({ x, y, blur, spread, color, alpha, inset }) => {
-      const rgb = color
-        .slice(1)
-        .match(/../g)!
-        .map((x) => parseInt(x, 16))
-        .join(" ")
+      const rgb = rgbChannels(color)
       return `${inset ? "inset " : ""}${x}px ${y}px ${blur}px ${spread}px rgb(${rgb} / ${alpha}%)`
     })
     .join(", ")

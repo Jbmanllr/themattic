@@ -11,16 +11,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import type { StudioThemePref } from "./inspector/types"
+import { studioThemePrefSchema, type StudioThemePref } from "./storage"
 
 export function StudioAppearanceMenu({
-  open,
-  onOpenChange,
   studioThemePref,
   onChange,
 }: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
   studioThemePref: StudioThemePref
   onChange: (next: StudioThemePref) => void
 }) {
@@ -40,7 +36,7 @@ export function StudioAppearanceMenu({
         : "Light")
 
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button
@@ -60,9 +56,8 @@ export function StudioAppearanceMenu({
           <DropdownMenuRadioGroup
             value={studioThemePref}
             onValueChange={(next) => {
-              if (next === "light" || next === "dark" || next === "match") {
-                onChange(next)
-              }
+              const parsed = studioThemePrefSchema.safeParse(next)
+              if (parsed.success) onChange(parsed.data)
             }}
           >
             <DropdownMenuRadioItem value="light" closeOnClick>

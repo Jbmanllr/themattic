@@ -1,6 +1,10 @@
 import { expect, test, type FrameLocator, type Page } from "@playwright/test"
 import { pick } from "../helpers/pickers.ts"
-import { attachErrorListeners } from "../helpers/studio.ts"
+import {
+  attachErrorListeners,
+  openSection,
+  previewFrame,
+} from "../helpers/studio.ts"
 
 const click = (ctx: Page | FrameLocator, name: string) =>
   ctx.getByRole("button", { name, exact: true }).click()
@@ -58,7 +62,7 @@ test("Nested select menus, keyboard navigation, backdrop pickers, typography, an
         expect(await measure()).toEqual(bounds)
       }
 
-      const frame = page.frameLocator("iframe")
+      const frame = previewFrame(page)
       if (width === 320) await click(page, "light")
       expect(await page.locator("select").count()).toBe(0)
 
@@ -99,19 +103,9 @@ test("Nested select menus, keyboard navigation, backdrop pickers, typography, an
       expect(await combo(page, "Theme").innerText()).toBe("Luma")
 
       if (width <= 820) await click(page, "Toggle inspector")
-      const openSection = async (title: string) => {
-        const trigger = page.locator("aside .fold").filter({
-          has: page.locator(".fold-title", {
-            hasText: new RegExp("^" + title + "$"),
-          }),
-        })
-        if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-          await trigger.click()
-        }
-      }
-      await openSection("Typography")
+      await openSection(page, "Typography")
       await pick(page, "Font sans", "JetBrains Mono Variable")
-      await openSection("Colors")
+      await openSection(page, "Colors")
       await pick(page, "Palette", "Bubblegum")
       await pick(page, "Palette", "From theme")
       if (width <= 820) await click(page, "Close inspector")

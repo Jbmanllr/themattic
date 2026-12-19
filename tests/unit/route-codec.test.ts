@@ -2,12 +2,19 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   allDemoPages,
+  chartCategories,
+  demoNavGroups,
   formatPreviewUrl,
   formatStudioPath,
   formatStudioUrl,
+  isChartCategory,
+  isRovePage,
+  pageTitles,
   parsePreviewSearch,
   parseStudioLocation,
   parseStudioTarget,
+  primaryPages,
+  rovePages,
   studioDocumentTitle,
 } from "../../src/routeCodec.ts"
 
@@ -342,5 +349,48 @@ describe("Studio routeCodec", () => {
     assert.equal(upperPanel.panel, "surfaces")
     assert.equal(upperPanel.canonicalUrl, "/primitives?panel=surfaces")
     assert.equal(upperPanel.needsReplace, true)
+
+    const extraNonDetail = parseStudioLocation({
+      pathname: "/primitives/extra",
+      search: "",
+      hash: "",
+    })
+    assert.deepEqual(extraNonDetail.target, {
+      kind: "demo",
+      page: "Primitives",
+      route: "Primitives",
+    })
+    assert.equal(extraNonDetail.canonicalUrl, "/primitives")
+    assert.equal(extraNonDetail.needsReplace, true)
+  })
+
+  it("keeps demoNavGroups, pageTitles, isRovePage, and isChartCategory complete against DemoPage", () => {
+    const groupedPages = demoNavGroups.flatMap((group) => group.pages)
+    const combined = [...primaryPages, ...groupedPages]
+    assert.equal(
+      new Set(combined).size,
+      combined.length,
+      "primaryPages and demoNavGroups must not contain duplicate DemoPages"
+    )
+    assert.deepEqual(
+      [...combined].sort(),
+      [...allDemoPages].sort(),
+      "primaryPages + demoNavGroups must partition allDemoPages completely"
+    )
+
+    for (const page of allDemoPages) {
+      assert.ok(pageTitles[page].length > 0, `missing title for ${page}`)
+    }
+    for (const page of rovePages) {
+      assert.equal(isRovePage(page), true)
+    }
+    assert.equal(isRovePage("Overview"), false)
+    assert.equal(isRovePage("Unknown"), false)
+
+    for (const category of chartCategories) {
+      assert.equal(isChartCategory(category), true)
+    }
+    assert.equal(isChartCategory("unknown"), false)
+    assert.equal(isChartCategory(undefined), false)
   })
 })

@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { sizes } from "@themattic/theme"
 import {
   ArrowUpRight,
   Check,
@@ -58,6 +59,7 @@ import {
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Separator } from "@/components/ui/separator"
+import { useClipboardCopy } from "./lib/clipboard"
 import one from "./demos/assets/avatars/person-1.webp"
 import two from "./demos/assets/avatars/person-2.webp"
 import three from "./demos/assets/avatars/person-3.webp"
@@ -80,7 +82,8 @@ export function Overview() {
   const [name, rename] = useState("Studio North")
   const [saved, save] = useState(true)
   const [email, edit] = useState("")
-  const [copied, copy] = useState(false)
+  const { copied, copy } = useClipboardCopy({ resetMs: 1600 })
+
   const matches = members.filter(([person]) =>
     person.toLowerCase().includes(query.toLowerCase())
   )
@@ -95,15 +98,11 @@ export function Overview() {
           <Button
             variant="outline"
             aria-label="Copy workspace link"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(location.href)
-                copy(true)
-                setTimeout(() => copy(false), 1600)
-              } catch {
+            onClick={() =>
+              void copy(location.href, () => {
                 window.prompt("Copy link", location.href)
-              }
-            }}
+              })
+            }
           >
             {copied ? <Check /> : <Link2 />}
             {copied ? "Copied" : "Copy link"}
@@ -347,7 +346,7 @@ export function Overview() {
           </CardHeader>
           <CardContent>
             <div className="sizes">
-              {(["xs", "sm", "default", "lg"] as const).map((s) => (
+              {sizes.map((s) => (
                 <div key={s}>
                   <Button size={s} onClick={() => change(density + 1)}>
                     Copy

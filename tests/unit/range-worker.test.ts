@@ -306,4 +306,339 @@ describe("RFC 7233 byte-range media Worker", () => {
     assert.equal(calls.length, 3)
     assert.equal(cancelCount, 3)
   })
+
+  it("handles HEAD with valid Content-Length without buffering the asset body", async () => {
+    const calls: Request[] = []
+    let pullCount = 0
+    let cancelCount = 0
+    const env: RangeWorkerEnv = {
+      ASSETS: {
+        async fetch(input) {
+          const request = input instanceof Request ? input : new Request(input)
+          calls.push(request)
+          const body = new ReadableStream<Uint8Array>(
+            {
+              pull(controller) {
+                pullCount += 1
+                controller.enqueue(new Uint8Array(sampleBytes))
+                controller.close()
+              },
+              cancel() {
+                cancelCount += 1
+              },
+            },
+            { highWaterMark: 0 }
+          )
+          return new Response(body, {
+            status: 200,
+            headers: {
+              "Content-Type": "video/mp4",
+              "Content-Length": String(sampleBytes.byteLength),
+              ETag: '"video-1"',
+            },
+          })
+        },
+      },
+    }
+
+    const headFull = await worker.fetch(
+      new Request("https://themattic.example/screens/video/1.mp4", {
+        method: "HEAD",
+      }),
+      env
+    )
+    assert.equal(headFull.status, 200)
+    assert.equal(headFull.headers.get("Content-Length"), "4096")
+    assert.equal(headFull.headers.get("Accept-Ranges"), "bytes")
+    assert.equal(
+      headFull.headers.get("Cache-Control"),
+      "public, max-age=604800"
+    )
+    assert.equal(headFull.headers.get("X-Content-Type-Options"), "nosniff")
+    assert.equal(headFull.headers.get("ETag"), '"video-1"')
+    assert.equal((await headFull.arrayBuffer()).byteLength, 0)
+
+    const headRange = await worker.fetch(
+      new Request("https://themattic.example/screens/video/1.mp4", {
+        method: "HEAD",
+        headers: { Range: "bytes=100-199" },
+      }),
+      env
+    )
+    assert.equal(headRange.status, 206)
+    assert.equal(headRange.headers.get("Content-Range"), "bytes 100-199/4096")
+    assert.equal(headRange.headers.get("Content-Length"), "100")
+    assert.equal(headRange.headers.get("Accept-Ranges"), "bytes")
+    assert.equal(
+      headRange.headers.get("Cache-Control"),
+      "public, max-age=604800"
+    )
+    assert.equal(headRange.headers.get("X-Content-Type-Options"), "nosniff")
+    assert.equal((await headRange.arrayBuffer()).byteLength, 0)
+
+    const headUnsatisfiable = await worker.fetch(
+      new Request("https://themattic.example/screens/video/1.mp4", {
+        method: "HEAD",
+        headers: { Range: "bytes=5000-6000" },
+      }),
+      env
+    )
+    assert.equal(headUnsatisfiable.status, 416)
+    assert.equal(headUnsatisfiable.headers.get("Content-Range"), "bytes */4096")
+    assert.equal(headUnsatisfiable.headers.get("Accept-Ranges"), "bytes")
+    assert.equal(
+      headUnsatisfiable.headers.get("X-Content-Type-Options"),
+      "nosniff"
+    )
+    assert.equal((await headUnsatisfiable.arrayBuffer()).byteLength, 0)
+
+    assert.equal(calls.length, 3)
+    assert.equal(
+      pullCount,
+      0,
+      "HEAD with valid Content-Length must not read body"
+    )
+    assert.equal(
+      cancelCount,
+      3,
+      "HEAD with valid Content-Length must cancel body"
+    )
+  })
+
+  it("falls back to buffering on HEAD when Content-Length is missing or invalid", async () => {
+    for (const badContentLength of [null, "", "not-a-number", "-10", "12.5"]) {
+      const calls: Request[] = []
+      const env: RangeWorkerEnv = {
+        ASSETS: {
+          async fetch(input) {
+            const request =
+              input instanceof Request ? input : new Request(input)
+            calls.push(request)
+            const headers = new Headers({ "Content-Type": "audio/mpeg" })
+            if (badContentLength !== null) {
+              headers.set("Content-Length", badContentLength)
+            }
+            return new Response(new Uint8Array(sampleBytes), {
+              status: 200,
+              headers,
+            })
+          },
+        },
+      }
+
+      const headFull = await worker.fetch(
+        new Request("https://themattic.example/screens/music/1.mp3", {
+          method: "HEAD",
+        }),
+        env
+      )
+      assert.equal(headFull.status, 200)
+      assert.equal(headFull.headers.get("Content-Length"), "4096")
+      assert.equal((await headFull.arrayBuffer()).byteLength, 0)
+
+      const headRange = await worker.fetch(
+        new Request("https://themattic.example/screens/music/1.mp3", {
+          method: "HEAD",
+          headers: { Range: "bytes=10-19" },
+        }),
+        env
+      )
+      assert.equal(headRange.status, 206)
+      assert.equal(headRange.headers.get("Content-Range"), "bytes 10-19/4096")
+      assert.equal(headRange.headers.get("Content-Length"), "10")
+      assert.equal((await headRange.arrayBuffer()).byteLength, 0)
+
+      const headBadRange = await worker.fetch(
+        new Request("https://themattic.example/screens/music/1.mp3", {
+          method: "HEAD",
+          headers: { Range: "bytes=9999-" },
+        }),
+        env
+      )
+      assert.equal(headBadRange.status, 416)
+      assert.equal(headBadRange.headers.get("Content-Range"), "bytes */4096")
+      assert.equal((await headBadRange.arrayBuffer()).byteLength, 0)
+      assert.equal(calls.length, 3)
+    }
+  })
+
+  it("enforces RFC 9110 §13.1.5 If-Range strong ETag comparison with one ASSETS.fetch call", async () => {
+    const { env, calls } = createAssets({
+      "/screens/video/strong.mp4": {
+        body: sampleBytes,
+        type: "video/mp4",
+        etag: '"video-1"',
+      },
+      "/screens/video/weak.mp4": {
+        body: sampleBytes,
+        type: "video/mp4",
+        etag: 'W/"video-1"',
+      },
+      "/screens/video/no-etag.mp4": {
+        body: sampleBytes,
+        type: "video/mp4",
+      },
+    })
+
+    // Matching strong ETag -> 206 Partial Content
+    const matched = await worker.fetch(
+      new Request("https://themattic.example/screens/video/strong.mp4", {
+        headers: {
+          Range: "bytes=0-1023",
+          "If-Range": '"video-1"',
+        },
+      }),
+      env
+    )
+    assert.equal(matched.status, 206)
+    assert.equal(matched.headers.get("Content-Range"), "bytes 0-1023/4096")
+    assert.equal(matched.headers.get("Content-Length"), "1024")
+    assert.equal(matched.headers.get("ETag"), '"video-1"')
+    assert.deepEqual(
+      new Uint8Array(await matched.arrayBuffer()),
+      sampleBytes.slice(0, 1024)
+    )
+
+    // Mismatched ETag, weak client If-Range, HTTP-date, weak asset ETag, missing asset ETag -> full 200
+    const fallbackCases: Array<{
+      label: string
+      path: string
+      range: string
+      ifRange: string
+    }> = [
+      {
+        label: "mismatched strong ETag",
+        path: "/screens/video/strong.mp4",
+        range: "bytes=0-1023",
+        ifRange: '"video-stale"',
+      },
+      {
+        label:
+          "mismatched strong ETag with unsatisfiable range still returns 200",
+        path: "/screens/video/strong.mp4",
+        range: "bytes=99999-",
+        ifRange: '"video-stale"',
+      },
+      {
+        label: "weak If-Range against strong asset ETag",
+        path: "/screens/video/strong.mp4",
+        range: "bytes=0-1023",
+        ifRange: 'W/"video-1"',
+      },
+      {
+        label: "weak If-Range against matching weak asset ETag",
+        path: "/screens/video/weak.mp4",
+        range: "bytes=0-1023",
+        ifRange: 'W/"video-1"',
+      },
+      {
+        label: "strong If-Range against weak asset ETag",
+        path: "/screens/video/weak.mp4",
+        range: "bytes=0-1023",
+        ifRange: '"video-1"',
+      },
+      {
+        label: "If-Range when asset has no ETag",
+        path: "/screens/video/no-etag.mp4",
+        range: "bytes=0-1023",
+        ifRange: '"video-1"',
+      },
+      {
+        label: "HTTP-date If-Range falls back to full 200",
+        path: "/screens/video/strong.mp4",
+        range: "bytes=0-1023",
+        ifRange: "Wed, 21 Oct 2015 07:28:00 GMT",
+      },
+    ]
+
+    for (const c of fallbackCases) {
+      const response = await worker.fetch(
+        new Request(`https://themattic.example${c.path}`, {
+          headers: {
+            Range: c.range,
+            "If-Range": c.ifRange,
+          },
+        }),
+        env
+      )
+      assert.equal(response.status, 200, `expected 200 for ${c.label}`)
+      assert.equal(response.headers.get("Content-Range"), null, c.label)
+      assert.equal(response.headers.get("Content-Length"), "4096", c.label)
+      assert.equal(response.headers.get("Accept-Ranges"), "bytes", c.label)
+      assert.equal(
+        response.headers.get("Cache-Control"),
+        "public, max-age=604800",
+        c.label
+      )
+      assert.equal(
+        response.headers.get("X-Content-Type-Options"),
+        "nosniff",
+        c.label
+      )
+      assert.deepEqual(
+        new Uint8Array(await response.arrayBuffer()),
+        sampleBytes,
+        c.label
+      )
+    }
+
+    assert.equal(calls.length, 1 + fallbackCases.length)
+  })
+
+  it("applies If-Range on zero-buffer HEAD requests without reading the body", async () => {
+    let pullCount = 0
+    let cancelCount = 0
+    const env: RangeWorkerEnv = {
+      ASSETS: {
+        async fetch() {
+          const body = new ReadableStream<Uint8Array>(
+            {
+              pull(controller) {
+                pullCount += 1
+                controller.enqueue(new Uint8Array(sampleBytes))
+                controller.close()
+              },
+              cancel() {
+                cancelCount += 1
+              },
+            },
+            { highWaterMark: 0 }
+          )
+          return new Response(body, {
+            status: 200,
+            headers: {
+              "Content-Type": "video/mp4",
+              "Content-Length": String(sampleBytes.byteLength),
+              ETag: '"video-1"',
+            },
+          })
+        },
+      },
+    }
+
+    const matchedHead = await worker.fetch(
+      new Request("https://themattic.example/screens/video/1.mp4", {
+        method: "HEAD",
+        headers: { Range: "bytes=0-99", "If-Range": '"video-1"' },
+      }),
+      env
+    )
+    assert.equal(matchedHead.status, 206)
+    assert.equal(matchedHead.headers.get("Content-Range"), "bytes 0-99/4096")
+    assert.equal(matchedHead.headers.get("Content-Length"), "100")
+
+    const mismatchedHead = await worker.fetch(
+      new Request("https://themattic.example/screens/video/1.mp4", {
+        method: "HEAD",
+        headers: { Range: "bytes=0-99", "If-Range": '"video-2"' },
+      }),
+      env
+    )
+    assert.equal(mismatchedHead.status, 200)
+    assert.equal(mismatchedHead.headers.get("Content-Range"), null)
+    assert.equal(mismatchedHead.headers.get("Content-Length"), "4096")
+
+    assert.equal(pullCount, 0)
+    assert.equal(cancelCount, 2)
+  })
 })

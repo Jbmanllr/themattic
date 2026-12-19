@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react"
+import { useMemo, useState, type CSSProperties } from "react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
@@ -31,15 +31,14 @@ import {
 } from "lucide-react"
 import { ContrastChecks } from "./ContrastChecks"
 import {
+  auditSurfaceRow,
   compile,
   cssVal,
-  checks,
   clipped,
-  difference,
-  fromCss,
   getRule,
   matrix,
   hex,
+  sameColor,
   zones,
   surfaces,
   roles,
@@ -53,17 +52,6 @@ import {
   type TokensContrastAudit,
 } from "@themattic/theme"
 
-function sameColor(a: string | undefined, b: string): boolean {
-  if (a === b) return true
-  if (!a) return false
-  const ca = fromCss(a)
-  const cb = fromCss(b)
-  if (!ca || !cb) return false
-  const [dl, dc, dh, da] = difference(ca, cb)
-  if (Math.abs(dl) > 0.01 || Math.abs(dc) > 0.01 || Math.abs(da) > 0.001)
-    return false
-  return (ca[1] <= 0.01 && cb[1] <= 0.01) || Math.abs(dh) <= 0.05
-}
 export type Selection = { zone: Surface; key: Role }
 const icons = {
   page: PanelTop,
@@ -85,7 +73,7 @@ type Props = {
   material: boolean
   tokensAudit: TokensContrastAudit | null
   generatedAudit: GeneratedContrastAudit | null
-  onJumpToken: (token: string, group: string) => void
+  onJumpToken: (token: string) => void
   onApplyTokenEdits: (edits: Tokens, summary: string) => void
   onApplyContrastPlan: (
     plan: Plan,
@@ -156,9 +144,26 @@ export function ColorDemo({
     : primaryZones.includes(zone)
       ? primaryZones
       : [...primaryZones, zone]
-  const colors = matrix(plan, mode)
-  const sample = original ? matrix(initial, mode) : colors
+  const colors = useMemo(() => matrix(plan, mode), [plan, mode])
+  const sample = useMemo(
+    () => (original ? matrix(initial, mode) : colors),
+    [original, initial, mode, colors]
+  )
   const otherMode = mode === "light" ? "dark" : "light"
+  const otherColors = useMemo(
+    () => (both ? matrix(other, otherMode) : null),
+    [both, other, otherMode]
+  )
+  const pinnedColors = useMemo(
+    () => (both && pin ? matrix(pin.plan, pin.mode) : null),
+    [both, pin]
+  )
+  const previewChanges = useMemo(() => {
+    if (enabled) return []
+    return Object.entries(compile(plan, mode)).filter(
+      ([k, v]) => !k.startsWith("tm-") && !sameColor(current[k], v)
+    )
+  }, [enabled, plan, mode, current])
   const columns = both
     ? [
         {
@@ -166,7 +171,7 @@ export function ColorDemo({
           title: "Light",
           seed: mode === "light" ? initial : otherSeed,
           plan: mode === "light" ? plan : other,
-          rows: mode === "light" ? colors : matrix(other, otherMode),
+          rows: mode === "light" ? colors : (otherColors ?? colors),
           alternate: mode === "dark",
         },
         {
@@ -174,17 +179,17 @@ export function ColorDemo({
           title: "Dark",
           seed: mode === "dark" ? initial : otherSeed,
           plan: mode === "dark" ? plan : other,
-          rows: mode === "dark" ? colors : matrix(other, otherMode),
+          rows: mode === "dark" ? colors : (otherColors ?? colors),
           alternate: mode === "light",
         },
-        ...(pin
+        ...(pin && pinnedColors
           ? [
               {
                 z: zone,
                 title: "Pinned · " + pin.mode,
                 plan: pin.plan,
                 seed: pin.seed,
-                rows: matrix(pin.plan, pin.mode),
+                rows: pinnedColors,
                 alternate: false,
                 pinned: true,
               },
@@ -208,13 +213,14 @@ export function ColorDemo({
           .join(" ")
           .toLowerCase()
         if (!query.includes(filter.trim().toLowerCase())) return false
-        if (view === "Rules")
+        if (view === "Rules") {
+          const field = col.z === "page" ? "base" : col.z
           return (
             !!getRule(col.plan, col.z, k) ||
             (k === "surface" &&
-              JSON.stringify(col.plan[col.z === "page" ? "base" : col.z]) !==
-                JSON.stringify(col.seed[col.z === "page" ? "base" : col.z]))
+              col.plan[field].some((n, idx) => n !== col.seed[field][idx]))
           )
+        }
         if (view === "Gamut") return clipped(v)
         if (view === "Contrast") {
           if (
@@ -227,9 +233,8 @@ export function ColorDemo({
               (p) => p.status !== "pass" && (p.fgRole === k || p.bgRole === k)
             )
           }
-          return checks(col.rows[col.z]).some(
-            (t) =>
-              (t.unknown || t.score < t.target) && (t.fg === k || t.bg === k)
+          return auditSurfaceRow(col.rows[col.z], col.z).pairs.some(
+            (p) => p.status !== "pass" && (p.fgRole === k || p.bgRole === k)
           )
         }
         return true
@@ -270,16 +275,11 @@ export function ColorDemo({
                   Switching to Generated mode recalculates both modes. Status
                   and chart colors stay in place.
                 </p>
-                {Object.entries(compile(plan, mode))
-                  .filter(
-                    ([k, v]) =>
-                      !k.startsWith("tm-") && !sameColor(current[k], v)
-                  )
-                  .map(([k, v]) => (
-                    <p key={k}>
-                      {k} · {current[k] || "inherited"} → {v}
-                    </p>
-                  ))}
+                {previewChanges.map(([k, v]) => (
+                  <p key={k}>
+                    {k} · {current[k] || "inherited"} → {v}
+                  </p>
+                ))}
               </CollapsibleContent>
             </Collapsible>
             <Button size="sm" onClick={enable}>

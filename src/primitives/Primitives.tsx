@@ -1,5 +1,6 @@
-import { Backdrops, BackdropBar, SpecimenRow } from "./Backdrops"
+import { Backdrops, BackdropBar, SpecimenRow, type Specimen } from "./Backdrops"
 import { useRef, useState } from "react"
+import type { ControlSize } from "@themattic/theme"
 import { Ruler, Search, X } from "lucide-react"
 import { Bar, BarChart } from "recharts"
 import {
@@ -22,7 +23,6 @@ import { useActions } from "./Actions"
 import { fields, choices } from "./Fields"
 import { display, layout } from "./Display"
 import { navigation, overlays } from "./Navigation"
-import type { Specimen } from "./Sample"
 import "./primitives.css"
 
 const extraLayout: Specimen[] = [
@@ -82,7 +82,7 @@ const normalize = (value: string) =>
 export function Primitives({
   chooseSize,
 }: {
-  chooseSize: (size: string) => void
+  chooseSize: (size: ControlSize) => void
 }) {
   const actions = useActions(chooseSize)
   const groups = {

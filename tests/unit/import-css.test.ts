@@ -285,4 +285,33 @@ describe("postcss + culori CSS import parser", () => {
       )
     }
   })
+
+  it("recognizes sidebar tokens and dynamically derived tm-zone-* tokens while rejecting unknown zones", () => {
+    const css = `
+      :root {
+        --sidebar: #fafafa;
+        --sidebar-foreground: #111111;
+        --sidebar-border: #d4d4d8;
+        --sidebar-ring: #2563eb;
+        --tm-zone-card-action-hover: #1d4ed8;
+        --tm-zone-custom-field-edge: #a1a1aa;
+        --tm-zone-page-outline-edge: #71717a;
+        --tm-zone-accent-foreground: #111111;
+        --tm-zone-sidebar-accent-foreground: #222222;
+        --tm-zone-bogus-surface: #ff0000;
+      }
+    `
+    const result = parseCssImport(css)
+    assert.equal(result.ok, true)
+    if (result.ok) {
+      assert.equal(result.lightCount, 9)
+      assert.equal(result.skippedCount, 1)
+      assert.equal(result.theme.light["sidebar-border"], "#d4d4d8")
+      assert.equal(result.theme.light["sidebar-ring"], "#2563eb")
+      assert.equal(result.theme.light["tm-zone-card-action-hover"], "#1d4ed8")
+      assert.equal(result.theme.light["tm-zone-custom-field-edge"], "#a1a1aa")
+      assert.equal(result.theme.light["tm-zone-page-outline-edge"], "#71717a")
+      assert.equal(result.theme.light["tm-zone-bogus-surface"], undefined)
+    }
+  })
 })

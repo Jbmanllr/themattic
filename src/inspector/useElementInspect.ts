@@ -1,7 +1,8 @@
 import { useEffect, type RefObject } from "react"
+import type { ControlSize } from "@themattic/theme"
 import type { InspectMatch } from "./types"
 
-function detectButtonSize(el: Element): "xs" | "sm" | "default" | "lg" {
+function detectButtonSize(el: Element): ControlSize {
   const cls = el.getAttribute("class") ?? ""
   if (cls.includes("tm-button-height-xs")) return "xs"
   if (cls.includes("tm-button-height-sm")) return "sm"
@@ -217,11 +218,16 @@ export function useElementInspect({
     const win = iframe?.contentWindow
     if (!doc?.body || !win) return
 
-    const accent = "#2563eb"
-    const accentSoft =
-      studioTheme === "dark"
-        ? "rgba(59, 130, 246, 0.14)"
-        : "rgba(37, 99, 235, 0.10)"
+    // The overlay mounts inside the preview iframe where Studio tokens are not
+    // defined; resolve --studio-accent from the parent Studio root instead so
+    // the highlight stays aligned with Light/Dark/High-Contrast Studio themes
+    // without leaking --studio-* custom properties into preview CSS.
+    const parentStyles = getComputedStyle(document.documentElement)
+    const accent =
+      parentStyles.getPropertyValue("--studio-accent").trim() || "#2563eb"
+    const accentForeground =
+      parentStyles.getPropertyValue("--primary-foreground").trim() || "#ffffff"
+    const accentSoft = `color-mix(in srgb, ${accent} ${studioTheme === "dark" ? "14%" : "10%"}, transparent)`
 
     const overlay = doc.createElement("div")
     overlay.setAttribute("data-tm-inspect-overlay", "")
@@ -246,7 +252,7 @@ export function useElementInspect({
       "padding:2px 6px",
       "border-radius:4px",
       `background:${accent}`,
-      "color:#ffffff",
+      `color:${accentForeground}`,
       'font:500 11px/1.2 "Inter Variable",system-ui,sans-serif',
       "white-space:nowrap",
       "letter-spacing:-0.01em",

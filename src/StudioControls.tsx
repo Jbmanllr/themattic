@@ -1,6 +1,5 @@
 import { useId } from "react"
 import { Slider } from "@/components/ui/slider"
-export { Segments } from "./Segments"
 
 export function Scale({
   label,

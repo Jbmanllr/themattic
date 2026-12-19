@@ -1,8 +1,12 @@
-import { shared, fadedAction } from "./directions.mjs"
 import { control, gx, gy, px, py, times } from "./spacing.mjs"
-
-const grid = (units) => times("var(--spacing)", units)
-const inset = (units) => times(py, units) + " " + times(px, units)
+import {
+  expandPalette,
+  fadedAction,
+  flat,
+  grid,
+  inset,
+  shared,
+} from "./theme-kit.mjs"
 
 // The same upper-left light illuminates every moulded edge. Inside the wells
 // the lower-right wall catches the light. Keep all layers editable in Studio.
@@ -95,27 +99,14 @@ function depth(dark) {
   }
 }
 
-function porcelain(colors) {
-  return {
-    ...colors,
-    "card-foreground": colors.foreground,
-    "popover-foreground": colors.foreground,
-    "secondary-foreground": colors.foreground,
-    "accent-foreground": colors.foreground,
-    "sidebar-foreground": colors.foreground,
-    "sidebar-primary": colors.primary,
-    "sidebar-primary-foreground": colors["primary-foreground"],
-    "sidebar-accent": colors.accent,
-    "sidebar-accent-foreground": colors.foreground,
-    "sidebar-border": colors.border,
-    "sidebar-ring": colors.ring,
-    "tm-sidebar-hover": colors["tm-action-secondary-hover"],
-    "tm-field-hover-border": colors.ring,
-    "tm-tooltip-fill": colors.foreground,
-    "tm-tooltip-foreground": colors.card,
-    "tm-dialog-fill": colors.card,
-  }
-}
+const porcelain = (colors) =>
+  expandPalette(colors, (c) => ({
+    "tm-sidebar-hover": c["tm-action-secondary-hover"],
+    "tm-field-hover-border": c.ring,
+    "tm-tooltip-fill": c.foreground,
+    "tm-tooltip-foreground": c.card,
+    "tm-dialog-fill": c.card,
+  }))
 
 const primary =
   "linear-gradient(162deg, rgb(255 183 92 / 17%), transparent 47%, rgb(133 28 2 / 16%)), linear-gradient(180deg, rgb(255 67 13 / 24%), transparent)"
@@ -222,7 +213,7 @@ const Relief = {
     "tm-toggle-active-shadow": "var(--tm-field-shadow)",
     "tm-toggle-active-fill": "var(--accent)",
     "tm-toggle-active-foreground": "var(--foreground)",
-    "tm-segment-rest-shadow": "0 0 #0000",
+    "tm-segment-rest-shadow": flat,
     "tm-segment-rest-fill": "transparent",
     "tm-segment-active-hover": "var(--tm-action-primary-hover)",
     "tm-button-secondary-pressed-hover": "var(--tm-action-primary-hover)",

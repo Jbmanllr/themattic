@@ -1,16 +1,11 @@
 import { readFile } from "node:fs/promises"
-import {
-  expect,
-  test,
-  type FrameLocator,
-  type Locator,
-  type Page,
-} from "@playwright/test"
+import type { FrameLocator, Locator, Page } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
-  attachErrorListeners,
   importFileViaDialog,
   importInvalidFileViaDialog,
+  previewFrame,
   readStoredDraft,
   settleFrames,
 } from "../helpers/studio.ts"
@@ -38,11 +33,10 @@ test("Generated color workbench: 7 surfaces, 105 tokens, hover simulation, compa
   page,
 }) => {
   test.setTimeout(120_000)
-  const collector = attachErrorListeners(page)
   const button = (context: Page | FrameLocator | Locator, name: string) =>
     context.getByRole("button", { name, exact: true })
   const click = (name: string) => button(page, name).click()
-  const f = page.frameLocator("iframe")
+  const f = previewFrame(page)
   const sw = (name: string) =>
     f.getByText(name, { exact: true }).first().click()
   const exact = (name: string) => page.getByLabel(name, { exact: true })
@@ -380,6 +374,4 @@ test("Generated color workbench: 7 surfaces, 105 tokens, hover simulation, compa
     ).toBe(true)
     await click("Close inspector")
   }
-
-  collector.assertNoErrors()
 })

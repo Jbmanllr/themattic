@@ -1,12 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ArrowUpRight, Check, ChevronRight, Copy, Download } from "lucide-react"
+import { useMemo, useState } from "react"
+import { ArrowUpRight, Check, Copy } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   Dialog,
   DialogContent,
@@ -26,74 +21,36 @@ import {
 } from "@/components/ui/table"
 import { Changes } from "../Changes"
 import { ColorFiles } from "../ColorFiles"
-import { Segments } from "../StudioControls"
-import { css } from "../editor"
+import { formatThemeColors, type ExportColorFormat } from "../exportColorFormat"
+import { useClipboardCopy } from "../lib/clipboard"
+import { DownloadLink, ExportColorFormatRow } from "./ExportPrimitives"
+import { StudioSubsection } from "./StudioField"
 import {
-  EXPORT_COLOR_FORMAT_ITEMS,
-  EXPORT_COLOR_FORMAT_LABELS,
-  formatThemeColors,
-  parseExportColorFormatLabel,
-  type ExportColorFormat,
-} from "../exportColorFormat"
-import { deriveFontInstallHints } from "../fontHints"
-import type { Mode, Plans, Surface, Theme, Tokens } from "@themattic/theme"
-import rules from "@themattic/core/rules.json"
+  adapterCoverageStats,
+  buildActiveThemeFontSetup,
+  cssImportOrder,
+  installCommands,
+} from "./exportSnippets"
+import {
+  serializeThemeCss,
+  type Mode,
+  type Plans,
+  type Surface,
+  type Theme,
+  type Tokens,
+} from "@themattic/theme"
+import "./inspector-dialogs.css"
 
-const coverageEntries = Object.entries(rules.files)
-  .map(([file, list]) => ({ file, count: list.length }))
-  .sort((a, b) => a.file.localeCompare(b.file))
-const totalStockFiles = Object.keys(rules.upstream.components).length
-const adaptedFileCount = coverageEntries.length
-const passThroughCount = Math.max(0, totalStockFiles - adaptedFileCount)
-const totalClassLists = coverageEntries.reduce((sum, r) => sum + r.count, 0)
-
-const installCommands = [
-  "pnpm add -D @themattic/core",
-  "pnpm exec themattic sync --from stock --out src/components/ui",
-  "pnpm exec themattic sync --check",
-].join("\n")
-
-const cssImportOrder = [
-  '@import "tailwindcss";',
-  '@source not "../stock";',
-  '@import "tw-animate-css";',
-  '@import "shadcn/tailwind.css";',
-  '@import "@themattic/core";',
-  '@import "./theme.css";',
-].join("\n")
+const {
+  entries: coverageEntries,
+  totalStockFiles,
+  adaptedFileCount,
+  passThroughCount,
+  totalClassLists,
+} = adapterCoverageStats
 
 const tabs = ["CSS", "Files", "Install", "Stock classes"] as const
 export type ExportTab = (typeof tabs)[number]
-
-function useClipboardCopy(onWarn: (message: string) => void) {
-  const [copied, setCopied] = useState(false)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) clearTimeout(timerRef.current)
-    }
-  }, [])
-
-  const copy = useCallback(
-    async (text: string, fallbackMessage: string) => {
-      try {
-        await navigator.clipboard.writeText(text)
-        setCopied(true)
-        if (timerRef.current !== null) clearTimeout(timerRef.current)
-        timerRef.current = setTimeout(() => {
-          timerRef.current = null
-          setCopied(false)
-        }, 1500)
-      } catch {
-        onWarn(fallbackMessage)
-      }
-    },
-    [onWarn]
-  )
-
-  return { copied, copy }
-}
 
 function CopyableBlock({
   title,
@@ -108,7 +65,7 @@ function CopyableBlock({
   copyLabel: string
   onWarn: (message: string) => void
 }) {
-  const { copied, copy } = useClipboardCopy(onWarn)
+  const { copied, copy } = useClipboardCopy()
 
   return (
     <div className="install-block">
@@ -120,7 +77,9 @@ function CopyableBlock({
           type="button"
           aria-label={copyLabel}
           onClick={() =>
-            void copy(code, "Select the code block to copy manually.")
+            void copy(code, () =>
+              onWarn("Select the code block to copy manually.")
+            )
           }
         >
           {copied ? (
@@ -168,39 +127,20 @@ export function ExportDialog({
   onWarn: (message: string) => void
 }) {
   const [colorFormat, setColorFormat] = useState<ExportColorFormat>("oklch")
-  const { copied: copiedCss, copy: copyCss } = useClipboardCopy(onWarn)
+  const { copied: copiedCss, copy: copyCss } = useClipboardCopy()
 
   const formattedCss = useMemo(() => {
     const converted = formatThemeColors(theme, colorFormat)
     return {
-      sheet: css(converted.theme),
+      sheet: serializeThemeCss(converted.theme),
       gamutMappedCount: converted.gamutMappedCount,
     }
   }, [theme, colorFormat])
 
-  const fontHints = useMemo(
-    () => deriveFontInstallHints(activeTokens),
+  const fontSetup = useMemo(
+    () => buildActiveThemeFontSetup(activeTokens),
     [activeTokens]
   )
-
-  const fontSnippet = useMemo(() => {
-    if (fontHints.systemOnly) {
-      return "/* Active theme uses system fonts only — no @fontsource packages needed. */"
-    }
-    const parts: string[] = []
-    if (fontHints.installCommand) {
-      parts.push(fontHints.installCommand)
-    }
-    if (fontHints.cssImports) {
-      parts.push(fontHints.cssImports)
-    }
-    if (fontHints.unlistedFamilies.length > 0) {
-      parts.push(
-        `/* Load custom/commercial fonts separately: ${fontHints.unlistedFamilies.join(", ")} */`
-      )
-    }
-    return parts.join("\n\n")
-  }, [fontHints])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -240,23 +180,12 @@ export function ExportDialog({
           </TabsList>
 
           <TabsContent value="CSS" className="export-tab-panel">
-            <div className="export-format-row">
-              <span className="export-format-label">Color format</span>
-              <Segments
-                label="CSS color format"
-                items={EXPORT_COLOR_FORMAT_ITEMS}
-                value={EXPORT_COLOR_FORMAT_LABELS[colorFormat]}
-                onChange={(label) => {
-                  const next = parseExportColorFormatLabel(label)
-                  if (next) setColorFormat(next)
-                }}
-              />
-              {formattedCss.gamutMappedCount > 0 && (
-                <span className="gamut-badge" role="status">
-                  Gamut-mapped to sRGB ({formattedCss.gamutMappedCount})
-                </span>
-              )}
-            </div>
+            <ExportColorFormatRow
+              label="CSS color format"
+              value={colorFormat}
+              onChange={setColorFormat}
+              gamutMappedCount={formattedCss.gamutMappedCount}
+            />
             <p>Both modes · CSS custom properties only</p>
             <pre className="export-css-preview">{formattedCss.sheet}</pre>
             <DialogFooter>
@@ -268,9 +197,8 @@ export function ExportDialog({
                 size="sm"
                 type="button"
                 onClick={() =>
-                  void copyCss(
-                    formattedCss.sheet,
-                    "Select the CSS to copy manually."
+                  void copyCss(formattedCss.sheet, () =>
+                    onWarn("Select the CSS to copy manually.")
                   )
                 }
               >
@@ -281,16 +209,11 @@ export function ExportDialog({
                 )}
                 {copiedCss ? "Copied" : "Copy CSS"}
               </Button>
-              <a
-                className={cn(buttonVariants({ size: "sm" }))}
-                href={
-                  "data:text/css;charset=utf-8," +
-                  encodeURIComponent(formattedCss.sheet)
-                }
-                download="theme.css"
-              >
-                <Download data-icon="inline-start" /> theme.css
-              </a>
+              <DownloadLink
+                file="theme.css"
+                data={formattedCss.sheet}
+                variant="default"
+              />
             </DialogFooter>
           </TabsContent>
 
@@ -323,14 +246,8 @@ export function ExportDialog({
             />
             <CopyableBlock
               title="3. Active theme fonts"
-              note={
-                fontHints.systemOnly
-                  ? "This theme uses system fonts only — no external font package is required."
-                  : fontHints.unlistedFamilies.length > 0
-                    ? `Commercial, custom, or unlisted font families detected (${fontHints.unlistedFamilies.join(", ")}): load those families from your own font host or license.`
-                    : `@themattic/core ships zero font binaries. Install and import these @fontsource packages for the active theme (${fontHints.packages.map((p) => p.family).join(", ")}).`
-              }
-              code={fontSnippet}
+              note={fontSetup.note}
+              code={fontSetup.snippet}
               copyLabel="Copy active theme font setup"
               onWarn={onWarn}
             />
@@ -349,49 +266,39 @@ export function ExportDialog({
 
           <TabsContent value="Stock classes" className="export-tab-panel">
             <Changes />
-            <Collapsible defaultOpen={false} className="sub-disclosure">
-              <CollapsibleTrigger
-                render={
-                  <Button variant="ghost" size="sm" className="sub-trigger" />
-                }
-              >
-                <ChevronRight data-icon="inline-start" />
-                <span>Adapter coverage · {adaptedFileCount} adapted files</span>
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <div className="sub-fields">
-                  <p>
-                    {totalStockFiles} Stock components · {adaptedFileCount}{" "}
-                    adapted ({totalClassLists} class lists) · {passThroughCount}{" "}
-                    pass-through
-                  </p>
-                  <div className="coverage-table-wrap">
-                    <Table aria-label="Adapter coverage">
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead scope="col">Stock component</TableHead>
-                          <TableHead scope="col" className="text-right">
-                            Adapted class lists
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {coverageEntries.map((entry) => (
-                          <TableRow key={entry.file}>
-                            <TableCell>
-                              <code>{entry.file}</code>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <code>{entry.count}</code>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
+            <StudioSubsection
+              title={`Adapter coverage · ${adaptedFileCount} adapted files`}
+            >
+              <p>
+                {totalStockFiles} Stock components · {adaptedFileCount} adapted
+                ({totalClassLists} class lists) · {passThroughCount}{" "}
+                pass-through
+              </p>
+              <div className="coverage-table-wrap">
+                <Table aria-label="Adapter coverage">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">Stock component</TableHead>
+                      <TableHead scope="col" className="text-right">
+                        Adapted class lists
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {coverageEntries.map((entry) => (
+                      <TableRow key={entry.file}>
+                        <TableCell>
+                          <code>{entry.file}</code>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <code>{entry.count}</code>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </StudioSubsection>
           </TabsContent>
         </Tabs>
       </DialogContent>

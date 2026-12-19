@@ -1,13 +1,6 @@
 import { useState } from "react"
 import { Slider as Rail } from "@base-ui/react/slider"
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react"
-import {
-  formatHex,
-  formatRgb,
-  interpolateWithPremultipliedAlpha,
-  parse,
-  rgb,
-} from "culori"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -18,21 +11,28 @@ import { Picker } from "./Picker"
 import { TailwindColorPicker } from "./TailwindColorPicker"
 import { safe } from "./editor"
 import {
-  parseLayers,
+  angleDegrees,
+  buildStopRail,
+  changeGradientKind,
   encodeLayers,
+  insertMidpointStop,
+  isGradientKind,
   layerCss,
   makeGradient,
-  angleDegrees,
-  positionExtent,
+  parseLayers,
   positionUnit,
-  stopPositions,
+  stripVarForValidation,
+  tintStopColor,
   type Gradient,
   type Stop,
 } from "./gradients"
-import { swatch } from "./paintResolve"
+import {
+  formatHexSafe,
+  parseCssColor,
+  resolveVarExpr,
+  swatch,
+} from "@themattic/theme"
 import "./gradient-editor.css"
-
-export { swatch }
 
 const types = {
   linear: "Linear",
@@ -96,49 +96,8 @@ function Geometry({
     (kind) => unit || (kind === "conic") === (g.kind === "conic")
   )
   function changeKind(kind: string) {
-    if (
-      kind === g.kind ||
-      (kind !== "linear" && kind !== "radial" && kind !== "conic")
-    )
-      return
-    const next = makeGradient(kind)
-    if (
-      g.kind !== "radial" &&
-      next.kind !== "radial" &&
-      !g.angle.startsWith("to ")
-    )
-      next.angle = g.angle
-    if (g.kind !== "linear" && next.kind !== "linear") {
-      next.x = g.x
-      next.y = g.y
-    }
-    const positions = stopPositions(g)
-    // Conic gradients take angles or percentages, never lengths.
-    const convert =
-      (kind === "conic" || g.kind === "conic") &&
-      unit &&
-      unit !== "%" &&
-      positions.length
-    const max =
-      (unit && positionExtent(unit)) ||
-      Math.max(
-        1,
-        ...positions,
-        ...g.stops.map((stop) => parseFloat(stop.end) || 0)
-      )
-    const percent = (text: string) =>
-      text ? round((parseFloat(text) * 100) / max) + "%" : ""
-    edit({
-      ...next,
-      repeating: g.repeating,
-      stops: convert
-        ? g.stops.map((s) => ({
-            ...s,
-            position: percent(s.position),
-            end: percent(s.end),
-          }))
-        : g.stops,
-    })
+    if (!isGradientKind(kind) || kind === g.kind) return
+    edit(changeGradientKind(g, kind))
   }
   return (
     <>
@@ -250,11 +209,11 @@ function Stops({
   const stops = g.stops
   const i = Math.min(chosen, stops.length - 1)
   const s = stops[i]
-  const unit = positionUnit(g)
-  const coords = stopPositions(g)
-  const color = parse(s.color)
-  const alias = /^var\(\s*--([\w-]+)\s*\)$/.exec(s.color)?.[1]
-  const pickerColor = color ?? (alias && parse(preview.colors[alias] ?? ""))
+  const { unit, positions: coords, min, max, ramp } = buildStopRail(stops)
+  const color = parseCssColor(s.color)
+  const pickerColor =
+    color ??
+    resolveVarExpr(s.color, preview.colors, { parseLeaf: parseCssColor })
   const opacity = color ? round((color.alpha ?? 1) * 100) : 100
   function patch(next: Partial<Stop>, index = i) {
     edit({
@@ -265,56 +224,14 @@ function Stops({
     })
   }
   function tint(hex: string, alpha: number) {
-    const c = rgb(hex)
-    if (c)
-      patch({
-        color:
-          alpha === 100
-            ? hex
-            : "rgb(" +
-              [c.r, c.g, c.b].map((v) => round(v * 255)).join(" ") +
-              " / " +
-              alpha +
-              "%)",
-      })
+    const tinted = tintStopColor(hex, alpha)
+    if (tinted) patch({ color: tinted })
   }
   function add() {
-    const at = Math.min(i + 1, stops.length - 1)
-    const start = stops[at - 1].end
-      ? Math.max(parseFloat(stops[at - 1].end), coords[at - 1])
-      : coords[at - 1]
-    const position = unit ? round((start + coords[at]) / 2) + unit : ""
-    const before = stops[at - 1].color
-    const after = stops[at].color
-    const mid =
-      parse(before) && parse(after)
-        ? formatRgb(
-            interpolateWithPremultipliedAlpha([before, after], "rgb")(0.5)
-          )
-        : "color-mix(in srgb, " + before + ", " + after + ")"
-    const inserted = { position, color: mid, end: "" }
-    edit({ ...g, stops: stops.toSpliced(at, 0, inserted) })
-    select(at)
+    const { stops: nextStops, index: nextIndex } = insertMidpointStop(stops, i)
+    edit({ ...g, stops: nextStops })
+    select(nextIndex)
   }
-  const min = Math.min(0, ...coords)
-  const max = Math.max(
-    (unit && positionExtent(unit)) || 1,
-    ...coords,
-    ...stops.map((stop) => parseFloat(stop.end) || 0)
-  )
-  const loc = (n: number) => round(((n - min) * 100) / (max - min)) + "%"
-  const ramp =
-    "linear-gradient(to right, " +
-    stops
-      .map(
-        (item, j) =>
-          item.color +
-          " " +
-          loc(coords[j]) +
-          (item.end ? " " + loc(parseFloat(item.end)) : "")
-      )
-      .join(", ") +
-    ")"
   return (
     <>
       <div className="grad-row">
@@ -419,12 +336,12 @@ function Stops({
         <Input
           aria-label="Stop color picker"
           type="color"
-          value={pickerColor ? formatHex(pickerColor) : "#ffffff"}
+          value={formatHexSafe(pickerColor, "#ffffff")}
           onChange={(e) => tint(e.target.value, opacity || 100)}
         />
         <TailwindColorPicker
           label="Stop color"
-          value={pickerColor ? formatHex(pickerColor) : s.color}
+          value={pickerColor ? formatHexSafe(pickerColor, s.color) : s.color}
           onSelect={(swatch) => tint(swatch.hex, opacity || 100)}
         />
         <Value
@@ -461,7 +378,7 @@ function Stops({
             value={opacity}
             step={1}
             max={100}
-            onChange={(n) => tint(formatHex(color), n)}
+            onChange={(n) => tint(formatHexSafe(color), n)}
           />
           <Value
             label="Stop opacity"
@@ -470,7 +387,7 @@ function Stops({
             change={(text) => {
               const n = parseFloat(text)
               if (/^\d*\.?\d+%$/.test(text) && n >= 0 && n <= 100)
-                tint(formatHex(color), n)
+                tint(formatHexSafe(color), n)
             }}
           />
         </div>
@@ -504,10 +421,7 @@ export function GradientEditor({
   function edit(next: Gradient) {
     // A single var() defers CSS grammar checks until computed-value time.
     // Check the geometry independently so a typo never blanks a tokenized layer.
-    const geometry = layerCss({
-      ...next,
-      stops: next.stops.map((stop) => ({ ...stop, color: "black" })),
-    })
+    const geometry = stripVarForValidation(next)
     if (!CSS.supports("background-image", geometry)) {
       setInvalid(true)
       return

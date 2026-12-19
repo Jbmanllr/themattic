@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs"
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
-  attachErrorListeners,
   expectColorWithinRgb,
   importFileViaDialog,
+  openComponent,
+  previewFrame,
+  sectionTrigger,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -40,18 +42,11 @@ test.use({
 test("Shadow editor layers, reordering, limits, modes, CSS export/reimport, ring preservation, and mobile layout", async ({
   page,
 }) => {
-  const collector = attachErrorListeners(page)
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true })
   const click = (name: string) => button(name).click()
-  const section = (title: string) =>
-    page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", {
-        hasText: new RegExp("^" + title + "$"),
-      }),
-    })
   const openSection = async (title: string) => {
-    const trigger = section(title)
+    const trigger = sectionTrigger(page, title)
     await expect(async () => {
       if ((await trigger.getAttribute("aria-expanded")) !== "true") {
         await trigger.click()
@@ -60,8 +55,7 @@ test("Shadow editor layers, reordering, limits, modes, CSS export/reimport, ring
     }).toPass()
   }
   const openComponentShadow = async (family: string, title = "Shadows") => {
-    await click("Components")
-    await page.locator(".component-pill").filter({ hasText: family }).click()
+    await openComponent(page, family)
     await openSection(title)
   }
   const stack = page.locator(".shadow-editor")
@@ -79,10 +73,7 @@ test("Shadow editor layers, reordering, limits, modes, CSS export/reimport, ring
       await trigger.click()
     }
   }
-  const surface = page
-    .frameLocator("iframe")
-    .locator("[data-slot=card]")
-    .first()
+  const surface = previewFrame(page).locator("[data-slot=card]").first()
   const shadow = () => surface.evaluate((el) => getComputedStyle(el).boxShadow)
 
   await page.goto("/")
@@ -180,7 +171,9 @@ test("Shadow editor layers, reordering, limits, modes, CSS export/reimport, ring
 
   await page.goto("/?panel=surfaces")
   await stack.waitFor()
-  expect(await section("Shadow").getAttribute("aria-expanded")).toBe("true")
+  expect(
+    await sectionTrigger(page, "Shadow").getAttribute("aria-expanded")
+  ).toBe("true")
 
   await openComponentShadow("Inputs & Selects")
   await pick(page, "Shadow target", "Fields")
@@ -205,6 +198,4 @@ test("Shadow editor layers, reordering, limits, modes, CSS export/reimport, ring
   await pick(page, "Shadow target", "Primary button")
   await openRawCss()
   expect(await entry("Shadow CSS").inputValue()).toBe("inset 0 0 3px #f07")
-
-  collector.assertNoErrors()
 })

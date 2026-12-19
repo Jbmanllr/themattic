@@ -1,7 +1,7 @@
 // Adapted from tweakcn (Apache-2.0) for a local, interactive Base UI preview.
 import { cardStyle } from "./card-style"
 
-import { copyText } from "@/theme/clipboard"
+import { copyWithToast } from "@/lib/clipboard"
 import {
   Dialog,
   DialogContent,
@@ -173,7 +173,7 @@ export function CardsPayments() {
                       <DropdownMenuContent data-demo align="end">
                         <DropdownMenuGroup>
                           <DropdownMenuItem
-                            onClick={() => copyText(payment.id)}
+                            onClick={() => void copyWithToast(payment.id)}
                           >
                             Copy payment ID
                           </DropdownMenuItem>

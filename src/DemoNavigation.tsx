@@ -42,106 +42,68 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-import { primaryPages } from "./routeCodec"
+import {
+  demoNavGroups,
+  pageTitles,
+  primaryPages,
+  type DemoPage,
+  type SecondaryDemoPage,
+} from "./routeCodec"
 
-export const stagePages: string[] = [...primaryPages]
+const pageIcons: Record<SecondaryDemoPage, LucideIcon> = {
+  Issues: CircleDot,
+  Agent: Sparkles,
+  Mail,
+  Dashboard: LayoutDashboard,
+  Operations: MapPinned,
+  Reports: ChartNoAxesCombined,
+  Music: AudioLines,
+  Video: MonitorPlay,
+  Catalog: LayoutGrid,
+  Product: ShoppingBag,
+  Rentals: TreePalm,
+  Rental: House,
+  Trips: Ticket,
+  Blog: Newspaper,
+  Category: Tags,
+  Post: BookOpen,
+  Settings: Settings2,
+  Notifications: Bell,
+  Board: MessagesSquare,
+  Thread: MessageCircle,
+  Marketing: PanelsTopLeft,
+  FAQ: CircleHelp,
+  Cards: GalleryVerticalEnd,
+  Typography: Type,
+  Application: Blocks,
+  Motifs: Layers,
+  Overrides: Code2,
+}
 
-type Screen = { value: string; label: string; icon: LucideIcon }
+type Screen = {
+  readonly value: SecondaryDemoPage
+  readonly label: string
+  readonly icon: LucideIcon
+}
 
-const groups = [
-  {
-    title: "Workspaces",
-    items: [
-      { value: "Issues", label: "Issue tracker", icon: CircleDot },
-      { value: "Agent", label: "AI agent", icon: Sparkles },
-      { value: "Mail", label: "Mail", icon: Mail },
-    ],
-  },
-  {
-    title: "Dashboards",
-    items: [
-      { value: "Dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { value: "Operations", label: "Dispatch map", icon: MapPinned },
-      { value: "Reports", label: "Studio finances", icon: ChartNoAxesCombined },
-    ],
-  },
-  {
-    title: "Media",
-    items: [
-      { value: "Music", label: "Music", icon: AudioLines },
-      { value: "Video", label: "Video", icon: MonitorPlay },
-    ],
-  },
-  {
-    title: "Commerce",
-    items: [
-      { value: "Catalog", label: "Shop catalog", icon: LayoutGrid },
-      { value: "Product", label: "Product detail", icon: ShoppingBag },
-    ],
-  },
-  {
-    title: "Travel",
-    items: [
-      { value: "Rentals", label: "Rental map", icon: TreePalm },
-      { value: "Rental", label: "Rental details", icon: House },
-      { value: "Trips", label: "My trips", icon: Ticket },
-    ],
-  },
-  {
-    title: "Journal",
-    items: [
-      { value: "Blog", label: "Blog", icon: Newspaper },
-      { value: "Category", label: "Category", icon: Tags },
-      { value: "Post", label: "Blog post", icon: BookOpen },
-    ],
-  },
-  {
-    title: "Account",
-    items: [
-      { value: "Settings", label: "User settings", icon: Settings2 },
-      { value: "Notifications", label: "Notifications", icon: Bell },
-    ],
-  },
-  {
-    title: "Community",
-    items: [
-      { value: "Board", label: "Discussion board", icon: MessagesSquare },
-      { value: "Thread", label: "Thread", icon: MessageCircle },
-    ],
-  },
-  {
-    title: "Web & support",
-    items: [
-      { value: "Marketing", label: "Marketing", icon: PanelsTopLeft },
-      { value: "FAQ", label: "Help & FAQ", icon: CircleHelp },
-    ],
-  },
-  {
-    title: "Building blocks",
-    items: [
-      { value: "Cards", label: "Cards", icon: GalleryVerticalEnd },
-      { value: "Typography", label: "Typography", icon: Type },
-      { value: "Application", label: "Application", icon: Blocks },
-    ],
-  },
-  {
-    title: "Core checks",
-    items: [
-      { value: "Motifs", label: "Motifs & segmented", icon: Layers },
-      { value: "Overrides", label: "Local overrides", icon: Code2 },
-    ],
-  },
-] satisfies { title: string; items: Screen[] }[]
+const groups: readonly { readonly title: string; readonly items: Screen[] }[] =
+  demoNavGroups.map((group) => ({
+    title: group.title,
+    items: group.pages.map((value) => ({
+      value,
+      label: pageTitles[value],
+      icon: pageIcons[value],
+    })),
+  }))
 
-const examples = groups.flatMap((group) => group.items)
-export const pages = [...stagePages, ...examples.map((t) => t.value)]
+const examples: readonly Screen[] = groups.flatMap((group) => group.items)
 
 export function DemoNavigation({
   page,
   navigate,
 }: {
-  page: string
-  navigate: (page: string) => void
+  page: DemoPage | "Themes"
+  navigate: (page: DemoPage) => void
 }) {
   const index = examples.findIndex((x) => x.value === page)
   const selected = examples[index]
@@ -150,7 +112,7 @@ export function DemoNavigation({
   return (
     <div className="nav-pages">
       <div className="nav-tabs">
-        {stagePages.map((p) => (
+        {primaryPages.map((p) => (
           <Button
             key={p}
             variant="ghost"

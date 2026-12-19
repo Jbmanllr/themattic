@@ -1,6 +1,12 @@
-import { expect, test, type Locator } from "@playwright/test"
+import type { Locator } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
-import { attachErrorListeners, settleNode } from "../helpers/studio.ts"
+import {
+  openComponent,
+  openFoundations,
+  previewFrame,
+  settleNode,
+} from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1440, height: 910 },
@@ -12,31 +18,9 @@ test("Prisme, Écrin, and Bitmap motifs, inset frames, ornaments, grouped shadow
   browserName,
 }) => {
   test.setTimeout(150_000)
-  const collector = attachErrorListeners(page)
-  const frame = page.frameLocator("iframe")
+  const frame = previewFrame(page)
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click()
-  const section = (title: string) =>
-    page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", {
-        hasText: new RegExp("^" + title + "$"),
-      }),
-    })
-  const openSection = async (title: string) => {
-    const trigger = section(title)
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
-  }
-  const openFoundations = async (title: string) => {
-    await click("Foundations")
-    await openSection(title)
-  }
-  const openComponent = async (family: string, title?: string) => {
-    await click("Components")
-    await page.locator(".component-pill").filter({ hasText: family }).click()
-    if (title) await openSection(title)
-  }
   const group = frame.locator('[data-slot="button-group"]').first()
   const card = frame.locator('[data-slot="card"]').first()
   const style = (
@@ -149,7 +133,7 @@ test("Prisme, Écrin, and Bitmap motifs, inset frames, ornaments, grouped shadow
   )
   expect(await style(group, "backdropFilter")).toMatch(/blur\(13px\)/)
 
-  await openComponent("Segmented", "Material & Glass")
+  await openComponent(page, "Segmented", "Material & Glass")
   await edit("finish-blur", "7")
   expect(await style(group, "backdropFilter")).toMatch(/7px/)
   await click("Undo")
@@ -162,7 +146,7 @@ test("Prisme, Écrin, and Bitmap motifs, inset frames, ornaments, grouped shadow
   await settled()
   expect(await style(group, "backdropFilter")).toMatch(/13px/)
 
-  await openComponent("Cards", "Frames & Ornaments")
+  await openComponent(page, "Cards", "Frames & Ornaments")
   await pick(page, "Header art", "Off")
   await settled()
   expect(await style(action, "backgroundImage", "::before")).toBe("none")
@@ -184,7 +168,7 @@ test("Prisme, Écrin, and Bitmap motifs, inset frames, ornaments, grouped shadow
     await page.emulateMedia({ forcedColors: "none" })
   }
 
-  await openComponent("Segmented", "Shadows")
+  await openComponent(page, "Segmented", "Shadows")
   await pick(page, "Shadow target", "Grouped choices")
   expect(await page.locator(".shadow-row").count()).toBe(4)
   const initial = await style(group, "boxShadow")
@@ -195,7 +179,7 @@ test("Prisme, Écrin, and Bitmap motifs, inset frames, ornaments, grouped shadow
   await settled()
   expect(await style(group, "boxShadow")).toBe(initial)
 
-  await openComponent("Cards", "Frames & Ornaments")
+  await openComponent(page, "Cards", "Frames & Ornaments")
   await click("dark")
   const frameStyle = (key: keyof CSSStyleDeclaration) =>
     style(card, key, "::after")
@@ -273,11 +257,11 @@ test("Prisme, Écrin, and Bitmap motifs, inset frames, ornaments, grouped shadow
   expect(await style(frame.locator("body"), "backgroundImage")).toMatch(
     /conic-gradient/
   )
-  await openFoundations("Materials & Elevation")
+  await openFoundations(page, "Materials & Elevation")
   await pick(page, "Page texture", "Off")
   await settled()
   expect(await style(frame.locator("body"), "backgroundImage")).toBe("none")
-  await openComponent("Cards", "Frames & Ornaments")
+  await openComponent(page, "Cards", "Frames & Ornaments")
   await edit("title-rule-height", "8")
   expect(
     await style(
@@ -298,6 +282,4 @@ test("Prisme, Écrin, and Bitmap motifs, inset frames, ornaments, grouped shadow
   expect(await style(card, "borderTopWidth", "::before")).toBe("0px")
   expect(await style(card, "display", "::after")).toBe("none")
   expect(await style(group, "backdropFilter")).toBe("none")
-
-  collector.assertNoErrors()
 })

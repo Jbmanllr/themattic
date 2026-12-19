@@ -1,8 +1,6 @@
 import { control, gx, gy, px, py, times } from "./spacing.mjs"
+import { grid, inset, outlineFocus } from "./theme-kit.mjs"
 
-// Keep the control scale independent of the square grid used by switch and slider parts.
-/** @param {number} n */
-const grid = (n) => times("var(--spacing)", n)
 // Both outline and secondary buttons otherwise share the local control color.
 // Reverse the pair so a selected interval remains distinct when the pointer leaves.
 const reversedKey = {
@@ -12,12 +10,7 @@ const reversedKey = {
     "color-mix(in oklab, var(--secondary-foreground) 88%, var(--secondary))",
 }
 const focus = {
-  "tm-focus-opacity": "100%",
-  "tm-control-ring-width": "0px",
-  "tm-control-outline-width": "var(--tm-focus-width)",
-  "tm-button-focus-offset": "2px",
-  "tm-input-focus-offset": "2px",
-  "tm-select-focus-offset": "2px",
+  ...outlineFocus,
   "tm-attachment-focus-width": "var(--tm-focus-width)",
   "tm-slider-interaction-opacity": "100%",
 }
@@ -153,7 +146,7 @@ const Relay = {
     "tm-menu-item-height": times(control, 7),
     "tm-menu-item-padding": times(px, 2),
     "tm-tabs-height": times(control, 8),
-    "tm-tabs-padding": times(py, 0.5) + " " + times(px, 0.5),
+    "tm-tabs-padding": inset(0.5),
     "tm-tab-padding": times(px, 2),
     "tm-tab-list-gap": times(gx, 0.5),
 
@@ -406,8 +399,8 @@ const Mochi = {
     "tm-card-footer-fill": "transparent",
     "tm-card-footer-inset": "0px",
     "tm-card-bottom-factor": "1",
-    "tm-dialog-padding": times(py, 6) + " " + times(px, 6),
-    "tm-menu-padding": times(py, 1.5) + " " + times(px, 1.5),
+    "tm-dialog-padding": inset(6),
+    "tm-menu-padding": inset(1.5),
     "tm-menu-item-height": times(control, 9),
     "tm-menu-item-padding": times(px, 2.5),
     "tm-tabs-height": times(control, 11),

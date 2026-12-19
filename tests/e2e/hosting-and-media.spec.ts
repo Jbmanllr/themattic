@@ -1,15 +1,11 @@
-import { expect, test } from "@playwright/test"
-import { attachErrorListeners } from "../helpers/studio.ts"
+import { expect, test } from "../helpers/fixtures.ts"
+import { previewFrame } from "../helpers/studio.ts"
 
 test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range media", () => {
   test("clean lowercase routes, redirects, htmlHandling:none, _headers, 206/416 Range, notices, favicons, and zero dark flash @smoke", async ({
     page,
     request,
   }) => {
-    const collector = attachErrorListeners(page, {
-      allowResponse: (res) => res.status() === 416,
-    })
-
     // 1. Raw HTML on / must NOT hardcode class="dark" (prevents first-paint dark flash)
     const rootRes = await request.get("/", { maxRedirects: 0 })
     expect(rootRes.status()).toBe(200)
@@ -170,7 +166,7 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
 
     // 6. Zero first-paint dark flash on / (default Light chrome #f5f5f5)
     await page.goto("/")
-    await page.frameLocator("iframe").locator("#workspace").waitFor()
+    await previewFrame(page).locator("#workspace").waitFor()
     const bootChrome = await page.evaluate(() => ({
       studioTheme: document.documentElement.dataset.studioTheme,
       hasDarkClass: document.documentElement.classList.contains("dark"),
@@ -212,15 +208,12 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
     expect(new URL(page.url()).pathname).toBe("/")
     expect(new URL(page.url()).search).toBe("?panel=materials")
     expect(new URL(page.url()).hash).toBe("")
-
-    collector.assertNoErrors()
   })
 
   test("Native video (/video) and audio (/music) load valid metadata over Range Worker with zero media errors", async ({
     page,
   }) => {
-    const collector = attachErrorListeners(page)
-    const frame = page.frameLocator("iframe")
+    const frame = previewFrame(page)
 
     // Video screen: load metadata for real .mp4 element over 206 Range Worker
     await page.goto("/video")
@@ -322,7 +315,5 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
     expect(audioState.readyState).toBeGreaterThanOrEqual(1)
     expect(Number.isFinite(audioState.duration)).toBe(true)
     expect(audioState.duration).toBeGreaterThan(0)
-
-    collector.assertNoErrors()
   })
 })

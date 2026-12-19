@@ -120,6 +120,15 @@ describe("exportColorFormat — OKLCH / HEX / HSL / RGB + perceptual sRGB gamut 
       assert.notEqual(formatted.theme.light.primary, "510")
     }
   })
+
+  it("leaves CSS Color 4 none channels untouched instead of coercing them to 0", () => {
+    for (const raw of ["oklch(none 0.1 200)", "oklch(0.5 none 200)"]) {
+      assert.deepEqual(formatColorValue(raw, "oklch"), {
+        value: raw,
+        gamutMapped: false,
+      })
+    }
+  })
 })
 
 describe("deriveFontInstallHints — active theme @fontsource* guidance", () => {

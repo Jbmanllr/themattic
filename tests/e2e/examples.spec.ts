@@ -1,6 +1,7 @@
-import { expect, test, type FrameLocator, type Page } from "@playwright/test"
+import type { FrameLocator, Page } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { options, pick } from "../helpers/pickers.ts"
-import { attachErrorListeners } from "../helpers/studio.ts"
+import { previewFrame } from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1440, height: 940 },
@@ -11,8 +12,7 @@ test("Example screen switcher, Shop/FAQ/Dispatch/Finances interactions, Charts t
   page,
 }) => {
   test.setTimeout(90_000)
-  const collector = attachErrorListeners(page)
-  const frame = page.frameLocator("iframe")
+  const frame = previewFrame(page)
   const button = (name: string, doc: Page | FrameLocator = frame) =>
     doc.getByRole("button", { name, exact: true })
 
@@ -97,6 +97,4 @@ test("Example screen switcher, Shop/FAQ/Dispatch/Finances interactions, Charts t
   await frame.getByText("Bar Chart - Interactive", { exact: true }).waitFor()
   await frame.getByRole("tab", { name: "Pie Charts", exact: true }).click()
   await frame.getByText("Pie Chart - Interactive", { exact: true }).waitFor()
-
-  collector.assertNoErrors()
 })

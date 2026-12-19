@@ -10,6 +10,7 @@ import {
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import {
+  createShadcnAdapter,
   createUpstreamSession,
   normalizeStockContent,
   sha256Lf,
@@ -19,6 +20,7 @@ import { runStockUpdate } from "../gen/stock-update.mjs"
 import {
   buildDriftReport,
   classifyDrift,
+  createGitHubIssueClient,
   reconcileDriftIssue,
   runUpstreamWatch,
 } from "../gen/upstream-watch.mjs"
@@ -177,6 +179,269 @@ describe("upstream materialization seam", () => {
       }),
       '"use client"\n\nexport const A = 1\n'
     )
+  })
+
+  it("isolates stub-dependency cache per component set without returning stale deps", async () => {
+    const observedPkgDeps = []
+    let resolveCalls = 0
+    const adapter = {
+      async getRegistryIndex() {
+        return [
+          { name: "button", type: "registry:ui" },
+          { name: "dialog", type: "registry:ui" },
+        ]
+      },
+      async resolveRegistryItems(names) {
+        resolveCalls++
+        return {
+          dependencies: names.map((name) => `pkg-${name}`),
+          devDependencies: [],
+        }
+      },
+      async addRegistryItems(names, { cwd, config }) {
+        const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"))
+        observedPkgDeps.push({ names: [...names], deps: pkg.dependencies })
+        mkdirSync(config.resolvedPaths.ui, { recursive: true })
+        for (const name of names) {
+          writeFileSync(
+            join(config.resolvedPaths.ui, `${name}.tsx`),
+            `export const ${name} = true\n`
+          )
+        }
+      },
+      async getLatestCommit() {
+        return {
+          sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          date: "2026-12-18",
+        }
+      },
+    }
+
+    const session = createUpstreamSession({
+      adapter,
+      upstreamConfig: {
+        repo: "shadcn-ui/ui",
+        style: "base-nova",
+        config: {
+          rsc: false,
+          tsx: true,
+          iconLibrary: "lucide",
+          rtl: false,
+          menuColor: "default",
+          menuAccent: "subtle",
+          tailwindPrefix: "",
+        },
+      },
+      sleep: async () => {},
+    })
+
+    await session.materialize(["button"], { rtl: false })
+    await session.materialize(["dialog"], { rtl: false })
+    await session.materialize(["dialog"], { rtl: true })
+
+    assert.equal(resolveCalls, 2)
+    assert.deepEqual(observedPkgDeps[0].deps, { "pkg-button": "*" })
+    assert.deepEqual(observedPkgDeps[1].deps, { "pkg-dialog": "*" })
+    assert.deepEqual(observedPkgDeps[2].deps, { "pkg-dialog": "*" })
+  })
+
+  it("does not retry non-transient 4xx or validation errors in withRetry, while retrying 429/5xx/network errors", async () => {
+    for (const status of [400, 401, 403, 404]) {
+      let attempts = 0
+      const delays = []
+      await assert.rejects(
+        () =>
+          withRetry(
+            async () => {
+              attempts++
+              const err = new Error(`HTTP ${status}`)
+              err.status = status
+              throw err
+            },
+            {
+              maxAttempts: 3,
+              baseDelayMs: 10,
+              sleep: async (ms) => delays.push(ms),
+            }
+          ),
+        new RegExp(`HTTP ${status}`)
+      )
+      assert.equal(attempts, 1, `HTTP ${status} must not be retried`)
+      assert.deepEqual(delays, [])
+    }
+
+    // Validation / explicit non-retryable error must not be retried
+    let valAttempts = 0
+    await assert.rejects(
+      () =>
+        withRetry(
+          async () => {
+            valAttempts++
+            const err = new Error("Invalid commit SHA")
+            err.retryable = false
+            throw err
+          },
+          { maxAttempts: 3, baseDelayMs: 10, sleep: async () => {} }
+        ),
+      /Invalid commit SHA/
+    )
+    assert.equal(valAttempts, 1)
+
+    // 429 and 503 ARE retried
+    let transientAttempts = 0
+    const delays = []
+    const ok = await withRetry(
+      async () => {
+        transientAttempts++
+        if (transientAttempts === 1) {
+          const err = new Error("Too Many Requests")
+          err.status = 429
+          throw err
+        }
+        if (transientAttempts === 2) {
+          const err = new Error("Service Unavailable")
+          err.status = 503
+          throw err
+        }
+        return "recovered"
+      },
+      {
+        maxAttempts: 3,
+        baseDelayMs: 25,
+        sleep: async (ms) => delays.push(ms),
+      }
+    )
+    assert.equal(ok, "recovered")
+    assert.equal(transientAttempts, 3)
+    assert.deepEqual(delays, [25, 50])
+
+    // Custom shouldRetry predicate is honored
+    let customAttempts = 0
+    await assert.rejects(
+      () =>
+        withRetry(
+          async () => {
+            customAttempts++
+            throw new Error("stop-now")
+          },
+          {
+            maxAttempts: 3,
+            baseDelayMs: 10,
+            sleep: async () => {},
+            shouldRetry: () => false,
+          }
+        ),
+      /stop-now/
+    )
+    assert.equal(customAttempts, 1)
+
+    // Explicit AbortError is NOT retried (1 attempt, 0 sleeps)
+    let abortAttempts = 0
+    const abortDelays = []
+    const controller = new AbortController()
+    controller.abort()
+    await assert.rejects(
+      () =>
+        withRetry(
+          async () => {
+            abortAttempts++
+            throw controller.signal.reason
+          },
+          {
+            maxAttempts: 3,
+            baseDelayMs: 10,
+            sleep: async (ms) => abortDelays.push(ms),
+          }
+        ),
+      (err) => err?.name === "AbortError"
+    )
+    assert.equal(abortAttempts, 1)
+    assert.deepEqual(abortDelays, [])
+
+    // TimeoutError (from AbortSignal.timeout) IS retried
+    let timeoutAttempts = 0
+    const timeoutDelays = []
+    const recoveredAfterTimeout = await withRetry(
+      async () => {
+        timeoutAttempts++
+        if (timeoutAttempts === 1) {
+          throw new DOMException("The operation timed out", "TimeoutError")
+        }
+        return "ok-after-timeout"
+      },
+      {
+        maxAttempts: 3,
+        baseDelayMs: 15,
+        sleep: async (ms) => timeoutDelays.push(ms),
+      }
+    )
+    assert.equal(recoveredAfterTimeout, "ok-after-timeout")
+    assert.equal(timeoutAttempts, 2)
+    assert.deepEqual(timeoutDelays, [15])
+  })
+
+  it("passes AbortSignal.timeout in getLatestCommit and skips retries on 404 or invalid SHA", async () => {
+    const signals = []
+    let calls404 = 0
+    const adapter404 = createShadcnAdapter({
+      repo: "shadcn-ui/ui",
+      fetchImpl: async (_url, init) => {
+        calls404++
+        signals.push(init?.signal)
+        return {
+          ok: false,
+          status: 404,
+          async text() {
+            return "Not Found"
+          },
+        }
+      },
+    })
+    const session404 = createUpstreamSession({
+      adapter: adapter404,
+      upstreamConfig: {
+        repo: "shadcn-ui/ui",
+        style: "base-nova",
+        config: { rsc: false, tsx: true, iconLibrary: "lucide", rtl: false },
+      },
+      maxAttempts: 3,
+      baseDelayMs: 10,
+      sleep: async () => {},
+    })
+    await assert.rejects(() => session404.getLatestCommit(), /HTTP 404/)
+    assert.equal(calls404, 1)
+    assert.ok(signals[0] instanceof AbortSignal)
+
+    let callsInvalidSha = 0
+    const adapterBadSha = createShadcnAdapter({
+      repo: "shadcn-ui/ui",
+      fetchImpl: async () => {
+        callsInvalidSha++
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return { sha: "bad" }
+          },
+        }
+      },
+    })
+    const sessionBadSha = createUpstreamSession({
+      adapter: adapterBadSha,
+      upstreamConfig: {
+        repo: "shadcn-ui/ui",
+        style: "base-nova",
+        config: { rsc: false, tsx: true, iconLibrary: "lucide", rtl: false },
+      },
+      maxAttempts: 3,
+      baseDelayMs: 10,
+      sleep: async () => {},
+    })
+    await assert.rejects(
+      () => sessionBadSha.getLatestCommit(),
+      /Invalid commit SHA/
+    )
+    assert.equal(callsInvalidSha, 1)
   })
 })
 
@@ -630,6 +895,227 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
       )
     } finally {
       rmSync(tempCore, { recursive: true, force: true })
+    }
+  })
+
+  it("flags tracked components missing from canonicalDigests as Tier A (removed upstream)", () => {
+    const drift = classifyDrift({
+      trackedComponents: {
+        "button.tsx": sha256Lf("button-same"),
+        "card.tsx": sha256Lf("card-tracked"),
+      },
+      ignored: {},
+      upstreamUiNames: ["button"],
+      canonicalDigests: {
+        "button.tsx": sha256Lf("button-same"),
+      },
+      canonicalSyncErrors: [],
+      rtlSyncErrors: [],
+      includeIgnored: false,
+    })
+
+    assert.equal(drift.hasDrift, true)
+    assert.equal(drift.tierA.length, 1)
+    assert.equal(drift.tierA[0].file, "card.tsx")
+    assert.equal(drift.tierA[0].mode, "canonical")
+    assert.match(drift.tierA[0].detail, /removed upstream/i)
+    assert.deepEqual(drift.tierB, [])
+
+    const report = buildDriftReport({
+      drift,
+      upstreamMeta: {
+        repo: "shadcn-ui/ui",
+        style: "base-nova",
+        commit: "1111111111111111111111111111111111111111",
+        latestCommit: "2222222222222222222222222222222222222222",
+      },
+    })
+    assert.equal(report.hasTierAC, true)
+    assert.match(report.body, /card\.tsx/)
+    assert.match(report.body, /removed upstream/i)
+  })
+
+  it("parses sites.mjs 'is not valid TSX:' syntax errors with the real filename instead of unknown", async () => {
+    const drift = classifyDrift({
+      trackedComponents: {
+        "dialog.tsx": sha256Lf("dialog-old"),
+      },
+      ignored: {},
+      upstreamUiNames: ["dialog"],
+      canonicalDigests: {
+        "dialog.tsx": sha256Lf("dialog-broken"),
+      },
+      canonicalSyncErrors: [
+        "dialog.tsx is not valid TSX: Unexpected token (1:14)",
+      ],
+      rtlSyncErrors: [],
+      includeIgnored: false,
+    })
+
+    assert.equal(drift.tierA.length, 1)
+    assert.equal(drift.tierA[0].file, "dialog.tsx")
+    assert.match(drift.tierA[0].detail, /is not valid TSX: Unexpected token/)
+    assert.deepEqual(drift.tierB, [])
+
+    // Also verify end-to-end through runUpstreamWatch CLI stderr parsing
+    const tempCore = mkdtempSync(join(tmpdir(), "tm-watch-tsx-"))
+    try {
+      mkdirSync(join(tempCore, "gen"), { recursive: true })
+      mkdirSync(join(tempCore, "dist"), { recursive: true })
+      writeFileSync(
+        join(tempCore, "gen/upstream.json"),
+        JSON.stringify({
+          repo: "shadcn-ui/ui",
+          style: "base-nova",
+          shadcnVersion: "4.23.1",
+          commit: "1111111111111111111111111111111111111111",
+          date: "2026-12-18",
+          config: {
+            rsc: false,
+            tsx: true,
+            iconLibrary: "lucide",
+            rtl: false,
+            menuColor: "default",
+            menuAccent: "subtle",
+            tailwindPrefix: "",
+          },
+          ignored: {},
+        })
+      )
+      writeFileSync(
+        join(tempCore, "rules.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          upstream: {
+            components: {
+              "dialog.tsx": sha256Lf("export const Dialog = () => null\n"),
+            },
+          },
+          files: {},
+        })
+      )
+      writeFileSync(
+        join(tempCore, "dist/cli.mjs"),
+        'process.stderr.write("dialog.tsx is not valid TSX: Unexpected token (2:5)\\n"); process.exit(1);\n'
+      )
+
+      const res = await runUpstreamWatch({
+        coreRoot: tempCore,
+        adapter: makeFakeAdapter({
+          uiItems: ["dialog"],
+          filesByRtl: {
+            false: { "dialog.tsx": "export const Dialog = () => <\n" },
+            true: { "dialog.tsx": "export const Dialog = () => <\n" },
+          },
+        }),
+        sleep: async () => {},
+      })
+      assert.equal(res.drift.tierA.length, 2)
+      assert.ok(res.drift.tierA.every((e) => e.file === "dialog.tsx"))
+      assert.deepEqual(res.drift.tierB, [])
+    } finally {
+      rmSync(tempCore, { recursive: true, force: true })
+    }
+  })
+
+  it("retries 5xx, 429, and network errors in createGitHubIssueClient with timeout, and never retries 400/401/403/404", async () => {
+    // 1. Transient 503 -> 429 -> 200 succeeds with AbortSignal
+    let transientCalls = 0
+    const transientSignals = []
+    const delays = []
+    const retryClient = createGitHubIssueClient({
+      repo: "themattic/themattic",
+      token: "test-token",
+      maxAttempts: 3,
+      baseDelayMs: 20,
+      sleep: async (ms) => delays.push(ms),
+      fetchImpl: async (_url, init) => {
+        transientCalls++
+        transientSignals.push(init?.signal)
+        if (transientCalls === 1) {
+          return {
+            ok: false,
+            status: 503,
+            async text() {
+              return "upstream down"
+            },
+          }
+        }
+        if (transientCalls === 2) {
+          return {
+            ok: false,
+            status: 429,
+            async text() {
+              return "rate limited"
+            },
+          }
+        }
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return [{ number: 42, body: "drift" }]
+          },
+        }
+      },
+    })
+
+    const issue = await retryClient.findOpenDriftIssue()
+    assert.equal(issue?.number, 42)
+    assert.equal(transientCalls, 3)
+    assert.deepEqual(delays, [20, 40])
+    assert.ok(transientSignals.every((s) => s instanceof AbortSignal))
+
+    // 2. Network error recovers on retry
+    let netCalls = 0
+    const netClient = createGitHubIssueClient({
+      repo: "themattic/themattic",
+      token: "test-token",
+      maxAttempts: 3,
+      baseDelayMs: 10,
+      sleep: async () => {},
+      fetchImpl: async () => {
+        netCalls++
+        if (netCalls === 1) throw new TypeError("fetch failed")
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return []
+          },
+        }
+      },
+    })
+    assert.equal(await netClient.findOpenDriftIssue(), null)
+    assert.equal(netCalls, 2)
+
+    // 3. Client 4xx (400/401/403/404) are NEVER retried
+    for (const status of [400, 401, 403, 404]) {
+      let calls = 0
+      const noRetryDelays = []
+      const client = createGitHubIssueClient({
+        repo: "themattic/themattic",
+        token: "test-token",
+        maxAttempts: 3,
+        baseDelayMs: 10,
+        sleep: async (ms) => noRetryDelays.push(ms),
+        fetchImpl: async () => {
+          calls++
+          return {
+            ok: false,
+            status,
+            async text() {
+              return `error ${status}`
+            },
+          }
+        },
+      })
+      await assert.rejects(
+        () => client.findOpenDriftIssue(),
+        new RegExp(`\\(${status}\\)`)
+      )
+      assert.equal(calls, 1, `GitHub API ${status} must not be retried`)
+      assert.deepEqual(noRetryDelays, [])
     }
   })
 })

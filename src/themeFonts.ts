@@ -1,32 +1,17 @@
-export const displayFontIds = [
-  "space-grotesk",
-  "newsreader",
-  "source-sans-3",
-  "archivo",
-  "nunito",
-  "barlow",
-  "barlow-condensed",
-  "ibm-plex-mono",
-  "josefin-sans",
-  "jersey-10",
-] as const
+import {
+  detectDisplayFonts,
+  displayFontById,
+  displayFontIds,
+  isDisplayFontId,
+  type DisplayFontId,
+} from "./fontCatalog.ts"
 
-export type DisplayFontId = (typeof displayFontIds)[number]
-
-const displayFontSet = new Set<string>(displayFontIds)
-
-const fontMatchers: readonly { id: DisplayFontId; pattern: RegExp }[] = [
-  { id: "space-grotesk", pattern: /\bSpace Grotesk\b/i },
-  { id: "newsreader", pattern: /\bNewsreader\b/i },
-  { id: "source-sans-3", pattern: /\bSource Sans 3\b/i },
-  { id: "archivo", pattern: /\bArchivo\b/i },
-  { id: "nunito", pattern: /\bNunito\b/i },
-  { id: "barlow-condensed", pattern: /\bBarlow Condensed\b/i },
-  { id: "barlow", pattern: /\bBarlow\b(?!\s+Condensed)/i },
-  { id: "ibm-plex-mono", pattern: /\bIBM Plex Mono\b/i },
-  { id: "josefin-sans", pattern: /\bJosefin Sans\b/i },
-  { id: "jersey-10", pattern: /\bJersey 10\b/i },
-]
+export {
+  detectDisplayFonts,
+  displayFontIds,
+  isDisplayFontId,
+  type DisplayFontId,
+}
 
 const loaders: Record<DisplayFontId, () => Promise<unknown>> = {
   "space-grotesk": () => import("./fonts/space-grotesk.css"),
@@ -43,30 +28,20 @@ const loaders: Record<DisplayFontId, () => Promise<unknown>> = {
 
 const loaded = new Map<DisplayFontId, Promise<unknown>>()
 
-export function isDisplayFontId(value: unknown): value is DisplayFontId {
-  return typeof value === "string" && displayFontSet.has(value)
-}
-
-export function detectDisplayFonts(
-  stacks: readonly (string | undefined)[]
-): DisplayFontId[] {
-  const found: DisplayFontId[] = []
-  for (const { id, pattern } of fontMatchers) {
-    if (stacks.some((stack) => stack && pattern.test(stack))) {
-      found.push(id)
-    }
-  }
-  return found
-}
-
 export function loadDisplayFonts(ids: readonly DisplayFontId[]): Promise<void> {
   if (!ids.length) return Promise.resolve()
   const pending: Promise<unknown>[] = []
   for (const id of ids) {
     let task = loaded.get(id)
     if (!task) {
-      task = loaders[id]().catch(() => {
+      const entry = displayFontById.get(id)
+      task = loaders[id]().catch((error: unknown) => {
         loaded.delete(id)
+        console.warn("[themattic] Failed to load display font CSS", {
+          fontId: id,
+          pkg: entry?.pkg,
+          error,
+        })
       })
       loaded.set(id, task)
     }

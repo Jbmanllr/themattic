@@ -1,12 +1,7 @@
-import { SampleFrame } from "./Backdrops"
+import { SampleFrame, type Specimen } from "./Backdrops"
 import { useLayoutEffect, useRef, type ReactNode } from "react"
 
-export type Specimen = {
-  name: string
-  keywords?: string
-  note?: string
-  content: ReactNode
-}
+export type { Specimen }
 
 export function Sample({
   label,
@@ -18,9 +13,11 @@ export function Sample({
   const frame = useRef<HTMLDivElement>(null)
   const value = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
-    const el = frame.current!,
-      output = value.current!
+    const el = frame.current
+    const output = value.current
+    if (!el || !output) return
     function measure() {
+      if (!el || !output) return
       const rect = el.getBoundingClientRect()
       const fmt = (n: number) => Math.round(n * 100) / 100
       output.textContent = fmt(rect.height) + "px"

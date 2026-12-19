@@ -2,16 +2,28 @@ import { execFileSync } from "node:child_process"
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { parseArgs } from "node:util"
 
 const ROOT = resolve(import.meta.dirname, "..")
 const TEST_ROOTS = ["tests", "packages/core/tests", "packages/theme/tests"]
 const GATE_SENSITIVE_PATHS = [
+  "package.json",
+  "eslint.config.js",
+  "tsconfig.json",
+  "tsconfig.app.json",
+  "tsconfig.node.json",
+  "tsconfig.playwright.json",
+  "tsconfig.ui.json",
+  "tsconfig.worker.json",
+  "packages/theme/tsconfig.json",
+  "packages/core/tsconfig.json",
   "playwright.config.ts",
   "scripts/check-budgets.mjs",
   "scripts/ci-gate-integrity.mjs",
   ".githooks/pre-push",
   ".github/workflows/ci.yml",
   ".github/workflows/full.yml",
+  ".github/workflows/publish-core.yml",
   "docs/testing.md",
 ]
 
@@ -65,10 +77,38 @@ export function scanForOnly(rootDir = ROOT) {
   return hits
 }
 
+// `git rev-parse --local-env-vars`: git exports these to hooks, where they
+// override repository discovery from `cwd`.
+const GIT_REPOSITORY_ENV = [
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_CONFIG",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_CONFIG_COUNT",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_GRAFT_FILE",
+  "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_COMMON_DIR",
+]
+
+/** Environment for a git child that must act on the repository at its `cwd`. */
+export function gitEnvForCwd(env = process.env) {
+  const scoped = { ...env }
+  for (const name of GIT_REPOSITORY_ENV) delete scoped[name]
+  return scoped
+}
+
 function runGit(args, rootDir, context) {
   try {
     return execFileSync("git", args, {
       cwd: rootDir,
+      env: gitEnvForCwd(),
       encoding: "utf8",
       maxBuffer: 20 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
@@ -258,15 +298,71 @@ function writeSummary(markdown) {
   console.log(markdown)
 }
 
+const USAGE =
+  "Usage: node scripts/ci-gate-integrity.mjs [--check-only | --check-secrets [--base <ref>] | --check-diff [--base <ref>] | --check-reports]"
+
+function parseCliArgs(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: false,
+    strict: true,
+    options: {
+      "check-only": { type: "boolean", default: false },
+      "check-secrets": { type: "boolean", default: false },
+      "check-diff": { type: "boolean", default: false },
+      "check-reports": { type: "boolean", default: false },
+      base: { type: "string" },
+    },
+  })
+
+  const modes = [
+    values["check-only"] ? "check-only" : null,
+    values["check-secrets"] ? "check-secrets" : null,
+    values["check-diff"] ? "check-diff" : null,
+    values["check-reports"] ? "check-reports" : null,
+  ].filter(Boolean)
+
+  if (modes.length !== 1) {
+    throw new Error(
+      modes.length === 0
+        ? "Missing required check mode flag."
+        : `Conflicting mode flags: ${modes.map((m) => `--${m}`).join(", ")}.`
+    )
+  }
+
+  const mode = modes[0]
+  const usesBase = mode === "check-secrets" || mode === "check-diff"
+  if (!usesBase && values.base !== undefined) {
+    throw new Error(`Option '--base' is not valid with --${mode}.`)
+  }
+  if (
+    values.base !== undefined &&
+    (values.base.trim() === "" || values.base.startsWith("-"))
+  ) {
+    throw new Error("Option '--base' requires a valid git ref argument.")
+  }
+
+  return {
+    mode,
+    baseRef: values.base ?? "origin/main",
+  }
+}
+
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const args = process.argv.slice(2)
-  const cmd = args[0]
+  let cli
+  try {
+    cli = parseCliArgs(process.argv.slice(2))
+  } catch (err) {
+    console.error(`FAIL: ${err instanceof Error ? err.message : String(err)}`)
+    console.error(USAGE)
+    process.exit(2)
+  }
 
   try {
-    if (cmd === "--check-only") {
+    if (cli.mode === "check-only") {
       const hits = scanForOnly()
       if (hits.length > 0) {
         console.error("FAIL: Forbidden .only() annotations found:")
@@ -276,14 +372,8 @@ if (
         process.exit(1)
       }
       console.log("PASS: Zero .only() annotations found across test suites.")
-    } else if (cmd === "--check-secrets") {
-      const baseIdx = args.indexOf("--base")
-      const baseRef = baseIdx >= 0 ? args[baseIdx + 1] : "origin/main"
-      if (!baseRef) {
-        console.error("FAIL: --base requires a git ref argument.")
-        process.exit(2)
-      }
-      const hits = scanDiffSecrets(baseRef)
+    } else if (cli.mode === "check-secrets") {
+      const hits = scanDiffSecrets(cli.baseRef)
       if (hits.length > 0) {
         console.error("FAIL: Potential secret detected in diff:")
         for (const hit of hits) {
@@ -291,16 +381,10 @@ if (
         }
         process.exit(1)
       }
-      console.log(`PASS: Diff secret scan clean against ${baseRef}.`)
-    } else if (cmd === "--check-diff") {
-      const baseIdx = args.indexOf("--base")
-      const baseRef = baseIdx >= 0 ? args[baseIdx + 1] : "origin/main"
-      if (!baseRef) {
-        console.error("FAIL: --base requires a git ref argument.")
-        process.exit(2)
-      }
+      console.log(`PASS: Diff secret scan clean against ${cli.baseRef}.`)
+    } else if (cli.mode === "check-diff") {
       const prBody = process.env.PR_BODY ?? ""
-      const info = inspectGateDiff(baseRef, ROOT, prBody)
+      const info = inspectGateDiff(cli.baseRef, ROOT, prBody)
       const lines = ["### Gate Integrity Summary", ""]
       if (!info.needsNotice) {
         lines.push(
@@ -331,7 +415,7 @@ if (
         }
       }
       writeSummary(lines.join("\n"))
-    } else if (cmd === "--check-reports") {
+    } else if (cli.mode === "check-reports") {
       const result = verifyStructuredReports()
       if (!result.ok) {
         console.error("FAIL: Structured Playwright report validation failed:")
@@ -342,11 +426,6 @@ if (
       console.log(
         `PASS: Structured JSON & JUnit reports verified (expected=${s?.expected ?? 0}, flaky=${s?.flaky ?? 0}, skipped=${s?.skipped ?? 0}, unexpected=${s?.unexpected ?? 0}).`
       )
-    } else {
-      console.error(
-        "Usage: node scripts/ci-gate-integrity.mjs [--check-only | --check-secrets --base <ref> | --check-diff --base <ref> | --check-reports]"
-      )
-      process.exit(2)
     }
   } catch (err) {
     console.error(`FAIL: ${err instanceof Error ? err.message : String(err)}`)

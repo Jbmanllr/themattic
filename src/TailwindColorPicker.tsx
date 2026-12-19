@@ -6,7 +6,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { STUDIO_PALETTE_VIEW_STORAGE_KEY } from "@themattic/theme"
+import { STUDIO_PALETTE_VIEW_STORAGE_KEY } from "./storage"
 import {
   findTailwindMatch,
   tailwindFamilies,
@@ -16,11 +16,11 @@ import "./tailwind-color-picker.css"
 
 type PaletteView = "list" | "grid"
 
-const VIEW_STORAGE_KEY = STUDIO_PALETTE_VIEW_STORAGE_KEY
-
 function loadView(): PaletteView {
   try {
-    return localStorage.getItem(VIEW_STORAGE_KEY) === "grid" ? "grid" : "list"
+    return localStorage.getItem(STUDIO_PALETTE_VIEW_STORAGE_KEY) === "grid"
+      ? "grid"
+      : "list"
   } catch {
     return "list"
   }
@@ -28,7 +28,7 @@ function loadView(): PaletteView {
 
 function saveView(next: PaletteView) {
   try {
-    localStorage.setItem(VIEW_STORAGE_KEY, next)
+    localStorage.setItem(STUDIO_PALETTE_VIEW_STORAGE_KEY, next)
   } catch {
     /* Storage is optional. */
   }

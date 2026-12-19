@@ -1,5 +1,6 @@
 import type { ComponentPropsWithoutRef } from "react"
-import type { RovePage } from "../../demoRoutes"
+import type { RovePage } from "@/routeCodec"
+import { isEmbeddedPreview, isPlainLeftClick } from "../demoNav"
 import { href, navigateRove } from "./model"
 
 export function RoveLink({
@@ -11,22 +12,14 @@ export function RoveLink({
   page: RovePage
   slug?: string
 }) {
-  const embedded = window.parent !== window
+  const embedded = isEmbeddedPreview()
   return (
     <a
       {...props}
       href={href(page, slug)}
       onClick={(event) => {
         onClick?.(event)
-        if (
-          !embedded ||
-          event.defaultPrevented ||
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        ) {
+        if (!embedded || event.defaultPrevented || !isPlainLeftClick(event)) {
           return
         }
         event.preventDefault()

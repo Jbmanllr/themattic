@@ -1,7 +1,7 @@
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { lazy, Suspense } from "react"
 import { Bell, Compass, Newspaper, MessagesSquare, Luggage } from "lucide-react"
-import type { RovePage } from "../../demoRoutes"
+import type { RovePage } from "@/routeCodec"
 import { portraits, useRove } from "./model"
 import { RoveLink } from "./RoveLink"
 import "./rove.css"

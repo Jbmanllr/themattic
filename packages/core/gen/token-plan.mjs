@@ -12,16 +12,28 @@ function matchesTarget(token, target) {
   return false
 }
 
+/**
+ * @typedef {object} TokenRule
+ * @property {string} key
+ * @property {string[]} remove
+ * @property {Record<string, string[]>} replace
+ * @property {string[]} add
+ */
+
 // Tracks per-stock-token provenance across chained Core transforms so every
 // emitted rule expresses exact semantic `remove`, 1-to-many `replace`, and `add`.
 export class TokenPlan {
+  /** @param {string} source */
   constructor(source) {
     this.source = source
+    /** @type {string[]} */
     this.originTokens = splitTokens(source)
+    /** @type {Array<{ origin: string, tokens: string[] }>} */
     this.entries = this.originTokens.map((token) => ({
       origin: token,
       tokens: [token],
     }))
+    /** @type {string[]} */
     this.added = []
   }
 
@@ -145,8 +157,14 @@ export class TokenPlan {
     }
   }
 
+  /**
+   * @param {string} key
+   * @returns {TokenRule | null}
+   */
   toRule(key) {
+    /** @type {string[]} */
     const remove = []
+    /** @type {Record<string, string[]>} */
     const replace = {}
     for (const entry of this.entries) {
       if (entry.tokens.length === 1 && entry.tokens[0] === entry.origin) {

@@ -1,8 +1,9 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
-  attachErrorListeners,
   importFileViaDialog,
+  openFoundations,
+  previewFrame,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -16,21 +17,12 @@ test("Global scale, control scale, axis inheritance, local overrides, consumer s
   baseURL,
 }) => {
   test.setTimeout(180_000)
-  const collector = attachErrorListeners(page)
-  const frame = page.frameLocator("iframe")
+  const frame = previewFrame(page)
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true })
   const click = (name: string) => button(name).click()
 
-  const openScale = async () => {
-    await click("Foundations")
-    const trigger = page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", { hasText: /^Scale & Radius$/ }),
-    })
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
-  }
+  const openScale = () => openFoundations(page, "Scale & Radius")
 
   const searchToken = async (token: string) => {
     const toggle = button("Find a token")
@@ -291,6 +283,4 @@ test("Global scale, control scale, axis inheritance, local overrides, consumer s
   await edit("spacing", "0.3125rem")
   await bounds('[data-case="0"]', "height", 40)
   await bounds(main, "paddingLeft", 25)
-
-  collector.assertNoErrors()
 })

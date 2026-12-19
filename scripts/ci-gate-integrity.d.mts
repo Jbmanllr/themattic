@@ -33,6 +33,9 @@ export declare function scanDiffSecrets(
   baseRef: string,
   rootDir?: string
 ): SecretScanHit[]
+/** Environment for a git child that must act on the repository at its `cwd`. */
+export declare function gitEnvForCwd(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv
+
 export declare function inspectGateDiff(
   baseRef: string,
   rootDir?: string,

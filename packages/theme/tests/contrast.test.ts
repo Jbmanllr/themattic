@@ -119,6 +119,9 @@ describe("@themattic/theme unified Tokens-mode contrast audit & solver", () => {
     assert.equal(lightAudit.pairs.length, 18)
     assert.equal(lightAudit.failed, 0)
     assert.equal(lightAudit.unknown, 0)
+    for (const pair of lightAudit.pairs) {
+      assert.deepEqual(Object.keys(pair.jump).sort(), ["kind", "token"])
+    }
 
     const darkAudit = auditTokensMode(baseDarkTokens, "dark")
     assert.equal(darkAudit.pairs.length, 18)

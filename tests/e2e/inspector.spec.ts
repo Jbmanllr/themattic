@@ -1,5 +1,6 @@
-import { expect, test, type Locator } from "@playwright/test"
-import { attachErrorListeners } from "../helpers/studio.ts"
+import type { Locator } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
+import { openSection, previewFrame } from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1440, height: 900 },
@@ -8,22 +9,8 @@ test.use({
 test("Inspector field inheritance, separators, invalid state, focus rings, and preview/export isolation @smoke", async ({
   page,
 }) => {
-  const collector = attachErrorListeners(page)
-
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click()
-  const section = (title: string) =>
-    page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", {
-        hasText: new RegExp("^" + title + "$"),
-      }),
-    })
-  const openSection = async (title: string) => {
-    const trigger = section(title)
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
-  }
   const tokens = (values: Record<string, string>) =>
     page.evaluate((entries) => {
       for (const [key, value] of Object.entries(entries)) {
@@ -53,11 +40,11 @@ test("Inspector field inheritance, separators, invalid state, focus rings, and p
 
   await page.goto("/")
   await page.addStyleTag({ content: "* { transition: none !important }" })
-  const preview = page.frameLocator("iframe").locator("#workspace")
+  const preview = previewFrame(page).locator("#workspace")
   await preview.waitFor()
   const original = await style(preview, "borderTopColor")
 
-  await openSection("Scale & Radius")
+  await openSection(page, "Scale & Radius")
   const height = page.locator("#tm-control-height")
   const search = page.locator(".find")
   const input = "rgb(31, 76, 195)"
@@ -89,7 +76,7 @@ test("Inspector field inheritance, separators, invalid state, focus rings, and p
   await ring(page.getByRole("button", { name: "Foundations", exact: true }))
   await click("Components")
   await click("Menus & Dialogs")
-  await openSection("Shadows")
+  await openSection(page, "Shadows")
   const x = page.getByLabel("Layer X", { exact: true })
   await field(x, edge, bottom)
   await field(page.getByLabel("Shadow target", { exact: true }), edge, bottom)
@@ -109,5 +96,4 @@ test("Inspector field inheritance, separators, invalid state, focus rings, and p
   expect(css).not.toContain(edge)
   expect(css).not.toContain(bottom)
   expect(css).not.toContain("--studio-")
-  collector.assertNoErrors()
 })

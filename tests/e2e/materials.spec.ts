@@ -1,8 +1,11 @@
-import { expect, test, type Locator } from "@playwright/test"
+import type { Locator } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
-  attachErrorListeners,
   importFileViaDialog,
+  openComponent,
+  openFoundations,
+  previewFrame,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -16,50 +19,28 @@ test("Material presets, nine paint targets, glass tint/blur, mode isolation, CSS
   browserName,
 }) => {
   test.setTimeout(120_000)
-  const collector = attachErrorListeners(page)
-  const f = page.frameLocator("iframe")
+  const f = previewFrame(page)
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click()
-  const section = (title: string) =>
-    page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", {
-        hasText: new RegExp("^" + title + "$"),
-      }),
-    })
-  const openSection = async (title: string) => {
-    const trigger = section(title)
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
-  }
-  const openFoundations = async (title: string) => {
-    await click("Foundations")
-    await openSection(title)
-  }
-  const openComponent = async (family: string, title?: string) => {
-    await click("Components")
-    await page.locator(".component-pill").filter({ hasText: family }).click()
-    if (title) await openSection(title)
-  }
   const openPaint = async (target: string) => {
     if (target === "Page canvas") {
-      await openFoundations("Materials & Elevation")
+      await openFoundations(page, "Materials & Elevation")
       await pick(page, "Paint target", "Page canvas")
     } else if (target === "Panels & menus") {
-      await openFoundations("Materials & Elevation")
+      await openFoundations(page, "Materials & Elevation")
       await pick(page, "Paint target", "Shared panels")
     } else if (
       target === "Primary buttons" ||
       target === "Secondary & outline"
     ) {
-      await openComponent("Buttons", "Material & Glass")
+      await openComponent(page, "Buttons", "Material & Glass")
       await pick(page, "Paint target", target)
     } else if (target === "Fields & selects") {
-      await openComponent("Inputs & Selects", "Material & Glass")
+      await openComponent(page, "Inputs & Selects", "Material & Glass")
     } else if (target === "Selected choices") {
-      await openComponent("Segmented", "Material & Glass")
+      await openComponent(page, "Segmented", "Material & Glass")
     } else {
-      await openComponent("Switches & Sliders", "Materials")
+      await openComponent(page, "Switches & Sliders", "Materials")
       await pick(page, "Paint target", target)
     }
   }
@@ -177,7 +158,7 @@ test("Material presets, nine paint targets, glass tint/blur, mode isolation, CSS
 
   await click("Overview")
   await loc(field).waitFor()
-  await openComponent("Switches & Sliders", "Colors")
+  await openComponent(page, "Switches & Sliders", "Colors")
   await enter("switch-on-fill", "#ff00ff")
   if ((await loc(track).getAttribute("aria-checked")) !== "true") {
     await loc(track).click()
@@ -236,6 +217,4 @@ test("Material presets, nine paint targets, glass tint/blur, mode isolation, CSS
     expect(await image(primary)).toBe("none")
     expect(await image(card)).toBe("none")
   }
-
-  collector.assertNoErrors()
 })

@@ -1,12 +1,10 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
-  auditRow,
   backdropRules,
   directTokens,
   flatten,
   fromCss,
-  matrix,
   resolveTheme,
   seedPlans,
   setRule,
@@ -166,24 +164,12 @@ describe("@themattic/theme colorTheme", () => {
     }
   })
 
-  it("auditRow flags unresolvable direct CSS overrides as unknown and pinned", () => {
-    const plans = seedPlans(sampleBase)
-    const row = matrix(plans.light, "light").page
-    const audited = auditRow(row, "page", {
-      "tm-field-border": "color-mix(in oklab, var(--primary) 40%, transparent)",
-    })
-    const fieldEdgeTest = audited.tests.find((t) => t.fg === "fieldEdge")
-    assert.ok(fieldEdgeTest)
-    assert.equal(fieldEdgeTest.unknown, true)
-    assert.equal(fieldEdgeTest.pinned, true)
-    assert.ok(audited.locked.has("fieldEdge"))
-  })
-
   it("backdropRules emits [data-tm-backdrop] selectors for parseable color keys", () => {
     const plans = seedPlans(sampleBase)
     const cssText = backdropRules(plans.dark, "dark", sampleBase.dark)
     assert.ok(cssText.includes('[data-tm-backdrop="primary"]'))
     assert.ok(cssText.includes("--tm-zone-custom-surface:"))
     assert.ok(fromCss("#2563eb"))
+    assert.equal(fromCss("500"), undefined)
   })
 })

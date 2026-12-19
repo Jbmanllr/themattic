@@ -1,6 +1,6 @@
 import { cn } from "cn"
-import { expect, test, type Locator } from "@playwright/test"
-import { attachErrorListeners } from "../helpers/studio.ts"
+import type { Locator } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 
 // Exercise the exported Core package in standalone consumer.html without the Studio runtime.
 for (const viewport of [
@@ -10,7 +10,6 @@ for (const viewport of [
   test(`Standalone consumer contextual surfaces, portals, fields, and cn local precedence (${viewport.name} ${viewport.width}x${viewport.height}) @smoke`, async ({
     page,
   }) => {
-    const collector = attachErrorListeners(page)
     await page.setViewportSize({
       width: viewport.width,
       height: viewport.height,
@@ -139,7 +138,5 @@ for (const viewport of [
       await away()
       await expectColor(secondary, bg, "tm-button-secondary-fill")
     }
-
-    collector.assertNoErrors()
   })
 }

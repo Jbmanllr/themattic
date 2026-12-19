@@ -18,7 +18,13 @@ import { Toggle } from "@/components/ui/toggle"
 import { Picker } from "@/Picker"
 import { PopoverContent, PopoverTitle } from "@/components/ui/popover"
 import { colorKeys, colorPairs, foregroundOf, titleOf } from "@themattic/theme"
-import type { Specimen } from "./Sample"
+
+export type Specimen = {
+  name: string
+  keywords?: string
+  note?: string
+  content: ReactNode
+}
 
 type Pair = { bg: string; fg: string; contextual: boolean }
 const pair = (bg: string, contextual = true): Pair => ({
@@ -68,8 +74,17 @@ type Settings = {
 }
 const Backgrounds = createContext<Settings | null>(null)
 const Row = createContext("")
+
+function useBackdrops(): Settings {
+  const ctx = useContext(Backgrounds)
+  if (!ctx) {
+    throw new Error("useBackdrops must be used within <Backdrops>")
+  }
+  return ctx
+}
+
 function useColors(scope: string) {
-  const { values, set, handle } = useContext(Backgrounds)!
+  const { values, set, handle } = useBackdrops()
   const owner = scope.split("/")[0]
   const colors = values[scope] ?? values[owner] ?? values[root] ?? base
   return {
@@ -102,7 +117,7 @@ function ColorHint({
   colors: Pair
   children: ReactElement
 }) {
-  const { hint } = useContext(Backgrounds)!
+  const { hint } = useBackdrops()
   return (
     <BaseTooltip.Trigger
       handle={hint}
@@ -320,7 +335,7 @@ export function Backdrops({ children }: { children: ReactNode }) {
   )
 }
 export function BackdropBar() {
-  const { values, reset } = useContext(Backgrounds)!
+  const { values, reset } = useBackdrops()
   const { colors, change } = useColors(root)
   const overrides = Object.keys(values).filter((k) => k !== root)
 

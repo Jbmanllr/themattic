@@ -1,6 +1,10 @@
-import { expect, test } from "@playwright/test"
 import { converter, wcagContrast, type Rgb } from "culori"
-import { attachErrorListeners, settleFrames } from "../helpers/studio.ts"
+import { expect, test } from "../helpers/fixtures.ts"
+import {
+  attachErrorListeners,
+  previewFrame,
+  settleFrames,
+} from "../helpers/studio.ts"
 
 const toRgb = converter("rgb")
 
@@ -40,10 +44,9 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
   test("Computed Studio chrome text (>= 4.5:1) and focus ring + control border (>= 3:1) contrast in Light, Dark, and Match modes @smoke", async ({
     page,
   }) => {
-    const collector = attachErrorListeners(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto("/")
-    await page.frameLocator("iframe").locator("#workspace").waitFor()
+    await previewFrame(page).locator("#workspace").waitFor()
 
     const selectStudioTheme = async (
       choice: "Light" | "Dark" | "Match preview"
@@ -147,17 +150,14 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
         ).toBeGreaterThanOrEqual(3.0)
       }
     }
-
-    collector.assertNoErrors()
   })
 
   test("Skip links, Export ARIA tabs, 5-level layered Escape, global shortcuts (incl. Ctrl+Y), and live regions @smoke", async ({
     page,
   }) => {
-    const collector = attachErrorListeners(page)
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto("/")
-    await page.frameLocator("iframe").locator("#workspace").waitFor()
+    await previewFrame(page).locator("#workspace").waitFor()
 
     // 1. Skip links move focus to #studio-preview and #studio-inspector
     const skipPreview = page.getByRole("link", { name: "Skip to preview" })
@@ -332,8 +332,6 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
     await expect(importDialog.getByRole("alert")).toBeVisible()
     await page.keyboard.press("Escape")
     await importDialog.waitFor({ state: "hidden" })
-
-    collector.assertNoErrors()
   })
 
   test("5-viewport zero-overflow matrix, mobile overlay drawer, /colors bottom-sheet, coarse-pointer targets, and assistive media queries @smoke", async ({
@@ -358,7 +356,7 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
       const collector = attachErrorListeners(page)
       try {
         await page.goto("/")
-        await page.frameLocator("iframe").locator("#workspace").waitFor()
+        await previewFrame(page).locator("#workspace").waitFor()
         await settleFrames(page)
 
         const shellClosed = await page
@@ -396,20 +394,14 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
         if (vp.width <= 390) {
           // Verify /colors bottom-sheet split on <= 600px
           await page.goto("/colors")
-          await page
-            .frameLocator("iframe")
-            .locator(".cd-sample")
-            .first()
-            .waitFor()
-          await page
-            .frameLocator("iframe")
+          await previewFrame(page).locator(".cd-sample").first().waitFor()
+          await previewFrame(page)
             .locator(".cd-sample")
             .first()
             .getByRole("button", { name: "Options", exact: true })
             .click()
           await page.getByLabel("Color role", { exact: true }).waitFor()
-          const sampleBox = (await page
-            .frameLocator("iframe")
+          const sampleBox = (await previewFrame(page)
             .locator(".cd-sample")
             .first()
             .boundingBox())!
@@ -441,7 +433,7 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
     const touchCollector = attachErrorListeners(touchPage)
     try {
       await touchPage.goto("/")
-      await touchPage.frameLocator("iframe").locator("#workspace").waitFor()
+      await previewFrame(touchPage).locator("#workspace").waitFor()
       const isCoarse = await touchPage.evaluate(
         () => window.matchMedia("(pointer: coarse)").matches
       )
@@ -471,8 +463,7 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
         contrast: "more",
       })
       await settleFrames(touchPage)
-      const reducedDur = await touchPage
-        .frameLocator("iframe")
+      const reducedDur = await previewFrame(touchPage)
         .locator("[data-test=primary]")
         .evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration))
       expect(reducedDur).toBe(0)

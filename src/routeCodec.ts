@@ -4,6 +4,7 @@ export const primaryPages = [
   "Charts",
   "Colors",
 ] as const
+export type PrimaryDemoPage = (typeof primaryPages)[number]
 
 export const coreCheckPages = ["Motifs", "Overrides"] as const
 
@@ -46,6 +47,26 @@ export const allDemoPages = [
   ...examplePages,
 ] as const
 export type DemoPage = (typeof allDemoPages)[number]
+export type SecondaryDemoPage = Exclude<DemoPage, PrimaryDemoPage>
+
+export type DemoNavGroup = {
+  readonly title: string
+  readonly pages: readonly SecondaryDemoPage[]
+}
+
+export const demoNavGroups: readonly DemoNavGroup[] = [
+  { title: "Workspaces", pages: ["Issues", "Agent", "Mail"] },
+  { title: "Dashboards", pages: ["Dashboard", "Operations", "Reports"] },
+  { title: "Media", pages: ["Music", "Video"] },
+  { title: "Commerce", pages: ["Catalog", "Product"] },
+  { title: "Travel", pages: ["Rentals", "Rental", "Trips"] },
+  { title: "Journal", pages: ["Blog", "Category", "Post"] },
+  { title: "Account", pages: ["Settings", "Notifications"] },
+  { title: "Community", pages: ["Board", "Thread"] },
+  { title: "Web & support", pages: ["Marketing", "FAQ"] },
+  { title: "Building blocks", pages: ["Cards", "Typography", "Application"] },
+  { title: "Core checks", pages: ["Motifs", "Overrides"] },
+]
 
 export const chartCategories = [
   "area",
@@ -90,10 +111,11 @@ const SLUG_RE = /^[a-z0-9-]{1,60}$/
 const pageByLower = new Map<string, DemoPage>(
   allDemoPages.map((page) => [page.toLowerCase(), page])
 )
+const rovePageSet = new Set<string>(rovePages)
 const chartCategorySet = new Set<string>(chartCategories)
 const slugPageSet = new Set<string>(slugPages)
 
-const pageTitles: Record<DemoPage, string> = {
+export const pageTitles: Record<DemoPage, string> = {
   Overview: "Overview",
   Primitives: "Primitives",
   Charts: "Charts",
@@ -137,6 +159,16 @@ export function isDemoPage(value: string): value is DemoPage {
   return pageByLower.has(value.toLowerCase())
 }
 
+export function isRovePage(value: string): value is RovePage {
+  return rovePageSet.has(value)
+}
+
+export function isChartCategory(
+  value: string | undefined
+): value is ChartCategory {
+  return typeof value === "string" && chartCategorySet.has(value)
+}
+
 export function parsePanelParam(search: string): StudioPanel | null {
   const raw = new URLSearchParams(search).get("panel")?.toLowerCase()
   if (raw === "surfaces" || raw === "materials") return raw
@@ -172,16 +204,14 @@ export function parseStudioTarget(raw: string): StudioTarget | null {
   }
   const page = pageByLower.get(first)
   if (!page) return null
-  if (segments.length === 1) {
-    return { kind: "demo", page, route: page }
-  }
   if (segments.length === 2) {
     const detail = parseDetail(page, segments[1])
     if (detail) {
       return { kind: "demo", page, detail, route: `${page}/${detail}` }
     }
-    return { kind: "demo", page, route: page }
   }
+  // Unknown or extra sub-segments on a valid demo page normalize back to the
+  // canonical base page so parseStudioLocation replaces the URL consistently.
   return { kind: "demo", page, route: page }
 }
 

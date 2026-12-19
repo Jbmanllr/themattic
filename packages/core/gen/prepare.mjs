@@ -1,41 +1,138 @@
-import { zoneCss, semantic, hoverColor } from "./zones.mjs"
-import { utilities, px, py, gx, times } from "./spacing.mjs"
+import { glassScope, paintTargets } from "@themattic/theme"
+import { existsSync, readdirSync, readFileSync as read } from "node:fs"
+import { join, resolve } from "node:path"
+import { parseArgs } from "node:util"
+import { sites } from "../src/sites.mjs"
+import {
+  applyFileRules,
+  isPlainObject,
+  parseSemver,
+  splitTokens,
+  toLogicalToken,
+} from "../src/tokens.mjs"
 import { actionClasses } from "./actions.mjs"
+import { parseColorToken, typed, v } from "./css-helpers.mjs"
+import { fieldClasses } from "./fields-rules.mjs"
+import { sha256Lf } from "./hash.mjs"
+import { isDirectRun, writeOrCheckOutputs } from "./io.mjs"
+import { gx, px, py, times, utilities } from "./spacing.mjs"
 import { focusClasses, surfaceClasses } from "./surfaces.mjs"
 import { TokenPlan } from "./token-plan.mjs"
 import { attachTransitions, transitions } from "./transitions.mjs"
-import { sha256Lf } from "./hash.mjs"
-import { glassScope, paintTargets } from "@themattic/theme"
-import { sites } from "../src/sites.mjs"
-import { applyFileRules, splitTokens, toLogicalToken } from "../src/tokens.mjs"
-import { parseArgs } from "node:util"
-import { join, resolve } from "node:path"
-import {
-  existsSync,
-  readFileSync as read,
-  writeFileSync as write,
-  readdirSync,
-} from "node:fs"
+import { hoverColor, semantic, zoneCss } from "./zones.mjs"
 
-const { values: flags } = parseArgs({
-  options: { check: { type: "boolean", default: false } },
-})
-const genDir = import.meta.dirname
-const coreRoot = resolve(genDir, "..")
+const defaultGenDir = import.meta.dirname
+const defaultCoreRoot = resolve(defaultGenDir, "..")
 
-const v = (key, fallback) =>
-  "var(--tm-" + key + (fallback ? "," + fallback : "") + ")"
-const fieldInset = (field) => v(field + "-padding", v("field-padding"))
-const typed = (size, lead = "var(--_tm-leading)") =>
-  "text-[length:" + size + "]/[" + lead + "]"
-const color = (name) => {
-  if (name.startsWith("[")) return name.slice(1, -1)
-  const [base, a] = name.split("/")
-  return a
-    ? "color-mix(in_oklab,var(--" + base + ")_" + a + "%,transparent)"
-    : "var(--" + base + ")"
+/**
+ * Validate `gen/upstream.json` shape and assert that its pinned `shadcnVersion`
+ * matches `packages/core/package.json`'s `devDependencies.shadcn`.
+ *
+ * @param {unknown} upstreamConfig
+ * @param {unknown} pkg
+ */
+export function validateUpstreamConfig(upstreamConfig, pkg) {
+  if (!isPlainObject(upstreamConfig)) {
+    throw new Error("Invalid gen/upstream.json: expected a JSON object")
+  }
+  const cfg = /** @type {Record<string, unknown>} */ (upstreamConfig)
+  if (typeof cfg.repo !== "string" || !/^[^/\s]+\/[^/\s]+$/.test(cfg.repo)) {
+    throw new Error(
+      `Invalid gen/upstream.json repo: expected "owner/name" (got ${JSON.stringify(cfg.repo)})`
+    )
+  }
+  if (typeof cfg.style !== "string" || cfg.style.trim().length === 0) {
+    throw new Error(
+      "Invalid gen/upstream.json style: expected non-empty string"
+    )
+  }
+  if (
+    typeof cfg.shadcnVersion !== "string" ||
+    !parseSemver(cfg.shadcnVersion)
+  ) {
+    throw new Error(
+      `Invalid gen/upstream.json shadcnVersion: expected semver x.y.z (got ${JSON.stringify(cfg.shadcnVersion)})`
+    )
+  }
+  if (typeof cfg.commit !== "string" || !/^[0-9a-f]{40}$/.test(cfg.commit)) {
+    throw new Error(
+      `Invalid gen/upstream.json commit: expected 40-char lowercase SHA (got ${JSON.stringify(cfg.commit)})`
+    )
+  }
+  if (typeof cfg.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(cfg.date)) {
+    throw new Error(
+      `Invalid gen/upstream.json date: expected YYYY-MM-DD (got ${JSON.stringify(cfg.date)})`
+    )
+  }
+  if (!isPlainObject(cfg.config)) {
+    throw new Error("Invalid gen/upstream.json config: expected an object")
+  }
+  const config = /** @type {Record<string, unknown>} */ (cfg.config)
+  for (const boolKey of ["rsc", "tsx", "rtl"]) {
+    if (typeof config[boolKey] !== "boolean") {
+      throw new Error(
+        `Invalid gen/upstream.json config.${boolKey}: expected boolean`
+      )
+    }
+  }
+  for (const strKey of ["iconLibrary", "menuColor", "menuAccent"]) {
+    if (
+      typeof config[strKey] !== "string" ||
+      config[strKey].trim().length === 0
+    ) {
+      throw new Error(
+        `Invalid gen/upstream.json config.${strKey}: expected non-empty string`
+      )
+    }
+  }
+  if (typeof config.tailwindPrefix !== "string") {
+    throw new Error(
+      "Invalid gen/upstream.json config.tailwindPrefix: expected string"
+    )
+  }
+  if (cfg.ignored !== undefined) {
+    if (!isPlainObject(cfg.ignored)) {
+      throw new Error(
+        "Invalid gen/upstream.json ignored: expected an object mapping component names to rationales"
+      )
+    }
+    for (const [name, rationale] of Object.entries(
+      /** @type {Record<string, unknown>} */ (cfg.ignored)
+    )) {
+      if (typeof rationale !== "string" || rationale.trim().length === 0) {
+        throw new Error(
+          `Invalid gen/upstream.json ignored["${name}"]: expected non-empty rationale string`
+        )
+      }
+    }
+  }
+  if (!isPlainObject(pkg)) {
+    throw new Error(
+      "Invalid packages/core/package.json: expected devDependencies object"
+    )
+  }
+  const pkgObj = /** @type {Record<string, unknown>} */ (pkg)
+  if (!isPlainObject(pkgObj.devDependencies)) {
+    throw new Error(
+      "Invalid packages/core/package.json: expected devDependencies object"
+    )
+  }
+  const devDeps = /** @type {Record<string, unknown>} */ (
+    pkgObj.devDependencies
+  )
+  const pinnedShadcn = devDeps.shadcn
+  if (cfg.shadcnVersion !== pinnedShadcn) {
+    throw new Error(
+      `upstream.json shadcnVersion (${cfg.shadcnVersion}) does not match package.json devDependencies.shadcn (${String(pinnedShadcn)})`
+    )
+  }
 }
 
+/**
+ * @param {string} file
+ * @param {string} key
+ * @param {string} s
+ */
 function convert(file, key, s) {
   const plan = new TokenPlan(s)
   const [owner, group, kind] = key.split("/")
@@ -123,14 +220,14 @@ function convert(file, key, s) {
         /^bg-([^\s]+)$/,
         (_, bg) =>
           "bg-[color:" +
-          v("badge-" + variant + "-fill", semantic(bg, color(bg))) +
+          v("badge-" + variant + "-fill", semantic(bg, parseColorToken(bg))) +
           "]",
         { firstOnly: true }
       )
       plan.replace(
         "dark:bg-destructive/20",
         "dark:bg-[color:" +
-          v("badge-destructive-fill", color("destructive/20")) +
+          v("badge-destructive-fill", parseColorToken("destructive/20")) +
           "]"
       )
     }
@@ -138,200 +235,19 @@ function convert(file, key, s) {
       /^text-([a-z-]+)$/,
       (_, fg) =>
         "text-[color:" +
-        v("badge-" + variant + "-foreground", semantic(fg, color(fg))) +
+        v(
+          "badge-" + variant + "-foreground",
+          semantic(fg, parseColorToken(fg))
+        ) +
         "]",
       { firstOnly: true }
     )
     if (kind === "ghost")
       plan.add("text-[color:var(--tm-badge-ghost-foreground,inherit)]")
   }
-  if (owner === "SelectTrigger" && group === "className") {
-    plan.replace(
-      "size-4",
-      "size-[var(--tm-select-icon-size,calc(var(--spacing)*4))]"
-    )
-  }
-  if (
-    owner === "NativeSelect" &&
-    group === "className" &&
-    plan.startsWith("pointer-events-none")
-  ) {
-    plan.replace(
-      "size-4",
-      "size-[var(--tm-select-icon-size,calc(var(--spacing)*4))]"
-    )
-  }
-  const fields = [
-    "Input",
-    "Textarea",
-    "InputGroup",
-    "NativeSelect",
-    "SelectTrigger",
-  ]
-  if (fields.includes(owner) && plan.has("border-input")) {
-    const select = owner.includes("Select")
-    // Keep the actual declarations in Tailwind. A plain local h-*, rounded-* or
-    // bg-* can replace them even when a size or a mode selected their value.
-    plan.add("tm-field")
-    if (select) plan.add("tm-select")
-    if (plan.has("border") && plan.has("border-input")) {
-      plan.replace("border", "border-[length:var(--tm-control-edge,1px)]")
-      plan.replace(
-        "border-input",
-        "border-[color:var(--_tm-hover-edge,var(--_tm-edges))]"
-      )
-    }
-    plan.replace("bg-transparent", "bg-[color:var(--_tm-fill)]", {
-      firstOnly: true,
-    })
-    plan.remove("dark:bg-input/30")
-    plan.replace("rounded-lg", "rounded-[var(--_tm-field-radius)]", {
-      firstOnly: true,
-    })
-    plan.replaceLast(/(^|.*:)text-sm$/, "$1" + typed("var(--_tm-type)"))
-    plan.replace(
-      /^(.*)disabled:bg-input\/50$/,
-      "$1disabled:bg-[color:var(--_tm-disabled-fill)]"
-    )
-    plan.remove("dark:disabled:bg-input/80")
-    plan.replace(
-      "focus-visible:border-ring",
-      "focus-visible:border-[color:var(--_tm-field-focus)]"
-    )
-    plan.replace(
-      "aria-invalid:border-destructive",
-      "aria-invalid:border-[color:var(--_tm-field-invalid)]"
-    )
-    plan.remove("dark:aria-invalid:border-destructive/50")
-    plan.replace(
-      "aria-invalid:ring-3",
-      "aria-invalid:ring-[length:var(--tm-field-invalid-width,3px)]"
-    )
-    if (select) {
-      const native = owner === "NativeSelect"
-      plan.rewrite("var(--_tm-edges)", "var(--_tm-select-edge)")
-      plan.rewrite("var(--_tm-fill)", "var(--_tm-select-bg)")
-      plan.rewrite("var(--_tm-field-focus)", "var(--_tm-select-focus)")
-      plan.replace(
-        /^(?:data-\[size=default\]:)?h-8$/,
-        "h-[var(--_tm-select-height)]",
-        { firstOnly: true }
-      )
-      plan.remove("data-[size=sm]:h-7")
-      plan.remove("data-[size=sm]:rounded-[min(var(--radius-md),10px)]")
-      plan.replace("pl-2.5", "pl-[var(--_tm-select-start)]")
-      plan.replace(
-        /^pr-(?:2|8)$/,
-        native
-          ? "pr-[var(--tm-native-select-inset,calc(" + px + "*8))]"
-          : "pr-[var(--_tm-select-end)]"
-      )
-      plan.replace(/^py-(?:1|2)$/, "py-[var(--_tm-select-y)]")
-      plan.remove("data-[size=sm]:py-0.5")
-      plan.replace(
-        "dark:hover:bg-input/50",
-        "hover:bg-[color:var(--tm-" +
-          role +
-          "-hover,var(--tm-action-neutral-hover,var(--_tm-zone-hover,var(--_tm-select-hover))))]"
-      )
-      plan.add(
-        "font-[number:var(--tm-select-weight,400)]",
-        "text-[color:var(--tm-select-foreground,var(--_tm-zone-ink,inherit))]"
-      )
-    } else {
-      plan.replace(
-        "h-8",
-        "h-[var(--tm-input-height,var(--tm-control-height,var(--tm-input-base-height,var(--tm-control-base-height))))]"
-      )
-      plan.replace("px-2.5", "px-[" + fieldInset("input") + "]")
-      plan.replace("py-1", "py-[var(--tm-input-padding-y," + py + ")]")
-      plan.replace(
-        "py-2",
-        "py-[var(--tm-textarea-padding-y,calc(" + py + "*2))]"
-      )
-      plan.replace(
-        "text-base",
-        typed(
-          v("field-mobile-size", "var(--text-base)"),
-          v("field-mobile-leading", "var(--text-base--line-height,1.5)")
-        )
-      )
-      if (owner === "InputGroup") {
-        plan.replace(
-          /^(.*)(pl|pr)-1\.5$/,
-          "$1$2-[" + v("input-gap", "calc(" + gx + "*1.5)") + "]"
-        )
-        plan.add("bg-[color:var(--_tm-fill)]")
-      } else {
-        plan.add(
-          "font-[number:var(--tm-input-weight,400)]",
-          "tracking-[var(--tm-input-tracking,normal)]"
-        )
-      }
-    }
-    const shadow = v("field-shadow", v("control-shadow", "0_0_#0000"))
-    if (owner === "SelectTrigger") {
-      plan.replace(
-        "border-[color:var(--_tm-hover-edge,var(--_tm-select-edge))]",
-        "border-(color:--_tm-raised-border)"
-      )
-      plan.add("tm-raised", "shadow-(shadow:--_tm-raised-shadow)")
-    } else {
-      plan.add(
-        "shadow-[shadow:" + (select ? v("select-shadow", shadow) : shadow) + "]"
-      )
-    }
-  }
-  if (owner === "inputGroupAddonVariants" && group === "base") {
-    plan.replace(
-      "text-sm",
-      typed(v("field-size", "var(--text-sm)"), v("field-leading", "20px"))
-    )
-    plan.replace("gap-2", "gap-[var(--tm-addon-gap,calc(" + gx + "*2))]")
-    plan.replace("py-1.5", "py-[var(--tm-addon-inset,calc(" + py + "*1.5))]")
-  }
-  if (owner === "InputGroupTextarea") {
-    plan.replace(
-      "py-2",
-      "py-[var(--tm-group-textarea-inset,calc(" + py + "*2))]"
-    )
-  }
-  if (owner === "inputGroupAddonVariants" && group === "align") {
-    plan.replace(
-      /^(.*)(pt|pb)-2$/,
-      "$1$2-[var(--tm-addon-padding-y,calc(" + py + "*2))]"
-    )
-    plan.replace(/^(pl|pr|px)-2(?:\.5)?$/, "$1-[" + fieldInset("input") + "]", {
-      firstOnly: true,
-    })
-    plan.remove(/^has-\[>(?:button|kbd)\]:m[lr]-\[-[.\d]+rem\]$/)
-  }
-  if (owner === "InputGroupInput") plan.add("h-full")
-  if (owner === "inputGroupButtonVariants" && group === "size") {
-    const unit = kind.includes("xs") ? "xs" : "sm"
-    const h =
-      "[min(" +
-      v("control-height-" + unit) +
-      ",calc(" +
-      v(
-        "input-height",
-        v("control-height", v("input-base-height", v("control-base-height")))
-      ) +
-      "_-_4px))]"
-    plan.replace(/^(h|size)-\d+$/, "$1-" + h)
-    plan.replace(
-      "rounded-[calc(var(--radius)-3px)]",
-      "rounded-[max(0px,calc(var(--tm-input-radius,var(--tm-control-radius))_-_3px))]"
-    )
-    if (kind === "sm") plan.add("h-" + h)
-  }
-  if (owner === "Label") {
-    plan.replace(
-      "text-sm",
-      "text-[length:var(--tm-label-size,var(--text-sm))]/[var(--text-sm--line-height,1.42857)]"
-    )
-    plan.replace("font-medium", "font-[number:var(--tm-label-weight,500)]")
-  }
+
+  fieldClasses(role, key, plan)
+
   plan.replace(
     /(^|.*:)hover:(bg|text)-([^\s]+)$/,
     (full, prefix, prop, value) => {
@@ -344,8 +260,8 @@ function convert(file, key, s) {
           : "action-neutral"
       const tail = "-hover" + (prop === "text" ? "-foreground" : "")
       const fallback = main
-        ? hoverColor(family.slice(7), prop, color(value))
-        : color(value)
+        ? hoverColor(family.slice(7), prop, parseColorToken(value))
+        : parseColorToken(value)
       return (
         prefix +
         "hover:" +
@@ -360,10 +276,16 @@ function convert(file, key, s) {
   return plan.toRule(key)
 }
 
+/** @param {string} token */
 function isDirectional(token) {
   return toLogicalToken(token) !== token
 }
 
+/**
+ * @param {{ key: string, value: string, start: number }} site
+ * @param {Array<{ key: string, value: string, start: number }>} sameKeySites
+ * @param {{ remove: string[], replace: Record<string, string[]> }} rule
+ */
 function chooseMatchTokens(site, sameKeySites, rule) {
   const siteTokens = splitTokens(site.value)
   if (siteTokens.length === 0) return []
@@ -382,6 +304,7 @@ function chooseMatchTokens(site, sameKeySites, rule) {
 
   // Prefer stable, non-directional structural/semantic tokens so match
   // discriminators hold across canonical and rtl: true consumer outputs.
+  /** @param {string} tok */
   const scoreToken = (tok) => {
     let score = 0
     if (isDirectional(tok)) score -= 50
@@ -434,86 +357,10 @@ function chooseMatchTokens(site, sameKeySites, rule) {
   return ranked.slice(0, Math.min(2, ranked.length))
 }
 
-const pkg = JSON.parse(read(join(coreRoot, "package.json"), "utf8"))
-const upstreamConfig = JSON.parse(read(join(genDir, "upstream.json"), "utf8"))
-const stockDir = join(coreRoot, "stock")
-const stockFiles = readdirSync(stockDir)
-  .filter((f) => f.endsWith(".tsx"))
-  .sort()
-
-const components = {}
-const files = {}
-
-for (const file of stockFiles) {
-  const src = read(join(stockDir, file), "utf8")
-  components[file] = sha256Lf(src)
-  const fileSites = sites(file, src)
-  const fileRules = []
-
-  for (const site of fileSites) {
-    const rule = convert(file, site.key, site.value)
-    if (!rule) continue
-    const sameKeySites = fileSites.filter((s) => s.key === site.key)
-    const match = chooseMatchTokens(site, sameKeySites, rule)
-    const serialized =
-      match.length > 0
-        ? {
-            key: rule.key,
-            match,
-            remove: rule.remove,
-            replace: rule.replace,
-            add: rule.add,
-          }
-        : {
-            key: rule.key,
-            remove: rule.remove,
-            replace: rule.replace,
-            add: rule.add,
-          }
-    fileRules.push(serialized)
-  }
-
-  if (fileRules.length > 0) files[file] = fileRules
-}
-
-attachTransitions(files, transitions, pkg.version)
-
-// Verify every generated rule round-trips cleanly and unambiguously on stock.
-for (const file of stockFiles) {
-  const plan = files[file] ?? []
-  if (plan.length === 0) continue
-  const src = read(join(stockDir, file), "utf8")
-  const result = applyFileRules(file, src, plan)
-  if (result.errors.length > 0) {
-    throw new Error(
-      `Generated rules failed self-check on ${file}:\n` +
-        result.errors.join("\n")
-    )
-  }
-  if (result.changed !== plan.length) {
-    throw new Error(
-      `Generated rules mismatch on ${file}: expected ${plan.length} edits, applied ${result.changed}`
-    )
-  }
-}
-
-const rulesDoc = {
-  schemaVersion: 1,
-  upstream: {
-    repo: upstreamConfig.repo,
-    style: upstreamConfig.style,
-    shadcnVersion: upstreamConfig.shadcnVersion,
-    commit: upstreamConfig.commit,
-    date: upstreamConfig.date,
-    config: upstreamConfig.config,
-    components,
-  },
-  files,
-}
-
 // Resolve fallbacks on the painted element so local scopes are always honored.
 // Zero specificity lets the neutral segment and forced-color rules win.
 function paintCss() {
+  /** @type {Map<string, string>} */
   const values = new Map()
   const lines = ["@layer components {"]
   for (const target of paintTargets) {
@@ -539,40 +386,162 @@ function paintCss() {
   return [...lines, "}"].join("\n")
 }
 
-const rulesJson = JSON.stringify(rulesDoc, null, 2) + "\n"
-const coreCss =
-  ["base", "actions", "surfaces", "paint", "finish"]
-    .map((part) =>
-      part === "paint"
-        ? paintCss()
-        : read(join(genDir, part + ".css"), "utf8").trimEnd()
-    )
-    .join("\n") +
-  "\n" +
-  zoneCss() +
-  "\n" +
-  utilities() +
-  "\n"
+/**
+ * Generate (or `--check`) `packages/core/rules.json` and `packages/core/core.css`.
+ *
+ * @param {object} [options]
+ * @param {string} [options.coreRoot]
+ * @param {boolean} [options.check]
+ * @param {Record<string, unknown>} [options.pkg]
+ * @param {Record<string, unknown>} [options.upstreamConfig]
+ * @param {Record<string, Record<string, unknown[]>>} [options.transitionsRegistry]
+ */
+export function runPrepare({
+  coreRoot = defaultCoreRoot,
+  check = false,
+  pkg,
+  upstreamConfig,
+  transitionsRegistry = /** @type {Record<string, Record<string, unknown[]>>} */ (
+    transitions
+  ),
+} = {}) {
+  const resolvedPkg =
+    pkg ?? JSON.parse(read(join(coreRoot, "package.json"), "utf8"))
+  const resolvedUpstream =
+    upstreamConfig ??
+    JSON.parse(read(join(coreRoot, "gen/upstream.json"), "utf8"))
 
-const outputs = [
-  [join(coreRoot, "rules.json"), rulesJson],
-  [join(coreRoot, "core.css"), coreCss],
-]
+  validateUpstreamConfig(resolvedUpstream, resolvedPkg)
 
-if (flags.check) {
-  const drifted = outputs
-    .filter(
-      ([file, content]) => !existsSync(file) || read(file, "utf8") !== content
-    )
-    .map(([file]) => file)
-  if (drifted.length) {
-    console.error(
-      "Core generated files are out of date:\n" + drifted.join("\n")
-    )
-    process.exit(1)
+  const stockDir = join(coreRoot, "stock")
+  const stockFiles = readdirSync(stockDir)
+    .filter((f) => f.endsWith(".tsx"))
+    .sort()
+
+  /** @type {Record<string, string>} */
+  const components = {}
+  /** @type {Record<string, Array<Record<string, unknown>>>} */
+  const files = {}
+
+  for (const file of stockFiles) {
+    const src = read(join(stockDir, file), "utf8")
+    components[file] = sha256Lf(src)
+    const fileSites = sites(file, src)
+    const fileRules = []
+
+    for (const site of fileSites) {
+      const rule = convert(file, site.key, site.value)
+      if (!rule) continue
+      const sameKeySites = fileSites.filter((s) => s.key === site.key)
+      const match = chooseMatchTokens(site, sameKeySites, rule)
+      const serialized =
+        match.length > 0
+          ? {
+              key: rule.key,
+              match,
+              remove: rule.remove,
+              replace: rule.replace,
+              add: rule.add,
+            }
+          : {
+              key: rule.key,
+              remove: rule.remove,
+              replace: rule.replace,
+              add: rule.add,
+            }
+      fileRules.push(serialized)
+    }
+
+    if (fileRules.length > 0) files[file] = fileRules
   }
-  console.log(Object.keys(files).length, "files (check passed)")
-} else {
-  for (const [file, content] of outputs) write(file, content)
-  console.log(Object.keys(files).length, "files")
+
+  attachTransitions(files, transitionsRegistry, String(resolvedPkg.version))
+
+  // Verify every generated rule round-trips cleanly and unambiguously on stock.
+  for (const file of stockFiles) {
+    const plan = files[file] ?? []
+    if (plan.length === 0) continue
+    const src = read(join(stockDir, file), "utf8")
+    const result = applyFileRules(file, src, plan)
+    if (result.errors.length > 0) {
+      throw new Error(
+        `Generated rules failed self-check on ${file}:\n` +
+          result.errors.join("\n")
+      )
+    }
+    if (result.changed !== plan.length) {
+      throw new Error(
+        `Generated rules mismatch on ${file}: expected ${plan.length} edits, applied ${result.changed}`
+      )
+    }
+  }
+
+  const rulesDoc = {
+    schemaVersion: 1,
+    upstream: {
+      repo: resolvedUpstream.repo,
+      style: resolvedUpstream.style,
+      shadcnVersion: resolvedUpstream.shadcnVersion,
+      commit: resolvedUpstream.commit,
+      date: resolvedUpstream.date,
+      config: resolvedUpstream.config,
+      components,
+    },
+    files,
+  }
+
+  const cssDir = existsSync(join(coreRoot, "gen/base.css"))
+    ? join(coreRoot, "gen")
+    : defaultGenDir
+  const rulesJson = JSON.stringify(rulesDoc, null, 2) + "\n"
+  const coreCss =
+    ["base", "actions", "surfaces", "paint", "finish"]
+      .map((part) =>
+        part === "paint"
+          ? paintCss()
+          : read(join(cssDir, part + ".css"), "utf8").trimEnd()
+      )
+      .join("\n") +
+    "\n" +
+    zoneCss() +
+    "\n" +
+    utilities() +
+    "\n"
+
+  /** @type {Array<[string, string]>} */
+  const outputs = [
+    [join(coreRoot, "rules.json"), rulesJson],
+    [join(coreRoot, "core.css"), coreCss],
+  ]
+
+  const io = writeOrCheckOutputs(outputs, {
+    check,
+    label: "Core generated files",
+  })
+
+  return {
+    ...io,
+    fileCount: Object.keys(files).length,
+  }
+}
+
+function main() {
+  const { values: flags } = parseArgs({
+    options: { check: { type: "boolean", default: false } },
+  })
+  const result = runPrepare({ check: flags.check })
+  if (!result.ok) {
+    console.error(result.report)
+    process.exitCode = 1
+    return
+  }
+  console.log(
+    flags.check
+      ? `${result.fileCount} files (check passed)`
+      : `${result.fileCount} files`
+  )
+}
+
+if (isDirectRun(import.meta.url)) {
+  main()
 }

@@ -3,7 +3,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -33,21 +32,14 @@ import { Picker, choices } from "./Picker"
 import { Segments } from "./Segments"
 import type { Selection } from "./ColorDemo"
 import {
-  STUDIO_DRAFT_RECOVERY_KEY,
-  STUDIO_DRAFT_STORAGE_KEY,
-  STUDIO_THEME_STORAGE_KEY,
   auditGeneratedMode,
   auditTokensMode,
   backdropRules,
   countDraftEdits,
-  parseStoredDraft,
-  profilesSchema,
   resolveTheme,
-  seedPlans,
   serializeProjectFile,
-  serializeStoredDraft,
-  shouldStripZoneDefault,
-  truncateRecoveryPayload,
+  serializeThemeCss,
+  type ControlSize,
   type Draft,
   type DraftRecipe,
   type Plan,
@@ -55,17 +47,14 @@ import {
   type Surface,
   type Tokens,
 } from "@themattic/theme"
-import { useTimeline } from "./useTimeline"
 import {
   activeEditedKeys,
-  css,
   empty,
   isGlassTint,
   tokenValue,
   isColorToken,
   needsMode,
   isAxis,
-  type Theme,
 } from "./editor"
 import type { ExportTab } from "./inspector/ExportDialog"
 import type { CssImportCommit } from "./inspector/ImportDialog"
@@ -76,18 +65,24 @@ import type {
   InspectMatch,
   InspectorHelpers,
   InspectorTab,
-  StudioThemePref,
 } from "./inspector/types"
-import {
-  formatPreviewUrl,
-  formatStudioUrl,
-  parseStudioLocation,
-  parseStudioTarget,
-  studioDocumentTitle,
-  type StudioTarget,
-} from "./routeCodec"
+import { formatPreviewUrl } from "./routeCodec"
+import { FONT_TOKEN_KEYS } from "./fontCatalog"
 import { detectDisplayFonts, loadDisplayFonts } from "./themeFonts"
-import { loadPaletteCatalog, loadThemeCatalog } from "./themeCatalog"
+import {
+  MODES,
+  catalogProfiles,
+  diffRecipe,
+  partitionPresetNames,
+  resolveStudioTheme,
+} from "./shell/themeResolution"
+import { useStudioCatalogs } from "./shell/useStudioCatalogs"
+import { useStudioPersistence } from "./shell/useStudioPersistence"
+import { useStudioRouting } from "./shell/useStudioRouting"
+import {
+  BREAKPOINT_DRAWER,
+  useStudioShortcuts,
+} from "./shell/useStudioShortcuts"
 import {
   defaultTheme,
   defaultThemeName,
@@ -95,11 +90,10 @@ import {
   themeNames as bootThemeNames,
   typefaces as bootTypefaces,
 } from "virtual:themattic-bootstrap"
-import collectionMeta from "./generated/collection.json"
-import profileData from "./generated/profiles.json"
 import "./studio.css"
 
 import { StudioAppearanceMenu } from "./StudioAppearanceMenu"
+
 const FoundationsTab = lazy(() =>
   import("./inspector/FoundationsTab").then((m) => ({
     default: m.FoundationsTab,
@@ -126,218 +120,47 @@ const ImportDialog = lazy(() =>
   import("./inspector/ImportDialog").then((m) => ({ default: m.ImportDialog }))
 )
 
-const themeNameSet = new Set<string>(bootThemeNames)
+const { themeNameSet, featured, originals } =
+  partitionPresetNames(bootThemeNames)
 const paletteNames = [...bootPaletteNames]
 const paletteNameSet = new Set<string>(paletteNames)
-const profiles = profilesSchema.parse(profileData)
-const featured = Object.keys(collectionMeta).filter((name) =>
-  themeNameSet.has(name)
-)
-const featuredNames = new Set<string>(featured)
-const originals = bootThemeNames
-  .filter((n) => !featuredNames.has(n))
-  .sort((a, b) =>
-    a === "Linear" ? -1 : b === "Linear" ? 1 : a.localeCompare(b)
-  )
 const defaultName = defaultThemeName
 const typefaces = [...bootTypefaces]
 
-const modes = ["light", "dark"] as const
-const STUDIO_THEME_KEY = STUDIO_THEME_STORAGE_KEY
-
-const popupSelector =
-  '[data-slot="dialog-content"],' +
-  '[data-slot="alert-dialog-content"],' +
-  '[data-slot="drawer-content"],' +
-  '[data-slot="sheet-content"],' +
-  '[data-slot="select-content"],' +
-  '[data-slot="dropdown-menu-content"],' +
-  '[data-slot="context-menu-content"],' +
-  '[data-slot="popover-content"],' +
-  '[role="dialog"],' +
-  '[role="menu"],' +
-  '[role="listbox"]'
-
-function hasOpenPopup(doc: Document | null | undefined): boolean {
-  if (!doc) return false
-  for (const el of doc.querySelectorAll(popupSelector)) {
-    if (el.closest('[data-closed], [hidden], [aria-hidden="true"]')) continue
-    if (el.getClientRects().length > 0) return true
+function shallowEqualRecord(
+  a: Record<string, number>,
+  b: Record<string, number>
+): boolean {
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (const key of keysA) {
+    if (!Object.hasOwn(b, key) || !Object.is(a[key], b[key])) return false
   }
-  return false
+  return true
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (
-    target === null ||
-    typeof target !== "object" ||
-    !("closest" in target) ||
-    typeof target.closest !== "function"
-  ) {
-    return false
-  }
-  return Boolean(
-    target.closest(
-      'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
-    )
-  )
-}
+export function Studio() {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const toggleInspectorRef = useRef<HTMLButtonElement>(null)
 
-function loadStudioThemePref(): StudioThemePref {
-  try {
-    const raw = localStorage.getItem(STUDIO_THEME_KEY)
-    if (raw === "light" || raw === "dark" || raw === "match") return raw
-  } catch {
-    /* Storage is optional. */
-  }
-  return "light"
-}
-
-function applyStudioThemeToDom(resolved: "light" | "dark") {
-  document.documentElement.dataset.studioTheme = resolved
-  document.documentElement.classList.toggle("dark", resolved === "dark")
-  const meta = document.querySelector<HTMLMetaElement>(
-    'meta[name="theme-color"]'
-  )
-  if (meta) {
-    meta.content = resolved === "dark" ? "#232323" : "#f5f5f5"
-  }
-}
-
-const emptyDraft = (): Draft => ({
-  name: defaultName,
-  palette: "",
-  mode: "dark",
-  edits: empty(),
-  custom: null,
-})
-
-type BootDraftResult = {
-  draft: Draft
-  statusNotice: string
-  pauseAutosave: boolean
-  pendingRecoveryRaw: string | null
-  storageUnavailable: boolean
-}
-
-function writeRecoveryOnce(raw: string): boolean {
-  try {
-    localStorage.setItem(
-      STUDIO_DRAFT_RECOVERY_KEY,
-      truncateRecoveryPayload(raw)
-    )
-    return true
-  } catch {
-    return false
-  }
-}
-
-function load(): BootDraftResult {
-  let raw: string | null
-  try {
-    raw = localStorage.getItem(STUDIO_DRAFT_STORAGE_KEY)
-  } catch {
-    return {
-      draft: emptyDraft(),
-      statusNotice:
-        "Browser storage is unavailable. Edits remain active in memory — export a themattic.json Project to save your work.",
-      pauseAutosave: false,
-      pendingRecoveryRaw: null,
-      storageUnavailable: true,
-    }
-  }
-  if (!raw) {
-    return {
-      draft: emptyDraft(),
-      statusNotice: "",
-      pauseAutosave: false,
-      pendingRecoveryRaw: null,
-      storageUnavailable: false,
-    }
-  }
-  const parsed = parseStoredDraft(raw, {
+  const {
+    draft,
+    setDraft,
+    undo,
+    redo,
+    studioThemePref,
+    resolvedStudioTheme,
+    handleStudioThemePrefChange,
+    statusNotice,
+    setStatusNotice,
+    emptyDraft,
+  } = useStudioPersistence({
+    defaultName,
     knownThemes: themeNameSet,
     knownPalettes: paletteNameSet,
-    validateToken: (k, v) => tokenValue(k, v),
   })
-  if (parsed.kind === "ok") {
-    return {
-      draft: parsed.draft,
-      statusNotice: "",
-      pauseAutosave: false,
-      pendingRecoveryRaw: null,
-      storageUnavailable: false,
-    }
-  }
-  if (parsed.kind === "sanitized") {
-    const parts: string[] = []
-    if (parsed.prunedTokens.length > 0) {
-      parts.push(
-        `Removed ${parsed.prunedTokens.length} invalid CSS ${parsed.prunedTokens.length === 1 ? "declaration" : "declarations"} from the saved draft.`
-      )
-    }
-    if (parsed.resetUnknownPalette) {
-      parts.push("Unknown palette was reset to theme defaults.")
-    }
-    return {
-      draft: parsed.draft,
-      statusNotice: parts.join(" "),
-      pauseAutosave: false,
-      pendingRecoveryRaw: null,
-      storageUnavailable: false,
-    }
-  }
-  const backedUp = writeRecoveryOnce(raw)
-  return {
-    draft: emptyDraft(),
-    statusNotice: `Could not load the saved draft. Previewing ${defaultName} — the unreadable payload was saved to recovery storage.`,
-    pauseAutosave: true,
-    pendingRecoveryRaw: backedUp ? null : raw,
-    storageUnavailable: false,
-  }
-}
-
-// Synchronously normalize clean URL (including legacy #Route redirects) and
-// apply persisted Studio chrome before first render to prevent FOUC/dark flash.
-const bootStudioPref = loadStudioThemePref()
-const bootDraftResult = load()
-applyStudioThemeToDom(
-  bootStudioPref === "match" ? bootDraftResult.draft.mode : bootStudioPref
-)
-const bootLocation = parseStudioLocation({
-  pathname: location.pathname,
-  search: location.search,
-  hash: location.hash,
-})
-if (bootLocation.needsReplace) {
-  history.replaceState(null, "", bootLocation.canonicalUrl)
-}
-document.title = studioDocumentTitle(bootLocation.target)
-
-const openSurfaces = bootLocation.panel === "surfaces"
-const openMaterials = bootLocation.panel === "materials"
-
-function Studio() {
-  const [initial] = useState(() => bootDraftResult)
-  const { draft, setDraft, undo, redo } = useTimeline(initial.draft)
   const { name, edits, mode, custom } = draft
-
-  const [studioThemePref, setStudioThemePref] =
-    useState<StudioThemePref>(bootStudioPref)
-  const resolvedStudioTheme: "light" | "dark" =
-    studioThemePref === "match" ? mode : studioThemePref
-
-  useLayoutEffect(() => {
-    applyStudioThemeToDom(resolvedStudioTheme)
-  }, [resolvedStudioTheme])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STUDIO_THEME_KEY, studioThemePref)
-    } catch {
-      /* Storage is optional. */
-    }
-  }, [studioThemePref])
 
   const [selection, choose] = useState<Selection>({
     zone: "page",
@@ -348,20 +171,70 @@ function Studio() {
   const [pixels, setPixels] = useState<Record<string, number>>({})
   const historyByTheme = useRef(new Map<string, Draft>())
   const [hasImportedHistory, setHasImportedHistory] = useState(false)
-  const [browsing, browse] = useState(bootLocation.target.kind === "themes")
-  const [route, show] = useState(() =>
-    bootLocation.target.kind === "demo" ? bootLocation.target.route : "Overview"
-  )
-  const syncedRouteRef = useRef(route)
-  const page = route.split("/")[0]
 
-  useEffect(() => {
-    syncedRouteRef.current = route
-  }, [route])
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [term, search] = useState("")
+  const [modifiedOnly, setModifiedOnly] = useState(false)
+  const [activeToken, indicate] = useState("")
+  const [expanded, enlarge] = useState(false)
+  const [inspecting, setInspecting] = useState(false)
+  const [loadTick, setLoadTick] = useState(0)
+  const [buttonSize, setButtonSize] = useState<ControlSize>("default")
+  const [inputKind, setInputKind] = useState<"Input" | "Select">("Input")
+  const [selectSize, setSelectSize] = useState<"sm" | "default">("default")
+  const [exportPanelTab, setExportPanelTab] = useState<ExportTab>("CSS")
+  const [exportOpen, setExportOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [error, warn] = useState("")
+  const [statusMessage, announce] = useState("")
+  const [pendingTokenJump, setPendingTokenJump] = useState<{
+    token: string
+    tick: number
+  } | null>(null)
 
-  useEffect(() => {
-    document.title = studioDocumentTitle(browsing ? "Themes" : route)
-  }, [browsing, route])
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false)
+    search("")
+    setModifiedOnly(false)
+  }, [])
+
+  const {
+    route,
+    page,
+    browsing,
+    openSurfaces,
+    openMaterials,
+    homeHref,
+    navigate,
+    returnToDemo,
+    sendToPreview,
+  } = useStudioRouting({
+    frame,
+    onTargetChange: ({ target, routeChanged }) => {
+      setInspecting(false)
+      if (target.kind === "themes") return
+      if (routeChanged) mount(null)
+      if (target.page === "Motifs") {
+        setInspectorTab("components")
+        setComponentFamily("segmented")
+        closeSearch()
+      }
+      if (target.page === "Colors") {
+        setInspectorTab("foundations")
+        setFoundationSection("colors")
+        setSurfaceOverridesOpen(true)
+        closeSearch()
+        if (innerWidth > BREAKPOINT_DRAWER) hide(false)
+      }
+    },
+    onSelectButtonSize: (size) => {
+      setButtonSize(size)
+      setInspectorTab("components")
+      setComponentFamily("buttons")
+      hide(false)
+      closeSearch()
+    },
+  })
 
   // Inspector state: 2 tabs (Foundations | Components) + inline search
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>(() => {
@@ -389,186 +262,67 @@ function Studio() {
   const [surfaceOverridesOpen, setSurfaceOverridesOpen] = useState(
     () => page === "Colors"
   )
-  const [buttonSize, setButtonSize] = useState<"xs" | "sm" | "default" | "lg">(
-    "default"
-  )
-  const [inputKind, setInputKind] = useState<"Input" | "Select">("Input")
-  const [selectSize, setSelectSize] = useState<"sm" | "default">("default")
-
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [term, search] = useState("")
-  const [modifiedOnly, setModifiedOnly] = useState(false)
-
-  const [activeToken, indicate] = useState("")
-  const [expanded, enlarge] = useState(false)
   const [hidden, hide] = useState(
-    () => innerWidth <= 820 && !openSurfaces && !openMaterials
-  )
-  const [inspecting, setInspecting] = useState(false)
-  const [loadTick, setLoadTick] = useState(0)
-
-  const [exportPanelTab, setExportPanelTab] = useState<ExportTab>("CSS")
-  const [exportOpen, setExportOpen] = useState(false)
-  const [importOpen, setImportOpen] = useState(false)
-  const [appearanceOpen, setAppearanceOpen] = useState(false)
-  const [error, warn] = useState("")
-  const [statusNotice, setStatusNotice] = useState(initial.statusNotice)
-  const [statusMessage, announce] = useState("")
-  const [pendingTokenJump, setPendingTokenJump] = useState<{
-    token: string
-    group: string
-    tick: number
-  } | null>(null)
-
-  const frame = useRef<HTMLIFrameElement>(null)
-  const toggleInspectorRef = useRef<HTMLButtonElement>(null)
-  const storageWarnedRef = useRef(initial.storageUnavailable)
-  const pendingRecoveryRef = useRef<string | null>(initial.pendingRecoveryRaw)
-  const hasMutatedRef = useRef(!initial.pauseAutosave)
-
-  const [themeCatalog, setThemeCatalog] = useState<Record<string, Theme>>(
-    () => ({
-      [defaultThemeName]: defaultTheme,
-    })
-  )
-  const [paletteCatalog, setPaletteCatalog] = useState<Record<string, Theme>>(
-    {}
+    () => innerWidth <= BREAKPOINT_DRAWER && !openSurfaces && !openMaterials
   )
 
-  useEffect(() => {
-    if (!custom && !Object.hasOwn(themeCatalog, name)) {
-      let active = true
-      void loadThemeCatalog()
-        .then((all) => {
-          if (active) setThemeCatalog(all)
-        })
-        .catch(() => {
-          if (active)
-            warn("Failed to load theme catalog. Try selecting the theme again.")
-        })
-      return () => {
-        active = false
-      }
-    }
-  }, [custom, name, themeCatalog])
-
-  useEffect(() => {
-    if (draft.palette && !Object.hasOwn(paletteCatalog, draft.palette)) {
-      let active = true
-      void loadPaletteCatalog()
-        .then((all) => {
-          if (active) setPaletteCatalog(all)
-        })
-        .catch(() => {
-          if (active)
-            warn(
-              "Failed to load palette catalog. Try selecting the palette again."
-            )
-        })
-      return () => {
-        active = false
-      }
-    }
-  }, [draft.palette, paletteCatalog])
+  const {
+    themes: themeCatalog,
+    themesLoaded,
+    palettes: paletteCatalog,
+    ensureThemeCatalog,
+    ensurePaletteCatalog,
+  } = useStudioCatalogs({
+    defaultThemeName,
+    defaultTheme,
+    activeThemeName: name,
+    custom,
+    activePaletteName: draft.palette,
+    needFullThemes: browsing,
+    onError: warn,
+  })
 
   const themeLoaded = Boolean(custom || Object.hasOwn(themeCatalog, name))
   const source = custom || themeCatalog[name] || defaultTheme
   const colors = draft.palette ? paletteCatalog[draft.palette] : undefined
   const recipeId = draft.palette || "default"
   const recipe = draft.recipes?.[recipeId]
-  const otherMode = mode === "light" ? "dark" : "light"
   const activeProfileName = themeLoaded ? name : defaultName
   const profile =
-    draft.palette || custom ? undefined : profiles[activeProfileName]
-  const contextual = !!profile
-  const enabled = recipe?.enabled ?? contextual
+    draft.palette || custom ? undefined : catalogProfiles[activeProfileName]
 
-  const base = useMemo<Theme>(() => {
-    const next: Theme = { light: { ...source.light }, dark: { ...source.dark } }
-    if (!custom && edits.light.radius) {
-      for (const [key, value] of Object.entries(next.light)) {
-        if (
-          key.endsWith("-radius") &&
-          key !== "tm-frame-radius" &&
-          !value.includes("var(")
-        )
-          next.light[key] = "var(--radius)"
-      }
-      next.light["tm-slider-radius"] ??= "var(--radius)"
-    }
-    if (colors) {
-      for (const m of modes) {
-        for (const key of Object.keys(next[m])) {
-          if (key.startsWith("tm-zone-")) delete next[m][key]
-          if (
-            /^tm-.*-(hover|border|fill|primary|foreground|edge|base|focus|color)$/.test(
-              key
-            ) &&
-            /^(#|lch\(|oklch\(|rgb[ab]?\(|hsl)/i.test(next[m][key])
-          )
-            delete next[m][key]
-        }
-        for (const key of [
-          "tm-layer-content",
-          "tm-layer-base-shadow",
-          "tm-layer-base-border",
-        ])
-          delete next[m][key]
-        Object.assign(next[m], colors[m])
-      }
-    }
-    return next
-  }, [source, custom, edits.light.radius, colors])
-
-  const seeds = useMemo(() => seedPlans(base, profile), [base, profile])
-  const plans = useMemo(
-    () => ({
-      light: { ...seeds.light, ...recipe?.light },
-      dark: { ...seeds.dark, ...recipe?.dark },
-    }),
-    [seeds, recipe]
-  )
-
-  const t = useMemo(() => {
-    const resolved = resolveTheme(base, edits, enabled ? plans : null)
-    for (const k of Object.keys(edits.light)) {
-      if (needsMode(k) && !Object.hasOwn(resolved.dark, k))
-        resolved.dark[k] =
-          enabled && shouldStripZoneDefault(k, base.light)
-            ? "initial"
-            : base.light[k] || "initial"
-    }
-    return resolved
-  }, [base, edits, enabled, plans])
-
-  const actual = useMemo(
+  const {
+    base,
+    seeds,
+    plans,
+    contextual,
+    enabled,
+    theme: t,
+    actual,
+    otherMode,
+  } = useMemo(
     () =>
-      Object.fromEntries(
-        Object.entries(
-          mode === "light" ? t.light : { ...t.light, ...t.dark }
-        ).filter(([, v]) => v !== "initial")
-      ),
-    [t, mode]
+      resolveStudioTheme({
+        source,
+        custom,
+        edits,
+        paletteColors: colors,
+        profile,
+        recipe,
+        mode,
+      }),
+    [source, custom, edits, colors, profile, recipe, mode]
   )
 
   const neededDisplayFonts = useMemo(
-    () =>
-      detectDisplayFonts([
-        actual["font-sans"],
-        actual["font-serif"],
-        actual["font-mono"],
-        actual["tm-heading-font"],
-      ]),
+    () => detectDisplayFonts(FONT_TOKEN_KEYS.map((key) => actual[key])),
     [actual]
   )
 
   const sendPreviewFonts = useCallback(() => {
     if (!neededDisplayFonts.length) return
-    frame.current?.contentWindow?.postMessage(
-      { studioFonts: neededDisplayFonts },
-      location.origin
-    )
-  }, [neededDisplayFonts])
+    sendToPreview({ kind: "load-fonts", fonts: neededDisplayFonts })
+  }, [neededDisplayFonts, sendToPreview])
 
   useEffect(() => {
     if (!neededDisplayFonts.length) return
@@ -604,10 +358,12 @@ function Studio() {
     [enabled, plans, mode, edits, actual]
   )
 
-  const sheet = useMemo(() => css(t), [t])
+  const sheet = useMemo(() => serializeThemeCss(t), [t])
   const previewSheet = useMemo(() => {
     if (page === "Colors" && (original || !enabled)) {
-      return css(resolveTheme(base, empty(), original ? seeds : plans))
+      return serializeThemeCss(
+        resolveTheme(base, empty(), original ? seeds : plans)
+      )
     }
     if (page === "Primitives" && enabled) {
       return sheet + "\n" + backdropRules(plans[mode], mode, actual)
@@ -671,7 +427,7 @@ function Studio() {
           light: { ...prev.edits.light },
           dark: { ...prev.edits.dark },
         }
-        for (const m of modes)
+        for (const m of MODES)
           for (const [key, value] of Object.entries(next[m])) {
             if (value) nextEdits[m][key] = value
             else delete nextEdits[m][key]
@@ -739,23 +495,16 @@ function Studio() {
   )
 
   function colorChange(changes: Partial<DraftRecipe>) {
-    const nextRecipes = { ...draft.recipes }
-    const next = { enabled, ...recipe, ...changes }
-    for (const m of modes) {
-      const changed = next[m]
-      if (!changed) continue
-      const { curve: _curve, ...values } = changed
-      const { curve: _baseline, ...initialPlan } = seeds[m]
-      if (JSON.stringify(values) === JSON.stringify(initialPlan)) delete next[m]
-      else next[m] = values
-    }
-    if (next.enabled === contextual && !next.dark && !next.light)
-      delete nextRecipes[recipeId]
-    else nextRecipes[recipeId] = next
-    setDraft({
-      ...draft,
-      recipes: Object.keys(nextRecipes).length ? nextRecipes : undefined,
-    })
+    setDraft((prev) => ({
+      ...prev,
+      recipes: diffRecipe({
+        prevRecipes: prev.recipes,
+        palette: prev.palette,
+        changes,
+        contextual,
+        seeds,
+      }),
+    }))
     compare(false)
   }
 
@@ -783,22 +532,18 @@ function Studio() {
     })
   }
 
-  const handleJumpTokenFromStage = useCallback(
-    (token: string, group: string) => {
-      setInspectorTab("foundations")
-      setFoundationSection("colors")
-      setSearchOpen(false)
-      search("")
-      hide(false)
-      enlarge(false)
-      setPendingTokenJump((prev) => ({
-        token,
-        group,
-        tick: (prev?.tick ?? 0) + 1,
-      }))
-    },
-    []
-  )
+  const handleJumpTokenFromStage = useCallback((token: string) => {
+    setInspectorTab("foundations")
+    setFoundationSection("colors")
+    setSearchOpen(false)
+    search("")
+    hide(false)
+    enlarge(false)
+    setPendingTokenJump((prev) => ({
+      token,
+      tick: (prev?.tick ?? 0) + 1,
+    }))
+  }, [])
 
   const handleTokenJumpHandled = useCallback(() => {
     setPendingTokenJump(null)
@@ -827,7 +572,7 @@ function Studio() {
     inspectorTab === "foundations" &&
     foundationSection === "scale"
 
-  function apply() {
+  function syncPreviewStyle() {
     const doc = frame.current?.contentDocument
     if (!doc?.head) return
     let style = doc.querySelector("#theme")
@@ -839,7 +584,11 @@ function Studio() {
     style.textContent = previewSheet
     doc.documentElement.classList.toggle("dark", mode === "dark")
     doc.documentElement.toggleAttribute("data-tm-contextual", enabled)
+  }
 
+  function measurePreviewLengths() {
+    const doc = frame.current?.contentDocument
+    if (!doc?.head) return
     const probes = Array.from(
       document.querySelectorAll<HTMLElement>("[data-length]"),
       (node) => {
@@ -882,13 +631,16 @@ function Studio() {
       }
       for (const { probe } of probes) probe.remove()
     }
-    setPixels(lengths)
+    setPixels((prev) => (shallowEqualRecord(prev, lengths) ? prev : lengths))
   }
 
-  useLayoutEffect(apply, [
+  useLayoutEffect(syncPreviewStyle, [previewSheet, mode, enabled, loadTick])
+
+  useLayoutEffect(measurePreviewLengths, [
     previewSheet,
     mode,
     enabled,
+    loadTick,
     page,
     inspectorTab,
     foundationSection,
@@ -902,80 +654,31 @@ function Studio() {
     scaleVisible,
   ])
 
-  function closeSearch() {
-    setSearchOpen(false)
-    search("")
-    setModifiedOnly(false)
-  }
-
-  function closeDrawer(restoreFocus = false) {
+  const closeDrawer = useCallback((restoreFocus = false) => {
     hide(true)
     if (restoreFocus) {
       requestAnimationFrame(() => toggleInspectorRef.current?.focus())
     }
-  }
+  }, [])
 
-  const popupOpenAtEscapeRef = useRef(false)
-
-  // Global keyboard shortcuts (Studio shell + preview iframe) and strict
-  // 5-level one-layer-per-keypress Escape dismissal.
-  const handleGlobalKeyDown = useEffectEvent((e: KeyboardEvent) => {
-    const popupWasOpen = popupOpenAtEscapeRef.current
-    popupOpenAtEscapeRef.current = false
-    if (e.defaultPrevented) return
-
-    if (e.key === "Escape") {
-      const child = frame.current?.contentWindow
-      // Level 1: Open popup, menu, select, or dialog (Studio or preview iframe)
-      if (
-        popupWasOpen ||
-        exportOpen ||
-        importOpen ||
-        appearanceOpen ||
-        hasOpenPopup(document) ||
-        hasOpenPopup(child?.document)
-      ) {
-        return
-      }
-      // Level 2: Element inspect mode
-      if (inspecting) {
-        e.preventDefault()
-        setInspecting(false)
-        announce("Exited element inspect mode.")
-        return
-      }
-      // Level 3: Inline token search
-      if (searchOpen) {
-        e.preventDefault()
-        closeSearch()
-        announce("Closed token search.")
-        return
-      }
-      // Level 4: Mobile/tablet inspector drawer
-      if (window.innerWidth <= 820 && !hidden && !browsing) {
-        e.preventDefault()
-        closeDrawer(true)
-        announce("Closed inspector.")
-        return
-      }
-      // Level 5: Fullscreen preview
-      if (expanded) {
-        e.preventDefault()
-        enlarge(false)
-        announce("Exited full screen preview.")
-      }
-      return
-    }
-
-    if (e.altKey) return
-    const mod = e.metaKey || e.ctrlKey
-    if (!mod) return
-    if (isEditableTarget(e.target)) return
-
-    const lower = e.key.toLowerCase()
-    if (lower === "k") {
-      e.preventDefault()
-      if (browsing) navigate(syncedRouteRef.current)
+  useStudioShortcuts({
+    frame,
+    host,
+    loadTick,
+    hasModalOpen: exportOpen || importOpen,
+    inspecting,
+    searchOpen,
+    hidden,
+    browsing,
+    expanded,
+    undo,
+    redo,
+    onExitInspect: () => setInspecting(false),
+    onCloseSearch: closeSearch,
+    onCloseDrawer: () => closeDrawer(true),
+    onExitFullscreen: () => enlarge(false),
+    onOpenSearch: () => {
+      if (browsing) returnToDemo()
       if (expanded) enlarge(false)
       if (hidden) hide(false)
       setSearchOpen(true)
@@ -986,74 +689,9 @@ function Studio() {
         input?.focus()
         input?.select()
       })
-      return
-    }
-    if (lower === "z") {
-      e.preventDefault()
-      if (e.shiftKey) {
-        if (redo) {
-          redo()
-          announce("Redid change.")
-        }
-      } else if (undo) {
-        undo()
-        announce("Undid change.")
-      }
-      return
-    }
-    if (e.ctrlKey && !e.metaKey && !e.shiftKey && lower === "y") {
-      e.preventDefault()
-      if (redo) {
-        redo()
-        announce("Redid change.")
-      }
-    }
+    },
+    onAnnounce: announce,
   })
-
-  useEffect(() => {
-    const onCaptureKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
-      const child = frame.current?.contentWindow
-      popupOpenAtEscapeRef.current =
-        hasOpenPopup(document) || hasOpenPopup(child?.document)
-    }
-    const onKeyDown = (e: KeyboardEvent) => handleGlobalKeyDown(e)
-    window.addEventListener("keydown", onCaptureKeyDown, true)
-    window.addEventListener("keydown", onKeyDown)
-    const child = frame.current?.contentWindow
-    child?.addEventListener("keydown", onCaptureKeyDown, true)
-    child?.addEventListener("keydown", onKeyDown)
-    return () => {
-      window.removeEventListener("keydown", onCaptureKeyDown, true)
-      window.removeEventListener("keydown", onKeyDown)
-      child?.removeEventListener("keydown", onCaptureKeyDown, true)
-      child?.removeEventListener("keydown", onKeyDown)
-    }
-  }, [host, loadTick])
-
-  useEffect(() => {
-    if (draft !== initial.draft) {
-      hasMutatedRef.current = true
-    }
-    if (!hasMutatedRef.current) return
-    if (pendingRecoveryRef.current !== null) {
-      writeRecoveryOnce(pendingRecoveryRef.current)
-      pendingRecoveryRef.current = null
-    }
-    try {
-      localStorage.setItem(
-        STUDIO_DRAFT_STORAGE_KEY,
-        serializeStoredDraft(draft)
-      )
-    } catch {
-      if (!storageWarnedRef.current) {
-        storageWarnedRef.current = true
-        setStatusNotice(
-          "Browser storage is full or unavailable. Your edits remain active in memory — export a themattic.json Project to save your work."
-        )
-      }
-    }
-  }, [draft, initial])
 
   const handleInspectSelect = useCallback((match: InspectMatch) => {
     setInspecting(false)
@@ -1092,145 +730,19 @@ function Studio() {
     onCancel: handleInspectCancel,
   })
 
-  function applyTarget(
-    target: StudioTarget,
-    historyMode: "push" | "replace" | "none" = "push"
-  ) {
-    setInspecting(false)
-    const nextUrl = formatStudioUrl(target, location.search)
-    const currentUrl = location.pathname + location.search + location.hash
-    if (historyMode === "push" && nextUrl !== currentUrl) {
-      history.pushState(null, "", nextUrl)
-    } else if (historyMode === "replace" && nextUrl !== currentUrl) {
-      history.replaceState(null, "", nextUrl)
-    }
-
-    if (target.kind === "themes") {
-      browse(true)
-      return
-    }
-    browse(false)
-    const nextRoute = target.route
-    if (nextRoute !== route) mount(null)
-    if (target.page === "Motifs") {
-      setInspectorTab("components")
-      setComponentFamily("segmented")
-      closeSearch()
-    }
-    if (target.page === "Colors") {
-      setInspectorTab("foundations")
-      setFoundationSection("colors")
-      setSurfaceOverridesOpen(true)
-      closeSearch()
-      if (innerWidth > 820) hide(false)
-    }
-    show(nextRoute)
-  }
-
-  function navigate(
-    raw: string,
-    historyMode: "push" | "replace" | "none" = "push"
-  ) {
-    const target = parseStudioTarget(raw) ?? {
-      kind: "demo" as const,
-      page: "Overview" as const,
-      route: "Overview",
-    }
-    applyTarget(target, historyMode)
-  }
-
-  const syncFromLocation = useEffectEvent(() => {
-    const parsed = parseStudioLocation({
-      pathname: location.pathname,
-      search: location.search,
-      hash: location.hash,
-    })
-    applyTarget(parsed.target, parsed.needsReplace ? "replace" : "none")
-  })
-
-  const followEmbeddedRoute = useEffectEvent((raw: string) => {
-    const parsed = parseStudioTarget(raw)
-    if (parsed) applyTarget(parsed, "push")
-  })
-
-  const syncEmbeddedUrl = useEffectEvent((raw: string) => {
-    const parsed = parseStudioTarget(raw)
-    if (!parsed || parsed.kind !== "demo") return
-    syncedRouteRef.current = parsed.route
-    const nextUrl = formatStudioUrl(parsed, location.search)
-    if (nextUrl !== location.pathname + location.search + location.hash) {
-      history.replaceState(null, "", nextUrl)
-    }
-    document.title = studioDocumentTitle(parsed)
-  })
-
-  useEffect(() => {
-    function pick(e: MessageEvent) {
-      if (
-        e.origin !== location.origin ||
-        e.source !== frame.current?.contentWindow
-      )
-        return
-      const data: unknown = e.data
-      if (typeof data !== "object" || data === null) return
-      if ("studioRoute" in data && typeof data.studioRoute === "string") {
-        followEmbeddedRoute(data.studioRoute)
-        return
-      }
-      if ("studioSyncUrl" in data && typeof data.studioSyncUrl === "string") {
-        syncEmbeddedUrl(data.studioSyncUrl)
-        return
-      }
-      if (
-        "shopPage" in data &&
-        typeof data.shopPage === "string" &&
-        ["Product", "Catalog", "FAQ"].includes(data.shopPage)
-      ) {
-        followEmbeddedRoute(data.shopPage)
-        return
-      }
-      if (
-        "size" in data &&
-        (data.size === "xs" ||
-          data.size === "sm" ||
-          data.size === "default" ||
-          data.size === "lg")
-      ) {
-        setButtonSize(data.size)
-        setInspectorTab("components")
-        setComponentFamily("buttons")
-        hide(false)
-        closeSearch()
-      }
-    }
-    window.addEventListener("message", pick)
-    window.addEventListener("popstate", syncFromLocation)
-    window.addEventListener("hashchange", syncFromLocation)
-    return () => {
-      window.removeEventListener("message", pick)
-      window.removeEventListener("popstate", syncFromLocation)
-      window.removeEventListener("hashchange", syncFromLocation)
-    }
-  }, [])
-
   function changeTheme(next: string) {
-    if (browsing) navigate(syncedRouteRef.current)
+    if (browsing) returnToDemo()
     if (next === name) return
-    if (next !== "Imported" && !Object.hasOwn(themeCatalog, next)) {
-      void loadThemeCatalog()
-        .then((all) => setThemeCatalog(all))
-        .catch(() =>
-          warn("Failed to load theme catalog. Try selecting the theme again.")
-        )
-    }
+    if (next !== "Imported") ensureThemeCatalog()
     compare(false)
     historyByTheme.current.set(name, draft)
     if (name === "Imported") setHasImportedHistory(true)
-    setDraft({
-      ...(historyByTheme.current.get(next) || emptyDraft()),
-      mode,
+    const cached = historyByTheme.current.get(next)
+    setDraft((prev) => ({
+      ...(cached || emptyDraft()),
+      mode: prev.mode,
       name: next,
-    })
+    }))
     announce(`Applied ${next} theme.`)
   }
 
@@ -1243,8 +755,6 @@ function Studio() {
       ]),
     [custom, hasImportedHistory]
   )
-
-  const homeHref = formatStudioUrl("Overview", location.search)
 
   return (
     <div
@@ -1271,7 +781,7 @@ function Studio() {
           href="#studio-inspector"
           onClick={(e) => {
             e.preventDefault()
-            if (browsing) navigate(syncedRouteRef.current)
+            if (browsing) returnToDemo()
             if (expanded) enlarge(false)
             if (hidden) hide(false)
             requestAnimationFrame(() => {
@@ -1350,9 +860,14 @@ function Studio() {
             aria-label="Browse themes"
             title="Browse all themes"
             pressed={browsing}
-            onPressedChange={(open) =>
-              navigate(open ? "Themes" : syncedRouteRef.current)
-            }
+            onPressedChange={(open) => {
+              if (open) {
+                ensureThemeCatalog()
+                navigate("Themes")
+              } else {
+                returnToDemo()
+              }
+            }}
           >
             <LayoutGrid aria-hidden="true" />
             <span className="themes-label">Themes</span>
@@ -1364,12 +879,12 @@ function Studio() {
             value={[mode]}
             onValueChange={([next]) => {
               if (next === "light" || next === "dark") {
-                setDraft({ ...draft, mode: next })
+                setDraft((prev) => ({ ...prev, mode: next }))
                 announce(`Switched preview to ${next} mode.`)
               }
             }}
           >
-            {modes.map((m) => (
+            {MODES.map((m) => (
               <ToggleGroupItem
                 key={m}
                 value={m}
@@ -1423,12 +938,12 @@ function Studio() {
               disabled={!count}
               title="Reset edits"
               onClick={() => {
-                setDraft({
-                  ...draft,
+                setDraft((prev) => ({
+                  ...prev,
                   edits: empty(),
                   palette: "",
                   recipes: undefined,
-                })
+                }))
                 announce("Reset edits to preset defaults.")
               }}
             >
@@ -1441,10 +956,8 @@ function Studio() {
           <span className="header-sep" aria-hidden="true" />
 
           <StudioAppearanceMenu
-            open={appearanceOpen}
-            onOpenChange={setAppearanceOpen}
             studioThemePref={studioThemePref}
-            onChange={setStudioThemePref}
+            onChange={handleStudioThemePrefChange}
           />
 
           <Button
@@ -1546,7 +1059,8 @@ function Studio() {
           </>
         }
         collection={
-          browsing && (
+          browsing &&
+          (themesLoaded ? (
             <Suspense
               fallback={
                 <div className="collection-loading">Loading themes…</div>
@@ -1556,11 +1070,15 @@ function Studio() {
                 mode={mode}
                 current={name}
                 onPick={changeTheme}
+                themes={themeCatalog}
+                featured={featured}
                 originals={originals}
                 page={page}
               />
             </Suspense>
-          )
+          ) : (
+            <div className="collection-loading">Loading themes…</div>
+          ))
         }
       >
         <iframe
@@ -1568,14 +1086,30 @@ function Studio() {
           title="Live preview"
           ref={frame}
           onLoad={(event) => {
-            apply()
+            syncPreviewStyle()
+            measurePreviewLengths()
             sendPreviewFonts()
             setLoadTick((n) => n + 1)
-            if (page === "Colors")
-              mount(
-                event.currentTarget.contentDocument?.getElementById("root") ??
-                  null
-              )
+            if (page === "Colors") {
+              const doc = event.currentTarget.contentDocument
+              const win = event.currentTarget.contentWindow
+              const root = doc?.getElementById("root") ?? null
+              if (root?.dataset.colorsReady === "true") {
+                mount(root)
+              } else if (root && win) {
+                win.addEventListener(
+                  "themattic:colors-ready",
+                  () => {
+                    if (frame.current?.contentDocument === doc) {
+                      mount(root)
+                    }
+                  },
+                  { once: true }
+                )
+              } else {
+                mount(null)
+              }
+            }
           }}
           src={formatPreviewUrl(route)}
         />
@@ -1596,7 +1130,12 @@ function Studio() {
                 enable={() => colorChange({ enabled: true })}
                 other={plans[otherMode]}
                 otherSeed={seeds[otherMode]}
-                switchMode={() => setDraft({ ...draft, mode: otherMode })}
+                switchMode={() =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    mode: prev.mode === "light" ? "dark" : "light",
+                  }))
+                }
                 current={actual}
                 edits={edits[mode]}
                 material={hasMaterial}
@@ -1653,7 +1192,7 @@ function Studio() {
             size="icon-sm"
             aria-label="Close inspector"
             className="mobileClose"
-            onClick={() => closeDrawer(window.innerWidth <= 820)}
+            onClick={() => closeDrawer(window.innerWidth <= BREAKPOINT_DRAWER)}
             title="Close inspector"
           >
             <X />
@@ -1695,43 +1234,36 @@ function Studio() {
                 section={foundationSection}
                 setSection={setFoundationSection}
                 themeName={name}
-                palette={draft.palette || ""}
-                paletteNames={paletteNames}
-                onPaletteChange={(palette) => {
-                  if (palette && !Object.hasOwn(paletteCatalog, palette)) {
-                    void loadPaletteCatalog()
-                      .then((all) => setPaletteCatalog(all))
-                      .catch(() =>
-                        warn(
-                          "Failed to load palette catalog. Try selecting the palette again."
-                        )
-                      )
-                  }
-                  setDraft({ ...draft, palette })
+                colorSystem={{
+                  palette: draft.palette || "",
+                  paletteNames,
+                  onPaletteChange: (palette) => {
+                    if (palette) ensurePaletteCatalog()
+                    setDraft((prev) => ({ ...prev, palette }))
+                  },
+                  enabled,
+                  hasMaterial,
+                  tokensAudit,
+                  generatedAudit,
+                  onApplyContrastTokens: handleApplyContrastTokens,
+                  onApplyContrastPlan: handleApplyContrastPlan,
+                  onJumpSurfaceRole: inspectColor,
+                  pendingTokenJump,
+                  onTokenJumpHandled: handleTokenJumpHandled,
+                  plan: plans[mode],
+                  initialPlan: seeds[mode],
+                  otherPlan: plans[otherMode],
+                  onColorChange: (plan) => colorChange({ [mode]: plan }),
+                  onUpdateOther: (plan) => colorChange({ [otherMode]: plan }),
+                  onToggleContextual: (nextEnabled) =>
+                    colorChange({ enabled: nextEnabled }),
+                  selection,
+                  onSelectColor: (zone, key) => choose({ zone, key }),
+                  page,
+                  onCompareSurfaces: () => navigate("Colors"),
+                  surfaceOverridesOpen,
+                  onSurfaceOverridesOpenChange: setSurfaceOverridesOpen,
                 }}
-                enabled={enabled}
-                hasMaterial={hasMaterial}
-                tokensAudit={tokensAudit}
-                generatedAudit={generatedAudit}
-                onApplyContrastTokens={handleApplyContrastTokens}
-                onApplyContrastPlan={handleApplyContrastPlan}
-                onJumpSurfaceRole={inspectColor}
-                pendingTokenJump={pendingTokenJump}
-                onTokenJumpHandled={handleTokenJumpHandled}
-                plan={plans[mode]}
-                initialPlan={seeds[mode]}
-                otherPlan={plans[otherMode]}
-                onColorChange={(plan) => colorChange({ [mode]: plan })}
-                onUpdateOther={(plan) => colorChange({ [otherMode]: plan })}
-                onToggleContextual={(nextEnabled) =>
-                  colorChange({ enabled: nextEnabled })
-                }
-                selection={selection}
-                onSelectColor={(zone, key) => choose({ zone, key })}
-                page={page}
-                onCompareSurfaces={() => navigate("Colors")}
-                surfaceOverridesOpen={surfaceOverridesOpen}
-                onSurfaceOverridesOpenChange={setSurfaceOverridesOpen}
                 links={draft.links ?? {}}
                 onLinkChange={(group, value) =>
                   setDraft((prev) => ({
@@ -1796,7 +1328,7 @@ function Studio() {
             plans={enabled ? plans : null}
             selectedZone={selection.zone}
             projectJson={serializeProjectFile(draft)}
-            hasColorOverrides={modes.some((m) =>
+            hasColorOverrides={MODES.some((m) =>
               Object.keys(edits[m]).some(isColorToken)
             )}
             mode={mode}
@@ -1814,37 +1346,19 @@ function Studio() {
             knownPalettes={paletteNameSet}
             generatedMode={enabled}
             onImportProject={(incoming, filename) => {
-              if (
-                !incoming.custom &&
-                !Object.hasOwn(themeCatalog, incoming.name)
-              ) {
-                void loadThemeCatalog()
-                  .then((all) => setThemeCatalog(all))
-                  .catch(() =>
-                    warn(
-                      "Failed to load theme catalog. Try re-importing or switching themes."
-                    )
-                  )
+              if (!incoming.custom) {
+                ensureThemeCatalog(
+                  "Failed to load theme catalog. Try re-importing or switching themes."
+                )
               }
-              if (
-                incoming.palette &&
-                !Object.hasOwn(paletteCatalog, incoming.palette)
-              ) {
-                void loadPaletteCatalog()
-                  .then((all) => setPaletteCatalog(all))
-                  .catch(() =>
-                    warn(
-                      "Failed to load palette catalog. Try selecting the palette again."
-                    )
-                  )
-              }
+              if (incoming.palette) ensurePaletteCatalog()
               historyByTheme.current.set(name, draft)
               if (name === "Imported") setHasImportedHistory(true)
               setDraft(incoming)
               compare(false)
               warn("")
               announce(`Imported project ${filename}.`)
-              if (browsing) navigate(syncedRouteRef.current)
+              if (browsing) returnToDemo()
             }}
             onImportCss={(payload: CssImportCommit) => {
               historyByTheme.current.set(name, draft)
@@ -1861,26 +1375,25 @@ function Studio() {
                   `Merged ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )
               } else {
-                const nextMode =
-                  payload.lightCount > 0 && payload.darkCount === 0
-                    ? "light"
-                    : payload.darkCount > 0 && payload.lightCount === 0
-                      ? "dark"
-                      : mode
-                setDraft({
+                setDraft((prev) => ({
                   name: "Imported",
-                  mode: nextMode,
+                  mode:
+                    payload.lightCount > 0 && payload.darkCount === 0
+                      ? "light"
+                      : payload.darkCount > 0 && payload.lightCount === 0
+                        ? "dark"
+                        : prev.mode,
                   edits: empty(),
                   palette: "",
                   custom: payload.importedBase,
-                })
+                }))
                 announce(
                   `Imported ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )
               }
               compare(false)
               warn("")
-              if (browsing) navigate(syncedRouteRef.current)
+              if (browsing) returnToDemo()
             }}
           />
         </Suspense>
@@ -1889,4 +1402,7 @@ function Studio() {
   )
 }
 
-createRoot(document.getElementById("root")!).render(<Studio />)
+const rootEl = document.getElementById("root")
+if (rootEl) {
+  createRoot(rootEl).render(<Studio />)
+}

@@ -1,6 +1,0 @@
-export { default as Cards } from "./cards"
-export { default as Application } from "./application"
-export { default as Marketing } from "./marketing"
-export { default as Typography } from "./typography/typography-demo"
-export { default as Dashboard } from "./dashboard"
-export { default as Mail } from "./mail"

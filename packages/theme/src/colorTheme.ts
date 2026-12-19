@@ -8,11 +8,6 @@ import {
   withPalette,
   custom,
   fromCss,
-  checks,
-  roles,
-  zoneKey,
-  type Role,
-  type Row,
   type Surface,
   type Plan,
 } from "./chroma.ts"
@@ -76,50 +71,6 @@ export function directTokens(edits: Tokens) {
   }
   return { ...tokens, ...edits }
 }
-
-// Direct CSS wins over generated roles. Preserve unresolved expressions as
-// unknown so an unmeasurable override can never receive a passing result.
-export function auditRow(row: Row, zone: Surface, edits: Tokens) {
-  const direct = directTokens(edits)
-  const priorities: Partial<Record<Role, string[]>> = {
-    primary: ["tm-button-primary"],
-    onPrimary: ["tm-button-foreground"],
-    actionHover: ["tm-button-primary-hover", "tm-action-primary-hover"],
-    control: ["tm-button-secondary-fill", "tm-action-secondary-fill"],
-    hover: ["tm-button-secondary-hover", "tm-action-secondary-hover"],
-    ink: ["tm-button-secondary-foreground"],
-    field: ["tm-field-fill"],
-    fieldEdge: ["tm-field-border"],
-    fieldHover: ["tm-field-hover-border"],
-  }
-  const effective = { ...row }
-  const locked = new Set<Role>(),
-    unresolved = new Set<Role>()
-  for (const role of roles) {
-    const key = [...(priorities[role] ?? []), zoneKey(zone, role)].find(
-      (k) => direct[k] && direct[k] !== "initial"
-    )
-    if (!key) continue
-    locked.add(role)
-    const value = fromCss(direct[key])
-    if (value) effective[role] = value
-    else unresolved.add(role)
-  }
-  const tests = checks(effective).map((test) => ({
-    ...test,
-    unknown:
-      test.unknown ||
-      unresolved.has(test.fg) ||
-      unresolved.has(test.bg) ||
-      unresolved.has("surface"),
-    pinned:
-      locked.has(test.fg) ||
-      locked.has(test.bg) ||
-      (locked.has("surface") &&
-        (test.bg === "surface" || effective[test.bg][3] < 1)),
-  }))
-  return { tests, locked, effective }
-}
 const neutralHoverTargets = [
   "tm-button-outline-hover",
   "tm-button-ghost-hover",
@@ -158,20 +109,14 @@ const isolatedDirectOverrides = [
   "tm-zone-sidebar-accent-foreground",
 ] as const
 
-const flattenedZoneTargets: Record<string, string> = {
-  card: "tm-zone-card-surface",
-  "card-foreground": "tm-zone-card-text",
-  popover: "tm-zone-menu-surface",
-  "popover-foreground": "tm-zone-menu-text",
-  sidebar: "tm-zone-sidebar-surface",
-  "sidebar-foreground": "tm-zone-sidebar-text",
-  "sidebar-primary": "tm-zone-sidebar-primary",
-  "sidebar-primary-foreground": "tm-zone-sidebar-on-primary",
-  "sidebar-accent": "tm-zone-sidebar-active",
-  "sidebar-accent-foreground": "tm-zone-sidebar-text",
-  "sidebar-border": "tm-zone-sidebar-border",
-  "sidebar-ring": "tm-zone-sidebar-ring",
-}
+const flattenedZoneTargets: Record<string, string> = Object.fromEntries(
+  Object.entries(defaults.zoneOverrides).filter(
+    ([key]) =>
+      !key.startsWith("tm-") &&
+      key !== "background" &&
+      key !== "accent-foreground"
+  )
+)
 
 function isLiteralOverride(value: string | undefined): boolean {
   return (
@@ -354,8 +299,8 @@ export function flatten(theme: Theme, plans: Plans | null, zone: Surface) {
     for (const [key, source] of Object.entries(flattenedZoneTargets)) {
       const value =
         key === "sidebar-accent-foreground"
-          ? (pickFlatToken(theme[m]["tm-zone-sidebar-accent-foreground"]) ??
-            pickFlatToken(theme[m][source]))
+          ? (pickFlatToken(theme[m][source]) ??
+            pickFlatToken(theme[m]["tm-zone-sidebar-text"]))
           : pickFlatToken(theme[m][source])
       if (value) t[key] = value
     }
