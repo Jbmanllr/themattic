@@ -449,7 +449,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect.poll(() => readStoredDraft(page)).toEqual(beforeGenDraft)
   })
 
-  test("Preset switch is one Undo step, always applies the Preset pristine, and lists Imported only for an imported Draft", async ({
+  test("Preset switch is one Undo step, always applies the Preset pristine, and lists Imported only for an imported Draft @smoke", async ({
     page,
   }) => {
     const primary = previewFrame(page).locator("[data-test=primary]")
