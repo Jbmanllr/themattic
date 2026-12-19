@@ -5,7 +5,7 @@ import {
   profilesSchema,
   resolveTheme,
   seedPlans,
-  serializeThemeCss,
+  serializeConsumerThemeCss,
   themeSchema,
 } from "@themattic/theme"
 import { palettes } from "@themattic/theme/palettes"
@@ -149,7 +149,8 @@ function assertValidTheme(name, stage, theme) {
 /**
  * Validate every emitted theme against `@themattic/theme`'s `themeSchema`,
  * `isValidTokenKey`, `isSafeCssValue`, and `profilesSchema`, assert zero
- * NFD-filename collisions, and serialize each resolved theme via `serializeThemeCss`.
+ * NFD-filename collisions, and serialize each resolved theme via
+ * `serializeConsumerThemeCss` (published sheets omit Studio-only tokens).
  *
  * @param {Record<string, { light: Record<string, string>, dark: Record<string, string> }>} themes
  * @param {Record<string, unknown>} profiles
@@ -184,7 +185,7 @@ export function validateEmittedThemes(themes, profiles) {
         )
       : validRaw
     const validPreset = assertValidTheme(name, "resolved", preset)
-    cssFiles.push([fileName, serializeThemeCss(validPreset)])
+    cssFiles.push([fileName, serializeConsumerThemeCss(validPreset)])
   }
 
   return { cssFiles, validatedProfiles }

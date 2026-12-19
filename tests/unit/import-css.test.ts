@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import { serializeConsumerThemeCss, studioOnlyTokens } from "@themattic/theme"
 import { buildImportedBaseTheme, parseCssImport } from "../../src/importCss.ts"
 
 describe("postcss + culori CSS import parser", () => {
@@ -238,6 +239,42 @@ describe("postcss + culori CSS import parser", () => {
     assert.equal(imported.light.primary, undefined)
     assert.equal(imported.dark.background, "oklch(0.12 0 0)")
     assert.equal(imported.dark.primary, undefined)
+  })
+
+  it("re-imports an exported theme.css with nothing skipped, and still accepts Studio-only tokens from hand-written CSS", () => {
+    const theme = {
+      light: {
+        background: "#ffffff",
+        foreground: "#111111",
+        "tm-card-radius": "8px",
+        "tm-chart-radius": "0",
+        "tm-figure-size": "3rem",
+      },
+      dark: { background: "#111111", "tm-region-gap": "24px" },
+    }
+    const reimported = parseCssImport(serializeConsumerThemeCss(theme))
+    assert.equal(reimported.ok, true)
+    if (reimported.ok) {
+      assert.equal(reimported.skippedCount, 0)
+      assert.equal(reimported.totalCount, 4)
+      assert.deepEqual(buildImportedBaseTheme(reimported.theme), {
+        light: {
+          background: "#ffffff",
+          foreground: "#111111",
+          "tm-card-radius": "8px",
+        },
+        dark: { background: "#111111" },
+      })
+    }
+
+    const handWritten = parseCssImport(
+      `:root {\n${studioOnlyTokens.map((key) => `  --${key}: initial;`).join("\n")}\n}`
+    )
+    assert.equal(handWritten.ok, true)
+    if (handWritten.ok) {
+      assert.equal(handWritten.skippedCount, 0)
+      assert.deepEqual(Object.keys(handWritten.theme.light), studioOnlyTokens)
+    }
   })
 
   it("maps @media (prefers-color-scheme: dark) :root rules to dark mode and skips unsupported @media blocks without overwriting light", () => {

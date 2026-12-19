@@ -104,9 +104,6 @@
   --tm-tab-shadow: 2px 2px 0px 0px rgb(25 19 41 / 100%);
   --tm-heading-font: var(--font-sans);
   --tm-heading-size: 2.125rem;
-  --tm-figure-size: 2.25rem;
-  --tm-chart-radius: var(--radius);
-  --tm-region-gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing)))*6.5) calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing)))*6.5);
   --tm-heading-weight: 700;
   --tm-heading-tracking: -0.055em;
   --tm-title-size: 1.25rem;

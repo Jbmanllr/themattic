@@ -120,9 +120,6 @@
   --tm-dialog-shadow: -1px -1px 0px 1px rgb(255 255 255 / 92%), 2px 3px 0px 1px rgb(17 42 44 / 66%), 6px 8px 0px 2px rgb(17 42 44 / 22%);
   --tm-heading-font: var(--font-sans);
   --tm-heading-size: 1.5rem;
-  --tm-figure-size: 1.875rem;
-  --tm-chart-radius: 0px;
-  --tm-region-gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing)))*3.5) calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing)))*3.5);
   --tm-heading-weight: 600;
   --tm-heading-tracking: -0.04em;
   --tm-title-size: 0.9375rem;

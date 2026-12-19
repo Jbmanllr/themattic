@@ -9,10 +9,12 @@ import {
   parseProjectFile,
   parseStoredDraft,
   seed,
+  serializeConsumerThemeCss,
   serializeProjectFile,
   serializeStoredDraft,
   serializeThemeCss,
   setRule,
+  studioOnlyTokens,
   type Draft,
 } from "../src/index.ts"
 
@@ -84,6 +86,53 @@ describe("@themattic/theme format constants, CSS serialization & safe CSS valida
         "",
       ].join("\n")
     )
+  })
+
+  it("omits Studio-only tokens from the consumer theme sheet while the Studio sheet and the Project file keep them", () => {
+    const theme = {
+      light: {
+        background: "#ffffff",
+        "tm-card-radius": "8px",
+        "tm-chart-radius": "0",
+        "tm-figure-size": "3rem",
+        "_tm-internal": "1px",
+      },
+      dark: { background: "#111111", "tm-chart-alt-fill": "#333333" },
+    }
+    assert.equal(
+      serializeConsumerThemeCss(theme),
+      [
+        ":root {",
+        "  --background: #ffffff;",
+        "  --tm-card-radius: 8px;",
+        "}",
+        ".dark {",
+        "  --background: #111111;",
+        "}",
+        "",
+      ].join("\n")
+    )
+
+    assert.equal(studioOnlyTokens.length, 9)
+    for (const key of studioOnlyTokens) {
+      const only = { light: { [key]: "0" }, dark: { [key]: "1" } }
+      assert.equal(
+        serializeConsumerThemeCss(only),
+        ":root {\n\n}\n.dark {\n\n}\n"
+      )
+      assert.equal(
+        serializeThemeCss(only),
+        `:root {\n  --${key}: 0;\n}\n.dark {\n  --${key}: 1;\n}\n`
+      )
+
+      const draft = sampleDraft()
+      draft.edits.light[key] = "0"
+      const reopened = parseProjectFile(serializeProjectFile(draft), {
+        knownThemes,
+        knownPalettes,
+      })
+      assert.equal(reopened.ok && reopened.draft.edits.light[key], "0")
+    }
   })
 
   it("validates token keys and rejects internal or studio-only keys", () => {

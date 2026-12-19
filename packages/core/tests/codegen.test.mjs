@@ -17,7 +17,8 @@ import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   roles as chromaRoles,
-  serializeThemeCss,
+  serializeConsumerThemeCss,
+  studioOnlyTokens,
   zoneRoles,
   zones,
 } from "@themattic/theme"
@@ -369,14 +370,22 @@ describe("Theme generation contracts (themes.mjs)", () => {
   it("enforces themeSchema, token key safety, CSS value safety, and zero NFD filename collisions", () => {
     const cleanThemes = {
       Sample: {
-        light: { background: "#ffffff", foreground: "#111111" },
+        light: {
+          background: "#ffffff",
+          foreground: "#111111",
+          "tm-chart-radius": "0",
+        },
         dark: { background: "#111111", foreground: "#ffffff" },
       },
     }
     const ok = validateEmittedThemes(cleanThemes, {})
     assert.equal(ok.cssFiles.length, 1)
     assert.equal(ok.cssFiles[0][0], "sample.css")
-    assert.equal(ok.cssFiles[0][1], serializeThemeCss(cleanThemes.Sample))
+    assert.equal(
+      ok.cssFiles[0][1],
+      serializeConsumerThemeCss(cleanThemes.Sample)
+    )
+    assert.ok(!ok.cssFiles[0][1].includes("--tm-chart-radius"))
 
     // Reject internal or malformed token keys
     assert.throws(
@@ -639,5 +648,34 @@ describe("Core custom property namespaces (ADR 0003)", () => {
       ),
       ["--raised-border"]
     )
+  })
+
+  it("publishes theme sheets whose every --tm-* token is read by Core, never a Studio-only token", () => {
+    const TOKEN_RE = /--tm-[\w-]+/g
+    const sheets = readCoreDir("themes", ".css")
+    const coreReads = new Set(
+      (readCore("core.css") + readCore("rules.json")).match(TOKEN_RE)
+    )
+    const sheetReads = new Set(
+      [...sheets.matchAll(/var\(\s*(--tm-[\w-]+)/g)].map((match) => match[1])
+    )
+
+    assert.deepEqual(
+      [...declared(sheets)]
+        .filter(
+          (name) =>
+            name.startsWith("--tm-") &&
+            !coreReads.has(name) &&
+            !sheetReads.has(name)
+        )
+        .sort(),
+      []
+    )
+    for (const key of studioOnlyTokens) {
+      assert.ok(
+        !coreReads.has("--" + key),
+        `Core reads --${key}, so consumer theme sheets must keep it`
+      )
+    }
   })
 })

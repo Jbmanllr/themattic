@@ -32,7 +32,7 @@ import {
   installCommands,
 } from "./exportSnippets"
 import {
-  serializeThemeCss,
+  serializeConsumerThemeCss,
   type Mode,
   type Plans,
   type Surface,
@@ -132,7 +132,7 @@ export function ExportDialog({
   const formattedCss = useMemo(() => {
     const converted = formatThemeColors(theme, colorFormat)
     return {
-      sheet: serializeThemeCss(converted.theme),
+      sheet: serializeConsumerThemeCss(converted.theme),
       gamutMappedCount: converted.gamutMappedCount,
     }
   }, [theme, colorFormat])

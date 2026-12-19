@@ -129,16 +129,56 @@ function hasAnyToken(theme: Theme): boolean {
   )
 }
 
-export function serializeThemeCss(theme: Theme): string {
+/**
+ * `--tm-*` tokens that only **Studio**'s own stylesheets read (the chart,
+ * figure, and region motifs of its overview pages). A **Theme** and its
+ * **Project** keep them; the theme sheet a consumer application imports
+ * omits them.
+ */
+export const studioOnlyTokens: readonly string[] = [
+  "tm-axis-border",
+  "tm-axis-width",
+  "tm-chart-alt-fill",
+  "tm-chart-alt-opacity",
+  "tm-chart-image",
+  "tm-chart-radius",
+  "tm-figure-color",
+  "tm-figure-size",
+  "tm-region-gap",
+]
+
+const studioOnlyTokenSet: ReadonlySet<string> = new Set(studioOnlyTokens)
+
+function serializeTokenBlocks(
+  theme: Theme,
+  keep: (key: string) => boolean
+): string {
   const block = (selector: string, vars: Tokens) =>
     selector +
     " {\n" +
     Object.entries(vars)
-      .filter(([k]) => isValidTokenKey(k))
+      .filter(([k]) => keep(k))
       .map(([k, v]) => "  --" + k + ": " + v + ";")
       .join("\n") +
     "\n}\n"
   return block(":root", theme.light) + block(".dark", theme.dark)
+}
+
+/** Every valid token of a **Theme**, as **Studio** applies it to its own pages. */
+export function serializeThemeCss(theme: Theme): string {
+  return serializeTokenBlocks(theme, isValidTokenKey)
+}
+
+/**
+ * The theme sheet a consumer application imports: **Core**'s packaged
+ * **Preset** sheets and **Studio**'s `theme.css` export. Omits
+ * `studioOnlyTokens`, which nothing in **Core** reads.
+ */
+export function serializeConsumerThemeCss(theme: Theme): string {
+  return serializeTokenBlocks(
+    theme,
+    (key) => isValidTokenKey(key) && !studioOnlyTokenSet.has(key)
+  )
 }
 
 export function serializeStoredDraft(draft: Draft): string {
