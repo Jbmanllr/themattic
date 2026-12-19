@@ -1,16 +1,16 @@
 import { readFile } from "node:fs/promises"
-import { expect, test } from "@playwright/test"
 import {
   STUDIO_DRAFT_RECOVERY_KEY,
   STUDIO_DRAFT_STORAGE_KEY,
 } from "../../src/storage.ts"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
-  attachErrorListeners,
   importCssPasteViaDialog,
   importFileViaDialog,
   importInvalidFileViaDialog,
   openImportDialog,
+  previewFrame,
   readStoredDraft,
   settleFrames,
 } from "../helpers/studio.ts"
@@ -23,8 +23,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
   test("File + paste CSS import dry-run, skipped disclosure, syntax error alert, Replace vs Merge, and atomic undo @smoke", async ({
     page,
   }) => {
-    const collector = attachErrorListeners(page)
-    const frame = page.frameLocator("iframe")
+    const frame = previewFrame(page)
     const primary = frame.locator("[data-test=primary]")
     const themeCombo = page.getByRole("combobox", {
       name: "Theme",
@@ -109,16 +108,13 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
         primary.evaluate((el) => getComputedStyle(el).backgroundColor)
       )
       .not.toBe("rgb(20, 184, 166)")
-
-    collector.assertNoErrors()
   })
 
   test("Shared OKLCH/HEX/HSL/RGB format selector, Gamut-mapped to sRGB, theme.css/shadcn.css/DTCG/themattic.json round-trips @smoke", async ({
     page,
   }) => {
-    const collector = attachErrorListeners(page)
     await page.goto("/")
-    await page.frameLocator("iframe").locator("#workspace").waitFor()
+    await previewFrame(page).locator("#workspace").waitFor()
 
     // Inject a wide-gamut OKLCH color so sRGB gamut-mapping indicator triggers
     await importCssPasteViaDialog(
@@ -254,16 +250,13 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
 
     await page.keyboard.press("Escape")
     await dialog.waitFor({ state: "hidden" })
-
-    collector.assertNoErrors()
   })
 
   test("Corrupt draft recovery into themattic.studio.draft.recovery and unified Tokens + Generated Contrast checks with Fix/Fix all + undo @smoke", async ({
     page,
   }) => {
-    const collector = attachErrorListeners(page)
     await page.goto("/")
-    await page.frameLocator("iframe").locator("#workspace").waitFor()
+    await previewFrame(page).locator("#workspace").waitFor()
 
     // 1. Corrupt draft recovery: pause autosave until first edit, back up raw payload once
     const corruptRaw = "{not-valid-json!!!"
@@ -275,7 +268,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       [STUDIO_DRAFT_STORAGE_KEY, STUDIO_DRAFT_RECOVERY_KEY, corruptRaw]
     )
     await page.reload()
-    await page.frameLocator("iframe").locator("#workspace").waitFor()
+    await previewFrame(page).locator("#workspace").waitFor()
 
     await expect(
       page.getByRole("combobox", { name: "Theme", exact: true })
@@ -341,7 +334,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       .poll(async () => (await readStoredDraft(page))?.mode)
       .toBe("dark")
     await page.reload()
-    await page.frameLocator("iframe").locator("#workspace").waitFor()
+    await previewFrame(page).locator("#workspace").waitFor()
     expect(await readStoredDraft(page)).toMatchObject({ mode: "dark" })
     await expect(
       page.getByRole("button", { name: "dark", exact: true })
@@ -459,7 +452,5 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect.poll(() => readStoredDraft(page)).not.toEqual(beforeGenDraft)
     await page.getByRole("button", { name: "Undo", exact: true }).click()
     await expect.poll(() => readStoredDraft(page)).toEqual(beforeGenDraft)
-
-    collector.assertNoErrors()
   })
 })

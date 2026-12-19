@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs"
-import { expect, test, type Locator } from "@playwright/test"
+import type { Locator } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
-  attachErrorListeners,
   importFileViaDialog,
+  openComponent,
+  openFoundations,
+  previewFrame,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -14,28 +17,10 @@ test.use({
 test("Core Studio editing journey: tokens, focus, hover, overrides, export/reimport, reload, mobile, and consumer @smoke", async ({
   page,
 }) => {
-  const collector = attachErrorListeners(page)
-  const f = page.frameLocator("iframe")
+  const f = previewFrame(page)
   const el = (selector: string) => f.locator(selector).first()
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click()
-
-  const openFoundations = async (title: string) => {
-    await click("Foundations")
-    const trigger = page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", {
-        hasText: new RegExp("^" + title + "$"),
-      }),
-    })
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
-  }
-
-  const openComponent = async (family: string) => {
-    await click("Components")
-    await page.locator(".component-pill").filter({ hasText: family }).click()
-  }
 
   const style = (loc: Locator, key: keyof CSSStyleDeclaration) =>
     loc.evaluate((node, prop) => String(getComputedStyle(node)[prop]), key)
@@ -66,12 +51,12 @@ test("Core Studio editing journey: tokens, focus, hover, overrides, export/reimp
   const group = "[data-slot=input-group]"
 
   await el(b).waitFor()
-  await openFoundations("Scale & Radius")
+  await openFoundations(page, "Scale & Radius")
   await edit("tm-control-height", "43")
   for (const s of [b, input, sel, group]) await check(s, "height", "43px")
   await check("[data-slot=input-group-control]", "height", "41px")
 
-  await openComponent("Buttons")
+  await openComponent(page, "Buttons")
   await edit("tm-button-height", "36")
   await check(b, "height", "36px")
   await check(input, "height", "43px")
@@ -88,20 +73,20 @@ test("Core Studio editing journey: tokens, focus, hover, overrides, export/reimp
     "6px"
   )
 
-  await openComponent("Cards")
+  await openComponent(page, "Cards")
   await edit("tm-card-space", "22")
   await edit("tm-card-radius", "24")
   await check("[data-slot=card]", "rowGap", "22px")
   await check("[data-slot=card-header]", "borderTopLeftRadius", "24px")
 
-  await openComponent("Menus & Dialogs")
+  await openComponent(page, "Menus & Dialogs")
   await edit("tm-dialog-radius", "17")
   await el(b).click()
   await check("[data-slot=dialog-content]", "borderRadius", "17px")
   await page.keyboard.press("Escape")
   await el("[data-slot=dialog-content]").waitFor({ state: "hidden" })
 
-  await openFoundations("Focus")
+  await openFoundations(page, "Focus")
   await edit("tm-focus-width", "5")
   await el(input).focus()
   await page.keyboard.press("Shift+Tab")
@@ -118,7 +103,7 @@ test("Core Studio editing journey: tokens, focus, hover, overrides, export/reimp
   const shadow = await style(el(b), "boxShadow")
   expect(shadow).toContain("0.5px 1px 1px")
 
-  await openFoundations("Colors")
+  await openFoundations(page, "Colors")
   const overrides = page.getByRole("button", {
     name: /Advanced · Direct overrides/,
   })
@@ -202,6 +187,4 @@ test("Core Studio editing journey: tokens, focus, hover, overrides, export/reimp
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390
   )
-
-  collector.assertNoErrors()
 })

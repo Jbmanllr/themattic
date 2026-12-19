@@ -1,7 +1,7 @@
 import { cn } from "cn"
 import { chromium, expect, test, type Locator } from "@playwright/test"
 import { pick } from "../helpers/pickers.ts"
-import { attachErrorListeners } from "../helpers/studio.ts"
+import { attachErrorListeners, previewFrame } from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1440, height: 950 },
@@ -26,7 +26,7 @@ test("Linear preset metrics, transitions, cn local overrides, hover/focus, and s
     : defaultPage
   try {
     const collector = attachErrorListeners(page)
-    const frame = page.frameLocator("iframe")
+    const frame = previewFrame(page)
     const el = (s: string) => frame.locator(s).first()
     const sample = (n: string) => el('[aria-label="Edit ' + n + ' button"]')
     const failures: string[] = []

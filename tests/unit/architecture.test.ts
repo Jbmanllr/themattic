@@ -935,4 +935,24 @@ describe("architecture invariants", () => {
       `Legacy tests/unit/*-test.mjs files must stay unified as *.test.ts: ${legacyMjsTests.join(", ")}`
     )
   })
+
+  it("keeps runtime-error collection attached in every E2E spec", () => {
+    const fixtureTestImport =
+      /import\s*\{[^}]*\btest\b[^}]*\}\s*from\s*"\.\.\/helpers\/fixtures\.ts"/
+    const unguarded = readdirSync(join(ROOT, "tests/e2e"))
+      .filter((name) => name.endsWith(".spec.ts"))
+      .filter((name) => {
+        const text = readFileSync(join(ROOT, "tests/e2e", name), "utf8")
+        return (
+          !fixtureTestImport.test(text) &&
+          !text.includes("attachErrorListeners(")
+        )
+      })
+      .map((name) => `tests/e2e/${name}`)
+    assert.deepEqual(
+      unguarded,
+      [],
+      `E2E specs must import test from tests/helpers/fixtures.ts or call attachErrorListeners: ${unguarded.join(", ")}`
+    )
+  })
 })

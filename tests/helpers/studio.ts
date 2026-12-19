@@ -3,7 +3,6 @@ import {
   type FrameLocator,
   type Locator,
   type Page,
-  type Response,
 } from "@playwright/test"
 import { rgb } from "culori"
 import { STUDIO_DRAFT_STORAGE_KEY } from "../../src/storage.ts"
@@ -13,12 +12,7 @@ export interface ErrorCollector {
   assertNoErrors(): void
 }
 
-export function attachErrorListeners(
-  page: Page,
-  options?: {
-    allowResponse?: (response: Response) => boolean
-  }
-): ErrorCollector {
+export function attachErrorListeners(page: Page): ErrorCollector {
   const errors: string[] = []
   page.on("pageerror", (err) => {
     errors.push(`pageerror: ${err.message}`)
@@ -32,7 +26,7 @@ export function attachErrorListeners(
     }
   })
   page.on("response", (response) => {
-    if (response.status() >= 400 && !options?.allowResponse?.(response)) {
+    if (response.status() >= 400) {
       errors.push(`http ${response.status()}: ${response.url()}`)
     }
   })
@@ -227,12 +221,16 @@ export function previewFrame(page: Page): FrameLocator {
   return page.frameLocator("iframe")
 }
 
-export async function openSection(page: Page, title: string): Promise<void> {
-  const trigger = page.locator("aside .fold").filter({
+export function sectionTrigger(page: Page, title: string): Locator {
+  return page.locator("aside .fold").filter({
     has: page.locator(".fold-title", {
       hasText: new RegExp(`^${escapeRegExp(title)}$`),
     }),
   })
+}
+
+export async function openSection(page: Page, title: string): Promise<void> {
+  const trigger = sectionTrigger(page, title)
   if ((await trigger.getAttribute("aria-expanded")) !== "true") {
     await trigger.click()
   }

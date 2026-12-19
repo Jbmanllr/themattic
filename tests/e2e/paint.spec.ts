@@ -1,8 +1,13 @@
-import { expect, test, type Locator } from "@playwright/test"
+import type { Locator } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
-  attachErrorListeners,
   importFileViaDialog,
+  openComponent,
+  openFoundations,
+  openRawCss,
+  previewFrame,
+  sectionTrigger,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -15,7 +20,6 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   page,
 }) => {
   test.setTimeout(120_000)
-  const collector = attachErrorListeners(page)
 
   const role = (
     name: string,
@@ -31,27 +35,6 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
     type(role(label, "textbox"), text)
   const set = (name: string, text: string) =>
     type(page.locator("#tm-" + name), text)
-  const section = (title: string) =>
-    page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", {
-        hasText: new RegExp("^" + title + "$"),
-      }),
-    })
-  const openSection = async (title: string) => {
-    const trigger = section(title)
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
-  }
-  const openFoundations = async (title: string) => {
-    await click("Foundations")
-    await openSection(title)
-  }
-  const openComponent = async (family: string, title?: string) => {
-    await click("Components")
-    await page.locator(".component-pill").filter({ hasText: family }).click()
-    if (title) await openSection(title)
-  }
   const openDisclosure = async (name: string) => {
     const trigger = page.getByRole("button", { name: new RegExp("^" + name) })
     if ((await trigger.getAttribute("aria-expanded")) !== "true") {
@@ -67,19 +50,14 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
       await trigger.click()
     }
   }
-  const openRawCss = async () => {
-    const trigger = page.locator(".material-paint .raw-css-trigger").first()
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
-  }
+  const materialPaint = page.locator(".material-paint")
   const scope = (name: string) => pick(page, "Apply to", name)
   const light = (name: string) => pick(page, "Lighting", name)
   const token = async () => {
-    await openRawCss()
+    await openRawCss(page, materialPaint)
     return page.locator(".material-paint textarea").first().inputValue()
   }
-  const loc = (sel: string) => page.frameLocator("iframe").locator(sel).first()
+  const loc = (sel: string) => previewFrame(page).locator(sel).first()
   const style = (sel: string, prop: keyof CSSStyleDeclaration) =>
     loc(sel).evaluate((el, p) => String(getComputedStyle(el)[p]), prop)
   const image = (sel = ".tm-card") => style(sel, "backgroundImage")
@@ -89,7 +67,9 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   await page.goto("/?panel=materials")
   await loc("#workspace").waitFor()
   expect(
-    await section("Materials & Elevation").getAttribute("aria-expanded")
+    await sectionTrigger(page, "Materials & Elevation").getAttribute(
+      "aria-expanded"
+    )
   ).toBe("true")
 
   const copy = () => click("Copy to…")
@@ -111,12 +91,12 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
     }
   }
 
-  await openComponent("Cards", "Frames & Ornaments")
+  await openComponent(page, "Cards", "Frames & Ornaments")
   await openDisclosure("Title gradient")
   expect(await role("Copy to…").isDisabled()).toBe(true)
   const stack =
     "linear-gradient(174deg, var(--primary), transparent 52.8%), radial-gradient(red, blue)"
-  await openRawCss()
+  await openRawCss(page, materialPaint)
   await set("title-rule-image", stack)
   await checkToolbar()
   const oldCard = await image()
@@ -147,19 +127,19 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   await light("Dome")
   await closeDisclosure("Title gradient")
 
-  await openComponent("Buttons", "Material & Glass")
+  await openComponent(page, "Buttons", "Material & Glass")
   await pick(page, "Paint target", "Primary buttons")
   await pick(page, "State", "Hover")
   expect(await token()).toBe(stack)
   await click("light")
   expect(await token()).not.toBe(stack)
   await click("dark")
-  await openComponent("Cards", "Material & Glass")
+  await openComponent(page, "Cards", "Material & Glass")
   expect(await token()).toBe(stack)
-  await openFoundations("Materials & Elevation")
+  await openFoundations(page, "Materials & Elevation")
   await pick(page, "Paint target", "Shared panels")
   await light("Well")
-  await openComponent("Menus & Dialogs", "Material & Glass")
+  await openComponent(page, "Menus & Dialogs", "Material & Glass")
   await pick(page, "Paint target", "Dialog")
   expect(await page.locator(".paint-source").textContent()).toMatch(
     /Follows Panels/
@@ -169,7 +149,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   await destination("Inset frame").click()
   await click("Copy to 1 target")
   await dialog.waitFor({ state: "hidden" })
-  await openComponent("Cards", "Frames & Ornaments")
+  await openComponent(page, "Cards", "Frames & Ornaments")
   await pick(page, "Inset frame", "On")
   await openDisclosure("Frame gradient")
   expect(await token()).toMatch(/170deg/)
@@ -184,13 +164,13 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
     ])
     expect(size, "Only the inspector should scroll").toEqual([0, 0])
   }
-  await openComponent("Buttons", "Material & Glass")
+  await openComponent(page, "Buttons", "Material & Glass")
   await pick(page, "Paint target", "Primary buttons")
   await assertFixedShell()
-  await openFoundations("Materials & Elevation")
+  await openFoundations(page, "Materials & Elevation")
   await pick(page, "Paint target", "Shared panels")
   expect(await image()).toMatch(/146deg/)
-  await openComponent("Cards", "Material & Glass")
+  await openComponent(page, "Cards", "Material & Glass")
   expect(await token()).toBe("")
   expect(await page.locator(".paint-source").textContent()).toMatch(
     /Follows Panels/
@@ -204,7 +184,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   expect(await style(".tm-card", "backgroundColor")).toMatch(/0\.31/)
   expect(await filter("#workspace")).toMatch(/9px/)
 
-  await openFoundations("Materials & Elevation")
+  await openFoundations(page, "Materials & Elevation")
   await pick(page, "Paint target", "Shared panels")
   await light("Well")
   expect(await image()).toMatch(/155deg/)
@@ -220,7 +200,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   await page.keyboard.press("Escape")
   await loc(".tm-dialog").waitFor({ state: "hidden" })
 
-  await openComponent("Menus & Dialogs", "Material & Glass")
+  await openComponent(page, "Menus & Dialogs", "Material & Glass")
   await pick(page, "Paint target", "Dialog")
   await click("Inherit")
   await pick(page, "Dialog glass", "Inherit")
@@ -240,7 +220,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   await page.keyboard.press("Escape")
   await loc(".tm-dialog").waitFor({ state: "hidden" })
 
-  await openComponent("Cards", "Material & Glass")
+  await openComponent(page, "Cards", "Material & Glass")
   await click("Inherit")
   expect(await image()).toMatch(/170deg/)
   await light("Off")
@@ -278,7 +258,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   await click("Remove gradient")
   expect(await token()).not.toMatch(/conic/)
 
-  await openRawCss()
+  await openRawCss(page, materialPaint)
   await set(
     "card-image",
     "linear-gradient(in oklab, red, blue), linear-gradient(83deg, red, blue)"
@@ -289,7 +269,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
     /^linear-gradient\(in oklab, red, blue\), linear-gradient\(97deg/
   )
 
-  await openComponent("Buttons", "Material & Glass")
+  await openComponent(page, "Buttons", "Material & Glass")
   await pick(page, "Paint target", "Secondary & outline")
   await scope("Outline")
   await pick(page, "State", "Hover")
@@ -316,7 +296,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   expect(css).toMatch(/--tm-button-outline-hover-image: .*155deg/)
 
   await pick(page, "Theme", "Relief")
-  await openComponent("Segmented", "Material & Glass")
+  await openComponent(page, "Segmented", "Material & Glass")
   expect(await token()).toBe("var(--tm-primary-image)")
   await click("Add gradient")
   expect(await token()).toMatch(/^linear-gradient/)
@@ -324,7 +304,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   expect(await token()).toBe("var(--tm-primary-image)")
 
   await pick(page, "Theme", "Prisme")
-  await openComponent("Cards", "Frames & Ornaments")
+  await openComponent(page, "Cards", "Frames & Ornaments")
   await openDisclosure("Header art layers")
   const arc = await token()
   expect(arc).toMatch(/var\(--chart-3\)/)
@@ -345,7 +325,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   await closeDisclosure("Header art layers")
 
   await pick(page, "Theme", "Nova")
-  await openFoundations("Materials & Elevation")
+  await openFoundations(page, "Materials & Elevation")
   await pick(page, "Paint target", "All materials")
   await light("Well")
   expect(await image()).toMatch(/170deg/)
@@ -367,7 +347,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   expect(await image()).toMatch(/97deg/)
   expect(await filter()).toMatch(/5px/)
 
-  await openComponent("Cards", "Material & Glass")
+  await openComponent(page, "Cards", "Material & Glass")
   await page.setViewportSize({ width: 390, height: 830 })
   await settleFrames(page)
   if (await page.locator(".shell.closed").isVisible()) {
@@ -383,7 +363,7 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
     expect(overflow, `horizontal overflow ${width}px`).toBeLessThan(2)
   }
 
-  await openComponent("Buttons", "Material & Glass")
+  await openComponent(page, "Buttons", "Material & Glass")
   await pick(page, "Paint target", "Secondary & outline")
   await scope("Outline")
   await pick(page, "State", "Pressed")
@@ -396,8 +376,6 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   await destination("Card").click()
   await click("Copy to 1 target")
   await dialog.waitFor({ state: "hidden" })
-  await openComponent("Cards", "Material & Glass")
+  await openComponent(page, "Cards", "Material & Glass")
   expect(await token()).toMatch(/155deg/)
-
-  collector.assertNoErrors()
 })

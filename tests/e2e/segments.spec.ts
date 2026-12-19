@@ -1,6 +1,7 @@
-import { expect, test, type Locator } from "@playwright/test"
+import type { Locator } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
-import { attachErrorListeners, settleNode } from "../helpers/studio.ts"
+import { previewFrame, settleNode } from "../helpers/studio.ts"
 import themesData from "../../src/generated/themes.json" with { type: "json" }
 
 const themes = themesData as Record<string, unknown>
@@ -14,8 +15,7 @@ test("Segmented ButtonGroup, ToggleGroup, and Tabs parity, keyboard navigation, 
   page,
 }) => {
   test.setTimeout(150_000)
-  const collector = attachErrorListeners(page)
-  const f = page.frameLocator("iframe")
+  const f = previewFrame(page)
   const demo = f.getByRole("region", { name: "Segmented controls" })
   const groups = demo.locator("[data-tm-segmented]")
   const control = (i: number, n: number) =>
@@ -167,6 +167,4 @@ test("Segmented ButtonGroup, ToggleGroup, and Tabs parity, keyboard navigation, 
       ).toBe(true)
     }
   }
-
-  collector.assertNoErrors()
 })

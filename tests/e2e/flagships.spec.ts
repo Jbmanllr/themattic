@@ -1,8 +1,8 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { options, pick } from "../helpers/pickers.ts"
 import {
-  attachErrorListeners,
   expectColorWithinRgb,
+  previewFrame,
   settleNode,
 } from "../helpers/studio.ts"
 import themesData from "../../src/generated/themes.json" with { type: "json" }
@@ -22,8 +22,7 @@ test("All 14 curated gallery Presets render fonts, hover/dialog colors (<= 1/255
   page,
 }) => {
   test.setTimeout(240_000)
-  const collector = attachErrorListeners(page)
-  const frame = page.frameLocator("iframe")
+  const frame = previewFrame(page)
   const workspace = frame.locator("#workspace")
   const invite = frame.locator("[data-test=primary]")
   const covers = page.locator(".cover")
@@ -279,6 +278,4 @@ test("All 14 curated gallery Presets render fonts, hover/dialog colors (<= 1/255
       await click("Browse themes")
     }
   }
-
-  collector.assertNoErrors()
 })

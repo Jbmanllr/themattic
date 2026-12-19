@@ -1,16 +1,19 @@
 import { readFileSync } from "node:fs"
 import { palettes } from "@themattic/theme/palettes"
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 import { formatColorValue } from "../../src/exportColorFormat.ts"
 import {
   STUDIO_DRAFT_RECOVERY_KEY,
   STUDIO_DRAFT_STORAGE_KEY,
 } from "../../src/storage.ts"
+import { expect, test } from "../helpers/fixtures.ts"
 import { options, pick } from "../helpers/pickers.ts"
 import {
-  attachErrorListeners,
   expectColorWithinRgb,
   importFileViaDialog,
+  openComponent as openComponentFamily,
+  openFoundations as openFoundationsSection,
+  previewFrame,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -22,7 +25,7 @@ test.use({
 })
 
 function createHelpers(page: Page) {
-  const preview = page.frameLocator("iframe")
+  const preview = previewFrame(page)
   const button = preview.locator("[data-test=primary]")
   const workspace = preview.locator("#workspace")
   const theme = page
@@ -52,21 +55,12 @@ function createHelpers(page: Page) {
 
   const openFoundations = async (title: string) => {
     await find("")
-    await click("Foundations")
-    const trigger = page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", {
-        hasText: new RegExp("^" + title + "$"),
-      }),
-    })
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
+    await openFoundationsSection(page, title)
   }
 
   const openComponent = async (family: string) => {
     await find("")
-    await click("Components")
-    await page.locator(".component-pill").filter({ hasText: family }).click()
+    await openComponentFamily(page, family)
   }
 
   const ready = async () => {
@@ -152,7 +146,6 @@ test.describe("Core regressions", () => {
     page,
   }) => {
     test.setTimeout(90_000)
-    const collector = attachErrorListeners(page)
     const h = createHelpers(page)
     const height = "tm-control-height"
 
@@ -302,15 +295,12 @@ test.describe("Core regressions", () => {
         STUDIO_DRAFT_RECOVERY_KEY
       )
     ).toBe(corruptPayload)
-
-    collector.assertNoErrors()
   })
 
   test("All 23 packaged Presets match exported CSS and survive reimport across both modes", async ({
     page,
   }) => {
     test.setTimeout(180_000)
-    const collector = attachErrorListeners(page)
     const h = createHelpers(page)
 
     await page.goto("/")
@@ -387,15 +377,12 @@ test.describe("Core regressions", () => {
         `${name} tokens after reimport`
       ).toEqual(expected)
     }
-
-    collector.assertNoErrors()
   })
 
   test("All 45 Palettes apply colors in both modes without altering button geometry", async ({
     page,
   }) => {
     test.setTimeout(180_000)
-    const collector = attachErrorListeners(page)
     const h = createHelpers(page)
 
     await page.goto("/")
@@ -428,15 +415,12 @@ test.describe("Core regressions", () => {
         ).toEqual(geometry)
       }
     }
-
-    collector.assertNoErrors()
   })
 
   test("Global radius cascade, zero radius, scoped overrides, reset, and CSS round-trip across 23 Presets", async ({
     page,
   }) => {
     test.setTimeout(180_000)
-    const collector = attachErrorListeners(page)
     const h = createHelpers(page)
 
     await page.goto("/primitives")
@@ -530,7 +514,5 @@ test.describe("Core regressions", () => {
     await slider.fill("5")
     await settleFrames(page)
     expect(await values()).toEqual(controls.map(() => "5px"))
-
-    collector.assertNoErrors()
   })
 })

@@ -1,6 +1,10 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
-import { attachErrorListeners, settleFrames } from "../helpers/studio.ts"
+import {
+  openFoundations,
+  previewFrame,
+  settleFrames,
+} from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1250, height: 625 },
@@ -9,8 +13,7 @@ test.use({
 test("Input padding and addon gap axes across modes, fallbacks, zero padding, and Nova", async ({
   page,
 }) => {
-  const collector = attachErrorListeners(page)
-  const frame = page.frameLocator("iframe")
+  const frame = previewFrame(page)
   const scope = (label: string) =>
     page.getByRole("button", { name: label, exact: true }).click()
 
@@ -83,15 +86,7 @@ test("Input padding and addon gap axes across modes, fallbacks, zero padding, an
     }).toPass()
   }
 
-  const openScale = async () => {
-    await scope("Foundations")
-    const trigger = page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", { hasText: /^Scale & Radius$/ }),
-    })
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
-  }
+  const openScale = () => openFoundations(page, "Scale & Radius")
 
   await page.goto("/primitives")
   await frame.getByRole("tab", { name: "Fields" }).click()
@@ -127,6 +122,4 @@ test("Input padding and addon gap axes across modes, fallbacks, zero padding, an
   await shape(0, 9)
   await pick(page, "Theme", "Nova")
   await shape(10, 6)
-
-  collector.assertNoErrors()
 })

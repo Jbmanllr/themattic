@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
-import { attachErrorListeners, settleFrames } from "../helpers/studio.ts"
+import { previewFrame, settleFrames } from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1440, height: 900 },
@@ -11,10 +11,9 @@ test("Preview viewport presets, custom dimensions, all 31 preview pages, and res
   page,
 }) => {
   test.setTimeout(120_000)
-  const collector = attachErrorListeners(page)
   const btn = (name: string) => page.getByRole("button", { name, exact: true })
   const click = (name: string) => btn(name).click()
-  const frame = page.frameLocator("iframe")
+  const frame = previewFrame(page)
   const preview = page.locator("iframe")
   const settings = () => click("Preview size")
 
@@ -225,6 +224,4 @@ test("Preview viewport presets, custom dimensions, all 31 preview pages, and res
   await page.reload()
   await frame.locator("#workspace").waitFor()
   await check()
-
-  collector.assertNoErrors()
 })
