@@ -98,7 +98,7 @@ describe("themeResolution", () => {
   it("applyRadiusAndPalette links literal preset radii when --radius is edited, except custom themes, var() chains, and tm-frame-radius", () => {
     const linked = applyRadiusAndPalette({
       source: samplePreset,
-      custom: null,
+      imported: false,
       radiusEdit: "0.75rem",
       paletteColors: undefined,
     })
@@ -112,7 +112,7 @@ describe("themeResolution", () => {
 
     const customTheme = applyRadiusAndPalette({
       source: samplePreset,
-      custom: samplePreset,
+      imported: true,
       radiusEdit: "0.75rem",
       paletteColors: undefined,
     })
@@ -123,7 +123,7 @@ describe("themeResolution", () => {
   it("applyRadiusAndPalette strips zone, literal color, and layer tokens before overlaying palette colors", () => {
     const layered = applyRadiusAndPalette({
       source: samplePreset,
-      custom: null,
+      imported: false,
       radiusEdit: undefined,
       paletteColors: samplePalette,
     })
@@ -158,7 +158,7 @@ describe("themeResolution", () => {
     }
     const resolvedDark = resolveStudioTheme({
       source: samplePreset,
-      custom: null,
+      imported: false,
       edits,
       paletteColors: undefined,
       profile: undefined,
@@ -183,7 +183,7 @@ describe("themeResolution", () => {
 
     const generated = resolveStudioTheme({
       source: samplePreset,
-      custom: null,
+      imported: false,
       edits: { light: {}, dark: {} },
       paletteColors: undefined,
       profile: linearProfile,
@@ -199,7 +199,7 @@ describe("themeResolution", () => {
 
     const disabledByRecipe = resolveStudioTheme({
       source: samplePreset,
-      custom: null,
+      imported: false,
       edits: { light: {}, dark: {} },
       paletteColors: undefined,
       profile: linearProfile,
@@ -214,7 +214,7 @@ describe("themeResolution", () => {
     const linearProfile = catalogProfiles.Linear
     const { seeds } = resolveStudioTheme({
       source: samplePreset,
-      custom: null,
+      imported: false,
       edits: { light: {}, dark: {} },
       paletteColors: undefined,
       profile: linearProfile,

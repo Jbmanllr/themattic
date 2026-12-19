@@ -29,7 +29,7 @@ function sampleDraft(): Draft {
     { kind: "fixed", value: [92, 4, 240, 1] }
   )
   return {
-    name: "Linear",
+    source: { kind: "preset", name: "Linear" },
     palette: "Amber Minimal",
     mode: "dark",
     edits: {
@@ -42,7 +42,6 @@ function sampleDraft(): Draft {
         primary: "oklch(0.65 0.2 255)",
       },
     },
-    custom: null,
     recipes: {
       "Amber Minimal": {
         enabled: true,
@@ -191,14 +190,16 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
 
   it("supports lossless round-trip for a partial single-mode Imported theme", () => {
     const imported: Draft = {
-      name: "Imported",
+      source: {
+        kind: "imported",
+        theme: {
+          light: { primary: "#2563eb", background: "#ffffff" },
+          dark: {},
+        },
+      },
       palette: "",
       mode: "light",
       edits: { light: {}, dark: {} },
-      custom: {
-        light: { primary: "#2563eb", background: "#ffffff" },
-        dark: {},
-      },
     }
     const raw = serializeProjectFile(imported)
     const result = parseProjectFile(raw, { knownThemes, knownPalettes })
@@ -268,7 +269,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     // Unknown preset name
     const unknownTheme = serializeProjectFile({
       ...valid,
-      name: "NonExistentPreset",
+      source: { kind: "preset", name: "NonExistentPreset" },
     })
     assert.equal(
       parseProjectFile(unknownTheme, { knownThemes, knownPalettes }).ok,
@@ -285,12 +286,11 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       false
     )
 
-    // Empty Imported custom theme
+    // Empty imported Theme
     const emptyImported = serializeProjectFile({
       ...valid,
-      name: "Imported",
+      source: { kind: "imported", theme: { light: {}, dark: {} } },
       palette: "",
-      custom: { light: {}, dark: {} },
     })
     assert.equal(
       parseProjectFile(emptyImported, { knownThemes, knownPalettes }).ok,
@@ -319,28 +319,34 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       })
       assert.equal(editsRes.ok, false, `expected edits.${key} to be rejected`)
 
-      const customRaw = JSON.stringify({
+      const importedRaw = JSON.stringify({
         format: PROJECT_FORMAT,
         version: PROJECT_SCHEMA_VERSION,
         draft: {
           ...valid,
-          name: "Imported",
+          source: {
+            kind: "imported",
+            theme: {
+              light: { primary: "#2563eb", [key]: "#ff0000" },
+              dark: {},
+            },
+          },
           palette: "",
           edits: { light: {}, dark: {} },
-          custom: {
-            light: { primary: "#2563eb", [key]: "#ff0000" },
-            dark: {},
-          },
         },
       })
-      const customRes = parseProjectFile(customRaw, {
+      const importedRes = parseProjectFile(importedRaw, {
         knownThemes,
         knownPalettes,
       })
-      assert.equal(customRes.ok, false, `expected custom.${key} to be rejected`)
+      assert.equal(
+        importedRes.ok,
+        false,
+        `expected source.theme.${key} to be rejected`
+      )
     }
 
-    const protoRaw = `{"format":"themattic.project","version":1,"draft":{"name":"Linear","palette":"","mode":"light","edits":{"light":{"__proto__":"#ff0000","primary":"#2563eb"},"dark":{}},"custom":null}}`
+    const protoRaw = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{"__proto__":"#ff0000","primary":"#2563eb"},"dark":{}}}}`
     const protoRes = parseProjectFile(protoRaw, { knownThemes, knownPalettes })
     if (protoRes.ok) {
       assert.equal(
@@ -355,7 +361,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     const storedRaw = JSON.stringify({
       version: DRAFT_SCHEMA_VERSION,
       draft: {
-        name: "Linear",
+        source: { kind: "preset", name: "Linear" },
         palette: "",
         mode: "light",
         edits: {
@@ -366,7 +372,6 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
           },
           dark: {},
         },
-        custom: null,
       },
     })
     const storedRes = parseStoredDraft(storedRaw, {
@@ -414,7 +419,7 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
 
   it("prunes ONLY invalid declarations and falls back unknown Palette while keeping valid edits", () => {
     const draft: Draft = {
-      name: "Linear",
+      source: { kind: "preset", name: "Linear" },
       palette: "Unknown Retired Palette",
       mode: "dark",
       edits: {
@@ -429,7 +434,6 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
           border: "bad !important",
         },
       },
-      custom: null,
       recipes: {
         "Unknown Retired Palette": { enabled: true },
         default: { enabled: true },
@@ -450,7 +454,7 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
 
   it("supports custom token validator callback for browser-level CSS validation during partial sanitization", () => {
     const draft: Draft = {
-      name: "Linear",
+      source: { kind: "preset", name: "Linear" },
       palette: "",
       mode: "dark",
       edits: {
@@ -460,7 +464,6 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
         },
         dark: {},
       },
-      custom: null,
     }
     const raw = serializeStoredDraft(draft)
     const result = parseStoredDraft(raw, {
@@ -498,11 +501,115 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
       parseStoredDraft(
         JSON.stringify({
           version: 1,
-          draft: { ...sampleDraft(), name: "Bogus" },
+          draft: {
+            ...sampleDraft(),
+            source: { kind: "preset", name: "Bogus" },
+          },
         }),
         { knownThemes, knownPalettes }
       ).kind,
       "corrupt"
     )
+  })
+
+  it("keeps a stored imported Draft and prunes only its invalid declarations", () => {
+    const raw = serializeStoredDraft({
+      source: {
+        kind: "imported",
+        theme: {
+          light: { primary: "#2563eb", radius: "12px; color:red" },
+          dark: { background: "#0b0b0c" },
+        },
+      },
+      palette: "",
+      mode: "light",
+      edits: { light: {}, dark: {} },
+    })
+    const result = parseStoredDraft(raw, { knownThemes, knownPalettes })
+    assert.equal(result.kind, "sanitized")
+    if (result.kind === "sanitized") {
+      assert.deepEqual(result.draft.source, {
+        kind: "imported",
+        theme: {
+          light: { primary: "#2563eb" },
+          dark: { background: "#0b0b0c" },
+        },
+      })
+      assert.deepEqual(result.prunedTokens, ["radius"])
+    }
+
+    const nothingLeft = serializeStoredDraft({
+      source: {
+        kind: "imported",
+        theme: { light: { radius: "12px; color:red" }, dark: {} },
+      },
+      palette: "",
+      mode: "light",
+      edits: { light: {}, dark: {} },
+    })
+    assert.equal(
+      parseStoredDraft(nothingLeft, { knownThemes, knownPalettes }).kind,
+      "corrupt"
+    )
+  })
+
+  it("rejects the retired name/custom Draft shape and sources that mix both kinds", () => {
+    const edits = { light: {}, dark: {} }
+    const theme = { light: { primary: "#2563eb" }, dark: {} }
+    const retiredPreset = {
+      name: "Linear",
+      palette: "",
+      mode: "dark",
+      edits,
+      custom: null,
+    }
+    const retiredImported = {
+      name: "Imported",
+      palette: "",
+      mode: "dark",
+      edits,
+      custom: theme,
+    }
+    const mixedSource = {
+      source: { kind: "preset", name: "Linear", theme },
+      palette: "",
+      mode: "dark",
+      edits,
+    }
+    const namedImport = {
+      source: { kind: "imported", name: "Imported", theme },
+      palette: "",
+      mode: "dark",
+      edits,
+    }
+
+    for (const draft of [
+      retiredPreset,
+      retiredImported,
+      mixedSource,
+      namedImport,
+    ]) {
+      const label = JSON.stringify(draft)
+      assert.equal(
+        parseStoredDraft(
+          JSON.stringify({ version: DRAFT_SCHEMA_VERSION, draft }),
+          { knownThemes, knownPalettes }
+        ).kind,
+        "corrupt",
+        label
+      )
+      assert.equal(
+        parseProjectFile(
+          JSON.stringify({
+            format: PROJECT_FORMAT,
+            version: PROJECT_SCHEMA_VERSION,
+            draft,
+          }),
+          { knownThemes, knownPalettes }
+        ).ok,
+        false,
+        label
+      )
+    }
   })
 })

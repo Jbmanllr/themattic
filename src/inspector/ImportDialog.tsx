@@ -40,6 +40,7 @@ import {
   type CssImportResult,
   type SkippedGroup,
 } from "../importCss"
+import { draftThemeLabel } from "../shell/themeResolution"
 import { StudioSubsection } from "./StudioField"
 import "./inspector-dialogs.css"
 
@@ -369,7 +370,8 @@ export function ImportDialog({
               <div className="import-ready" role="status">
                 <CheckCircle2 aria-hidden="true" />
                 <span>
-                  Themattic project · {projectValidation.draft.name} ·{" "}
+                  Themattic project ·{" "}
+                  {draftThemeLabel(projectValidation.draft.source)} ·{" "}
                   {countDraftEdits(projectValidation.draft)} edits ·{" "}
                   {projectValidation.draft.mode}
                 </span>

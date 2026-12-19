@@ -33,11 +33,10 @@ export type StudioInitialState = {
 
 export function createEmptyDraft(defaultName: string): Draft {
   return {
-    name: defaultName,
+    source: { kind: "preset", name: defaultName },
     palette: "",
     mode: "dark",
     edits: empty(),
-    custom: null,
   }
 }
 

@@ -70,9 +70,11 @@ import { formatPreviewUrl } from "./routeCodec"
 import { FONT_TOKEN_KEYS } from "./fontCatalog"
 import { detectDisplayFonts, loadDisplayFonts } from "./themeFonts"
 import {
+  IMPORTED_THEME_LABEL,
   MODES,
   catalogProfiles,
   diffRecipe,
+  draftThemeLabel,
   partitionPresetNames,
   resolveStudioTheme,
 } from "./shell/themeResolution"
@@ -160,7 +162,10 @@ export function Studio() {
     knownThemes: themeNameSet,
     knownPalettes: paletteNameSet,
   })
-  const { name, edits, mode, custom } = draft
+  const { source: draftSource, edits, mode } = draft
+  const imported = draftSource.kind === "imported"
+  const presetName = draftSource.kind === "preset" ? draftSource.name : null
+  const themeLabel = draftThemeLabel(draftSource)
 
   const [selection, choose] = useState<Selection>({
     zone: "page",
@@ -273,21 +278,25 @@ export function Studio() {
   } = useStudioCatalogs({
     defaultThemeName,
     defaultTheme,
-    activeThemeName: name,
-    custom,
+    activePresetName: presetName,
     activePaletteName: draft.palette,
     needFullThemes: browsing,
     onError: warn,
   })
 
-  const themeLoaded = Boolean(custom || Object.hasOwn(themeCatalog, name))
-  const source = custom || themeCatalog[name] || defaultTheme
+  const themeLoaded =
+    presetName === null || Object.hasOwn(themeCatalog, presetName)
+  const source =
+    draftSource.kind === "imported"
+      ? draftSource.theme
+      : themeCatalog[draftSource.name] || defaultTheme
   const colors = draft.palette ? paletteCatalog[draft.palette] : undefined
   const recipeId = draft.palette || "default"
   const recipe = draft.recipes?.[recipeId]
-  const activeProfileName = themeLoaded ? name : defaultName
   const profile =
-    draft.palette || custom ? undefined : catalogProfiles[activeProfileName]
+    draft.palette || presetName === null
+      ? undefined
+      : catalogProfiles[themeLoaded ? presetName : defaultName]
 
   const {
     base,
@@ -302,14 +311,14 @@ export function Studio() {
     () =>
       resolveStudioTheme({
         source,
-        custom,
+        imported,
         edits,
         paletteColors: colors,
         profile,
         recipe,
         mode,
       }),
-    [source, custom, edits, colors, profile, recipe, mode]
+    [source, imported, edits, colors, profile, recipe, mode]
   )
 
   const neededDisplayFonts = useMemo(
@@ -730,12 +739,16 @@ export function Studio() {
 
   function changeTheme(next: string) {
     if (browsing) returnToDemo()
-    if (next === name) return
+    if (next === presetName || !themeNameSet.has(next)) return
     ensureThemeCatalog()
     compare(false)
-    setDraft((prev) => ({ ...emptyDraft(), mode: prev.mode, name: next }))
+    setDraft((prev) => ({
+      ...emptyDraft(),
+      mode: prev.mode,
+      source: { kind: "preset", name: next },
+    }))
     announce(
-      count > 0 || custom
+      count > 0 || imported
         ? `Applied ${next}. Undo restores your previous edits.`
         : `Applied ${next}.`
     )
@@ -744,11 +757,11 @@ export function Studio() {
   // "Imported" leaves the list one render after the selection moves off it.
   // Base UI's Select otherwise sees its selected item unmount in the commit
   // that changes the value and reports its mount-time value as a new choice.
-  const listImported = useDeferredValue(Boolean(custom))
+  const listImported = useDeferredValue(imported)
   const themeChoices = useMemo(
     () =>
       choices([
-        ...(listImported ? ["Imported"] : []),
+        ...(listImported ? [IMPORTED_THEME_LABEL] : []),
         ...originals,
         ...featured,
       ]),
@@ -842,7 +855,7 @@ export function Studio() {
           </a>
           <Picker
             label="Theme"
-            value={name}
+            value={themeLabel}
             onChange={changeTheme}
             className="themePick"
             items={themeChoices}
@@ -1067,7 +1080,7 @@ export function Studio() {
             >
               <Collection
                 mode={mode}
-                current={name}
+                current={themeLabel}
                 onPick={changeTheme}
                 themes={themeCatalog}
                 featured={featured}
@@ -1232,7 +1245,7 @@ export function Studio() {
                 helpers={helpers}
                 section={foundationSection}
                 setSection={setFoundationSection}
-                themeName={name}
+                themeName={themeLabel}
                 colorSystem={{
                   palette: draft.palette || "",
                   paletteNames,
@@ -1284,7 +1297,7 @@ export function Studio() {
             >
               <ComponentsTab
                 helpers={helpers}
-                themeName={name}
+                themeName={themeLabel}
                 family={componentFamily}
                 setFamily={setComponentFamily}
                 buttonSize={buttonSize}
@@ -1345,7 +1358,7 @@ export function Studio() {
             knownPalettes={paletteNameSet}
             generatedMode={enabled}
             onImportProject={(incoming, filename) => {
-              if (!incoming.custom) {
+              if (incoming.source.kind === "preset") {
                 ensureThemeCatalog(
                   "Failed to load theme catalog. Try re-importing or switching themes."
                 )
@@ -1371,7 +1384,8 @@ export function Studio() {
                 )
               } else {
                 setDraft((prev) => ({
-                  name: "Imported",
+                  source: { kind: "imported", theme: payload.importedBase },
+                  palette: "",
                   mode:
                     payload.lightCount > 0 && payload.darkCount === 0
                       ? "light"
@@ -1379,8 +1393,6 @@ export function Studio() {
                         ? "dark"
                         : prev.mode,
                   edits: empty(),
-                  palette: "",
-                  custom: payload.importedBase,
                 }))
                 announce(
                   `Imported ${payload.totalCount} tokens from ${payload.sourceLabel}.`

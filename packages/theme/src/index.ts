@@ -100,6 +100,7 @@ export {
   truncateRecoveryPayload,
   type Draft,
   type DraftRecipe,
+  type DraftSource,
   type DraftValidationOptions,
   type ParseProjectResult,
   type ParseStoredDraftResult,

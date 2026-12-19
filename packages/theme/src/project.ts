@@ -33,13 +33,19 @@ const draftLinksSchema = z.strictObject({
   gap: z.boolean().optional(),
 })
 
+/** What a **Draft** starts from: a named **Preset** or an imported **Theme**. */
+const draftSourceSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("preset"), name: z.string() }),
+  z.strictObject({ kind: z.literal("imported"), theme: themeSchema }),
+])
+export type DraftSource = z.infer<typeof draftSourceSchema>
+
 const draftSchema = z.strictObject({
-  recipes: z.record(z.string(), draftRecipeSchema).optional(),
-  name: z.string(),
+  source: draftSourceSchema,
   palette: z.string(),
   mode: z.enum(modes),
   edits: themeSchema,
-  custom: themeSchema.nullable(),
+  recipes: z.record(z.string(), draftRecipeSchema).optional(),
   links: draftLinksSchema.optional(),
 })
 export type Draft = z.infer<typeof draftSchema>
@@ -225,23 +231,18 @@ export function parseProjectFile(
   }
 
   const { draft } = parsed.data
-  if (draft.custom) {
-    if (draft.name !== "Imported") {
-      return {
-        ok: false,
-        error: "Imported project theme must use the name “Imported”.",
-      }
-    }
-    if (!hasAnyToken(draft.custom)) {
+  const { source } = draft
+  if (source.kind === "imported") {
+    if (!hasAnyToken(source.theme)) {
       return {
         ok: false,
         error: "Imported project theme contains no CSS tokens.",
       }
     }
-  } else if (!options.knownThemes.has(draft.name)) {
+  } else if (!options.knownThemes.has(source.name)) {
     return {
       ok: false,
-      error: `Unknown preset theme “${draft.name}”.`,
+      error: `Unknown preset theme “${source.name}”.`,
     }
   }
 
@@ -264,16 +265,17 @@ export function parseProjectFile(
   }
 
   const normalizedEdits: Theme = { light: {}, dark: {} }
-  const normalizedCustom: Theme | null = draft.custom
-    ? { light: {}, dark: {} }
-    : null
+  const themePairs: [from: Theme, to: Theme][] = [
+    [draft.edits, normalizedEdits],
+  ]
+  let normalizedSource = source
+  if (source.kind === "imported") {
+    const theme: Theme = { light: {}, dark: {} }
+    themePairs.push([source.theme, theme])
+    normalizedSource = { kind: "imported", theme }
+  }
 
-  for (const [sourceTheme, targetTheme] of [
-    [draft.edits, normalizedEdits] as const,
-    ...(draft.custom && normalizedCustom
-      ? [[draft.custom, normalizedCustom] as const]
-      : []),
-  ]) {
+  for (const [sourceTheme, targetTheme] of themePairs) {
     for (const m of modes) {
       for (const [k, v] of Object.entries(sourceTheme[m])) {
         if (!isValidTokenKey(k) || !isSafeCssValue(v)) {
@@ -298,8 +300,8 @@ export function parseProjectFile(
     ok: true,
     draft: {
       ...draft,
+      source: normalizedSource,
       edits: normalizedEdits,
-      custom: normalizedCustom,
     },
   }
 }
@@ -337,17 +339,11 @@ export function parseStoredDraft(
   }
 
   const { draft } = parsed.data
-  if (draft.custom) {
-    if (draft.name !== "Imported") {
-      return {
-        kind: "corrupt",
-        reason: "Saved custom draft has an invalid theme name.",
-      }
-    }
-  } else if (!options.knownThemes.has(draft.name)) {
+  const { source } = draft
+  if (source.kind === "preset" && !options.knownThemes.has(source.name)) {
     return {
       kind: "corrupt",
-      reason: `Saved draft references unknown theme “${draft.name}”.`,
+      reason: `Saved draft references unknown theme “${source.name}”.`,
     }
   }
 
@@ -373,16 +369,15 @@ export function parseStoredDraft(
 
   const prunedTokens: string[] = []
   const sanitizedEdits: Theme = { light: {}, dark: {} }
-  const sanitizedCustom: Theme | null = draft.custom
-    ? { light: {}, dark: {} }
-    : null
+  const themePairs: [from: Theme, to: Theme][] = [[draft.edits, sanitizedEdits]]
+  let sanitizedSource = source
+  if (source.kind === "imported") {
+    const theme: Theme = { light: {}, dark: {} }
+    themePairs.push([source.theme, theme])
+    sanitizedSource = { kind: "imported", theme }
+  }
 
-  for (const [sourceTheme, targetTheme] of [
-    [draft.edits, sanitizedEdits] as const,
-    ...(draft.custom && sanitizedCustom
-      ? [[draft.custom, sanitizedCustom] as const]
-      : []),
-  ]) {
+  for (const [sourceTheme, targetTheme] of themePairs) {
     for (const m of modes) {
       for (const [k, v] of Object.entries(sourceTheme[m])) {
         const checked =
@@ -396,7 +391,10 @@ export function parseStoredDraft(
     }
   }
 
-  if (sanitizedCustom && !hasAnyToken(sanitizedCustom)) {
+  if (
+    sanitizedSource.kind === "imported" &&
+    !hasAnyToken(sanitizedSource.theme)
+  ) {
     return {
       kind: "corrupt",
       reason: "Saved imported theme has no valid CSS declarations remaining.",
@@ -405,9 +403,9 @@ export function parseStoredDraft(
 
   const nextDraft: Draft = {
     ...draft,
+    source: sanitizedSource,
     palette: nextPalette,
     edits: sanitizedEdits,
-    custom: sanitizedCustom,
     ...(nextRecipes ? { recipes: nextRecipes } : {}),
   }
   if (!nextRecipes) delete nextDraft.recipes

@@ -15,7 +15,6 @@ test.use({
 })
 
 interface StoredDraft {
-  name?: string
   recipes?: {
     default?: {
       light?: {
