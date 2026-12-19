@@ -2,6 +2,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -40,7 +41,6 @@ import {
   serializeProjectFile,
   serializeThemeCss,
   type ControlSize,
-  type Draft,
   type DraftRecipe,
   type Plan,
   type Role,
@@ -169,8 +169,6 @@ export function Studio() {
   const [original, compare] = useState(false)
   const [host, mount] = useState<HTMLElement | null>(null)
   const [pixels, setPixels] = useState<Record<string, number>>({})
-  const historyByTheme = useRef(new Map<string, Draft>())
-  const [hasImportedHistory, setHasImportedHistory] = useState(false)
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [term, search] = useState("")
@@ -733,27 +731,28 @@ export function Studio() {
   function changeTheme(next: string) {
     if (browsing) returnToDemo()
     if (next === name) return
-    if (next !== "Imported") ensureThemeCatalog()
+    ensureThemeCatalog()
     compare(false)
-    historyByTheme.current.set(name, draft)
-    if (name === "Imported") setHasImportedHistory(true)
-    const cached = historyByTheme.current.get(next)
-    setDraft((prev) => ({
-      ...(cached || emptyDraft()),
-      mode: prev.mode,
-      name: next,
-    }))
-    announce(`Applied ${next} theme.`)
+    setDraft((prev) => ({ ...emptyDraft(), mode: prev.mode, name: next }))
+    announce(
+      count > 0 || custom
+        ? `Applied ${next}. Undo restores your previous edits.`
+        : `Applied ${next}.`
+    )
   }
 
+  // "Imported" leaves the list one render after the selection moves off it.
+  // Base UI's Select otherwise sees its selected item unmount in the commit
+  // that changes the value and reports its mount-time value as a new choice.
+  const listImported = useDeferredValue(Boolean(custom))
   const themeChoices = useMemo(
     () =>
       choices([
-        ...(custom || hasImportedHistory ? ["Imported"] : []),
+        ...(listImported ? ["Imported"] : []),
         ...originals,
         ...featured,
       ]),
-    [custom, hasImportedHistory]
+    [listImported]
   )
 
   return (
@@ -1352,8 +1351,6 @@ export function Studio() {
                 )
               }
               if (incoming.palette) ensurePaletteCatalog()
-              historyByTheme.current.set(name, draft)
-              if (name === "Imported") setHasImportedHistory(true)
               setDraft(incoming)
               compare(false)
               warn("")
@@ -1361,8 +1358,6 @@ export function Studio() {
               if (browsing) returnToDemo()
             }}
             onImportCss={(payload: CssImportCommit) => {
-              historyByTheme.current.set(name, draft)
-              if (name === "Imported") setHasImportedHistory(true)
               if (payload.merge) {
                 setDraft((prev) => ({
                   ...prev,

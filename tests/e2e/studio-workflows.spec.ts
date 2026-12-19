@@ -4,7 +4,7 @@ import {
   STUDIO_DRAFT_STORAGE_KEY,
 } from "../../src/storage.ts"
 import { expect, test } from "../helpers/fixtures.ts"
-import { pick } from "../helpers/pickers.ts"
+import { options, pick } from "../helpers/pickers.ts"
 import {
   importCssPasteViaDialog,
   importFileViaDialog,
@@ -447,5 +447,74 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect.poll(() => readStoredDraft(page)).not.toEqual(beforeGenDraft)
     await page.getByRole("button", { name: "Undo", exact: true }).click()
     await expect.poll(() => readStoredDraft(page)).toEqual(beforeGenDraft)
+  })
+
+  test("Preset switch is one Undo step, always applies the Preset pristine, and lists Imported only for an imported Draft", async ({
+    page,
+  }) => {
+    const primary = previewFrame(page).locator("[data-test=primary]")
+    const primaryColor = () =>
+      primary.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const themeCombo = page.getByRole("combobox", {
+      name: "Theme",
+      exact: true,
+    })
+    const undo = page.getByRole("button", { name: "Undo", exact: true })
+    const reset = page.locator(".reset-btn")
+    const announcement = page.locator('.sr-only[role="status"]')
+    const editedPrimary = "rgb(20, 184, 166)"
+
+    await page.goto("/")
+    await primary.waitFor()
+
+    await pick(page, "Theme", "Nova")
+    await importCssPasteViaDialog(
+      page,
+      ":root { --primary: #0f766e; } .dark { --primary: #14b8a6; }",
+      { merge: true }
+    )
+    await expect.poll(primaryColor).toBe(editedPrimary)
+    await expect(reset).toBeEnabled()
+
+    // Switching away announces that Undo brings the edits back
+    await pick(page, "Theme", "Luma")
+    await expect(announcement).toHaveText(
+      "Applied Luma. Undo restores your previous edits."
+    )
+    await expect(themeCombo).toContainText("Luma")
+    await expect(reset).toBeDisabled()
+
+    // One Undo restores the previous Draft with its edits
+    await undo.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect.poll(primaryColor).toBe(editedPrimary)
+
+    // Undo the edit and the first switch, then reselect Nova: no edits return
+    await undo.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect(reset).toBeDisabled()
+    await undo.click()
+    await expect(themeCombo).toContainText("Linear")
+    await pick(page, "Theme", "Nova")
+    await expect(themeCombo).toContainText("Nova")
+    await expect(reset).toBeDisabled()
+    await expect.poll(primaryColor).not.toBe(editedPrimary)
+
+    // "Imported" is offered only while the Draft itself is imported
+    await importCssPasteViaDialog(
+      page,
+      ":root { --primary: #1a56db; } .dark { --primary: #3b82f6; }"
+    )
+    await expect(themeCombo).toContainText("Imported")
+    await expect.poll(() => options(page, "Theme")).toContain("Imported")
+    await pick(page, "Theme", "Luma")
+    await expect(themeCombo).toContainText("Luma")
+    await expect.poll(() => options(page, "Theme")).not.toContain("Imported")
+    await undo.click()
+    await expect(themeCombo).toContainText("Imported")
+    await expect.poll(() => options(page, "Theme")).toContain("Imported")
+    await undo.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect.poll(() => options(page, "Theme")).not.toContain("Imported")
   })
 })
