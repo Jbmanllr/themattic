@@ -1,0 +1,504 @@
+import assert from "node:assert/strict"
+import { describe, it } from "node:test"
+import * as engine from "@themattic/theme"
+import { z } from "zod"
+import collection from "../../src/generated/collection.json" with { type: "json" }
+import profilesJson from "../../src/generated/profiles.json" with { type: "json" }
+import themesJson from "../../src/generated/themes.json" with { type: "json" }
+
+const { resolveTheme, seedPlans } = engine
+
+const themes = z.record(z.string(), engine.themeSchema).parse(themesJson)
+const profiles = engine.profilesSchema.parse(profilesJson)
+
+const linearProfile =
+  profiles.Linear === "palette" ? undefined : profiles.Linear
+const dark = engine.seed(themes.Linear.dark, "dark", linearProfile)
+const light = engine.seed(themes.Linear.light, "light", linearProfile)
+
+const dtcgColorValueSchema = z.object({
+  colorSpace: z.string(),
+  components: z.array(z.number()),
+  hex: z.string(),
+  alpha: z.number().optional(),
+})
+const dtcgDocumentSchema = z.record(
+  z.string(),
+  z.record(z.string(), z.object({ $value: dtcgColorValueSchema }))
+)
+
+function findPagePair(
+  row: engine.Row,
+  fgRole: engine.Role,
+  bgRole: engine.Role
+) {
+  const pair = engine
+    .auditSurfaceRow(row, "page")
+    .pairs.find((t) => t.fgRole === fgRole && t.bgRole === bgRole)
+  assert.ok(pair, `Expected page contrast pair ${fgRole} on ${bgRole}`)
+  return pair
+}
+
+describe("chroma color engine, contrast audits, DTCG export, and resolveTheme cascade", () => {
+  it("computes expected Linear light/dark surface matrix, compiled tokens, and custom surface tokens", () => {
+    const cases: ReadonlyArray<
+      readonly [
+        engine.Mode,
+        engine.Plan,
+        readonly (readonly [number, number, number])[],
+      ]
+    > = [
+      [
+        "dark",
+        dark,
+        [
+          [5.52, 10.149, 14.777],
+          [9.232, 13.861, 18.49],
+          [12.72, 17.349, 21.977],
+        ],
+      ],
+      [
+        "light",
+        light,
+        [
+          [97.94, 99.997, 95.883],
+          [100, 100, 95.886],
+          [100, 100, 95.886],
+        ],
+      ],
+    ]
+
+    for (const [mode, plan, expected] of cases) {
+      const rows = engine.matrix(plan, mode)
+      const surfaceKeys = ["page", "dialog", "menu"] as const
+      const roleKeys = ["surface", "control", "hover"] as const
+      for (const [i, key] of surfaceKeys.entries()) {
+        for (const [n, role] of roleKeys.entries()) {
+          assert.ok(
+            Math.abs(rows[key][role][0] - expected[i][n]) < 0.00101,
+            `${mode} ${key} ${role}`
+          )
+        }
+      }
+    }
+
+    const ref = engine.compile(dark, "dark")
+    assert.equal(ref["tm-zone-page-control"], "lch(10.149% 0.689 272)")
+    assert.equal(ref["tm-zone-menu-control"], "lch(17.349% 1.139 272)")
+    assert.equal(ref["tm-zone-card-control"], "lch(17.574% 1.589 272)")
+    assert.equal(ref["primary-foreground"], "lch(100% 5 288.421)")
+    assert.equal(ref["tm-dialog-fill"], "lch(9.232% 0.85 272)")
+    assert.equal(ref["tm-action-primary-hover"], undefined)
+    assert.equal(
+      engine.custom(dark, "dark", [12, 0.1, 300, 1])["tm-zone-custom-control"],
+      "lch(16.629% 0.389 300)"
+    )
+  })
+
+  it("verifies authored contrast pairs, scoped overrides, schema round-trips, and DTCG export across all presets", () => {
+    let checked = 0
+    for (const [name, theme] of Object.entries(themes)) {
+      const authored = Object.hasOwn(collection, name)
+      const plans = seedPlans(theme, profiles[name])
+      for (const mode of ["dark", "light"] as const) {
+        const palette = plans[mode]
+        if (authored) {
+          const rows = engine.matrix(palette, mode)
+          const source = {
+            ...theme.light,
+            ...(mode === "dark" ? theme.dark : {}),
+          }
+          const tokenChecks: ReadonlyArray<readonly [engine.Color, string]> = [
+            [rows.page.primary, "primary"],
+            [rows.page.control, "secondary"],
+            [rows.page.hover, "tm-action-secondary-hover"],
+            [rows.page.actionHover, "tm-action-primary-hover"],
+            [rows.sidebar.active, "sidebar-accent"],
+            [rows.tooltip.text, "tm-tooltip-foreground"],
+          ]
+          for (const [color, token] of tokenChecks) {
+            assert.equal(
+              engine.hex(color),
+              source[token],
+              `${name} ${mode} ${token}`
+            )
+          }
+          assert.deepEqual(palette.overrides, {})
+          for (const zone of engine.zones) {
+            const row = rows[zone]
+            for (const {
+              score,
+              target,
+              status,
+              fgRole,
+              bgRole,
+            } of engine.auditSurfaceRow(row, zone).pairs) {
+              assert.ok(
+                status === "pass" && score !== null && score >= target,
+                [name, mode, zone, fgRole, bgRole, score].join(" ")
+              )
+              checked++
+            }
+            assert.notEqual(engine.hex(row.control), engine.hex(row.hover))
+            assert.notEqual(
+              engine.hex(row.primary),
+              engine.hex(row.actionHover)
+            )
+          }
+          const changed = engine.setRule(palette, "dialog", "control", {
+            kind: "fixed",
+            value: [48, 7, 10, 1],
+          })
+          const updated = engine.matrix(changed, mode)
+          assert.deepEqual(rows.page, updated.page)
+          assert.deepEqual(updated.dialog.control, [48, 7, 10, 1])
+          assert.notDeepEqual(rows.dialog.hover, updated.dialog.hover)
+        }
+        const payload = engine.planSchema.parse(
+          JSON.parse(JSON.stringify(palette))
+        )
+        const parsed = dtcgDocumentSchema.parse(
+          JSON.parse(engine.dtcg(payload, mode))
+        )
+        for (const zone of engine.zones) {
+          for (const role of engine.roles) {
+            const paint = parsed[zone][role].$value
+            assert.equal(paint.colorSpace, "srgb")
+            assert.ok(paint.components.every((n) => n >= 0 && n <= 1))
+            assert.match(paint.hex, /^#[a-f\d]{6}$/i)
+          }
+        }
+      }
+    }
+    assert.ok(checked > 0, "Expected authored contrast pairs to be audited")
+  })
+
+  it("solves generated contrast pair fixes and handles translucent foreground/surface contrast", () => {
+    const darkPage = engine.matrix(dark, "dark").page
+    const lightPage = engine.matrix(light, "light").page
+
+    const lightPrimaryScore = findPagePair(
+      lightPage,
+      "onPrimary",
+      "primary"
+    ).score
+    assert.ok(lightPrimaryScore !== null && lightPrimaryScore < 3.95)
+    const darkHoverScore = findPagePair(
+      darkPage,
+      "onPrimary",
+      "actionHover"
+    ).score
+    assert.ok(darkHoverScore !== null && darkHoverScore < 4.01)
+
+    const fixCases: ReadonlyArray<readonly [engine.Plan, engine.Mode, string]> =
+      [
+        [dark, "dark", "generated:page:onPrimary:actionHover"],
+        [light, "light", "generated:page:onPrimary:primary"],
+      ]
+    for (const [plan, mode, pairId] of fixCases) {
+      const result = engine.solveGeneratedPairFix(plan, mode, {}, pairId)
+      assert.equal(result.ok, true)
+      if (!result.ok) continue
+      const tested = engine.matrix(result.nextPlan, mode)
+      assert.ok(
+        engine
+          .auditSurfaceRow(tested.page, "page")
+          .pairs.filter((c) => c.fgRole === "onPrimary")
+          .every(
+            (c) => c.status === "pass" && c.score !== null && c.score >= 4.5
+          )
+      )
+      assert.deepEqual(tested.card, engine.matrix(plan, mode).card)
+    }
+
+    const alphaFgScore = findPagePair(
+      { ...darkPage, text: [0, 0, 0, 0.5], surface: [100, 0, 0, 1] },
+      "text",
+      "surface"
+    ).score
+    assert.ok(alphaFgScore !== null && Math.abs(alphaFgScore - 3.94944) < 0.001)
+    assert.equal(
+      findPagePair({ ...darkPage, surface: [0, 0, 0, 0.5] }, "text", "surface")
+        .status,
+      "unknown"
+    )
+  })
+
+  it("supports linked/fixed/relative overrides, resets, CSS/LCH/OKLCH parsing, cycle detection, and schema validation", () => {
+    const linked = engine.setRule(dark, "all", "control", {
+      kind: "token",
+      from: "primary",
+    })
+    const customColor: engine.Color = [27.25, 12.5, 340, 0.5]
+    const local = engine.setRule(linked, "menu", "control", {
+      kind: "fixed",
+      value: customColor,
+    })
+    const rule: engine.Rule = {
+      kind: "relative",
+      from: "control",
+      value: [4, 1, 25, 0.25],
+    }
+    const relative = engine.setRule(local, "menu", "hover", rule)
+    const colorMatrix = engine.matrix(relative, "dark")
+    assert.deepEqual(colorMatrix.page.control, dark.accent)
+    assert.deepEqual(colorMatrix.menu.hover, [31.25, 13.5, 5, 0.75])
+    assert.deepEqual(
+      engine.planSchema.parse(JSON.parse(JSON.stringify(relative))),
+      relative
+    )
+    const reset = engine.setRule(relative, "menu", "control", undefined)
+    assert.deepEqual(engine.matrix(reset, "dark").menu.control, dark.accent)
+    assert.deepEqual(engine.matrix(relative, "dark").menu.control, customColor)
+    const stored = dtcgDocumentSchema.parse(
+      JSON.parse(engine.dtcg(relative, "dark"))
+    ).menu.control.$value
+    assert.equal(stored.alpha, 0.5)
+    assert.equal(stored.hex, engine.hex(customColor).slice(0, 7))
+    assert.deepEqual(engine.fromCss(engine.cssVal(customColor)), customColor)
+    const parsedHex8 = engine.fromCss("#33445580")
+    assert.ok(parsedHex8)
+    assert.equal(engine.hex(parsedHex8), "#33445580")
+    const parsedOklch = engine.fromCss(engine.oklch(customColor))
+    assert.ok(parsedOklch)
+    assert.equal(engine.hex(parsedOklch), engine.hex(customColor))
+    assert.equal(engine.fromCss("var(--primary)"), undefined)
+    assert.equal(engine.fromCss("red; color: black"), undefined)
+    assert.equal(engine.clipped([50, 150, 240, 1]), true)
+    assert.equal(engine.clipped([100, 0, 0, 1]), false)
+    assert.deepEqual(
+      engine.offset(
+        [40, 40, 5, 0.5],
+        engine.difference([30, 35, 350, 1], [40, 40, 5, 0.5])
+      ),
+      [30, 35, 350, 1]
+    )
+
+    const loop = engine.setRule(dark, "all", "control", {
+      kind: "token",
+      from: "hover",
+    })
+    assert.throws(() => engine.matrix(loop, "dark"), /cycle/i)
+    const invalidPlans: unknown[] = [
+      loop,
+      engine.setRule(linked, "menu", "primary", {
+        kind: "token",
+        from: "control",
+      }),
+      { ...dark, fake: 4 },
+      { ...dark, contrast: 151 },
+      { ...dark, base: [40, 30, 20, 1.5] },
+      { ...dark, base: [40, NaN, 20, 1] },
+      { ...dark, menu: [0, 1, 2] },
+      ...["all/surface", "junk/menu", "page/-", "menu/control/a"].map((k) => ({
+        ...dark,
+        overrides: { [k]: rule },
+      })),
+      { ...dark, overrides: { "page/ink": { kind: "token", from: "bag" } } },
+      {
+        ...dark,
+        overrides: {
+          "page/ink": { kind: "token", from: "base", value: customColor },
+        },
+      },
+    ]
+    for (const value of invalidPlans) {
+      assert.equal(engine.planSchema.safeParse(value).success, false)
+    }
+  })
+
+  it("maintains readable contrast on inverted surfaces and handles fallback/neutral seeding", () => {
+    const invertedCases: ReadonlyArray<
+      readonly [engine.Mode, engine.Plan, engine.Color]
+    > = [
+      ["dark", dark, [100, 0, 0, 1]],
+      ["light", light, [0, 0, 0, 1]],
+    ]
+    for (const [mode, plan, base] of invertedCases) {
+      const row = engine.compute(plan, mode, "all", base)
+      for (const measurement of engine
+        .auditSurfaceRow(row)
+        .pairs.filter(({ fgRole }) => fgRole === "text" || fgRole === "ink")) {
+        assert.ok(
+          measurement.status === "pass" &&
+            measurement.score !== null &&
+            measurement.score >= 4.5,
+          `${mode} inverted surface ${measurement.fgRole} on ${measurement.bgRole}`
+        )
+      }
+      assert.deepEqual(
+        row.actionHover,
+        engine.matrix(plan, mode).page.actionHover
+      )
+    }
+
+    for (const primary of ["var(--constructor)", "var(--primary)"]) {
+      assert.deepEqual(engine.seed({ primary }, "dark").accent, [100, 0, 0, 1])
+      const neutral = engine.seed(
+        { background: "#131313", primary: "#3281ee" },
+        "dark"
+      )
+      assert.deepEqual(neutral.dialog, [0, 0, 0, 0])
+      assert.equal(
+        engine.matrix(neutral, "dark").page.control[1],
+        neutral.base[1]
+      )
+      assert.deepEqual(
+        seedPlans(
+          structuredClone(themes.Linear),
+          structuredClone(profiles.Linear)
+        ).dark,
+        dark
+      )
+    }
+  })
+
+  it("maps out-of-gamut colors to sRGB in fitSrgb and optional DTCG gamut fitting", () => {
+    const customColor: engine.Color = [27.25, 12.5, 340, 0.5]
+    const vivid: engine.Color = [50, 150, 240, 0.3]
+    const mapped = engine.fitSrgb(vivid)
+    assert.deepEqual(engine.fitSrgb([100, 5, 280, 0.4]), [100, 0, 280, 0.4])
+    assert.deepEqual(engine.fitSrgb([0, 5, 280, 0.4]), [0, 0, 280, 0.4])
+    assert.deepEqual(engine.fitSrgb(customColor), customColor)
+    assert.deepEqual(engine.fitSrgb(mapped), mapped)
+    assert.deepEqual([mapped[0], mapped[2], mapped[3]], [50, 240, 0.3])
+    assert.ok(mapped[1] > 36.99 && mapped[1] < 37.03)
+    assert.equal(engine.clipped(mapped), false)
+
+    const vividPlan = engine.setRule(dark, "menu", "control", {
+      kind: "fixed",
+      value: vivid,
+    })
+    const clipExport = dtcgDocumentSchema.parse(
+      JSON.parse(engine.dtcg(vividPlan, "dark"))
+    )
+    const fitExport = dtcgDocumentSchema.parse(
+      JSON.parse(engine.dtcg(vividPlan, "dark", true))
+    )
+    assert.deepEqual(clipExport.page.control, fitExport.page.control)
+    assert.equal(fitExport.page.onPrimary.$value.hex, "#ffffff")
+    assert.equal(
+      clipExport.menu.control.$value.hex,
+      engine.hex(vivid).slice(0, 7)
+    )
+    const fitColor = fitExport.menu.control.$value
+    assert.equal(fitColor.hex, "#0082ad")
+    assert.equal(fitColor.alpha, 0.3)
+    assert.notEqual(fitColor.hex, clipExport.menu.control.$value.hex)
+    assert.deepEqual(engine.matrix(vividPlan, "dark").menu.control, vivid)
+  })
+
+  it("preserves resolveTheme cascade and surface-scope invariants (F1, F2, F5)", () => {
+    const glassPlans = seedPlans(themes.Glass, profiles.Glass)
+    const glassRest = resolveTheme(
+      themes.Glass,
+      { light: {}, dark: {} },
+      glassPlans
+    )
+    assert.equal(
+      glassRest.light["tm-surface-border"],
+      themes.Glass.light["tm-surface-border"]
+    )
+    assert.equal(
+      glassRest.dark["tm-surface-border"],
+      themes.Glass.dark["tm-surface-border"]
+    )
+    const glassCardBorder = resolveTheme(
+      themes.Glass,
+      { light: {}, dark: {} },
+      {
+        light: engine.setRule(glassPlans.light, "card", "border", {
+          kind: "fixed",
+          value: [56, 83, 357, 1],
+        }),
+        dark: glassPlans.dark,
+      }
+    )
+    assert.equal(
+      glassCardBorder.light["tm-card-border"],
+      "var(--tm-zone-card-border)"
+    )
+    assert.equal(glassCardBorder.light["tm-dialog-border"], undefined)
+    assert.equal(glassCardBorder.dark["tm-card-border"], "initial")
+    assert.equal(
+      glassCardBorder.dark["tm-surface-border"],
+      themes.Glass.dark["tm-surface-border"]
+    )
+
+    const ecrinTokensBorder = resolveTheme(
+      themes["Écrin"],
+      { light: { border: "#ff1493" }, dark: {} },
+      null
+    )
+    assert.equal(ecrinTokensBorder.light["tm-surface-border"], undefined)
+    assert.equal(ecrinTokensBorder.dark["tm-surface-border"], "var(--primary)")
+
+    const clayTokensHover = resolveTheme(
+      themes.Clay,
+      {
+        light: {
+          primary: "#ff1493",
+          secondary: "#00aa44",
+          destructive: "#ff6600",
+        },
+        dark: {},
+      },
+      null
+    )
+    assert.equal(clayTokensHover.light["tm-action-primary-hover"], undefined)
+    assert.equal(clayTokensHover.light["tm-action-secondary-hover"], undefined)
+    assert.equal(
+      clayTokensHover.light["tm-action-destructive-hover"],
+      undefined
+    )
+    assert.equal(
+      clayTokensHover.dark["tm-action-primary-hover"],
+      themes.Clay.dark["tm-action-primary-hover"]
+    )
+
+    const clayPlans = seedPlans(themes.Clay, profiles.Clay)
+    const clayRest = resolveTheme(
+      themes.Clay,
+      { light: {}, dark: {} },
+      clayPlans
+    )
+    assert.equal(clayRest.light["tm-outline-edge"], undefined)
+    assert.equal(
+      clayRest.light["tm-zone-card-outline-edge"],
+      "var(--tm-zone-card-field-edge)"
+    )
+    const clayCardBorder = resolveTheme(
+      themes.Clay,
+      { light: {}, dark: {} },
+      {
+        light: engine.setRule(clayPlans.light, "card", "border", {
+          kind: "fixed",
+          value: [56, 83, 357, 1],
+        }),
+        dark: clayPlans.dark,
+      }
+    )
+    assert.equal(clayCardBorder.light["tm-zone-card-outline-edge"], undefined)
+    assert.equal(
+      clayCardBorder.light["tm-zone-dialog-outline-edge"],
+      "var(--tm-zone-dialog-field-edge)"
+    )
+    assert.equal(
+      clayCardBorder.dark["tm-zone-card-outline-edge"],
+      "var(--tm-zone-card-field-edge)"
+    )
+    const linearRest = resolveTheme(
+      themes.Linear,
+      { light: {}, dark: {} },
+      seedPlans(themes.Linear, profiles.Linear)
+    )
+    assert.equal(
+      linearRest.light["tm-outline-edge"],
+      themes.Linear.light["tm-outline-edge"]
+    )
+    assert.equal(
+      linearRest.dark["tm-outline-edge"],
+      themes.Linear.dark["tm-outline-edge"]
+    )
+  })
+})

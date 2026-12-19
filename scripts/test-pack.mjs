@@ -13,12 +13,65 @@ import {
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { extname, join, resolve } from "node:path"
-import { chromium, webkit } from "playwright"
+import { chromium, webkit } from "@playwright/test"
 
 const repoRoot = resolve(import.meta.dirname, "..")
 const coreRoot = join(repoRoot, "packages/core")
 const rootPkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"))
 const corePkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
+const rootDeps = { ...rootPkg.dependencies, ...rootPkg.devDependencies }
+
+function readWorkspaceCatalog(workspaceYamlPath) {
+  const lines = readFileSync(workspaceYamlPath, "utf8").split(/\r?\n/)
+  const catalog = Object.create(null)
+  let inCatalog = false
+  for (const line of lines) {
+    if (!inCatalog) {
+      if (/^catalog:\s*(?:#.*)?$/.test(line)) inCatalog = true
+      continue
+    }
+    if (line.trim() === "" || /^\s*#/.test(line)) continue
+    if (!/^\s/.test(line)) break
+    const match =
+      /^\s+(?:"([^"]+)"|'([^']+)'|([^:\s]+)):\s*(?:"([^"]*)"|'([^']*)'|([^\s#]+))/.exec(
+        line
+      )
+    if (match) {
+      const key = match[1] ?? match[2] ?? match[3]
+      const value = match[4] ?? match[5] ?? match[6]
+      catalog[key] = value
+    }
+  }
+  return catalog
+}
+
+const workspaceCatalog = readWorkspaceCatalog(
+  join(repoRoot, "pnpm-workspace.yaml")
+)
+
+function resolveRootDepVersion(name) {
+  const raw = rootDeps[name]
+  assert.equal(
+    typeof raw,
+    "string",
+    `Expected ${name} in root package.json dependencies or devDependencies`
+  )
+  if (raw === "catalog:" || raw === "catalog:default") {
+    const resolved = workspaceCatalog[name]
+    assert.equal(
+      typeof resolved,
+      "string",
+      `Expected ${name} in pnpm-workspace.yaml catalog:`
+    )
+    return resolved
+  }
+  assert.equal(
+    raw.startsWith("catalog:"),
+    false,
+    `Unsupported catalog protocol for ${name}: ${raw}`
+  )
+  return raw
+}
 
 function runOrThrow(cmd, args, options = {}) {
   const res = spawnSync(cmd, args, { encoding: "utf8", ...options })
@@ -234,23 +287,23 @@ try {
         private: true,
         type: "module",
         dependencies: {
-          "@base-ui/react": rootPkg.dependencies["@base-ui/react"],
-          "class-variance-authority":
-            rootPkg.dependencies["class-variance-authority"],
-          cn: rootPkg.dependencies.cn,
-          "lucide-react": rootPkg.dependencies["lucide-react"],
-          react: rootPkg.dependencies.react,
-          "react-dom": rootPkg.dependencies["react-dom"],
-          shadcn: rootPkg.dependencies.shadcn,
-          "tw-animate-css": rootPkg.dependencies["tw-animate-css"],
+          "@base-ui/react": resolveRootDepVersion("@base-ui/react"),
+          "class-variance-authority": resolveRootDepVersion(
+            "class-variance-authority"
+          ),
+          cn: resolveRootDepVersion("cn"),
+          "lucide-react": resolveRootDepVersion("lucide-react"),
+          react: resolveRootDepVersion("react"),
+          "react-dom": resolveRootDepVersion("react-dom"),
+          shadcn: resolveRootDepVersion("shadcn"),
+          "tw-animate-css": resolveRootDepVersion("tw-animate-css"),
         },
         devDependencies: {
-          "@tailwindcss/vite": rootPkg.dependencies["@tailwindcss/vite"],
+          "@tailwindcss/vite": resolveRootDepVersion("@tailwindcss/vite"),
           "@themattic/core": `file:${tgzPath}`,
-          "@vitejs/plugin-react":
-            rootPkg.devDependencies["@vitejs/plugin-react"],
-          tailwindcss: rootPkg.dependencies.tailwindcss,
-          vite: rootPkg.devDependencies.vite,
+          "@vitejs/plugin-react": resolveRootDepVersion("@vitejs/plugin-react"),
+          tailwindcss: resolveRootDepVersion("tailwindcss"),
+          vite: resolveRootDepVersion("vite"),
         },
       },
       null,

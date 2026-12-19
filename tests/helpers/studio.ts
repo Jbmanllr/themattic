@@ -1,5 +1,6 @@
 import {
   expect,
+  type FrameLocator,
   type Locator,
   type Page,
   type Response,
@@ -216,4 +217,48 @@ export async function importCssPasteViaDialog(
   await submit.click()
   await dialog.waitFor({ state: "hidden" })
   await settleFrames(page)
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+export function previewFrame(page: Page): FrameLocator {
+  return page.frameLocator("iframe")
+}
+
+export async function openSection(page: Page, title: string): Promise<void> {
+  const trigger = page.locator("aside .fold").filter({
+    has: page.locator(".fold-title", {
+      hasText: new RegExp(`^${escapeRegExp(title)}$`),
+    }),
+  })
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click()
+  }
+}
+
+export async function openFoundations(
+  page: Page,
+  title?: string
+): Promise<void> {
+  await page.getByRole("button", { name: "Foundations", exact: true }).click()
+  if (title) await openSection(page, title)
+}
+
+export async function openComponent(
+  page: Page,
+  family: string,
+  title?: string
+): Promise<void> {
+  await page.getByRole("button", { name: "Components", exact: true }).click()
+  await page.locator(".component-pill").filter({ hasText: family }).click()
+  if (title) await openSection(page, title)
+}
+
+export async function openRawCss(page: Page, scope?: Locator): Promise<void> {
+  const trigger = (scope ?? page).locator(".raw-css-trigger").first()
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click()
+  }
 }

@@ -31,12 +31,32 @@ const items = {
   line: '<div data-slot="tabs-list" data-variant="line"><button data-slot="tabs-trigger" data-active>E</button></div>',
 }
 
+function attachErrorListeners(page) {
+  const errors = []
+  page.on("pageerror", (err) => {
+    errors.push(`pageerror: ${err.message}`)
+  })
+  page.on("console", (msg) => {
+    const text = msg.text()
+    if (msg.type() === "error") {
+      errors.push(`console.error: ${text}`)
+    } else if (msg.type() === "warning" && /Base UI/i.test(text)) {
+      errors.push(`console.warn(Base UI): ${text}`)
+    }
+  })
+  page.on("response", (response) => {
+    if (response.status() >= 400) {
+      errors.push(`http ${response.status()}: ${response.url()}`)
+    }
+  })
+  return errors
+}
+
 test("Core paint scopes, interactive states, nested glass, forced-colors, and unthemed frames @smoke", async ({
   page,
   browserName,
 }) => {
-  const errors = []
-  page.on("pageerror", (e) => errors.push(e.message))
+  const errors = attachErrorListeners(page)
 
   await page.setContent(
     "<style>@layer components,utilities;</style><style>" +
@@ -305,5 +325,5 @@ test("Core paint scopes, interactive states, nested glass, forced-colors, and un
     ["0px", "none", "block"],
     ["0px", "none", "none"],
   ])
-  expect(errors).toEqual([])
+  expect(errors, `Unexpected runtime errors:\n${errors.join("\n")}`).toEqual([])
 })

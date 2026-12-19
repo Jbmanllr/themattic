@@ -60,6 +60,28 @@ function parseByteRange(header: string | null, total: number): ParsedRange {
   }
 }
 
+function parseContentLength(header: string | null): number | null {
+  if (!header) return null
+  const trimmed = header.trim()
+  if (!/^\d+$/.test(trimmed)) return null
+  const value = Number(trimmed)
+  return Number.isSafeInteger(value) ? value : null
+}
+
+function isStrongEtag(value: string): boolean {
+  return /^"[^"]*"$/.test(value)
+}
+
+function ifRangeMatches(
+  ifRangeHeader: string | null,
+  assetEtag: string | null
+): boolean {
+  if (ifRangeHeader === null) return true
+  const ifRange = ifRangeHeader.trim()
+  const etag = assetEtag?.trim() ?? ""
+  return isStrongEtag(ifRange) && isStrongEtag(etag) && ifRange === etag
+}
+
 function buildMediaHeaders(source: Headers): Headers {
   const headers = new Headers()
   const contentType = source.get("Content-Type")
@@ -70,6 +92,48 @@ function buildMediaHeaders(source: Headers): Headers {
   headers.set("Cache-Control", MEDIA_CACHE_CONTROL)
   headers.set("X-Content-Type-Options", "nosniff")
   return headers
+}
+
+function buildRangeResponse(
+  assetHeaders: Headers,
+  total: number,
+  rangeHeader: string | null,
+  body: ArrayBuffer | null
+): Response {
+  const parsed = parseByteRange(rangeHeader, total)
+
+  switch (parsed.kind) {
+    case "none": {
+      const headers = buildMediaHeaders(assetHeaders)
+      headers.set("Content-Length", String(total))
+      return new Response(body, { status: 200, headers })
+    }
+    case "unsatisfiable": {
+      return new Response(null, {
+        status: 416,
+        headers: {
+          "Accept-Ranges": "bytes",
+          "Content-Range": `bytes */${total}`,
+          "X-Content-Type-Options": "nosniff",
+        },
+      })
+    }
+    case "satisfiable": {
+      const { start, end } = parsed
+      const length = end - start + 1
+      const headers = buildMediaHeaders(assetHeaders)
+      headers.set("Content-Range", `bytes ${start}-${end}/${total}`)
+      headers.set("Content-Length", String(length))
+      return new Response(body !== null ? body.slice(start, end + 1) : null, {
+        status: 206,
+        headers,
+      })
+    }
+    default: {
+      const _exhaustive: never = parsed
+      return _exhaustive
+    }
+  }
 }
 
 export default {
@@ -85,6 +149,7 @@ export default {
     }
 
     const rangeHeader = request.headers.get("Range")
+    const ifRangeHeader = request.headers.get("If-Range")
     const isHead = request.method === "HEAD"
     const assetResponse = await env.ASSETS.fetch(
       new Request(request.url, { method: "GET" })
@@ -113,7 +178,28 @@ export default {
       })
     }
 
-    if (!rangeHeader && !isHead) {
+    const effectiveRangeHeader =
+      rangeHeader &&
+      ifRangeMatches(ifRangeHeader, assetResponse.headers.get("ETag"))
+        ? rangeHeader
+        : null
+
+    if (isHead) {
+      const knownLength = parseContentLength(
+        assetResponse.headers.get("Content-Length")
+      )
+      if (knownLength !== null) {
+        await assetResponse.body?.cancel()
+        return buildRangeResponse(
+          assetResponse.headers,
+          knownLength,
+          effectiveRangeHeader,
+          null
+        )
+      }
+    }
+
+    if (!effectiveRangeHeader && !isHead) {
       const headers = buildMediaHeaders(assetResponse.headers)
       const contentLength = assetResponse.headers.get("Content-Length")
       if (contentLength) headers.set("Content-Length", contentLength)
@@ -124,35 +210,11 @@ export default {
     }
 
     const body = await assetResponse.arrayBuffer()
-    const total = body.byteLength
-    const parsed = parseByteRange(rangeHeader, total)
-
-    if (parsed.kind === "none") {
-      const headers = buildMediaHeaders(assetResponse.headers)
-      headers.set("Content-Length", String(total))
-      return new Response(isHead ? null : body, { status: 200, headers })
-    }
-
-    if (parsed.kind === "unsatisfiable") {
-      return new Response(null, {
-        status: 416,
-        headers: {
-          "Accept-Ranges": "bytes",
-          "Content-Range": `bytes */${total}`,
-          "X-Content-Type-Options": "nosniff",
-        },
-      })
-    }
-
-    const { start, end } = parsed
-    const length = end - start + 1
-    const headers = buildMediaHeaders(assetResponse.headers)
-    headers.set("Content-Range", `bytes ${start}-${end}/${total}`)
-    headers.set("Content-Length", String(length))
-
-    return new Response(isHead ? null : body.slice(start, end + 1), {
-      status: 206,
-      headers,
-    })
+    return buildRangeResponse(
+      assetResponse.headers,
+      body.byteLength,
+      effectiveRangeHeader,
+      isHead ? null : body
+    )
   },
 }
