@@ -77,10 +77,38 @@ export function scanForOnly(rootDir = ROOT) {
   return hits
 }
 
+// `git rev-parse --local-env-vars`: git exports these to hooks, where they
+// override repository discovery from `cwd`.
+const GIT_REPOSITORY_ENV = [
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_CONFIG",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_CONFIG_COUNT",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_GRAFT_FILE",
+  "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_COMMON_DIR",
+]
+
+/** Environment for a git child that must act on the repository at its `cwd`. */
+export function gitEnvForCwd(env = process.env) {
+  const scoped = { ...env }
+  for (const name of GIT_REPOSITORY_ENV) delete scoped[name]
+  return scoped
+}
+
 function runGit(args, rootDir, context) {
   try {
     return execFileSync("git", args, {
       cwd: rootDir,
+      env: gitEnvForCwd(),
       encoding: "utf8",
       maxBuffer: 20 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],

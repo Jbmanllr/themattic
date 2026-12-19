@@ -11,6 +11,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { describe, it } from "node:test"
 import {
+  gitEnvForCwd,
   inspectGateDiff,
   scanDiffSecrets,
 } from "../../scripts/ci-gate-integrity.mjs"
@@ -24,7 +25,7 @@ function git(cwd: string, args: string[]) {
     encoding: "utf8",
     stdio: "pipe",
     env: {
-      ...process.env,
+      ...gitEnvForCwd(),
       GIT_AUTHOR_NAME: "Test",
       GIT_AUTHOR_EMAIL: "test@example.com",
       GIT_COMMITTER_NAME: "Test",
@@ -139,6 +140,47 @@ describe("ci-gate-integrity seam", () => {
       )
     } finally {
       repo.cleanup()
+    }
+  })
+
+  it("reads and writes only the repository at its working directory when a git hook exported GIT_DIR", () => {
+    const hookRepo = createTempRepo()
+    const repo = createTempRepo()
+    const inherited = {
+      GIT_DIR: process.env.GIT_DIR,
+      GIT_INDEX_FILE: process.env.GIT_INDEX_FILE,
+    }
+    try {
+      git(repo.dir, ["checkout", "-b", "feat"])
+      unlinkSync(join(repo.dir, "tests/e2e/deleted.spec.ts"))
+      git(repo.dir, ["add", "-A"])
+      git(repo.dir, ["commit", "-m", "Delete test file"])
+      const hookRefs = git(hookRepo.dir, ["for-each-ref"])
+
+      process.env.GIT_DIR = join(hookRepo.dir, ".git")
+      process.env.GIT_INDEX_FILE = join(hookRepo.dir, ".git/index")
+
+      assert.equal(inspectGateDiff("main", repo.dir).removedTests.length, 2)
+      assert.doesNotThrow(() => scanDiffSecrets("main", repo.dir))
+
+      const other = createTempRepo()
+      try {
+        git(other.dir, ["checkout", "-b", "feat"])
+      } finally {
+        other.cleanup()
+      }
+      assert.equal(git(hookRepo.dir, ["for-each-ref"]), hookRefs)
+      assert.equal(
+        git(hookRepo.dir, ["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
+        "main"
+      )
+    } finally {
+      for (const [key, value] of Object.entries(inherited)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+      repo.cleanup()
+      hookRepo.cleanup()
     }
   })
 
