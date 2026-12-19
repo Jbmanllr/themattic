@@ -529,6 +529,35 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect.poll(() => readStoredDraft(page)).toEqual(beforeGenDraft)
   })
 
+  test("A slider moved away and back in one step leaves nothing to undo", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await previewFrame(page).locator("#workspace").waitFor()
+    const slider = page
+      .getByRole("group")
+      .filter({ hasText: "Contrast %" })
+      .locator('input[type="range"]')
+    const undo = page.getByRole("button", { name: "Undo", exact: true })
+    const redo = page.getByRole("button", { name: "Redo", exact: true })
+
+    await slider.focus()
+    await page.keyboard.press("ArrowLeft")
+    await expect(slider).toHaveValue("99")
+    await expect(undo).toBeEnabled()
+    await page.keyboard.press("ArrowRight")
+    await expect(slider).toHaveValue("100")
+    await expect(undo).toBeDisabled()
+    await expect(redo).toBeDisabled()
+
+    // The next move in the same run of key presses is a step of its own.
+    await page.keyboard.press("ArrowLeft")
+    await expect(slider).toHaveValue("99")
+    await undo.click()
+    await expect(slider).toHaveValue("100")
+    await expect(undo).toBeDisabled()
+  })
+
   test("Preset switch is one Undo step, always applies the Preset pristine, and lists Imported only for an imported Draft @smoke", async ({
     page,
   }) => {

@@ -63,6 +63,10 @@ export function applyStudioThemeToDom(resolved: Mode): void {
   }
 }
 
+function sameDraft(a: Draft, b: Draft): boolean {
+  return serializeStoredDraft(a) === serializeStoredDraft(b)
+}
+
 function writeRecoveryOnce(raw: string): boolean {
   try {
     localStorage.setItem(
@@ -188,7 +192,7 @@ export function useStudioPersistence({
   const [initial] = useState(() =>
     loadStudioInitialState({ defaultName, knownThemes, knownPalettes })
   )
-  const { draft, setDraft, undo, redo } = useTimeline(initial.draft)
+  const { draft, setDraft, undo, redo } = useTimeline(initial.draft, sameDraft)
   const [studioThemePref, setStudioThemePref] = useState<StudioThemePref>(
     initial.studioThemePref
   )
