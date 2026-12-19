@@ -98,3 +98,26 @@ test("Example screen switcher, Shop/FAQ/Dispatch/Finances interactions, Charts t
   await frame.getByRole("tab", { name: "Pie Charts", exact: true }).click()
   await frame.getByText("Pie Chart - Interactive", { exact: true }).waitFor()
 })
+
+test("The address and the preview agree after a chart category pick and a Charts tab click", async ({
+  page,
+}) => {
+  const frame = previewFrame(page)
+  await page.goto("/charts")
+  await frame.getByText("Area Chart - Interactive", { exact: true }).waitFor()
+  await frame.getByRole("tab", { name: "Bar Charts", exact: true }).click()
+  await page.waitForURL(/\/charts\/bar$/)
+
+  // /charts names the default category, so the preview must show it again.
+  await page.getByRole("button", { name: "Charts", exact: true }).click()
+  await page.waitForURL(/\/charts$/)
+  await expect(
+    frame.getByRole("tab", { name: "Area Charts", exact: true })
+  ).toHaveAttribute("aria-selected", "true")
+
+  await page.goBack()
+  await page.waitForURL(/\/charts\/bar$/)
+  await expect(
+    frame.getByRole("tab", { name: "Bar Charts", exact: true })
+  ).toHaveAttribute("aria-selected", "true")
+})
