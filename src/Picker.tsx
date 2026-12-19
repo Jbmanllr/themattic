@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 import {
   Select,
   SelectContent,
@@ -24,6 +24,7 @@ export function Picker({
   children,
   placeholder,
   title,
+  triggerRef,
 }: {
   id?: string
   label: string
@@ -34,6 +35,7 @@ export function Picker({
   children?: ReactNode
   placeholder?: string
   title?: string
+  triggerRef?: Ref<HTMLButtonElement>
 }) {
   return (
     <Select
@@ -44,6 +46,7 @@ export function Picker({
       }}
     >
       <SelectTrigger
+        ref={triggerRef}
         size="sm"
         id={id}
         aria-label={label}

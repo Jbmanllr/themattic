@@ -146,6 +146,8 @@ function shallowEqualRecord(
 export function Studio() {
   const frame = useRef<HTMLIFrameElement>(null)
   const toggleInspectorRef = useRef<HTMLButtonElement>(null)
+  // Where keyboard focus goes when a notice button removes itself.
+  const themeTriggerRef = useRef<HTMLButtonElement>(null)
 
   const {
     draft,
@@ -867,6 +869,7 @@ export function Studio() {
             label="Theme"
             value={themeLabel}
             onChange={changeTheme}
+            triggerRef={themeTriggerRef}
             className="themePick"
             items={themeChoices}
           >
@@ -1049,7 +1052,10 @@ export function Studio() {
                     type="button"
                     className="studio-notice-dismiss"
                     aria-label="Dismiss status notice"
-                    onClick={() => setStatusNotice("")}
+                    onClick={() => {
+                      setStatusNotice("")
+                      themeTriggerRef.current?.focus()
+                    }}
                   >
                     <X aria-hidden="true" />
                   </Button>
@@ -1068,6 +1074,7 @@ export function Studio() {
                     onClick={() => {
                       undo()
                       announce("Restored your previous edits.")
+                      themeTriggerRef.current?.focus()
                     }}
                   >
                     Restore edits
@@ -1078,7 +1085,10 @@ export function Studio() {
                     type="button"
                     className="studio-notice-dismiss"
                     aria-label="Dismiss Preset switch notice"
-                    onClick={() => setSwitchNoticeDraft(null)}
+                    onClick={() => {
+                      setSwitchNoticeDraft(null)
+                      themeTriggerRef.current?.focus()
+                    }}
                   >
                     <X aria-hidden="true" />
                   </Button>

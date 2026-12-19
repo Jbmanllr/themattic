@@ -288,6 +288,10 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       }))
     ).toEqual({ tag: "BUTTON", role: null })
     await dismissStatusBtn.click()
+    // The dismissed button is gone: focus moves to the Theme picker, not <body>
+    await expect(
+      page.getByRole("combobox", { name: "Theme", exact: true })
+    ).toBeFocused()
     await expect(page.locator(".studio-notice-status")).toHaveCount(0)
     await expect(statusRegion).toHaveCount(1)
 
@@ -511,6 +515,8 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect.poll(primaryColor).toBe(editedPrimary)
     await expect(switchNotice).toHaveCount(0)
     await expect(announcement).toHaveText("Restored your previous edits.")
+    // The clicked button is gone: focus moves to the Theme picker, not <body>
+    await expect(themeCombo).toBeFocused()
 
     // Dismissing the notice keeps the switch, and Undo still restores
     await pick(page, "Theme", "Luma")
@@ -524,6 +530,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       })
       .click()
     await expect(switchNotice).toHaveCount(0)
+    await expect(themeCombo).toBeFocused()
     await expect(themeCombo).toContainText("Luma")
     await undo.click()
     await expect(themeCombo).toContainText("Nova")
