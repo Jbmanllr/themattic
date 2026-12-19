@@ -13,6 +13,7 @@ import {
   openImportDialog,
   previewFrame,
   readStoredDraft,
+  sectionTrigger,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -593,5 +594,48 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await restoreEdits.click()
     await expect(themeCombo).toContainText("Nova")
     await expect(reset).toBeEnabled()
+
+    // Nor may it absorb any other action made from the keyboard: one Undo
+    // takes back the action alone, the next takes back the drag alone
+    const stored = () => readStoredDraft(page)
+    const heldDragThen = async (act: () => Promise<void>) => {
+      await openFoundations(page, "Scale & Radius")
+      await line.scrollIntoViewIfNeeded()
+      const beforeDrag = await stored()
+      const thumb = (await line
+        .locator("[data-slot=slider-thumb]")
+        .boundingBox())!
+      const tx = thumb.x + thumb.width / 2
+      const ty = thumb.y + thumb.height / 2
+      await page.mouse.move(tx, ty)
+      await page.mouse.down()
+      await page.mouse.move(tx + 12, ty)
+      await expect.poll(stored).not.toEqual(beforeDrag)
+      const dragged = await stored()
+      await act()
+      await page.mouse.up()
+      await expect.poll(stored).not.toEqual(dragged)
+      await undo.click()
+      await expect.poll(stored).toEqual(dragged)
+      await undo.click()
+      await expect.poll(stored).toEqual(beforeDrag)
+    }
+    await heldDragThen(async () => {
+      await page.locator(".mode [aria-pressed=false]").focus()
+      await page.keyboard.press("Enter")
+    })
+    await heldDragThen(async () => {
+      await reset.focus()
+      await page.keyboard.press("Enter")
+    })
+    await heldDragThen(async () => {
+      await sectionTrigger(page, "Colors").focus()
+      await page.keyboard.press("Enter")
+      await page.getByRole("combobox", { name: "Palette", exact: true }).focus()
+      await page.keyboard.press("Enter")
+      await page
+        .getByRole("option", { name: "Bubblegum", exact: true })
+        .press("Enter")
+    })
   })
 })
