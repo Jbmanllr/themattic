@@ -80,7 +80,7 @@ themattic --version | -v
 
 ## Built-in presets & consumer-owned fonts
 
-`@themattic/core` ships 23 built-in theme stylesheets under `@themattic/core/themes/<name>.css` (each containing light mode, dark mode, and all contextual Surface palettes) and **zero font binaries**. Install and import the matching `@fontsource*` package(s) in your app before importing the theme stylesheet.
+`@themattic/core` ships 23 built-in theme stylesheets under `@themattic/core/themes/<name>.css` (each containing light and dark modes; `linear.css` and the 14 curated collection sheets also declare contextual **Surface** tokens, while the other eight measured sheets leave **Surfaces** on the standard shadcn/ui variables) and **zero font binaries**. Install and import the matching `@fontsource*` package(s) in your app before importing the theme stylesheet.
 
 ### Measured shadcn/ui presets
 
@@ -134,7 +134,7 @@ All public theme tokens use the `--tm-*` namespace alongside standard shadcn/ui 
 
 ### Contextual surfaces
 
-Optional `--tm-zone-{surface}-{role}` tokens define surface-specific foreground, control, border, hover, active, and focus colors. Controls resolve against their nearest ancestor Surface (`page`, `card`, `dialog`, `menu`, `sidebar`, `selected`, `tooltip`, or `custom`). Portaled content starts a clean surface context at its shadcn `data-slot`, inheriting root theme variables automatically.
+Optional `--tm-zone-{surface}-{role}` tokens define surface-specific foreground, control, border, hover, active, and focus colors. `zone` is the token-family name for a **Surface**; `--tm-surface-*` is a different family: the material tokens that card, dialog, and menu panels share (see below). Controls resolve against their nearest ancestor Surface (`page`, `card`, `dialog`, `menu`, `sidebar`, `selected`, `tooltip`, or `custom`). Portaled content starts a clean surface context at its shadcn `data-slot`, inheriting root theme variables automatically.
 
 ### Finishes and materials
 
