@@ -102,7 +102,10 @@ const unresolvableKeywords = new Set([
   "none",
 ])
 
-export function parseStandaloneColor(expr: string): Rgb | undefined {
+function parseColorLeaf(
+  expr: string,
+  outOfSrgb: "clip" | "map"
+): Rgb | undefined {
   const trimmed = expr.trim()
   if (!trimmed) return undefined
   const lower = trimmed.toLowerCase()
@@ -124,19 +127,37 @@ export function parseStandaloneColor(expr: string): Rgb | undefined {
   ) {
     return undefined
   }
-  const mapped = mapToSrgb(parsed)
+  const srgb = outOfSrgb === "map" ? mapToSrgb(parsed) : rawRgb
   return {
     mode: "rgb",
-    r: clamp(mapped.r),
-    g: clamp(mapped.g),
-    b: clamp(mapped.b),
+    r: clamp(srgb.r),
+    g: clamp(srgb.g),
+    b: clamp(srgb.b),
     alpha: clamp(parsed.alpha ?? 1),
   }
 }
 
+/**
+ * The sRGB color the browser paints for a standalone CSS color: Chromium and
+ * WebKit clip a color outside sRGB per channel, they do not gamut-map it. The
+ * contrast audits and their solvers measure this color.
+ */
+export function parsePaintedColor(expr: string): Rgb | undefined {
+  return parseColorLeaf(expr, "clip")
+}
+
+/**
+ * The sRGB color an export writes for a standalone CSS color: outside sRGB it
+ * is gamut-mapped in OKLCH (`mapToSrgb`). Only a caller that writes a color
+ * reads this.
+ */
+export function parseMappedColor(expr: string): Rgb | undefined {
+  return parseColorLeaf(expr, "map")
+}
+
 export function createResolver(tokens: Tokens): VarResolver<Rgb> {
   return createVarResolver<Rgb>(tokens, {
-    parseLeaf: parseStandaloneColor,
+    parseLeaf: parsePaintedColor,
   })
 }
 
@@ -145,7 +166,7 @@ export type ResolvedSlot = Rgb | typeof EDIT_SLOT | undefined
 
 export function createEditAwareSlots(tokens: Tokens, editToken: string) {
   const resolver = createVarResolver<Rgb | typeof EDIT_SLOT>(tokens, {
-    parseLeaf: parseStandaloneColor,
+    parseLeaf: parsePaintedColor,
     override: (key) =>
       key === editToken ? { hit: true, value: EDIT_SLOT } : undefined,
   })
@@ -154,7 +175,8 @@ export function createEditAwareSlots(tokens: Tokens, editToken: string) {
 
 /**
  * Resolve a single CSS token key from a token map, following `var(--x)` alias
- * chains and returning an sRGB color or `undefined` if unresolvable.
+ * chains and returning the sRGB color the browser paints, or `undefined` if
+ * unresolvable.
  */
 export function resolveTokenColor(
   tokens: Tokens,

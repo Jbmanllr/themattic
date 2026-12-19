@@ -1,5 +1,5 @@
 import { converter, type Rgb } from "culori"
-import { formatOklch, mapToSrgb } from "../color.ts"
+import { createVarResolver, formatOklch, mapToSrgb } from "../color.ts"
 import { colorPairs, foregroundOf } from "../model.ts"
 import type { Mode, Tokens } from "../types.ts"
 import { auditTokensMode } from "./audit.ts"
@@ -11,7 +11,8 @@ import {
   EDIT_SLOT,
   hoverOverrideSpecs,
   isActiveToken,
-  parseStandaloneColor,
+  parseMappedColor,
+  parsePaintedColor,
   passesContrastNumeric,
   quantizeRgb,
   resolveTokenColor,
@@ -264,7 +265,11 @@ function searchOklchLightness(
   requiredPassIds: ReadonlySet<string>,
   allowOpaqueFallback: boolean
 ): string | undefined {
-  const resolved = resolveTokenColor(tokens, editToken)
+  // A Fix writes a color inside sRGB, so its search starts from the token as
+  // an export would write it (gamut-mapped), not as the browser clips it.
+  const resolved = createVarResolver(tokens, {
+    parseLeaf: parseMappedColor,
+  }).key(editToken)
   if (!resolved) return undefined
   const baseOk = toOklch(resolved)
   if (!baseOk || !Number.isFinite(baseOk.l)) return undefined
@@ -314,7 +319,7 @@ function searchOklchLightness(
         }
         if (!fastCheck(approxRgb)) continue
         const css = formatMappedOklchCandidate(mappedRgb, baseOk.h, alpha)
-        const exactRgb = parseStandaloneColor(css)
+        const exactRgb = parsePaintedColor(css)
         if (exactRgb && exactCheck(exactRgb)) return css
       }
     }
@@ -327,7 +332,7 @@ function searchOklchLightness(
         h: 0,
         alpha,
       })
-      const exactRgb = parseStandaloneColor(css)
+      const exactRgb = parsePaintedColor(css)
       if (exactRgb && exactCheck(exactRgb)) return css
     }
   }
@@ -340,7 +345,7 @@ function buildTokenChange(
   afterCss: string
 ): TokensContrastColorChange {
   const beforeRgb = resolveTokenColor(tokens, token)
-  const afterRgb = parseStandaloneColor(afterCss)
+  const afterRgb = parsePaintedColor(afterCss)
   return {
     kind: "tokens",
     id: `token:${token}`,
