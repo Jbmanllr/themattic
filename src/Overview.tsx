@@ -82,7 +82,7 @@ export function Overview() {
   const [name, rename] = useState("Studio North")
   const [saved, save] = useState(true)
   const [email, edit] = useState("")
-  const { copied, copy } = useClipboardCopy({ resetMs: 1600 })
+  const { copied, failed, copy } = useClipboardCopy({ resetMs: 1600 })
 
   const matches = members.filter(([person]) =>
     person.toLowerCase().includes(query.toLowerCase())
@@ -95,14 +95,14 @@ export function Overview() {
           <p>Workspace overview</p>
         </div>
         <div className="flex items-center gap-2">
+          {/* Mounted while empty so the message is announced when it appears. */}
+          <span role="status" className={failed ? "text-sm" : "sr-only"}>
+            {failed ? "Clipboard unavailable. Link not copied." : ""}
+          </span>
           <Button
             variant="outline"
             aria-label="Copy workspace link"
-            onClick={() =>
-              void copy(location.href, () => {
-                window.prompt("Copy link", location.href)
-              })
-            }
+            onClick={() => void copy(location.href)}
           >
             {copied ? <Check /> : <Link2 />}
             {copied ? "Copied" : "Copy link"}

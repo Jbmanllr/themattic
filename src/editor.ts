@@ -49,6 +49,21 @@ export function safe(value: string) {
   return probeCssDeclaration(value)
 }
 
+/** What raw CSS committed in the shadow editor asks for. */
+export type RawShadow =
+  | { kind: "auto" }
+  | { kind: "none" }
+  | { kind: "css"; value: string }
+  | { kind: "invalid" }
+
+export function parseRawShadow(text: string): RawShadow {
+  if (!text || text === "initial") return { kind: "auto" }
+  if (text === "none") return { kind: "none" }
+  return safe(text) && cssSupportsProperty("box-shadow", text)
+    ? { kind: "css", value: text }
+    : { kind: "invalid" }
+}
+
 export function isAxis(k: string) {
   return /^tm-(spacing|padding|gap)-[xy]$/.test(k)
 }

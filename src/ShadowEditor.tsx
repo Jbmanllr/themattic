@@ -26,7 +26,7 @@ import {
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { safe } from "./editor"
+import { parseRawShadow } from "./editor"
 import "./shadow-editor.css"
 
 export const shadowTargets: Readonly<Record<string, string>> =
@@ -297,18 +297,15 @@ function Stack({
         value={value}
         resetKey={value}
         onCommit={(text) => {
-          if (!text || text === "initial") {
-            choose("Auto")
-            return
-          }
-          if (text === "none") {
-            choose("None")
-            return
-          }
-          if (safe(text) && CSS.supports("box-shadow", text)) {
+          const raw = parseRawShadow(text)
+          if (raw.kind === "invalid") return false
+          if (raw.kind === "css") {
             select(0)
-            commit(text)
+            commit(raw.value)
+          } else {
+            choose(raw.kind === "auto" ? "Auto" : "None")
           }
+          return true
         }}
       />
     </>
