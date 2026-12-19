@@ -471,6 +471,33 @@ describe("ci-gate-integrity seam", () => {
     }
   })
 
+  it("checks only a pull request's own commits when the base is its merge commit's first parent", () => {
+    const repo = createTempRepo()
+    try {
+      commitGateChange(repo.dir, "Raise a ceiling")
+
+      // Another pull request lands on main with its own acknowledged edit.
+      git(repo.dir, ["checkout", "main"])
+      writeFileSync(join(repo.dir, "eslint.config.js"), "export default []\n")
+      git(repo.dir, ["add", "."])
+      git(repo.dir, [
+        "commit",
+        "-m",
+        "Relax a lint rule\n\nQuality-change: owner approved the lint change",
+      ])
+
+      // What CI checks out for a pull request: main's tip merged with its head.
+      git(repo.dir, ["checkout", "--detach", "main"])
+      git(repo.dir, ["merge", "--no-ff", "-m", "Merge feat into main", "feat"])
+
+      const info = inspectGateDiff("HEAD^1", repo.dir)
+      assert.deepEqual(info.sensitiveFiles, ["package.json"])
+      assert.equal(info.hasQualityTrailer, false)
+    } finally {
+      repo.cleanup()
+    }
+  })
+
   it("ignores a Quality-change line that the PR body only quotes", () => {
     const repo = createTempRepo()
     try {
