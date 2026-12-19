@@ -3,11 +3,13 @@ import type { VarResolver } from "../color.ts"
 import {
   clipped,
   compute,
+  exportRgb,
   formatDtcgRows,
   labels,
   matrix,
   roles,
   zones,
+  type Color,
   type Plan,
   type Role,
   type Row,
@@ -175,7 +177,8 @@ export function auditTokensMode(
 function evaluateSurfaceRow(
   row: Row,
   zone: Surface,
-  zoneState?: ZoneDirectState
+  zoneState?: ZoneDirectState,
+  toSrgb: (color: Color) => Rgb = lchToRgb
 ): SurfaceContrastSummary {
   const locked = zoneState?.locked
   const unresolved = zoneState?.unresolved
@@ -184,7 +187,7 @@ function evaluateSurfaceRow(
   const effectiveRgb: Partial<Record<Role, Rgb | undefined>> = {}
   for (const role of roles) {
     effectiveRgb[role] =
-      locked && locked.has(role) ? overrideRgb?.[role] : lchToRgb(row[role])
+      locked && locked.has(role) ? overrideRgb?.[role] : toSrgb(row[role])
   }
 
   const surfaceRgb = effectiveRgb.surface
@@ -321,7 +324,8 @@ export function auditGeneratedMode(
 /**
  * Serialize a Generated `Plan` to W3C DTCG JSON alongside the count of tokens
  * gamut-mapped to sRGB and unified quantized WCAG contrast counts across all
- * 7 Surfaces × 15 roles.
+ * 7 Surfaces × 15 roles. The contrast counts read the sRGB colors the file
+ * contains, so an out-of-sRGB color counts as it was gamut-mapped.
  */
 export function summarizeDtcg(plan: Plan, mode: Mode): DtcgSummary {
   const rows = matrix(plan, mode)
@@ -334,7 +338,7 @@ export function summarizeDtcg(plan: Plan, mode: Mode): DtcgSummary {
     for (const role of roles) {
       if (clipped(row[role])) gamutMappedCount++
     }
-    const summary = auditSurfaceRow(row, zone)
+    const summary = evaluateSurfaceRow(row, zone, undefined, exportRgb)
     belowTarget += summary.failed
     unknownCount += summary.unknown
   }

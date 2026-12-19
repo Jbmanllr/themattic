@@ -443,6 +443,75 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     )
   })
 
+  /** Contrast pairs below target among the colors a DTCG file contains. */
+  function belowTargetInFile(data: string) {
+    const exported = dtcgDocumentSchema.parse(JSON.parse(data))
+    let failed = 0
+    for (const zone of engine.zones) {
+      const row = Object.fromEntries(
+        engine.roles.map((role) => {
+          const value = exported[zone]?.[role]?.$value
+          assert.ok(value, `${zone} ${role}`)
+          const [r, g, b] = value.components
+          const color = engine.fromCss(
+            `color(srgb ${r} ${g} ${b} / ${value.alpha ?? 1})`
+          )
+          assert.ok(color, `${zone} ${role}`)
+          return [role, color]
+        })
+      ) as engine.Row
+      failed += engine.auditSurfaceRow(row, zone).failed
+    }
+    return failed
+  }
+
+  it("counts DTCG contrast failures on the gamut-mapped colors the file contains", () => {
+    // Out of sRGB, each lands on the other side of a target once mapped in
+    // OKLCH than when each channel is clamped.
+    const cases = [
+      { role: "primary", value: [35, 120, 240, 1], belowTarget: 23 },
+      { role: "muted", value: [50, 150, 240, 1], belowTarget: 24 },
+    ] as const
+    for (const { role, value, belowTarget } of cases) {
+      const plan = engine.setRule(dark, "card", role, {
+        kind: "fixed",
+        value: [...value],
+      })
+      const summary = engine.summarizeDtcg(plan, "dark")
+      assert.equal(summary.belowTarget, belowTarget, `card ${role}`)
+      assert.equal(
+        summary.belowTarget,
+        belowTargetInFile(summary.data),
+        `card ${role}`
+      )
+    }
+  })
+
+  it("keeps every built-in Preset's DTCG contrast counts equal to its Surface audit", () => {
+    const names = Object.keys(themes)
+    assert.equal(names.length, 23)
+    for (const name of names) {
+      const plans = seedPlans(themes[name], profiles[name])
+      for (const mode of ["light", "dark"] as const) {
+        const rows = engine.matrix(plans[mode], mode)
+        const audits = engine.zones.map((zone) =>
+          engine.auditSurfaceRow(rows[zone], zone)
+        )
+        const summary = engine.summarizeDtcg(plans[mode], mode)
+        assert.equal(
+          summary.belowTarget,
+          audits.reduce((sum, audit) => sum + audit.failed, 0),
+          `${name} ${mode} below target`
+        )
+        assert.equal(
+          summary.unknownCount,
+          audits.reduce((sum, audit) => sum + audit.unknown, 0),
+          `${name} ${mode} unknown`
+        )
+      }
+    }
+  })
+
   it("preserves resolveTheme cascade and surface-scope invariants (F1, F2, F5)", () => {
     const glassPlans = seedPlans(themes.Glass, profiles.Glass)
     const glassRest = resolveTheme(

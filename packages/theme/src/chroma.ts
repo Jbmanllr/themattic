@@ -586,7 +586,7 @@ export function compile(p: Plan, mode: Mode): Tokens {
 
 // The sRGB value an export writes. Colors outside sRGB are gamut-mapped in
 // OKLCH (`mapToSrgb`), exactly as the CSS export maps them.
-function exportRgb(c: Color): Rgb {
+export function exportRgb(c: Color): Rgb {
   if (!clipped(c)) return rgb(c)
   const { r, g, b } = mapToSrgb(native(c))
   return { mode: "rgb", r: clamp(r), g: clamp(g), b: clamp(b), alpha: c[3] }

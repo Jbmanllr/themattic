@@ -428,7 +428,8 @@ describe("@themattic/theme unified auditSurfaceRow & summarizeDtcg", () => {
     >
     assert.equal(parsed.menu.control.$value.hex, "#00615f")
 
-    // Contrast totals match the Generated-mode audit
+    // Mapping moves no pair of this plan across its target, so the totals
+    // of the exported colors still equal the Generated-mode audit's.
     const genAudit = auditGeneratedMode(vividPlan, "dark", {})
     assert.equal(vivid.belowTarget, genAudit.totalFailed)
     assert.equal(vivid.unknownCount, genAudit.totalUnknown)
