@@ -249,6 +249,62 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await dialog.waitFor({ state: "hidden" })
   })
 
+  test("An unreadable draft stays in storage until its recovery copy is written", async ({
+    page,
+  }) => {
+    // Recovery writes throw, as on a full quota, while the session flag is set.
+    await page.addInitScript((recoveryKey) => {
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (
+          key === recoveryKey &&
+          sessionStorage.getItem("block-recovery") === "1"
+        ) {
+          throw new DOMException("Quota exceeded", "QuotaExceededError")
+        }
+        setItem.call(this, key, value)
+      }
+    }, STUDIO_DRAFT_RECOVERY_KEY)
+    await page.goto("/")
+    await previewFrame(page).locator("#workspace").waitFor()
+
+    const corruptRaw = "{not-valid-json!!!"
+    await page.evaluate(
+      ([draftKey, recoveryKey, raw]) => {
+        localStorage.removeItem(recoveryKey!)
+        localStorage.setItem(draftKey!, raw!)
+        sessionStorage.setItem("block-recovery", "1")
+      },
+      [STUDIO_DRAFT_STORAGE_KEY, STUDIO_DRAFT_RECOVERY_KEY, corruptRaw]
+    )
+    await page.reload()
+    await previewFrame(page).locator("#workspace").waitFor()
+    const stored = (key: string) =>
+      page.evaluate((k) => localStorage.getItem(k), key)
+
+    // No copy was written, so the notice must not claim one.
+    const notice = page.locator(".studio-notice-status")
+    await expect(notice).toContainText(/could not/i)
+    await expect(notice).not.toContainText(/saved to recovery storage/i)
+    expect(await stored(STUDIO_DRAFT_RECOVERY_KEY)).toBeNull()
+
+    // An edit while the copy still fails must not overwrite the only payload.
+    await page.getByRole("button", { name: "light", exact: true }).click()
+    await expect(
+      page.getByRole("button", { name: "light", exact: true })
+    ).toHaveAttribute("aria-pressed", "true")
+    await settleFrames(page)
+    expect(await stored(STUDIO_DRAFT_STORAGE_KEY)).toBe(corruptRaw)
+    expect(await stored(STUDIO_DRAFT_RECOVERY_KEY)).toBeNull()
+
+    // Once the copy can be written, the next edit backs up, then autosaves.
+    await page.evaluate(() => sessionStorage.removeItem("block-recovery"))
+    await page.getByRole("button", { name: "dark", exact: true }).click()
+    await expect.poll(() => stored(STUDIO_DRAFT_RECOVERY_KEY)).toBe(corruptRaw)
+    expect(await readStoredDraft(page)).toMatchObject({ mode: "dark" })
+    await expect(notice).toContainText(/saved to recovery storage/i)
+  })
+
   test("Corrupt draft recovery into themattic.studio.draft.recovery and unified Tokens + Generated Contrast checks with Fix/Fix all + undo @smoke", async ({
     page,
   }) => {
