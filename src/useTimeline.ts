@@ -26,28 +26,47 @@ export function useTimeline<T extends object>(first: T) {
   })
   // A slider can emit before its range input receives focus. Group by the
   // pointer gesture itself, including pauses, and never merge separate drags.
-  const gesture = useRef<symbol | null>(null)
+  // The gesture belongs to its slider: it ends when the pointer is released
+  // or when keyboard focus lands elsewhere, because a change made from the
+  // keyboard on another control (Reset, the mode toggle, a Palette pick) is
+  // not part of the drag, even while the pointer is still down or its
+  // pointerup was lost outside the window. Focus on a container of the slider
+  // is not elsewhere: pressing the thumb focuses the inspector first.
+  const gesture = useRef<{ step: symbol; slider: Element } | null>(null)
   useEffect(() => {
     const end = () => {
       gesture.current = null
     }
     function begin(event: PointerEvent) {
       if (!event.isPrimary) return
-      gesture.current =
-        event.target instanceof Element &&
-        event.target.closest('[data-slot="slider"]')
-          ? Symbol()
+      const slider =
+        event.target instanceof Element
+          ? event.target.closest('[data-slot="slider"]')
           : null
+      gesture.current = slider ? { step: Symbol(), slider } : null
+    }
+    function leave(event: FocusEvent) {
+      const slider = gesture.current?.slider
+      const focused = event.target
+      if (
+        slider &&
+        focused instanceof Node &&
+        !slider.contains(focused) &&
+        !focused.contains(slider)
+      )
+        end()
     }
     window.addEventListener("pointerdown", begin, true)
     window.addEventListener("pointerup", end)
     window.addEventListener("pointercancel", end)
     window.addEventListener("blur", end)
+    window.addEventListener("focusin", leave, true)
     return () => {
       window.removeEventListener("pointerdown", begin, true)
       window.removeEventListener("pointerup", end)
       window.removeEventListener("pointercancel", end)
       window.removeEventListener("blur", end)
+      window.removeEventListener("focusin", leave, true)
     }
   }, [])
   // `newStep` is for a change that must stand alone in history (a Preset
@@ -58,7 +77,7 @@ export function useTimeline<T extends object>(first: T) {
       const el = document.activeElement
       const input = newStep
         ? null
-        : (gesture.current ??
+        : (gesture.current?.step ??
           (el?.matches("input:not([type=file]),[role=slider]") ? el : null))
       const time = Date.now()
       update((s) => {
