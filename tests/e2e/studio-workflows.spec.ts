@@ -6,6 +6,7 @@ import {
 import { expect, test } from "../helpers/fixtures.ts"
 import { options, pick } from "../helpers/pickers.ts"
 import {
+  openFoundations,
   importCssPasteViaDialog,
   importFileViaDialog,
   importInvalidFileViaDialog,
@@ -566,5 +567,31 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await undo.click()
     await expect(themeCombo).toContainText("Nova")
     await expect.poll(() => options(page, "Theme")).not.toContain("Imported")
+
+    // A slider drag whose pointerup has not reached the window (still held
+    // here; lost outside the window in the field) must not absorb a Preset
+    // switch made from the keyboard: Undo still lands on the dragged edit
+    await expect(reset).toBeDisabled()
+    await openFoundations(page, "Scale & Radius")
+    const line = page.locator("#tm-control-height").locator("..")
+    await line.scrollIntoViewIfNeeded()
+    const knob = (await line.locator("[data-slot=slider-thumb]").boundingBox())!
+    const x = knob.x + knob.width / 2
+    const y = knob.y + knob.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 24, y)
+    await expect(reset).toBeEnabled()
+    await themeCombo.focus()
+    await page.keyboard.press("Enter")
+    await page.getByRole("option", { name: "Luma", exact: true }).press("Enter")
+    await page.mouse.up()
+    await expect(themeCombo).toContainText("Luma")
+    await expect(switchNotice.locator(".studio-notice-text")).toHaveText(
+      undoRestores
+    )
+    await restoreEdits.click()
+    await expect(themeCombo).toContainText("Nova")
+    await expect(reset).toBeEnabled()
   })
 })

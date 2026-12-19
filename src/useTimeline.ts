@@ -50,28 +50,35 @@ export function useTimeline<T extends object>(first: T) {
       window.removeEventListener("blur", end)
     }
   }, [])
-  const set = useCallback((next: SetStateAction<T>) => {
-    const el = document.activeElement
-    const input =
-      gesture.current ??
-      (el?.matches("input:not([type=file]),[role=slider]") ? el : null)
-    const time = Date.now()
-    update((s) => {
-      const present = typeof next === "function" ? next(s.present) : next
-      if (present === s.present) return s
-      const group =
-        input &&
-        input === s.input &&
-        (typeof input === "symbol" || time - s.time < 650)
-      return {
-        present,
-        past: group ? s.past : [...s.past.slice(-79), s.present],
-        future: [],
-        input,
-        time,
-      }
-    })
-  }, [])
+  // `newStep` is for a change that must stand alone in history (a Preset
+  // switch, an import): it never joins the step before it and the next change
+  // never joins it, whatever gesture or focused input is still on record.
+  const set = useCallback(
+    (next: SetStateAction<T>, { newStep = false } = {}) => {
+      const el = document.activeElement
+      const input = newStep
+        ? null
+        : (gesture.current ??
+          (el?.matches("input:not([type=file]),[role=slider]") ? el : null))
+      const time = Date.now()
+      update((s) => {
+        const present = typeof next === "function" ? next(s.present) : next
+        if (present === s.present) return s
+        const group =
+          input &&
+          input === s.input &&
+          (typeof input === "symbol" || time - s.time < 650)
+        return {
+          present,
+          past: group ? s.past : [...s.past.slice(-79), s.present],
+          future: [],
+          input,
+          time,
+        }
+      })
+    },
+    []
+  )
   const move = useCallback((back: boolean) => {
     update((s) => {
       const { past, future, present } = s

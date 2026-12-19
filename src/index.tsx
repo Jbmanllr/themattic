@@ -754,7 +754,7 @@ export function Studio() {
       mode,
       source: { kind: "preset", name: next },
     }
-    setDraft(applied)
+    setDraft(applied, { newStep: true })
     // With edits to lose, the visible notice's live region carries the
     // sentence: saying it here too would read it twice. Emptying this one
     // makes the next announcement a change, even one that repeats the last.
@@ -1413,7 +1413,7 @@ export function Studio() {
                 )
               }
               if (incoming.palette) ensurePaletteCatalog()
-              setDraft(incoming)
+              setDraft(incoming, { newStep: true })
               compare(false)
               warn("")
               announce(`Imported project ${filename}.`)
@@ -1421,28 +1421,34 @@ export function Studio() {
             }}
             onImportCss={(payload: CssImportCommit) => {
               if (payload.merge) {
-                setDraft((prev) => ({
-                  ...prev,
-                  edits: {
-                    light: { ...prev.edits.light, ...payload.theme.light },
-                    dark: { ...prev.edits.dark, ...payload.theme.dark },
-                  },
-                }))
+                setDraft(
+                  (prev) => ({
+                    ...prev,
+                    edits: {
+                      light: { ...prev.edits.light, ...payload.theme.light },
+                      dark: { ...prev.edits.dark, ...payload.theme.dark },
+                    },
+                  }),
+                  { newStep: true }
+                )
                 announce(
                   `Merged ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )
               } else {
-                setDraft((prev) => ({
-                  source: { kind: "imported", theme: payload.importedBase },
-                  palette: "",
-                  mode:
-                    payload.lightCount > 0 && payload.darkCount === 0
-                      ? "light"
-                      : payload.darkCount > 0 && payload.lightCount === 0
-                        ? "dark"
-                        : prev.mode,
-                  edits: empty(),
-                }))
+                setDraft(
+                  (prev) => ({
+                    source: { kind: "imported", theme: payload.importedBase },
+                    palette: "",
+                    mode:
+                      payload.lightCount > 0 && payload.darkCount === 0
+                        ? "light"
+                        : payload.darkCount > 0 && payload.lightCount === 0
+                          ? "dark"
+                          : prev.mode,
+                    edits: empty(),
+                  }),
+                  { newStep: true }
+                )
                 announce(
                   `Imported ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )
