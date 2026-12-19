@@ -323,7 +323,7 @@ describe("check-budgets seam", () => {
     }
   })
 
-  it("fails when public/screens total exceeds 14 MB or any single file exceeds 2 MiB", () => {
+  it("fails when public/screens total exceeds 14 MB or any single file exceeds its single-file ceiling", () => {
     const singleFileFx = createFixture({
       screens: {
         "video/huge.mp4": Buffer.alloc(
@@ -340,11 +340,40 @@ describe("check-budgets seam", () => {
       assert.equal(report.ok, false)
       assert.ok(
         report.failures.some(
-          (msg) => msg.includes("video/huge.mp4") && /2 MiB/i.test(msg)
-        )
+          (msg) => msg.includes("video/huge.mp4") && /2\.00 MB/i.test(msg)
+        ),
+        `Expected formatted default ceiling in failure, got: ${JSON.stringify(report.failures)}`
       )
     } finally {
       singleFileFx.cleanup()
+    }
+
+    const customLimitFx = createFixture({
+      screens: {
+        "video/custom.mp4": Buffer.alloc(1024 * 1024 + 1, 9),
+      },
+    })
+    try {
+      const report = evaluateBudgets({
+        outputDir: customLimitFx.outputDir,
+        screensDir: customLimitFx.screensDir,
+        budgets: {
+          ...DEFAULT_BUDGETS,
+          maxScreenFileBytes: 1024 * 1024,
+        },
+      })
+      assert.equal(report.ok, false)
+      assert.ok(
+        report.failures.some(
+          (msg) =>
+            msg.includes("video/custom.mp4") &&
+            msg.includes("1.00 MB") &&
+            !/2 MiB/i.test(msg)
+        ),
+        `Expected custom maxScreenFileBytes ceiling (1.00 MB), got: ${JSON.stringify(report.failures)}`
+      )
+    } finally {
+      customLimitFx.cleanup()
     }
 
     const totalFx = createFixture({
@@ -415,6 +444,32 @@ describe("check-budgets seam", () => {
       )
     } finally {
       failFx.cleanup()
+    }
+  })
+
+  it("CLI exits 2 on unknown, missing-value, empty, or unexpected positional arguments", () => {
+    const badInvocations: readonly (readonly string[])[] = [
+      ["--unknown-flag"],
+      ["--output-dir"],
+      ["--screens-dir"],
+      ["--output-dir", ""],
+      ["--screens-dir", "   "],
+      ["unexpected-positional"],
+    ]
+    for (const args of badInvocations) {
+      assert.throws(
+        () =>
+          execFileSync(process.execPath, [SCRIPT_PATH, ...args], {
+            encoding: "utf8",
+            stdio: "pipe",
+          }),
+        (err: unknown) =>
+          typeof err === "object" &&
+          err !== null &&
+          "status" in err &&
+          err.status === 2,
+        `Expected exit code 2 for args ${JSON.stringify(args)}`
+      )
     }
   })
 })

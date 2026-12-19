@@ -141,4 +141,86 @@ describe("ci-gate-integrity seam", () => {
       repo.cleanup()
     }
   })
+
+  it("flags expanded gate, lint, tsconfig, package, and release workflow files as gate-sensitive", () => {
+    const repo = createTempRepo()
+    try {
+      const sensitivePaths = [
+        "package.json",
+        "eslint.config.js",
+        "tsconfig.json",
+        "tsconfig.app.json",
+        "tsconfig.node.json",
+        "tsconfig.playwright.json",
+        "tsconfig.ui.json",
+        "tsconfig.worker.json",
+        "packages/theme/tsconfig.json",
+        "packages/core/tsconfig.json",
+        ".github/workflows/publish-core.yml",
+      ]
+      git(repo.dir, ["checkout", "-b", "gate-edits"])
+      for (const relPath of sensitivePaths) {
+        const fullPath = join(repo.dir, relPath)
+        mkdirSync(join(fullPath, ".."), { recursive: true })
+        writeFileSync(fullPath, "// changed\n")
+      }
+      git(repo.dir, ["add", "."])
+      git(repo.dir, ["commit", "-m", "Touch gate-sensitive configs"])
+
+      const info = inspectGateDiff("main", repo.dir)
+      assert.equal(info.needsNotice, true)
+      assert.equal(info.hasQualityTrailer, false)
+      assert.deepEqual(
+        [...info.sensitiveFiles].sort(),
+        [...sensitivePaths].sort(),
+        `Expected all expanded gate-sensitive files to be flagged, got: ${JSON.stringify(info.sensitiveFiles)}`
+      )
+    } finally {
+      repo.cleanup()
+    }
+  })
+
+  it("CLI exits 2 on unknown, missing, conflicting, or invalid flags", () => {
+    const badInvocations: readonly (readonly string[])[] = [
+      [],
+      ["--unknown-flag"],
+      ["--check-only", "--check-reports"],
+      ["--check-only", "--base", "main"],
+      ["--check-reports", "--base", "main"],
+      ["--check-diff", "--base"],
+      ["--check-secrets", "--base"],
+      ["--check-diff", "--base", ""],
+      ["--check-secrets", "--base", "   "],
+      ["--check-diff", "--base", "--check-only"],
+      ["--check-only", "unexpected-positional"],
+    ]
+    for (const args of badInvocations) {
+      assert.throws(
+        () =>
+          execFileSync(process.execPath, [SCRIPT_PATH, ...args], {
+            cwd: ROOT,
+            encoding: "utf8",
+            stdio: "pipe",
+          }),
+        (err: unknown) =>
+          typeof err === "object" &&
+          err !== null &&
+          "status" in err &&
+          err.status === 2,
+        `Expected exit code 2 for args ${JSON.stringify(args)}`
+      )
+    }
+  })
+
+  it("CLI --check-only passes on the repository", () => {
+    const stdout = execFileSync(
+      process.execPath,
+      [SCRIPT_PATH, "--check-only"],
+      {
+        cwd: ROOT,
+        encoding: "utf8",
+      }
+    )
+    assert.match(stdout, /PASS/)
+  })
 })

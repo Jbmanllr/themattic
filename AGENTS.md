@@ -2,7 +2,7 @@
 
 Release status: `pre-release`
 
-Read `GLOSSARY.md` and `docs/adr/0001`–`0003` before changing package boundaries, routing, hosting, or CLI contracts. Use canonical glossary terms (**Themattic**, **Studio**, **Core**, **Stock component**, **Synced adapter**, **Theme**, **Preset**, **Palette**, **Surface**, **Draft**, **Project**) consistently in code, docs, and tests.
+Read `GLOSSARY.md` and `docs/adr/0001`–`0004` before changing package boundaries, domain seams, routing, hosting, or CLI contracts. Use canonical glossary terms (**Themattic**, **Studio**, **Core**, **Stock component**, **Synced adapter**, **Theme**, **Preset**, **Palette**, **Surface**, **Draft**, **Project**) consistently in code, docs, and tests.
 
 ## Workspace layout and dependency DAG
 
@@ -25,7 +25,7 @@ Run workspace commands from the repository root (`Node >= 24`, pinned in `.node-
 - `pnpm format` / `pnpm format:check` — run or verify Prettier formatting
 - `pnpm lint` — run workspace ESLint checks
 - `pnpm typecheck` — run TypeScript project-reference checks (`tsc -b`)
-- `pnpm check` — run `format:check`, `lint`, `typecheck`, `gen:check`, and `test:unit` (also run on push via `.githooks/pre-push`)
+- `pnpm check` — run `format:check`, `lint`, `typecheck`, `gen:check`, `test:unit`, and `ci-gate-integrity.mjs --check-only` (also run on push via `.githooks/pre-push`)
 - `pnpm check:budgets` — verify `.cloudflare/output/v1/` and `public/screens/` against asset ceilings (see `docs/testing.md`)
 - `pnpm test` / `pnpm test:unit` — run unit and CLI test suites
 - `pnpm test:smoke` — run Chromium `@smoke` blocking Playwright tests against prebuilt `workerd`

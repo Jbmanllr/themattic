@@ -19,7 +19,7 @@
     "format:check": "prettier --check .",
     "lint": "eslint .",
     "typecheck": "tsc -b",
-    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run gen:check && pnpm run test:unit",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run gen:check && pnpm run test:unit && node scripts/ci-gate-integrity.mjs --check-only",
     "check:budgets": "node scripts/check-budgets.mjs",
     "test": "pnpm run test:unit",
     "test:unit": "pnpm --filter @themattic/theme run test && node --test tests/unit/*.test.ts && pnpm --filter @themattic/core run test",

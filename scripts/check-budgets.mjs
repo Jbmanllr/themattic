@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { extname, join, posix, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { parseArgs } from "node:util"
 import { gzipSync } from "node:zlib"
 
 const KiB = 1024
@@ -192,7 +193,7 @@ export function evaluateBudgets({
       }
       if (size > mergedBudgets.maxScreenFileBytes) {
         failures.push(
-          `Demo media file public/screens/${rel} (${formatMiB(size)}) exceeds 2 MiB single-file ceiling`
+          `Demo media file public/screens/${rel} (${formatMiB(size)}) exceeds single-file ceiling ${formatMiB(mergedBudgets.maxScreenFileBytes)}`
         )
       }
     }
@@ -224,16 +225,23 @@ export function evaluateBudgets({
   }
 }
 
-function parseArgs(argv) {
-  let outputDir
-  let screensDir
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    if (arg === "--output-dir") {
-      outputDir = argv[++i]
-    } else if (arg === "--screens-dir") {
-      screensDir = argv[++i]
-    }
+function parseCliArgs(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: false,
+    strict: true,
+    options: {
+      "output-dir": { type: "string" },
+      "screens-dir": { type: "string" },
+    },
+  })
+  const outputDir = values["output-dir"]
+  const screensDir = values["screens-dir"]
+  if (outputDir !== undefined && outputDir.trim() === "") {
+    throw new Error("Option '--output-dir' requires a non-empty path")
+  }
+  if (screensDir !== undefined && screensDir.trim() === "") {
+    throw new Error("Option '--screens-dir' requires a non-empty path")
   }
   return { outputDir, screensDir }
 }
@@ -270,7 +278,16 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const args = parseArgs(process.argv.slice(2))
+  let args
+  try {
+    args = parseCliArgs(process.argv.slice(2))
+  } catch (err) {
+    console.error(`FAIL: ${err instanceof Error ? err.message : String(err)}`)
+    console.error(
+      "Usage: node scripts/check-budgets.mjs [--output-dir <dir>] [--screens-dir <dir>]"
+    )
+    process.exit(2)
+  }
   const report = evaluateBudgets(args)
   const text = formatBudgetReport(report)
   if (report.ok) {

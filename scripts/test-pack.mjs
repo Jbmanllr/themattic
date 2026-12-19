@@ -21,6 +21,37 @@ const rootPkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"))
 const corePkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
 const rootDeps = { ...rootPkg.dependencies, ...rootPkg.devDependencies }
 
+function parseCatalogEntry(line) {
+  const keyMatch = /^\s+(?:"([^"]+)"|'([^']+)'|([^:\s]+)):\s*(.*)$/.exec(line)
+  if (!keyMatch) {
+    throw new Error(
+      `Malformed pnpm-workspace.yaml catalog entry: ${line.trim()}`
+    )
+  }
+  const key = keyMatch[1] ?? keyMatch[2] ?? keyMatch[3]
+  const raw = keyMatch[4].trim()
+  let value
+  if (raw.startsWith('"')) {
+    const quoted = /^"([^"]*)"\s*(?:#.*)?$/.exec(raw)
+    if (!quoted) {
+      throw new Error(`Unterminated double-quoted catalog value for ${key}`)
+    }
+    value = quoted[1].trim()
+  } else if (raw.startsWith("'")) {
+    const quoted = /^'([^']*)'\s*(?:#.*)?$/.exec(raw)
+    if (!quoted) {
+      throw new Error(`Unterminated single-quoted catalog value for ${key}`)
+    }
+    value = quoted[1].trim()
+  } else {
+    value = raw.replace(/(?:^|\s+)#.*$/, "").trim()
+  }
+  if (!value) {
+    throw new Error(`Empty pnpm-workspace.yaml catalog value for ${key}`)
+  }
+  return [key, value]
+}
+
 function readWorkspaceCatalog(workspaceYamlPath) {
   const lines = readFileSync(workspaceYamlPath, "utf8").split(/\r?\n/)
   const catalog = Object.create(null)
@@ -32,15 +63,8 @@ function readWorkspaceCatalog(workspaceYamlPath) {
     }
     if (line.trim() === "" || /^\s*#/.test(line)) continue
     if (!/^\s/.test(line)) break
-    const match =
-      /^\s+(?:"([^"]+)"|'([^']+)'|([^:\s]+)):\s*(?:"([^"]*)"|'([^']*)'|([^\s#]+))/.exec(
-        line
-      )
-    if (match) {
-      const key = match[1] ?? match[2] ?? match[3]
-      const value = match[4] ?? match[5] ?? match[6]
-      catalog[key] = value
-    }
+    const [key, value] = parseCatalogEntry(line)
+    catalog[key] = value
   }
   return catalog
 }
@@ -58,10 +82,9 @@ function resolveRootDepVersion(name) {
   )
   if (raw === "catalog:" || raw === "catalog:default") {
     const resolved = workspaceCatalog[name]
-    assert.equal(
-      typeof resolved,
-      "string",
-      `Expected ${name} in pnpm-workspace.yaml catalog:`
+    assert.ok(
+      typeof resolved === "string" && resolved.trim().length > 0,
+      `Expected non-empty ${name} in pnpm-workspace.yaml catalog:`
     )
     return resolved
   }
