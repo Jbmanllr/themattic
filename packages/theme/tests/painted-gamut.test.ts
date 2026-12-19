@@ -104,3 +104,38 @@ describe("@themattic/theme Tokens-mode contrast measures the token color the bro
     assert.equal(pair?.fgHex, change.afterHex)
   })
 })
+
+describe("@themattic/theme contrast audit composites a translucent color in 8 bits", () => {
+  const destructive = "oklch(0.5770 0.2450 27.3250)"
+
+  it("reads Base Nova's destructive at 90% on a white card as the #e91923 both engines paint", () => {
+    // The destructive is #e7000b in 8 bits and 90% is 230/255: red is
+    // (231 * 230 + 255 * 25) / 255 = 233.4, green 25, blue 34.9. Chromium 160
+    // and WebKit 27.2 paint color-mix(in oklab, <destructive> 90%,
+    // transparent) over white as #e91923.
+    const pair = auditTokensMode(
+      { background: "#ffffff", card: "#ffffff", destructive },
+      "light"
+    ).pairs.find((p) => p.id === "tokens:destructive-alert")
+    assert.ok(pair && pair.score !== null)
+    assert.equal(pair.fgHex, "#e91923")
+    assert.equal(pair.bgHex, "#ffffff")
+    assert.ok(Math.abs(pair.score - 4.5375) < 0.0001, String(pair.score))
+    assert.equal(pair.status, "pass")
+  })
+
+  it("composites each layer of a translucent stack in 8 bits before the next", () => {
+    // Card: #3a81f6 at 128/255 over white = #9cc0fa. Text: #e7000b at
+    // 230/255 over that card = #e01322.
+    const pair = auditTokensMode(
+      {
+        background: "#ffffff",
+        card: "oklch(0.6200 0.1900 260 / 0.5)",
+        destructive,
+      },
+      "light"
+    ).pairs.find((p) => p.id === "tokens:destructive-alert")
+    assert.equal(pair?.bgHex, "#9cc0fa")
+    assert.equal(pair?.fgHex, "#e01322")
+  })
+})

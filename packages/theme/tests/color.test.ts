@@ -392,8 +392,10 @@ describe("@themattic/theme unified auditSurfaceRow & summarizeDtcg", () => {
       (p) => p.fgRole === "text" && p.bgRole === "surface"
     )
     assert.ok(textPair && textPair.score !== null)
-    // 8-bit quantized 50% black over white => rgb(128/255) = #808080 => 3.94944:1
-    assert.ok(Math.abs(textPair.score - 3.94944) < 0.001)
+    // 50% is 128/255 in 8 bits: black over white => #7f7f7f, which Chromium
+    // and WebKit both paint => 4.00411:1
+    assert.equal(textPair.fgHex, "#7f7f7f")
+    assert.ok(Math.abs(textPair.score - 4.00411) < 0.001)
     assert.equal(textPair.status, "fail")
 
     const translucentSurface = auditSurfaceRow(

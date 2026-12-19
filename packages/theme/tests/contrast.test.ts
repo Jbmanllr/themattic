@@ -138,10 +138,12 @@ describe("@themattic/theme unified contrast resolution & 8-bit sRGB compositing"
       { mode: "rgb", r: 0, g: 0, b: 0, alpha: 0.5 },
       { mode: "rgb", r: 1, g: 1, b: 1, alpha: 1 }
     )
-    // Math.round(0.5 * 255) = 128 => 128 / 255
-    assert.equal(blended.r, 128 / 255)
-    assert.equal(blended.g, 128 / 255)
-    assert.equal(blended.b, 128 / 255)
+    // 50% is 128/255 in 8 bits, so white keeps 127/255 of itself:
+    // Math.round((255 * 127) / 255) = 127. Chromium and WebKit both paint
+    // rgb(0 0 0 / 0.5) over white as #7f7f7f.
+    assert.equal(blended.r, 127 / 255)
+    assert.equal(blended.g, 127 / 255)
+    assert.equal(blended.b, 127 / 255)
     assert.equal(blended.alpha, 1)
   })
 })

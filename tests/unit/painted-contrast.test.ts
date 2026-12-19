@@ -32,11 +32,12 @@ describe("Tokens-mode contrast on the colors the browser paints", () => {
     assert.equal(pair.status, "fail")
   })
 
-  it("changes no built-in Preset's Tokens-mode outcome except one pair that gamut mapping failed by a rounding step", () => {
+  it("gives every built-in Preset pair the same Tokens-mode outcome painted as gamut-mapped", () => {
     const names = Object.keys(themes)
     assert.equal(names.length, 23)
     let pairCount = 0
-    const differing: string[] = []
+    const differingOutcomes: string[] = []
+    const differingColors: string[] = []
     for (const name of names) {
       for (const mode of modes) {
         const tokens = modeTokens(name, mode)
@@ -60,25 +61,56 @@ describe("Tokens-mode contrast on the colors the browser paints", () => {
         )
         painted.forEach((pair, index) => {
           const other = exported[index]
-          if (pair.status === other.status) return
-          differing.push(
-            `${name} ${mode} ${pair.id}: ${other.status} mapped (${other.fgHex}), ${pair.status} painted (${pair.fgHex})`
-          )
+          const where = `${name} ${mode} ${pair.id}`
+          if (pair.status !== other.status) {
+            differingOutcomes.push(
+              `${where}: ${other.status} mapped, ${pair.status} painted`
+            )
+          }
+          if (pair.fgHex !== other.fgHex || pair.bgHex !== other.bgHex) {
+            differingColors.push(
+              `${where}: ${other.fgHex} on ${other.bgHex} mapped, ${pair.fgHex} on ${pair.bgHex} painted`
+            )
+          }
         })
       }
     }
     assert.equal(pairCount, 912)
-    // The shared Base Nova destructive, oklch(0.5770 0.2450 27.3250), is just
-    // outside sRGB. At 90% over a white card Chromium and WebKit paint
-    // #e91923: the clamped green channel (0x19), 4.50:1. Gamut mapping lifts
-    // green one step (0x1a), 4.496:1, which read as a failure.
-    const destructiveAlert =
-      "light tokens:destructive-alert: fail mapped (#ea1a23), pass painted (#ea1923)"
-    assert.deepEqual(
-      differing,
-      ["Nova", "Mira", "Lyra", "Vega", "Rhea", "Luma", "Maia", "Sera"].map(
-        (name) => `${name} ${destructiveAlert}`
-      )
-    )
+    assert.deepEqual(differingOutcomes, [])
+    // The two conversions do reach different 8-bit colors, in one Preset:
+    // Linear's lch(100 5 286.91) clamps to #fffeff and maps to #ffffff. No
+    // outcome turns on that step.
+    assert.deepEqual(differingColors, [
+      "Linear light tokens:primary-foreground: #ffffff on #6d78d5 mapped, #fffeff on #6d78d5 painted",
+      "Linear light tokens:tm-action-primary-hover: #ffffff on #5e6ac1 mapped, #fffeff on #5e6ac1 painted",
+      "Linear dark tokens:primary-foreground: #ffffff on #5e6ad2 mapped, #fffeff on #5e6ad2 painted",
+      "Linear dark tokens:tm-action-primary-hover: #ffffff on #6975e2 mapped, #fffeff on #6975e2 painted",
+    ])
+  })
+
+  it("reads the shared Base Nova destructive at 90% on a card as the #e91923 both engines paint", () => {
+    // oklch(0.5770 0.2450 27.3250) is just outside sRGB; clamped or
+    // gamut-mapped it is #e7000b in 8 bits. Chromium and WebKit paint it at
+    // 90% over a white card as #e91923, 4.54:1.
+    for (const name of [
+      "Nova",
+      "Mira",
+      "Lyra",
+      "Vega",
+      "Rhea",
+      "Luma",
+      "Maia",
+      "Sera",
+    ]) {
+      const pair = auditTokensMode(
+        modeTokens(name, "light"),
+        "light"
+      ).pairs.find((p) => p.id === "tokens:destructive-alert")
+      assert.ok(pair && pair.score !== null, name)
+      assert.equal(pair.fgHex, "#e91923", name)
+      assert.equal(pair.bgHex, "#ffffff", name)
+      assert.ok(Math.abs(pair.score - 4.5375) < 0.0001, name)
+      assert.equal(pair.status, "pass", name)
+    }
   })
 })

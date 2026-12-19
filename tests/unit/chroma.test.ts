@@ -217,7 +217,7 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       "text",
       "surface"
     ).score
-    assert.ok(alphaFgScore !== null && Math.abs(alphaFgScore - 3.94944) < 0.001)
+    assert.ok(alphaFgScore !== null && Math.abs(alphaFgScore - 4.00411) < 0.001)
     assert.equal(
       findPagePair({ ...darkPage, surface: [0, 0, 0, 0.5] }, "text", "surface")
         .status,
