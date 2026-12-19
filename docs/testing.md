@@ -130,6 +130,6 @@ The gate holds still: a change may not quietly weaken its own checks.
   Quality-change: <concise reason and owner approval context>
   ```
 
-  - **What CI detects:** a changed gate/harness file, a removed or edited `test(` / `it(` declaration line, or an added `.skip` / `.fixme`. Each is listed in the CI job summary. A pure file rename is not a removal.
-  - **PR-level acknowledgement:** one trailer with a reason on the same line, at the start of a line, satisfies the whole PR. It may sit in any commit message of the PR's range or in the PR description; it is not required on each commit.
+  - **What CI detects:** a changed gate/harness file, a removed or edited `test(` / `it(` declaration line, or an added `.skip` / `.fixme`. Each is listed in the CI job summary. A renamed gate/harness file counts as changed. A test file renamed to a path a runner still picks up is not a removal; renamed to a path that no runner glob matches (the `node --test` globs of the `package.json` `test` scripts, `testMatch` in `playwright.config.ts`), every declaration in it counts as removed.
+  - **PR-level acknowledgement:** one trailer with a reason on the same line, at the start of a line, satisfies the whole PR. It may sit in any commit message of the PR's range or in the PR description; it is not required on each commit. In the PR description, a trailer line inside a fenced code block or a blockquote is quoted text and does not count.
   - **Clearing a failure:** add the trailer to the PR description and re-run the failed job (CI reads the description live), or push a commit that carries it.

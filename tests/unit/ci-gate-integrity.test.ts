@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs"
@@ -65,19 +66,28 @@ function commitGateChange(dir: string, message: string) {
 
 /**
  * Runs `--check-diff --base main` against `dir`. The CLI resolves its
- * repository from its own location, so it runs from a copy inside `dir`.
+ * repository from its own location, so it runs from a copy inside `dir`,
+ * entered through `scriptsDir` when that is a link to the copy's directory.
  */
-function runCheckDiff(dir: string, env: Record<string, string> = {}) {
-  const script = join(dir, "scripts/ci-gate-integrity.mjs")
+function runCheckDiff(
+  dir: string,
+  env: Record<string, string> = {},
+  scriptsDir = join(dir, "scripts")
+) {
   mkdirSync(join(dir, "scripts"), { recursive: true })
-  copyFileSync(SCRIPT_PATH, script)
+  copyFileSync(SCRIPT_PATH, join(dir, "scripts/ci-gate-integrity.mjs"))
   const childEnv = gitEnvForCwd()
   delete childEnv.PR_BODY
   delete childEnv.GITHUB_ACTIONS
   delete childEnv.GITHUB_STEP_SUMMARY
   return spawnSync(
     process.execPath,
-    [script, "--check-diff", "--base", "main"],
+    [
+      join(scriptsDir, "ci-gate-integrity.mjs"),
+      "--check-diff",
+      "--base",
+      "main",
+    ],
     { cwd: dir, encoding: "utf8", env: { ...childEnv, ...env } }
   )
 }
@@ -411,6 +421,107 @@ describe("ci-gate-integrity seam", () => {
     } finally {
       untouchedGate.cleanup()
       renamedTest.cleanup()
+    }
+  })
+
+  it("counts a renamed gate file, and a test renamed to a path no runner picks up, as changes", () => {
+    const repo = createTempRepo()
+    try {
+      const tracked = {
+        ".githooks/pre-push": "#!/usr/bin/env sh\nexec pnpm check\n",
+        ".github/workflows/full.yml": "name: Full\n",
+        "tests/unit/alpha.test.ts": 'test("alpha unit", () => {})\n',
+        "tests/unit/beta.test.ts": 'it("beta unit", () => {})\n',
+      }
+      for (const [file, content] of Object.entries(tracked)) {
+        mkdirSync(join(repo.dir, file, ".."), { recursive: true })
+        writeFileSync(join(repo.dir, file), content)
+      }
+      git(repo.dir, ["add", "."])
+      git(repo.dir, ["commit", "-m", "Add gate files and unit tests"])
+
+      git(repo.dir, ["checkout", "-b", "feat"])
+      mkdirSync(join(repo.dir, ".github/off"))
+      mkdirSync(join(repo.dir, "tests/unit/off"))
+      for (const [from, to] of [
+        [".githooks/pre-push", ".githooks/pre-push.off"],
+        [".github/workflows/full.yml", ".github/off/full.yml"],
+        // Out of `*.test.ts`, and out of the non-recursive `tests/unit/*`.
+        ["tests/unit/alpha.test.ts", "tests/unit/alpha.test.ts.off"],
+        ["tests/unit/beta.test.ts", "tests/unit/off/beta.test.ts"],
+      ]) {
+        git(repo.dir, ["mv", from, to])
+      }
+      git(repo.dir, ["commit", "-m", "Rename gate files and tests"])
+
+      const info = inspectGateDiff("main", repo.dir)
+      assert.deepEqual([...info.sensitiveFiles].sort(), [
+        ".githooks/pre-push",
+        ".github/workflows/full.yml",
+      ])
+      assert.deepEqual([...info.removedTests].sort(), [
+        'tests/unit/alpha.test.ts: test("alpha unit", () => {})',
+        'tests/unit/beta.test.ts: it("beta unit", () => {})',
+      ])
+
+      const unacknowledged = runCheckDiff(repo.dir)
+      assert.equal(unacknowledged.status, 1, unacknowledged.stderr)
+    } finally {
+      repo.cleanup()
+    }
+  })
+
+  it("ignores a Quality-change line that the PR body only quotes", () => {
+    const repo = createTempRepo()
+    try {
+      commitGateChange(repo.dir, "Raise a ceiling")
+      const quotedOnly = [
+        "```text\nQuality-change: <concise reason>\n```",
+        "Template:\r\n\r\n~~~\r\nQuality-change: <concise reason>\r\n~~~\r\n",
+        "````\n```\nQuality-change: <concise reason>\n```\n````",
+        "> Quality-change: <concise reason>",
+        "> Add this trailer:\nQuality-change: <concise reason>",
+      ]
+      for (const body of quotedOnly) {
+        assert.equal(
+          inspectGateDiff("main", repo.dir, body).hasQualityTrailer,
+          false,
+          JSON.stringify(body)
+        )
+      }
+
+      const quotedThenStated = [
+        "```text\nQuality-change: <concise reason>\n```\n\nQuality-change: owner approved the new ceiling",
+        "> Add this trailer.\n\nQuality-change: owner approved the new ceiling",
+      ]
+      for (const body of quotedThenStated) {
+        assert.equal(
+          inspectGateDiff("main", repo.dir, body).hasQualityTrailer,
+          true,
+          JSON.stringify(body)
+        )
+      }
+    } finally {
+      repo.cleanup()
+    }
+  })
+
+  it("CLI --check-diff still runs when invoked through a symlinked path", () => {
+    const repo = createTempRepo()
+    const linkRoot = mkdtempSync(join(tmpdir(), "themattic-gate-link-"))
+    try {
+      commitGateChange(repo.dir, "Raise a ceiling")
+      const linkedScripts = join(linkRoot, "scripts")
+      mkdirSync(join(repo.dir, "scripts"))
+      symlinkSync(join(repo.dir, "scripts"), linkedScripts, "dir")
+
+      // Exit 1 proves the check ran: an entry guard that skips it exits 0.
+      const unacknowledged = runCheckDiff(repo.dir, {}, linkedScripts)
+      assert.equal(unacknowledged.status, 1, unacknowledged.stderr)
+      assert.match(unacknowledged.stdout, /`package\.json`/)
+    } finally {
+      repo.cleanup()
+      rmSync(linkRoot, { recursive: true, force: true })
     }
   })
 })

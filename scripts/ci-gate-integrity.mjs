@@ -33,6 +33,15 @@ const GATE_SENSITIVE_PATHS = [
   "docs/testing.md",
 ]
 
+// The files a runner picks up: the `node --test` globs of the three
+// package.json `test` scripts, and `testMatch` in playwright.config.ts.
+const RUNNER_TEST_FILES = [
+  /^tests\/unit\/[^/]+\.test\.ts$/,
+  /^packages\/theme\/tests\/[^/]+\.test\.ts$/,
+  /^packages\/core\/tests\/[^/]+\.test\.mjs$/,
+  /^(?:packages\/core\/tests|tests\/e2e|tests\/audit)\/(?:.+\/)?[^/]+\.spec\.(?:ts|mjs)$/,
+]
+
 const ONLY_RE = /\b(?:test|describe|it)\.only\s*\(/
 const SECRET_PATTERNS = [
   {
@@ -167,11 +176,84 @@ export function scanDiffSecrets(baseRef, rootDir = ROOT) {
   return hits
 }
 
-export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
-  const changedFiles = runGit(
-    ["diff", "--name-only", `${baseRef}...HEAD`],
+/**
+ * Destinations of the renames that move a test file to a path no runner picks
+ * up. Left out of the test diff, each such rename reads as the deletion it is.
+ */
+function testsRenamedOutOfRunners(range, rootDir, context) {
+  const isRunnerTestFile = (file) =>
+    RUNNER_TEST_FILES.some((re) => re.test(file))
+  const fields = runGit(
+    [
+      "diff",
+      "--name-status",
+      "--find-renames",
+      "-z",
+      range,
+      "--",
+      ...TEST_ROOTS,
+    ],
     rootDir,
-    `inspectGateDiff(${baseRef})`
+    context
+  ).split("\0")
+
+  const destinations = []
+  let i = 0
+  while (i < fields.length - 1) {
+    const status = fields[i]
+    if (!/^[RC]/.test(status)) {
+      i += 2
+      continue
+    }
+    const [from, to] = [fields[i + 1], fields[i + 2]]
+    if (
+      status.startsWith("R") &&
+      isRunnerTestFile(from) &&
+      !isRunnerTestFile(to)
+    ) {
+      destinations.push(to)
+    }
+    i += 3
+  }
+  return destinations
+}
+
+/**
+ * The PR description without its fenced code blocks and blockquotes, where a
+ * `Quality-change:` line is quoted text and not an acknowledgement.
+ */
+function withoutQuotedMarkdown(body) {
+  const kept = []
+  let fence = ""
+  let quoted = false
+  for (const line of body.split(/\r?\n/)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (fence) {
+      if (marker?.[1].startsWith(fence) && marker[2].trim() === "") fence = ""
+      continue
+    }
+    // A backtick run with a backtick after it is inline code, not a fence.
+    if (marker && !(marker[1].startsWith("`") && marker[2].includes("`"))) {
+      fence = marker[1]
+      quoted = false
+      continue
+    }
+    // A blockquote runs to the next blank line: unmarked lines continue it.
+    quoted = /^ {0,3}>/.test(line) || (quoted && line.trim() !== "")
+    if (!quoted) kept.push(line)
+  }
+  return kept.join("\n")
+}
+
+export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
+  const range = `${baseRef}...HEAD`
+  const context = `inspectGateDiff(${baseRef})`
+
+  // `--no-renames` lists a renamed gate file under its old path as well.
+  const changedFiles = runGit(
+    ["diff", "--name-only", "--no-renames", range],
+    rootDir,
+    context
   )
     .split("\n")
     .map((s) => s.trim())
@@ -181,20 +263,22 @@ export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
     [
       "diff",
       "--unified=0",
-      `${baseRef}...HEAD`,
+      "--find-renames",
+      range,
       "--",
-      "tests",
-      "packages/core/tests",
-      "packages/theme/tests",
+      ...TEST_ROOTS,
+      ...testsRenamedOutOfRunners(range, rootDir, context).map(
+        (file) => `:(exclude,literal)${file}`
+      ),
     ],
     rootDir,
-    `inspectGateDiff(${baseRef})`
+    context
   )
 
   const commitMessages = runGit(
     ["log", "--format=%B", `${baseRef}..HEAD`],
     rootDir,
-    `inspectGateDiff(${baseRef})`
+    context
   )
 
   const sensitiveFiles = changedFiles.filter((file) =>
@@ -243,7 +327,8 @@ export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
   // The reason sits on the trailer's own line: `\s*` would run on to the next.
   const trailerRe = /^Quality-change:[ \t]*\S+/m
   const hasQualityTrailer =
-    trailerRe.test(commitMessages) || trailerRe.test(prBody)
+    trailerRe.test(commitMessages) ||
+    trailerRe.test(withoutQuotedMarkdown(prBody))
   const needsNotice =
     sensitiveFiles.length > 0 ||
     removedTests.length > 0 ||
