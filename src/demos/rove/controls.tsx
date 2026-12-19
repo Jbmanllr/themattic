@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog"
 import { Empty, EmptyTitle } from "@/components/ui/empty"
 import type { Rove } from "./model"
-import type { RovePage } from "../../demoRoutes"
+import type { RovePage } from "@/routeCodec"
 
 export type ScreenProps = { s: Rove; page: RovePage; detail: string }
 export function TextField<T extends FieldValues>({

@@ -27,7 +27,7 @@ import {
   DialogHeader,
 } from "@/components/ui/dialog"
 import { Progress } from "@/components/ui/progress"
-import { Segments } from "../../StudioControls"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import "./dispatch.css"
 
 const paths = [
@@ -276,12 +276,20 @@ export default function Dispatch() {
                 onChange={(e) => search(e.target.value)}
               />
             </InputGroup>
-            <Segments
-              label="Route status"
-              value={filter}
-              items={["All", "On route", "Complete"]}
-              onChange={selectFilter}
-            />
+            <ToggleGroup
+              size="sm"
+              aria-label="Route status"
+              value={[filter]}
+              onValueChange={([next]) => {
+                if (next) selectFilter(next)
+              }}
+            >
+              {(["All", "On route", "Complete"] as const).map((status) => (
+                <ToggleGroupItem key={status} value={status}>
+                  {status}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
           </div>
           <div className="dispatch-rows">
             {visible.map((t) => (

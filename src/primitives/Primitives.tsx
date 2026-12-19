@@ -1,5 +1,6 @@
 import { Backdrops, BackdropBar, SpecimenRow } from "./Backdrops"
 import { useRef, useState } from "react"
+import type { ControlSize } from "@themattic/theme"
 import { Ruler, Search, X } from "lucide-react"
 import { Bar, BarChart } from "recharts"
 import {
@@ -82,7 +83,7 @@ const normalize = (value: string) =>
 export function Primitives({
   chooseSize,
 }: {
-  chooseSize: (size: string) => void
+  chooseSize: (size: ControlSize) => void
 }) {
   const actions = useActions(chooseSize)
   const groups = {

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { z } from "zod"
-import { formatPreviewUrl, formatStudioUrl } from "../../routeCodec"
+import { demoHref, isPlainLeftClick } from "../demoNav"
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -153,7 +153,7 @@ const shopState = z.object({
 })
 type State = z.infer<typeof shopState>
 type Page = { onNavigate: (page: "Catalog" | "Product" | "FAQ") => void }
-const key = "core-lab.alva"
+const key = "themattic.shop.1"
 function read() {
   try {
     return shopState.parse(JSON.parse(sessionStorage.getItem(key) ?? "{}"))
@@ -424,30 +424,15 @@ function Favorite({ store, id }: { store: Store; id: number }) {
     </Toggle>
   )
 }
-function productHref(): string {
-  if (window.parent === window) return formatPreviewUrl("Product")
-  try {
-    return formatStudioUrl("Product", window.parent.location.search)
-  } catch {
-    return formatStudioUrl("Product")
-  }
-}
-
 function Tile({ store, id }: { store: Store; id: number }) {
   const item = pieces[id]
   const [finish, set] = useState(store.state.id === id ? store.state.finish : 0)
   return (
     <article className="al-tile">
       <a
-        href={productHref()}
+        href={demoHref("Product")}
         onClick={(e) => {
-          if (
-            e.button !== 0 ||
-            e.metaKey ||
-            e.ctrlKey ||
-            e.shiftKey ||
-            e.altKey
-          ) {
+          if (!isPlainLeftClick(e)) {
             return
           }
           e.preventDefault()

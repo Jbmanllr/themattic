@@ -4,27 +4,24 @@ import * as React from "react"
 
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  chartCategories,
+  isChartCategory,
+  type ChartCategory,
+} from "@/routeCodec"
 
-export const chartCategories = [
-  { id: "area", label: "Area Charts" },
-  { id: "bar", label: "Bar Charts" },
-  { id: "line", label: "Line Charts" },
-  { id: "pie", label: "Pie Charts" },
-  { id: "radar", label: "Radar Charts" },
-  { id: "radial", label: "Radial Charts" },
-  { id: "tooltip", label: "Tooltips" },
-] as const
-
-export type ChartCategoryId = (typeof chartCategories)[number]["id"]
-
-function isChartCategoryId(
-  value: string | undefined
-): value is ChartCategoryId {
-  return chartCategories.some((category) => category.id === value)
+const chartCategoryLabels: Record<ChartCategory, string> = {
+  area: "Area Charts",
+  bar: "Bar Charts",
+  line: "Line Charts",
+  pie: "Pie Charts",
+  radar: "Radar Charts",
+  radial: "Radial Charts",
+  tooltip: "Tooltips",
 }
 
 const categoryViews: Record<
-  ChartCategoryId,
+  ChartCategory,
   React.LazyExoticComponent<React.ComponentType>
 > = {
   area: React.lazy(() => import("./categories/area")),
@@ -52,10 +49,10 @@ export default function ChartsDemo({
   onCategoryChange,
 }: {
   initialCategory?: string
-  onCategoryChange?: (category: ChartCategoryId) => void
+  onCategoryChange?: (category: ChartCategory) => void
 }) {
-  const [category, setCategory] = React.useState<ChartCategoryId>(() =>
-    isChartCategoryId(initialCategory) ? initialCategory : "area"
+  const [category, setCategory] = React.useState<ChartCategory>(() =>
+    isChartCategory(initialCategory) ? initialCategory : "area"
   )
 
   return (
@@ -63,7 +60,7 @@ export default function ChartsDemo({
       <Tabs
         value={category}
         onValueChange={(value) => {
-          if (typeof value === "string" && isChartCategoryId(value)) {
+          if (typeof value === "string" && isChartCategory(value)) {
             setCategory(value)
             onCategoryChange?.(value)
           }
@@ -72,18 +69,18 @@ export default function ChartsDemo({
       >
         <div className="min-w-0 overflow-x-auto border-b pb-1">
           <TabsList variant="line" className="w-max">
-            {chartCategories.map((item) => (
-              <TabsTrigger key={item.id} value={item.id}>
-                {item.label}
+            {chartCategories.map((id) => (
+              <TabsTrigger key={id} value={id}>
+                {chartCategoryLabels[id]}
               </TabsTrigger>
             ))}
           </TabsList>
         </div>
-        {chartCategories.map((item) => {
-          const CategoryView = categoryViews[item.id]
+        {chartCategories.map((id) => {
+          const CategoryView = categoryViews[id]
           return (
-            <TabsContent key={item.id} value={item.id} className="min-w-0">
-              {category === item.id ? (
+            <TabsContent key={id} value={id} className="min-w-0">
+              {category === id ? (
                 <React.Suspense fallback={<CategoryFallback />}>
                   <CategoryView />
                 </React.Suspense>

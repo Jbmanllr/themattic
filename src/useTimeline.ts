@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type SetStateAction } from "react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type SetStateAction,
+} from "react"
 
 type Timeline<T> = {
   past: T[]
@@ -44,7 +50,7 @@ export function useTimeline<T extends object>(first: T) {
       window.removeEventListener("blur", end)
     }
   }, [])
-  function set(next: SetStateAction<T>) {
+  const set = useCallback((next: SetStateAction<T>) => {
     const el = document.activeElement
     const input =
       gesture.current ??
@@ -65,8 +71,8 @@ export function useTimeline<T extends object>(first: T) {
         time,
       }
     })
-  }
-  function move(back: boolean) {
+  }, [])
+  const move = useCallback((back: boolean) => {
     update((s) => {
       const { past, future, present } = s
       const dest = back ? past.at(-1) : future[0]
@@ -79,11 +85,13 @@ export function useTimeline<T extends object>(first: T) {
         time: 0,
       }
     })
-  }
+  }, [])
+  const undoAction = useCallback(() => move(true), [move])
+  const redoAction = useCallback(() => move(false), [move])
   return {
     draft: state.present,
     setDraft: set,
-    undo: state.past.length ? () => move(true) : undefined,
-    redo: state.future.length ? () => move(false) : undefined,
+    undo: state.past.length ? undoAction : undefined,
+    redo: state.future.length ? redoAction : undefined,
   }
 }

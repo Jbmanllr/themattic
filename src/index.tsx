@@ -88,9 +88,12 @@ import {
   parseStudioLocation,
   parseStudioTarget,
   studioDocumentTitle,
+  type DemoPage,
   type StudioTarget,
 } from "./routeCodec"
+import { FONT_TOKEN_KEYS } from "./fontCatalog"
 import { detectDisplayFonts, loadDisplayFonts } from "./themeFonts"
+import { parsePreviewToStudioMessage, postToPreview } from "./previewProtocol"
 import { loadPaletteCatalog, loadThemeCatalog } from "./themeCatalog"
 import {
   defaultTheme,
@@ -184,6 +187,19 @@ function isEditableTarget(target: EventTarget | null): boolean {
       'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
     )
   )
+}
+
+function shallowEqualRecord(
+  a: Record<string, number>,
+  b: Record<string, number>
+): boolean {
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (const key of keysA) {
+    if (!Object.hasOwn(b, key) || !Object.is(a[key], b[key])) return false
+  }
+  return true
 }
 
 function loadStudioThemePref(): StudioThemePref {
@@ -336,13 +352,14 @@ function Studio() {
     applyStudioThemeToDom(resolvedStudioTheme)
   }, [resolvedStudioTheme])
 
-  useEffect(() => {
+  const handleStudioThemePrefChange = useCallback((next: StudioThemePref) => {
+    setStudioThemePref(next)
     try {
-      localStorage.setItem(STUDIO_THEME_STORAGE_KEY, studioThemePref)
+      localStorage.setItem(STUDIO_THEME_STORAGE_KEY, next)
     } catch {
       /* Storage is optional. */
     }
-  }, [studioThemePref])
+  }, [])
 
   const [selection, choose] = useState<Selection>({
     zone: "page",
@@ -358,11 +375,9 @@ function Studio() {
     bootLocation.target.kind === "demo" ? bootLocation.target.route : "Overview"
   )
   const syncedRouteRef = useRef(route)
-  const page = route.split("/")[0]
-
-  useEffect(() => {
-    syncedRouteRef.current = route
-  }, [route])
+  const parsedRoute = parseStudioTarget(route)
+  const page: DemoPage =
+    parsedRoute?.kind === "demo" ? parsedRoute.page : "Overview"
 
   useEffect(() => {
     document.title = studioDocumentTitle(browsing ? "Themes" : route)
@@ -554,22 +569,16 @@ function Studio() {
   )
 
   const neededDisplayFonts = useMemo(
-    () =>
-      detectDisplayFonts([
-        actual["font-sans"],
-        actual["font-serif"],
-        actual["font-mono"],
-        actual["tm-heading-font"],
-      ]),
+    () => detectDisplayFonts(FONT_TOKEN_KEYS.map((key) => actual[key])),
     [actual]
   )
 
   const sendPreviewFonts = useCallback(() => {
     if (!neededDisplayFonts.length) return
-    frame.current?.contentWindow?.postMessage(
-      { studioFonts: neededDisplayFonts },
-      location.origin
-    )
+    postToPreview(frame.current, {
+      kind: "load-fonts",
+      fonts: neededDisplayFonts,
+    })
   }, [neededDisplayFonts])
 
   useEffect(() => {
@@ -743,22 +752,28 @@ function Studio() {
   )
 
   function colorChange(changes: Partial<DraftRecipe>) {
-    const nextRecipes = { ...draft.recipes }
-    const next = { enabled, ...recipe, ...changes }
-    for (const m of modes) {
-      const changed = next[m]
-      if (!changed) continue
-      const { curve: _curve, ...values } = changed
-      const { curve: _baseline, ...initialPlan } = seeds[m]
-      if (JSON.stringify(values) === JSON.stringify(initialPlan)) delete next[m]
-      else next[m] = values
-    }
-    if (next.enabled === contextual && !next.dark && !next.light)
-      delete nextRecipes[recipeId]
-    else nextRecipes[recipeId] = next
-    setDraft({
-      ...draft,
-      recipes: Object.keys(nextRecipes).length ? nextRecipes : undefined,
+    setDraft((prev) => {
+      const prevRecipeId = prev.palette || "default"
+      const prevRecipe = prev.recipes?.[prevRecipeId]
+      const prevEnabled = prevRecipe?.enabled ?? contextual
+      const nextRecipes = { ...prev.recipes }
+      const next = { enabled: prevEnabled, ...prevRecipe, ...changes }
+      for (const m of modes) {
+        const changed = next[m]
+        if (!changed) continue
+        const { curve: _curve, ...values } = changed
+        const { curve: _baseline, ...initialPlan } = seeds[m]
+        if (JSON.stringify(values) === JSON.stringify(initialPlan))
+          delete next[m]
+        else next[m] = values
+      }
+      if (next.enabled === contextual && !next.dark && !next.light)
+        delete nextRecipes[prevRecipeId]
+      else nextRecipes[prevRecipeId] = next
+      return {
+        ...prev,
+        recipes: Object.keys(nextRecipes).length ? nextRecipes : undefined,
+      }
     })
     compare(false)
   }
@@ -827,7 +842,7 @@ function Studio() {
     inspectorTab === "foundations" &&
     foundationSection === "scale"
 
-  function apply() {
+  function syncPreviewStyle() {
     const doc = frame.current?.contentDocument
     if (!doc?.head) return
     let style = doc.querySelector("#theme")
@@ -839,7 +854,11 @@ function Studio() {
     style.textContent = previewSheet
     doc.documentElement.classList.toggle("dark", mode === "dark")
     doc.documentElement.toggleAttribute("data-tm-contextual", enabled)
+  }
 
+  function measurePreviewLengths() {
+    const doc = frame.current?.contentDocument
+    if (!doc?.head) return
     const probes = Array.from(
       document.querySelectorAll<HTMLElement>("[data-length]"),
       (node) => {
@@ -882,13 +901,16 @@ function Studio() {
       }
       for (const { probe } of probes) probe.remove()
     }
-    setPixels(lengths)
+    setPixels((prev) => (shallowEqualRecord(prev, lengths) ? prev : lengths))
   }
 
-  useLayoutEffect(apply, [
+  useLayoutEffect(syncPreviewStyle, [previewSheet, mode, enabled, loadTick])
+
+  useLayoutEffect(measurePreviewLengths, [
     previewSheet,
     mode,
     enabled,
+    loadTick,
     page,
     inspectorTab,
     foundationSection,
@@ -1124,6 +1146,7 @@ function Studio() {
       closeSearch()
       if (innerWidth > 820) hide(false)
     }
+    syncedRouteRef.current = nextRoute
     show(nextRoute)
   }
 
@@ -1171,36 +1194,26 @@ function Studio() {
         e.source !== frame.current?.contentWindow
       )
         return
-      const data: unknown = e.data
-      if (typeof data !== "object" || data === null) return
-      if ("studioRoute" in data && typeof data.studioRoute === "string") {
-        followEmbeddedRoute(data.studioRoute)
-        return
-      }
-      if ("studioSyncUrl" in data && typeof data.studioSyncUrl === "string") {
-        syncEmbeddedUrl(data.studioSyncUrl)
-        return
-      }
-      if (
-        "shopPage" in data &&
-        typeof data.shopPage === "string" &&
-        ["Product", "Catalog", "FAQ"].includes(data.shopPage)
-      ) {
-        followEmbeddedRoute(data.shopPage)
-        return
-      }
-      if (
-        "size" in data &&
-        (data.size === "xs" ||
-          data.size === "sm" ||
-          data.size === "default" ||
-          data.size === "lg")
-      ) {
-        setButtonSize(data.size)
-        setInspectorTab("components")
-        setComponentFamily("buttons")
-        hide(false)
-        closeSearch()
+      const message = parsePreviewToStudioMessage(e.data)
+      if (!message) return
+      switch (message.kind) {
+        case "navigate":
+          followEmbeddedRoute(message.route)
+          return
+        case "sync-url":
+          syncEmbeddedUrl(message.route)
+          return
+        case "select-button-size":
+          setButtonSize(message.size)
+          setInspectorTab("components")
+          setComponentFamily("buttons")
+          hide(false)
+          closeSearch()
+          return
+        default: {
+          const _exhaustive: never = message
+          void _exhaustive
+        }
       }
     }
     window.addEventListener("message", pick)
@@ -1226,11 +1239,12 @@ function Studio() {
     compare(false)
     historyByTheme.current.set(name, draft)
     if (name === "Imported") setHasImportedHistory(true)
-    setDraft({
-      ...(historyByTheme.current.get(next) || emptyDraft()),
-      mode,
+    const cached = historyByTheme.current.get(next)
+    setDraft((prev) => ({
+      ...(cached || emptyDraft()),
+      mode: prev.mode,
       name: next,
-    })
+    }))
     announce(`Applied ${next} theme.`)
   }
 
@@ -1364,7 +1378,7 @@ function Studio() {
             value={[mode]}
             onValueChange={([next]) => {
               if (next === "light" || next === "dark") {
-                setDraft({ ...draft, mode: next })
+                setDraft((prev) => ({ ...prev, mode: next }))
                 announce(`Switched preview to ${next} mode.`)
               }
             }}
@@ -1423,12 +1437,12 @@ function Studio() {
               disabled={!count}
               title="Reset edits"
               onClick={() => {
-                setDraft({
-                  ...draft,
+                setDraft((prev) => ({
+                  ...prev,
                   edits: empty(),
                   palette: "",
                   recipes: undefined,
-                })
+                }))
                 announce("Reset edits to preset defaults.")
               }}
             >
@@ -1444,7 +1458,7 @@ function Studio() {
             open={appearanceOpen}
             onOpenChange={setAppearanceOpen}
             studioThemePref={studioThemePref}
-            onChange={setStudioThemePref}
+            onChange={handleStudioThemePrefChange}
           />
 
           <Button
@@ -1568,7 +1582,8 @@ function Studio() {
           title="Live preview"
           ref={frame}
           onLoad={(event) => {
-            apply()
+            syncPreviewStyle()
+            measurePreviewLengths()
             sendPreviewFonts()
             setLoadTick((n) => n + 1)
             if (page === "Colors")
@@ -1596,7 +1611,12 @@ function Studio() {
                 enable={() => colorChange({ enabled: true })}
                 other={plans[otherMode]}
                 otherSeed={seeds[otherMode]}
-                switchMode={() => setDraft({ ...draft, mode: otherMode })}
+                switchMode={() =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    mode: prev.mode === "light" ? "dark" : "light",
+                  }))
+                }
                 current={actual}
                 edits={edits[mode]}
                 material={hasMaterial}
@@ -1707,7 +1727,7 @@ function Studio() {
                         )
                       )
                   }
-                  setDraft({ ...draft, palette })
+                  setDraft((prev) => ({ ...prev, palette }))
                 }}
                 enabled={enabled}
                 hasMaterial={hasMaterial}
@@ -1861,19 +1881,18 @@ function Studio() {
                   `Merged ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )
               } else {
-                const nextMode =
-                  payload.lightCount > 0 && payload.darkCount === 0
-                    ? "light"
-                    : payload.darkCount > 0 && payload.lightCount === 0
-                      ? "dark"
-                      : mode
-                setDraft({
+                setDraft((prev) => ({
                   name: "Imported",
-                  mode: nextMode,
+                  mode:
+                    payload.lightCount > 0 && payload.darkCount === 0
+                      ? "light"
+                      : payload.darkCount > 0 && payload.lightCount === 0
+                        ? "dark"
+                        : prev.mode,
                   edits: empty(),
                   palette: "",
                   custom: payload.importedBase,
-                })
+                }))
                 announce(
                   `Imported ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )
