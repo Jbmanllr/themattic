@@ -44,6 +44,7 @@ import {
   type Tokens,
 } from "@themattic/theme"
 import rules from "@themattic/core/rules.json"
+import "./inspector-dialogs.css"
 
 const coverageEntries = Object.entries(rules.files)
   .map(([file, list]) => ({ file, count: list.length }))

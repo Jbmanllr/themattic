@@ -14,13 +14,9 @@ import {
 import { studioThemePrefSchema, type StudioThemePref } from "./storage"
 
 export function StudioAppearanceMenu({
-  open,
-  onOpenChange,
   studioThemePref,
   onChange,
 }: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
   studioThemePref: StudioThemePref
   onChange: (next: StudioThemePref) => void
 }) {
@@ -40,7 +36,7 @@ export function StudioAppearanceMenu({
         : "Light")
 
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button

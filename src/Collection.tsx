@@ -2,18 +2,13 @@ import { useEffect } from "react"
 import { ArrowUpRight, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import collection from "./generated/collection.json"
-import themeData from "./generated/themes.json"
 import type { Mode, Theme, Tokens } from "@themattic/theme"
+import type { CollectionThemeName } from "./shell/themeResolution"
 import { loadAllDisplayFonts } from "./themeFonts"
 import "./collection.css"
 
-const themes: Record<string, Theme> = themeData
-
 const series = (n: number) => Array.from({ length: n }, (_, i) => i)
-type Name = keyof typeof collection
-export const featured = (Object.keys(collection) as Name[]).filter((name) =>
-  Object.hasOwn(themes, name)
-)
+type Name = CollectionThemeName
 
 function stops(...colors: string[]) {
   return colors.map((color, i) => (
@@ -1058,13 +1053,17 @@ export function Collection({
   mode,
   current,
   onPick,
+  themes,
+  featured,
   originals,
   page,
 }: {
   mode: Mode
   current: string
   onPick: (name: string) => void
-  originals: string[]
+  themes: Readonly<Record<string, Theme>>
+  featured: readonly CollectionThemeName[]
+  originals: readonly string[]
   page: string
 }) {
   useEffect(() => {
@@ -1081,7 +1080,9 @@ export function Collection({
         </p>
         <div className="covers">
           {featured.map((name) => {
-            const { light, dark } = themes[name]
+            const theme = themes[name]
+            if (!theme) return null
+            const { light, dark } = theme
             const ink = { ...light, ...(mode === "dark" ? dark : {}) }
             const face = ink["tm-heading-font"]
               .replace("var(--font-sans)", ink["font-sans"])

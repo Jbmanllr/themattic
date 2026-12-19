@@ -118,7 +118,19 @@ function resolvePreviewPage(
 const { page, detail } = parsePreviewSearch(location.search)
 const Page = resolvePreviewPage(page, detail)
 
-if (Page) {
+if (page === "Colors") {
+  const root = document.getElementById("root")
+  void import("./color-demo.css")
+    .catch((err: unknown) => {
+      console.warn("Failed to load ColorDemo stylesheet:", err)
+    })
+    .finally(() => {
+      if (root) {
+        root.dataset.colorsReady = "true"
+        window.dispatchEvent(new Event("themattic:colors-ready"))
+      }
+    })
+} else if (Page) {
   createRoot(document.getElementById("root")!).render(
     <TooltipProvider>
       <div className="demo-surface @container h-dvh overflow-auto">

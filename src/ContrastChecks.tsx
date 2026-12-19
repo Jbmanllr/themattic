@@ -27,6 +27,7 @@ import {
   type Tokens,
   type TokensContrastAudit,
 } from "@themattic/theme"
+import "./contrast-checks.css"
 
 export type ContrastChecksProps =
   | {

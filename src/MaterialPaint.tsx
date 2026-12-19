@@ -31,6 +31,7 @@ import {
   type PaintTarget,
   type Tokens,
 } from "@themattic/theme"
+import "./material-paint.css"
 
 const GradientEditor = lazy(() =>
   import("./GradientEditor").then((m) => ({ default: m.GradientEditor }))

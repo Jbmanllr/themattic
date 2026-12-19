@@ -39,6 +39,7 @@ import {
   type CssImportResult,
   type SkippedGroup,
 } from "../importCss"
+import "./inspector-dialogs.css"
 
 const MAX_SKIPPED_ROWS = 50
 const DRY_RUN_DEBOUNCE_MS = 150
