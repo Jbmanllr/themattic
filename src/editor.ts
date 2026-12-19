@@ -1,14 +1,15 @@
 import {
+  formatHexSafe,
   glassScope,
   isSafeCssValue,
   isValidTokenKey,
   paintTargets,
+  parseCssColor,
   type Mode,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
 import { off } from "./shadows.ts"
-import { formatHex, parse } from "culori"
 
 export type { Mode, Theme, Tokens }
 export const empty = (): Theme => ({ light: {}, dark: {} })
@@ -27,8 +28,7 @@ export function css(t: Theme) {
 }
 
 export function hex(value: string) {
-  const color = parse(value)
-  return color ? formatHex(color) : "#808080"
+  return formatHexSafe(value)
 }
 
 type BrowserDomLike = {
@@ -160,10 +160,6 @@ function property(k: string) {
     return "padding-left"
 }
 
-// culori.parse accepts bare hex strings without a leading `#` (e.g. "500", "deadbeef"),
-// which are never valid CSS color literals.
-const bareHexPattern = /^[0-9a-f]{3,8}$/i
-
 function isCssColorExpression(v: string): boolean {
   const lower = v.toLowerCase()
   if (
@@ -175,8 +171,7 @@ function isCssColorExpression(v: string): boolean {
     return true
   }
   if (/(?:var|color-mix|light-dark)\s*\(/i.test(v)) return true
-  if (bareHexPattern.test(v)) return false
-  return parse(v) !== undefined
+  return parseCssColor(v) !== undefined
 }
 
 // Validation is shared by the inspector, CSS import and persisted drafts.

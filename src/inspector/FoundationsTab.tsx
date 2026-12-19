@@ -213,6 +213,16 @@ const tokenGroups: readonly {
   },
 ]
 
+const tokenGroupByKey = new Map<string, string>(
+  tokenGroups.flatMap((group) =>
+    group.items.map((item) => [item.token, group.title] as const)
+  )
+)
+
+function groupForToken(token: string): string {
+  return tokenGroupByKey.get(token) ?? "Brand & States"
+}
+
 const chartsAndStatusTokens: readonly ColorTokenSpec[] = [
   { label: "Chart 1", token: "chart-1" },
   { label: "Chart 2", token: "chart-2" },
@@ -346,7 +356,7 @@ export function FoundationsTab({
     summary: string
   ) => void
   onJumpSurfaceRole: (zone: Surface, role: Role) => void
-  pendingTokenJump: { token: string; group: string; tick: number } | null
+  pendingTokenJump: { token: string; tick: number } | null
   onTokenJumpHandled: () => void
   plan: Plan
   initialPlan: Plan
@@ -388,7 +398,8 @@ export function FoundationsTab({
   }, [])
 
   const scheduleTokenJump = useCallback(
-    (token: string, group: string, onDone?: () => void) => {
+    (token: string, onDone?: () => void) => {
+      const group = groupForToken(token)
       cancelPendingJump()
       jumpRafRef.current.outer = requestAnimationFrame(() => {
         jumpRafRef.current.outer = 0
@@ -410,19 +421,15 @@ export function FoundationsTab({
   )
 
   const jumpToToken = useCallback(
-    (token: string, group: string) => {
-      scheduleTokenJump(token, group)
+    (token: string) => {
+      scheduleTokenJump(token)
     },
     [scheduleTokenJump]
   )
 
   useEffect(() => {
     if (!pendingTokenJump) return
-    scheduleTokenJump(
-      pendingTokenJump.token,
-      pendingTokenJump.group,
-      onTokenJumpHandled
-    )
+    scheduleTokenJump(pendingTokenJump.token, onTokenJumpHandled)
     return cancelPendingJump
   }, [
     pendingTokenJump,

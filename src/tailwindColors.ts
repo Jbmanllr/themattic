@@ -1,4 +1,4 @@
-import { formatHex, parse } from "culori"
+import { formatHexSafe, parseCssColor } from "@themattic/theme"
 
 export type TailwindSwatch = {
   readonly name: string
@@ -2180,8 +2180,8 @@ export function findTailwindMatch(
   cssColor: string | undefined
 ): TailwindSwatch | undefined {
   if (!cssColor) return undefined
-  const parsed = parse(cssColor.trim())
+  const parsed = parseCssColor(cssColor)
   if (!parsed || (parsed.alpha ?? 1) < 0.999) return undefined
-  const normalized = formatHex(parsed)
+  const normalized = formatHexSafe(parsed, "")
   return normalized ? swatchByHex.get(normalized.toLowerCase()) : undefined
 }

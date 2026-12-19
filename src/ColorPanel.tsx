@@ -17,7 +17,7 @@ import { TailwindColorPicker } from "./TailwindColorPicker"
 import { StudioSubsection } from "./inspector/StudioField"
 import { ContrastChecks } from "./ContrastChecks"
 import {
-  checks,
+  auditSurfaceRow,
   clipped,
   compute,
   cssVal,
@@ -654,9 +654,10 @@ function ColorDiff({
     })
   )
   const misses = (rows: Record<Surface, Row>) =>
-    zones
-      .flatMap((zone) => checks(rows[zone]))
-      .filter((t) => t.unknown || t.score < t.target).length
+    zones.reduce((sum, zone) => {
+      const summary = auditSurfaceRow(rows[zone], zone)
+      return sum + summary.failed + summary.unknown
+    }, 0)
   return (
     <div className="cp-diff">
       <p>

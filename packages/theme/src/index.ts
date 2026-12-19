@@ -7,10 +7,11 @@ export * from "./paintTargets.ts"
 export * from "./finishes.ts"
 export * from "./model.ts"
 export * from "./profiles.ts"
+export * from "./color.ts"
 export * from "./chroma.ts"
 export * from "./colorTheme.ts"
 export * from "./project.ts"
-export * from "./contrast.ts"
+export * from "./contrast/index.ts"
 
 export { foundation, palettes }
 export const { zoneDefaults, zoneRoles, zoneOverrides } = zoneDefaultsData

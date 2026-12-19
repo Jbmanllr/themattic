@@ -416,7 +416,6 @@ function Studio() {
   const [statusMessage, announce] = useState("")
   const [pendingTokenJump, setPendingTokenJump] = useState<{
     token: string
-    group: string
     tick: number
   } | null>(null)
 
@@ -783,22 +782,18 @@ function Studio() {
     })
   }
 
-  const handleJumpTokenFromStage = useCallback(
-    (token: string, group: string) => {
-      setInspectorTab("foundations")
-      setFoundationSection("colors")
-      setSearchOpen(false)
-      search("")
-      hide(false)
-      enlarge(false)
-      setPendingTokenJump((prev) => ({
-        token,
-        group,
-        tick: (prev?.tick ?? 0) + 1,
-      }))
-    },
-    []
-  )
+  const handleJumpTokenFromStage = useCallback((token: string) => {
+    setInspectorTab("foundations")
+    setFoundationSection("colors")
+    setSearchOpen(false)
+    search("")
+    hide(false)
+    enlarge(false)
+    setPendingTokenJump((prev) => ({
+      token,
+      tick: (prev?.tick ?? 0) + 1,
+    }))
+  }, [])
 
   const handleTokenJumpHandled = useCallback(() => {
     setPendingTokenJump(null)

@@ -4,11 +4,17 @@ import {
   formatHex8,
   formatHsl,
   formatRgb,
-  parse,
-  toGamut,
   type Rgb,
 } from "culori"
-import { isValidTokenKey, type Theme, type Tokens } from "@themattic/theme"
+import {
+  isOutOfSrgbGamut,
+  isValidTokenKey,
+  mapToSrgb,
+  parseCssColor,
+  tryFormatOklch,
+  type Theme,
+  type Tokens,
+} from "@themattic/theme"
 
 export const EXPORT_COLOR_FORMATS = ["oklch", "hex", "hsl", "rgb"] as const
 export type ExportColorFormat = (typeof EXPORT_COLOR_FORMATS)[number]
@@ -33,8 +39,6 @@ export function parseExportColorFormatLabel(
 }
 
 const toRgb = converter("rgb")
-const toOklch = converter("oklch")
-const mapToSrgb = toGamut("rgb", "oklch")
 
 const untouchedKeywords = new Set([
   "transparent",
@@ -50,22 +54,7 @@ const untouchedKeywords = new Set([
 const nonColorValuePattern =
   /(?:var|color-mix|light-dark|calc|min|max|clamp|url|blur|saturate|linear-gradient|radial-gradient|conic-gradient|repeating-linear-gradient|repeating-radial-gradient|repeating-conic-gradient)\s*\(/i
 
-// culori.parse accepts bare hex strings without a leading `#` (e.g. "500", "510",
-// "1000"), which are valid CSS font weights / numbers and never valid CSS colors.
-const bareHexPattern = /^[0-9a-f]{3,8}$/i
-
 const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
-
-function isOutOfSrgbGamut(rgb: Rgb): boolean {
-  return (
-    rgb.r < -1e-5 ||
-    rgb.r > 1 + 1e-5 ||
-    rgb.g < -1e-5 ||
-    rgb.g > 1 + 1e-5 ||
-    rgb.b < -1e-5 ||
-    rgb.b > 1 + 1e-5
-  )
-}
 
 function clampSrgb(rgb: Rgb, alpha: number): Rgb {
   return {
@@ -77,20 +66,6 @@ function clampSrgb(rgb: Rgb, alpha: number): Rgb {
   }
 }
 
-function formatOklchString(
-  l: number,
-  c: number,
-  h: number | undefined,
-  alpha: number
-): string {
-  const lOut = +clamp(l).toFixed(4)
-  const cOut = +Math.max(0, c).toFixed(4)
-  const hOut = cOut < 1e-5 ? 0 : +((((h ?? 0) % 360) + 360) % 360).toFixed(2)
-  return alpha < 1 - 1e-6
-    ? `oklch(${lOut} ${cOut} ${hOut} / ${+clamp(alpha).toFixed(4)})`
-    : `oklch(${lOut} ${cOut} ${hOut})`
-}
-
 export function formatColorValue(
   raw: string,
   format: ExportColorFormat
@@ -99,26 +74,20 @@ export function formatColorValue(
   if (!trimmed) return { value: raw, gamutMapped: false }
   if (
     untouchedKeywords.has(trimmed.toLowerCase()) ||
-    nonColorValuePattern.test(trimmed) ||
-    bareHexPattern.test(trimmed)
+    nonColorValuePattern.test(trimmed)
   ) {
     return { value: raw, gamutMapped: false }
   }
 
-  const parsed = parse(trimmed)
+  const parsed = parseCssColor(trimmed)
   if (!parsed) return { value: raw, gamutMapped: false }
 
   const alpha = clamp(parsed.alpha ?? 1)
 
   if (format === "oklch") {
-    const ok = toOklch(parsed)
-    if (!ok || !Number.isFinite(ok.l) || !Number.isFinite(ok.c)) {
-      return { value: raw, gamutMapped: false }
-    }
-    return {
-      value: formatOklchString(ok.l, ok.c, ok.h, alpha),
-      gamutMapped: false,
-    }
+    const formatted = tryFormatOklch(parsed)
+    if (!formatted) return { value: raw, gamutMapped: false }
+    return { value: formatted, gamutMapped: false }
   }
 
   const rawRgb = toRgb(parsed)

@@ -3,11 +3,11 @@ import {
   clampChroma,
   formatHex,
   formatHex8,
-  wcagContrast,
   type Rgb,
   type Lch,
 } from "culori"
 import { z } from "zod"
+import { createVarResolver, isOutOfSrgbGamut, parseCssColor } from "./color.ts"
 import type { Mode, Tokens } from "./types.ts"
 
 export const zones = [
@@ -178,7 +178,9 @@ function native([l, c, h, alpha]: Color): Lch {
   return { mode: "lch", l, c, h, alpha }
 }
 export function fromCss(s: string): Color | undefined {
-  const p = toLch(s.trim())
+  const parsed = parseCssColor(s)
+  if (!parsed) return undefined
+  const p = toLch(parsed)
   if (!p || ![p.l, p.c, p.h ?? 0, p.alpha ?? 1].every(Number.isFinite)) return
   return [
     round(clamp(p.l, 100)),
@@ -210,8 +212,7 @@ export function rgb(c: Color): Rgb {
 export const hex = (c: Color) =>
   c[3] === 1 ? formatHex(rgb(c)) : formatHex8(rgb(c))
 export function clipped(c: Color) {
-  const { r, g, b } = toRgb(native(c))
-  return [r, g, b].some((v) => v < -0.00001 || v > 1.00001)
+  return isOutOfSrgbGamut(toRgb(native(c)))
 }
 
 // Default relationships also participate in the dependency graph. A token
@@ -270,19 +271,9 @@ export const difference = (a: Color, b: Color): Color => [
 ]
 export function seed(tokens: Tokens, mode: Mode, curve?: Curve): Plan {
   const dark = mode === "dark"
-  function value(key: string, fallback: Color): Color {
-    const visited = new Set<string>()
-    let k = key
-    while (Object.hasOwn(tokens, k) && !visited.has(k)) {
-      visited.add(k)
-      const v = tokens[k]?.trim()
-      if (!v) break
-      const alias = /^var\(--([\w-]+)\)$/.exec(v)?.[1]
-      if (!alias) return fromCss(v) ?? fallback
-      k = alias
-    }
-    return fallback
-  }
+  const resolver = createVarResolver<Color>(tokens, { parseLeaf: fromCss })
+  const value = (key: string, fallback: Color): Color =>
+    resolver.key(key) ?? fallback
   const base = value("background", [dark ? 0 : 100, 0, 0, 1])
   const accent = value(
     "primary",
@@ -604,8 +595,10 @@ export function fitSrgb(color: Color): Color {
   return [l, clampChroma(native(color), "lch", "rgb").c, h, a]
 }
 
-export function dtcg(p: Plan, mode: Mode, reduceChroma = false): string {
-  const rows = matrix(p, mode)
+export function formatDtcgRows(
+  rows: Record<Surface, Row>,
+  reduceChroma = false
+): string {
   const groups = Object.fromEntries(
     zones.map((zone) => [
       zone,
@@ -620,7 +613,7 @@ export function dtcg(p: Plan, mode: Mode, reduceChroma = false): string {
               $value: {
                 colorSpace: "srgb",
                 components: [r, g, b],
-                alpha: rows[zone][key][3],
+                alpha: value[3],
                 hex: formatHex({ mode: "rgb", r, g, b }),
               },
             },
@@ -632,97 +625,6 @@ export function dtcg(p: Plan, mode: Mode, reduceChroma = false): string {
   return JSON.stringify(groups, null, 2)
 }
 
-export type Check = {
-  fg: Role
-  bg: Role
-  score: number
-  target: number
-  unknown: boolean
-}
-const pairs: [Role, Role, number][] = [
-  ["text", "surface", 4.5],
-  ["muted", "surface", 4.5],
-  ["text", "field", 4.5],
-  ["ink", "control", 4.5],
-  ["ink", "hover", 4.5],
-  ["onPrimary", "primary", 4.5],
-  ["onPrimary", "actionHover", 4.5],
-  ["fieldEdge", "surface", 3],
-  ["fieldHover", "surface", 3],
-  ["ring", "surface", 3],
-]
-// CSS source-over on encoded sRGB. WCAG then linearizes both rendered colors.
-function over(front: Rgb, back: Rgb): Rgb {
-  const a = front.alpha ?? 1
-  const b = (back.alpha ?? 1) * (1 - a)
-  const alpha = a + b
-  if (!alpha) return back
-  const mix = (x: number, y: number) => (a * x + b * y) / alpha
-  return {
-    mode: "rgb",
-    alpha,
-    r: mix(front.r, back.r),
-    g: mix(front.g, back.g),
-    b: mix(front.b, back.b),
-  }
-}
-function evaluate(row: Row, [fg, bg, target]: [Role, Role, number]): Check {
-  const fill =
-    bg === "surface" ? rgb(row.surface) : over(rgb(row[bg]), rgb(row.surface))
-  const unknown = (fill.alpha ?? 1) < 1
-  const score = unknown ? 1 : wcagContrast(over(rgb(row[fg]), fill), fill)
-  return { fg, bg, score, target, unknown }
-}
-export function checks(row: Row): Check[] {
-  return pairs.map((pair) => evaluate(row, pair))
-}
-
-// Explore both directions in small LCH steps. A dependent role can move at
-// the same time, so always re-evaluate the actual candidate, not a swatch.
-function adjust(
-  p: Plan,
-  mode: Mode,
-  zone: Surface,
-  key: Role,
-  pass: (row: Row) => boolean
-) {
-  const [l, c, h] = compute(p, mode, zone)[key]
-  for (let i = 0; i <= 400; i++) {
-    for (const lightness of i === 0 ? [l] : [l - i / 4, l + i / 4]) {
-      if (lightness < -0.25 || lightness > 100.25) continue
-      const candidate: Color = [round(clamp(lightness, 100)), c, h, 1]
-      if (clipped(candidate)) candidate[1] = 0
-      const next = setRule(p, zone, key, { kind: "fixed", value: candidate })
-      if (pass(compute(next, mode, zone))) return next
-    }
-  }
-}
-export function fixAA(
-  p: Plan,
-  mode: Mode,
-  zone: Surface,
-  fg: Role
-): Plan | undefined {
-  const row = compute(p, mode, zone)
-  const targets = pairs.filter(([key]) => key === fg)
-  const pass = (r: Row) =>
-    targets.every((pair) => evaluate(r, pair).score >= pair[2])
-  if (pass(row) || targets.some((pair) => evaluate(row, pair).unknown)) return
-  const ink = adjust(p, mode, zone, fg, pass)
-  if (ink || fg !== "onPrimary") return ink
-  // One foreground cannot always pass against both action states. Keep an
-  // opaque neutral label and adjust only the fills requiring local correction.
-  const white = row.onPrimary[0] >= 50
-  let next = setRule(p, zone, fg, {
-    kind: "fixed",
-    value: [white ? 100 : 0, 0, row.onPrimary[2], 1],
-  })
-  for (const pair of targets) {
-    const ok = (r: Row) => evaluate(r, pair).score >= pair[2]
-    if (ok(compute(next, mode, zone))) continue
-    const fixed = adjust(next, mode, zone, pair[1], ok)
-    if (!fixed) return
-    next = fixed
-  }
-  return pass(compute(next, mode, zone)) ? next : undefined
+export function dtcg(p: Plan, mode: Mode, reduceChroma = false): string {
+  return formatDtcgRows(matrix(p, mode), reduceChroma)
 }

@@ -74,10 +74,16 @@ for (const [name, theme] of Object.entries(themes)) {
       }
       assert.deepEqual(palette.overrides, {})
       for (const [zone, row] of Object.entries(rows)) {
-        for (const { score, target, unknown, fg, bg } of engine.checks(row)) {
+        for (const {
+          score,
+          target,
+          status,
+          fgRole,
+          bgRole,
+        } of engine.auditSurfaceRow(row, zone).pairs) {
           assert.ok(
-            !unknown && score >= target,
-            [name, mode, zone, fg, bg, score].join(" ")
+            status === "pass" && score !== null && score >= target,
+            [name, mode, zone, fgRole, bgRole, score].join(" ")
           )
           checked++
         }
@@ -109,21 +115,23 @@ console.log("PASS", checked, "authored contrast pairs and scoped overrides")
 const darkPage = engine.matrix(dark, "dark").page
 const lightPage = engine.matrix(light, "light").page
 const check = (row, fg, bg) =>
-  engine.checks(row).find((t) => t.fg === fg && t.bg === bg)
+  engine
+    .auditSurfaceRow(row, "page")
+    .pairs.find((t) => t.fgRole === fg && t.bgRole === bg)
 assert.ok(check(lightPage, "onPrimary", "primary").score < 3.95)
 assert.ok(check(darkPage, "onPrimary", "actionHover").score < 4.01)
-for (const [plan, mode] of [
-  [dark, "dark"],
-  [light, "light"],
+for (const [plan, mode, pairId] of [
+  [dark, "dark", "generated:page:onPrimary:actionHover"],
+  [light, "light", "generated:page:onPrimary:primary"],
 ]) {
-  const patch = engine.fixAA(plan, mode, "page", "onPrimary")
-  assert.ok(patch)
-  const tested = engine.matrix(patch, mode)
+  const result = engine.solveGeneratedPairFix(plan, mode, {}, pairId)
+  assert.equal(result.ok, true)
+  const tested = engine.matrix(result.nextPlan, mode)
   assert.ok(
     engine
-      .checks(tested.page)
-      .filter((c) => c.fg === "onPrimary")
-      .every((c) => c.score >= 4.5)
+      .auditSurfaceRow(tested.page, "page")
+      .pairs.filter((c) => c.fgRole === "onPrimary")
+      .every((c) => c.status === "pass" && c.score !== null && c.score >= 4.5)
   )
   assert.deepEqual(tested.card, engine.matrix(plan, mode).card)
 }
@@ -133,12 +141,12 @@ assert.ok(
       { ...darkPage, text: [0, 0, 0, 0.5], surface: [100, 0, 0, 1] },
       "text",
       "surface"
-    ).score - 3.97665
+    ).score - 3.94944
   ) < 0.001
 )
 assert.equal(
-  check({ ...darkPage, surface: [0, 0, 0, 0.5] }, "text", "surface").unknown,
-  true
+  check({ ...darkPage, surface: [0, 0, 0, 0.5] }, "text", "surface").status,
+  "unknown"
 )
 
 const linked = engine.setRule(dark, "all", "control", {
@@ -214,11 +222,17 @@ for (const [mode, plan, base] of [
 ]) {
   const row = engine.compute(plan, mode, "all", base)
   for (const measurement of engine
-    .checks(row)
-    .filter(({ fg }) => fg === "text" || fg === "ink")) {
+    .auditSurfaceRow(row)
+    .pairs.filter(({ fgRole }) => fgRole === "text" || fgRole === "ink")) {
     assert.ok(
-      measurement.score >= 4.5,
-      mode + " inverted surface " + measurement.fg + " on " + measurement.bg
+      measurement.status === "pass" &&
+        measurement.score !== null &&
+        measurement.score >= 4.5,
+      mode +
+        " inverted surface " +
+        measurement.fgRole +
+        " on " +
+        measurement.bgRole
     )
   }
   assert.deepEqual(row.actionHover, engine.matrix(plan, mode).page.actionHover)

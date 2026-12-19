@@ -31,15 +31,14 @@ import {
 } from "lucide-react"
 import { ContrastChecks } from "./ContrastChecks"
 import {
+  auditSurfaceRow,
   compile,
   cssVal,
-  checks,
   clipped,
-  difference,
-  fromCss,
   getRule,
   matrix,
   hex,
+  sameColor,
   zones,
   surfaces,
   roles,
@@ -53,17 +52,6 @@ import {
   type TokensContrastAudit,
 } from "@themattic/theme"
 
-function sameColor(a: string | undefined, b: string): boolean {
-  if (a === b) return true
-  if (!a) return false
-  const ca = fromCss(a)
-  const cb = fromCss(b)
-  if (!ca || !cb) return false
-  const [dl, dc, dh, da] = difference(ca, cb)
-  if (Math.abs(dl) > 0.01 || Math.abs(dc) > 0.01 || Math.abs(da) > 0.001)
-    return false
-  return (ca[1] <= 0.01 && cb[1] <= 0.01) || Math.abs(dh) <= 0.05
-}
 export type Selection = { zone: Surface; key: Role }
 const icons = {
   page: PanelTop,
@@ -85,7 +73,7 @@ type Props = {
   material: boolean
   tokensAudit: TokensContrastAudit | null
   generatedAudit: GeneratedContrastAudit | null
-  onJumpToken: (token: string, group: string) => void
+  onJumpToken: (token: string) => void
   onApplyTokenEdits: (edits: Tokens, summary: string) => void
   onApplyContrastPlan: (
     plan: Plan,
@@ -227,9 +215,8 @@ export function ColorDemo({
               (p) => p.status !== "pass" && (p.fgRole === k || p.bgRole === k)
             )
           }
-          return checks(col.rows[col.z]).some(
-            (t) =>
-              (t.unknown || t.score < t.target) && (t.fg === k || t.bg === k)
+          return auditSurfaceRow(col.rows[col.z], col.z).pairs.some(
+            (p) => p.status !== "pass" && (p.fgRole === k || p.bgRole === k)
           )
         }
         return true

@@ -35,7 +35,7 @@ export type ContrastChecksProps =
       tokens: Tokens
       mode: Mode
       material: boolean
-      onJumpToken: (token: string, group: string) => void
+      onJumpToken: (token: string) => void
       onApplyTokenEdits: (edits: Tokens, summary: string) => void
       variant?: "inspector" | "stage"
     }
@@ -282,7 +282,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
 
   function handleJump(pair: ContrastPairResult) {
     if (pair.jump.kind === "token" && props.kind === "tokens") {
-      props.onJumpToken(pair.jump.token, pair.jump.group)
+      props.onJumpToken(pair.jump.token)
     } else if (pair.jump.kind === "surface" && props.kind === "generated") {
       props.onJumpSurfaceRole(pair.jump.zone, pair.jump.role)
     }

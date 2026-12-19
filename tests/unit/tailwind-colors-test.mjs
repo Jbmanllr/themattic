@@ -38,6 +38,10 @@ assert.equal(findTailwindMatch("#000000")?.name, "black")
 assert.equal(findTailwindMatch("#ffffff")?.name, "white")
 assert.equal(findTailwindMatch("transparent"), undefined)
 assert.equal(findTailwindMatch("rgb(251 44 54 / 50%)"), undefined)
+assert.equal(findTailwindMatch("500"), undefined)
+assert.equal(findTailwindMatch("fff"), undefined)
+assert.equal(findTailwindMatch("000"), undefined)
+assert.equal(findTailwindMatch("fb2c36"), undefined)
 
 console.log(
   `PASS tailwind-colors · ${tailwindFamilies.length} families, ${tailwindSwatches.length} official Tailwind v4 tokens`

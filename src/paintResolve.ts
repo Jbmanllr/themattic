@@ -1,4 +1,9 @@
-import { paintTargets, type PaintTarget, type Tokens } from "@themattic/theme"
+import {
+  paintTargets,
+  resolveVarExpr,
+  type PaintTarget,
+  type Tokens,
+} from "@themattic/theme"
 
 export const paintTargetByKey = new Map(paintTargets.map((t) => [t.key, t]))
 
@@ -11,17 +16,15 @@ export function resolvePaint(target: PaintTarget, tokens: Tokens) {
     if (!parent) break
     source = parent
   }
-  let value = tokens[source.key] ?? "none"
-  const seen = new Set([source.key])
+  const rawValue = tokens[source.key] ?? "none"
   let reference: string | undefined
-  while (true) {
-    const alias = /^var\(\s*--([\w-]+)\s*\)$/.exec(value)?.[1]
-    if (!alias || seen.has(alias) || !tokens[alias]) break
-    reference ??= alias
-    seen.add(alias)
-    value = tokens[alias]
-  }
-  return { source, value, reference }
+  const resolved = resolveVarExpr(rawValue, tokens, {
+    initialStack: [source.key],
+    onAlias: (name) => {
+      reference ??= name
+    },
+  })
+  return { source, value: resolved ?? rawValue, reference }
 }
 
 // Keep the preview's color variables off the inspector controls.

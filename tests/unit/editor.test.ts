@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { tokenValue } from "../../src/editor.ts"
+import { hex, tokenValue } from "../../src/editor.ts"
 
 describe("editor tokenValue validation seam", () => {
   it("rejects bare hex numbers for both color and border-color tokens in Node", () => {
@@ -55,5 +55,12 @@ describe("editor tokenValue validation seam", () => {
       )
       assert.equal(tokenValue(token, "var(--ring)"), "var(--ring)")
     }
+  })
+
+  it("hex delegates to formatHexSafe and rejects bare hex values", () => {
+    assert.equal(hex("#2563eb"), "#2563eb")
+    assert.equal(hex("500"), "#808080")
+    assert.equal(hex("fff"), "#808080")
+    assert.equal(hex("var(--primary)"), "#808080")
   })
 })

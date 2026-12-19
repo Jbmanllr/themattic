@@ -15,13 +15,8 @@ import {
   type ExportColorFormat,
 } from "./exportColorFormat"
 import {
-  checks,
-  clipped,
-  dtcg,
-  fitSrgb,
   flatten,
-  matrix,
-  roles,
+  summarizeDtcg,
   surfaces,
   zones,
   type Plans,
@@ -75,28 +70,11 @@ export function ColorFiles({
 
   const dtcgStats = useMemo(() => {
     if (!plans) return null
-    return exportModes.map((m) => {
-      const rows = Object.values(matrix(plans[m], m))
-      const clippedCount = rows
-        .flatMap((row) => Object.values(row))
-        .filter(clipped).length
-      const audit = rows.flatMap((row) => {
-        const nextRow = { ...row }
-        if (reduce) {
-          for (const role of roles) nextRow[role] = fitSrgb(nextRow[role])
-        }
-        return checks(nextRow)
-      })
-      return {
-        mode: m,
-        file: (m === "dark" ? "Dark" : "Light") + ".tokens.json",
-        data: dtcg(plans[m], m, reduce),
-        clippedCount,
-        belowTarget: audit.filter((t) => !t.unknown && t.score < t.target)
-          .length,
-        unknownCount: audit.filter((t) => t.unknown).length,
-      }
-    })
+    return exportModes.map((m) => ({
+      mode: m,
+      file: (m === "dark" ? "Dark" : "Light") + ".tokens.json",
+      ...summarizeDtcg(plans[m], m, reduce),
+    }))
   }, [plans, reduce])
 
   return (
@@ -175,7 +153,7 @@ export function ColorFiles({
                 <div key={stat.mode} className="dtcg-mode-card">
                   <FileLink file={stat.file} data={stat.data} />
                   <small>
-                    105 sRGB tokens · {stat.clippedCount}{" "}
+                    {stat.tokenCount} sRGB tokens · {stat.clippedCount}{" "}
                     {reduce ? "adjusted" : "clipped"} in sRGB
                   </small>
                   <small>

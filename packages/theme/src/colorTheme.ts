@@ -8,11 +8,6 @@ import {
   withPalette,
   custom,
   fromCss,
-  checks,
-  roles,
-  zoneKey,
-  type Role,
-  type Row,
   type Surface,
   type Plan,
 } from "./chroma.ts"
@@ -75,50 +70,6 @@ export function directTokens(edits: Tokens) {
     if (edits[key]) tokens[target] = edits[key]
   }
   return { ...tokens, ...edits }
-}
-
-// Direct CSS wins over generated roles. Preserve unresolved expressions as
-// unknown so an unmeasurable override can never receive a passing result.
-export function auditRow(row: Row, zone: Surface, edits: Tokens) {
-  const direct = directTokens(edits)
-  const priorities: Partial<Record<Role, string[]>> = {
-    primary: ["tm-button-primary"],
-    onPrimary: ["tm-button-foreground"],
-    actionHover: ["tm-button-primary-hover", "tm-action-primary-hover"],
-    control: ["tm-button-secondary-fill", "tm-action-secondary-fill"],
-    hover: ["tm-button-secondary-hover", "tm-action-secondary-hover"],
-    ink: ["tm-button-secondary-foreground"],
-    field: ["tm-field-fill"],
-    fieldEdge: ["tm-field-border"],
-    fieldHover: ["tm-field-hover-border"],
-  }
-  const effective = { ...row }
-  const locked = new Set<Role>(),
-    unresolved = new Set<Role>()
-  for (const role of roles) {
-    const key = [...(priorities[role] ?? []), zoneKey(zone, role)].find(
-      (k) => direct[k] && direct[k] !== "initial"
-    )
-    if (!key) continue
-    locked.add(role)
-    const value = fromCss(direct[key])
-    if (value) effective[role] = value
-    else unresolved.add(role)
-  }
-  const tests = checks(effective).map((test) => ({
-    ...test,
-    unknown:
-      test.unknown ||
-      unresolved.has(test.fg) ||
-      unresolved.has(test.bg) ||
-      unresolved.has("surface"),
-    pinned:
-      locked.has(test.fg) ||
-      locked.has(test.bg) ||
-      (locked.has("surface") &&
-        (test.bg === "surface" || effective[test.bg][3] < 1)),
-  }))
-  return { tests, locked, effective }
 }
 const neutralHoverTargets = [
   "tm-button-outline-hover",
