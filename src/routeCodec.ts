@@ -246,7 +246,9 @@ export function formatStudioUrl(
  * - Case-insensitive clean paths (`/Overview` -> `/`, `/Charts/Area` -> `/charts/area`)
  * - Preservation of `?panel=surfaces|materials`
  *
- * The URL hash never selects a route; it stays free for in-page anchors.
+ * The URL hash never selects a route, and it does not survive: Studio's URLs
+ * carry none, and `useStudioRouting` rewrites the address without it on
+ * navigation and once the preview reports its route.
  */
 export function parseStudioLocation({
   pathname,

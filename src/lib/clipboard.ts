@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
+/**
+ * Whether `text` reached the clipboard. Always answers asynchronously: where
+ * `navigator.clipboard` is undefined (an insecure context), the TypeError is a
+ * `false` like any rejected write.
+ */
+async function writeClipboardText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function useClipboardCopy({
   resetMs = 1500,
 }: { resetMs?: number } = {}) {
@@ -20,14 +34,10 @@ export function useClipboardCopy({
 
   const copy = useCallback(
     async (text: string, onFallback?: () => void) => {
-      // Leaving "failed" first makes a repeated failure a new status message.
+      // Leaving "failed" first makes a repeated failure a new status message:
+      // the write answers asynchronously, after this reset has rendered.
       setStatus((current) => (current === "failed" ? "idle" : current))
-      let written = true
-      try {
-        await navigator.clipboard.writeText(text)
-      } catch {
-        written = false
-      }
+      const written = await writeClipboardText(text)
       if (!mountedRef.current) return
       if (timerRef.current !== null) {
         clearTimeout(timerRef.current)
@@ -51,13 +61,7 @@ export function useClipboardCopy({
 }
 
 export async function copyWithToast(value: string): Promise<boolean> {
-  let ok: boolean
-  try {
-    await navigator.clipboard.writeText(value)
-    ok = true
-  } catch {
-    ok = false
-  }
+  const ok = await writeClipboardText(value)
   const { toast } = await import("sonner")
   if (ok) {
     toast.success("Copied to clipboard")

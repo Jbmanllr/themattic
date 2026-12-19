@@ -36,6 +36,8 @@ function RawCssField({
         spellCheck={false}
         placeholder={placeholder}
         defaultValue={value}
+        // Editing withdraws the error, so the next rejection is a new alert.
+        onChange={() => setInvalid(false)}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.currentTarget.value = value

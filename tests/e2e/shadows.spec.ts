@@ -208,6 +208,12 @@ test("Shadow editor layers, reordering, limits, modes, CSS export/reimport, ring
   await expect(rawCss).toHaveValue("not a shadow")
   await expect(rawCssError).toBeVisible()
   await expect(rawCss).toHaveAccessibleDescription(/^Invalid CSS\./)
+  // Typing withdraws the error; a second rejected value raises it again.
+  await rawCss.fill("still not a shadow")
+  await expect(rawCssError).toHaveCount(0)
+  await rawCss.blur()
+  await expect(rawCssError).toBeVisible()
+  await expect(rawCss).toHaveAttribute("aria-invalid", "true")
   await rawCss.fill("0 0 2px #07f")
   await rawCss.blur()
   await expect(rawCssError).toHaveCount(0)

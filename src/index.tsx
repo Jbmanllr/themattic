@@ -754,10 +754,13 @@ export function Studio() {
     )
   }
 
-  // "Imported" leaves the list one render after the selection moves off it.
-  // Base UI's Select otherwise sees its selected item unmount in the commit
-  // that changes the value and reports its mount-time value as a new choice.
-  const listImported = useDeferredValue(imported)
+  // "Imported" joins the list in the render that selects it, so the picker's
+  // value is always one of its items, and leaves one render after the
+  // selection moves off it. Base UI's Select otherwise sees its selected item
+  // unmount in the commit that changes the value and reports its mount-time
+  // value as a new choice.
+  const deferredImported = useDeferredValue(imported)
+  const listImported = imported || deferredImported
   const themeChoices = useMemo(
     () =>
       choices([
