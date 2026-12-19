@@ -2,7 +2,7 @@ import { parseArgs } from "node:util"
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { createUpstreamSession, sha256Lf } from "./upstream-fetch.mjs"
+import { createUpstreamSession } from "./upstream-fetch.mjs"
 
 function splitCsv(value) {
   if (!value) return []
@@ -87,10 +87,7 @@ export async function runStockUpdate({
       continue
     }
     const prevContent = readFileSync(dest, "utf8")
-    if (
-      sha256Lf(prevContent) !== sha256Lf(nextContent) ||
-      prevContent !== nextContent
-    ) {
+    if (prevContent !== nextContent) {
       updated.push(file)
       if (!dryRun) writeFileSync(dest, nextContent)
     } else {

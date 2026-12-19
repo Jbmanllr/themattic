@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto"
 import { spawnSync } from "node:child_process"
 import {
   existsSync,
@@ -11,18 +10,22 @@ import {
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { createUpstreamSession } from "./upstream-fetch.mjs"
+import { sha256 } from "./hash.mjs"
+import {
+  createUpstreamSession,
+  isRetryableError,
+  withRetry,
+} from "./upstream-fetch.mjs"
 
 const DRIFT_LABEL = "upstream-drift"
 const DRIFT_ISSUE_TITLE = "Upstream shadcn/ui Base Nova drift"
+const GITHUB_TIMEOUT_MS = 15_000
+const SYNC_ERROR_FILE_RE = /^([a-z0-9-]+\.tsx)\s+(?:\(|is not valid TSX:)/i
 
-function sha256Hex(value) {
-  return createHash("sha256").update(value, "utf8").digest("hex")
-}
-
-function parseSyncErrors(errors, mode) {
+function parseSyncErrors(errors, mode = null) {
+  const inputs = Array.isArray(errors) ? errors : [errors ?? ""]
   const entries = []
-  for (const raw of errors) {
+  for (const raw of inputs) {
     for (const line of String(raw).split(/\r?\n/)) {
       const trimmed = line.trim()
       if (!trimmed || trimmed.startsWith("Warning (deprecated):")) continue
@@ -30,10 +33,10 @@ function parseSyncErrors(errors, mode) {
         entries[entries.length - 1].detail += `; ${trimmed}`
         continue
       }
-      const match = /^([a-z0-9-]+\.tsx)\s+\(/i.exec(trimmed)
+      const match = SYNC_ERROR_FILE_RE.exec(trimmed)
       entries.push({
         file: match ? match[1] : "unknown",
-        mode,
+        ...(mode !== null ? { mode } : {}),
         detail: trimmed,
       })
     }
@@ -50,7 +53,20 @@ export function classifyDrift({
   rtlSyncErrors = [],
   includeIgnored = false,
 }) {
+  const missingTracked = Object.keys(trackedComponents)
+    .filter(
+      (file) =>
+        !Object.hasOwn(canonicalDigests, file) ||
+        canonicalDigests[file] === undefined
+    )
+    .map((file) => ({
+      file,
+      mode: "canonical",
+      detail: `${file}: tracked component removed upstream (missing from canonical materialization)`,
+    }))
+
   const tierA = [
+    ...missingTracked,
     ...parseSyncErrors(canonicalSyncErrors, "canonical"),
     ...parseSyncErrors(rtlSyncErrors, "rtl"),
   ].sort(
@@ -93,14 +109,14 @@ export function classifyDrift({
 }
 
 export function buildDriftReport({ drift, upstreamMeta }) {
-  const fingerprint = sha256Hex(
+  const fingerprint = sha256(
     JSON.stringify({
       tierA: drift.tierA,
       tierB: drift.tierB,
       tierC: drift.tierC,
     })
   )
-  const acFingerprint = sha256Hex(
+  const acFingerprint = sha256(
     JSON.stringify({
       tierA: drift.tierA,
       tierC: drift.tierC,
@@ -209,20 +225,6 @@ export async function reconcileDriftIssue({ report, issueClient }) {
   return { action: "updated-quietly", issueNumber: existing.number }
 }
 
-function extractSyncErrorBlocks(stderr) {
-  const blocks = []
-  for (const line of (stderr ?? "").split(/\r?\n/)) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith("Warning (deprecated):")) continue
-    if (/^\s+/.test(line) && blocks.length > 0) {
-      blocks[blocks.length - 1] += `\n${line}`
-    } else {
-      blocks.push(trimmed)
-    }
-  }
-  return blocks
-}
-
 function interpretSyncSpawnResult(res, stepLabel) {
   if (res.error) {
     throw new Error(
@@ -237,13 +239,13 @@ function interpretSyncSpawnResult(res, stepLabel) {
   }
   if (res.status === 0) return null
   if (res.status === 1) {
-    const blocks = extractSyncErrorBlocks(res.stderr)
-    if (blocks.length === 0) {
+    const entries = parseSyncErrors(res.stderr ?? "")
+    if (entries.length === 0) {
       throw new Error(
         `CLI sync (${stepLabel}) exited with code 1 without diagnostic stderr`
       )
     }
-    return blocks
+    return entries.map((entry) => entry.detail)
   }
   const detail = (res.stderr || res.stdout || "").trim()
   throw new Error(
@@ -288,7 +290,14 @@ function runCliSyncVerification(cliPath, filesMap) {
   }
 }
 
-export function createGitHubIssueClient({ repo, token }) {
+export function createGitHubIssueClient({
+  repo,
+  token,
+  fetchImpl = fetch,
+  maxAttempts = 3,
+  baseDelayMs = 1000,
+  sleep,
+}) {
   const baseUrl = `https://api.github.com/repos/${repo}`
   const headers = {
     Accept: "application/vnd.github+json",
@@ -298,17 +307,30 @@ export function createGitHubIssueClient({ repo, token }) {
   }
 
   async function request(path, init = {}) {
-    const res = await fetch(`${baseUrl}${path}`, {
-      ...init,
-      headers: { ...headers, ...init.headers },
-    })
-    if (!res.ok) {
-      const text = await res.text()
-      throw new Error(
-        `GitHub API ${init.method ?? "GET"} ${path} failed (${res.status}): ${text}`
-      )
-    }
-    return res.json()
+    return withRetry(
+      async () => {
+        const res = await fetchImpl(`${baseUrl}${path}`, {
+          ...init,
+          headers: { ...headers, ...init.headers },
+          signal: init.signal ?? AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+        })
+        if (!res.ok) {
+          const text = await res.text()
+          const error = new Error(
+            `GitHub API ${init.method ?? "GET"} ${path} failed (${res.status}): ${text}`
+          )
+          error.status = res.status
+          throw error
+        }
+        return res.json()
+      },
+      {
+        maxAttempts,
+        baseDelayMs,
+        sleep,
+        shouldRetry: isRetryableError,
+      }
+    )
   }
 
   return {
@@ -320,9 +342,10 @@ export function createGitHubIssueClient({ repo, token }) {
     },
     async createIssue({ title, body, labels }) {
       // Ensure label exists (ignore 422 if already present).
-      await fetch(`${baseUrl}/labels`, {
+      await fetchImpl(`${baseUrl}/labels`, {
         method: "POST",
         headers,
+        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
         body: JSON.stringify({
           name: DRIFT_LABEL,
           color: "fbca04",

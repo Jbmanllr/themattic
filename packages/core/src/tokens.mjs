@@ -47,8 +47,24 @@ export function toLogicalToken(token) {
   return token
 }
 
+export function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+export function isStringArray(value) {
+  return Array.isArray(value) && value.every((item) => typeof item === "string")
+}
+
+export function isReplaceMap(value) {
+  if (!isPlainObject(value)) return false
+  return Object.entries(value).every(
+    ([k, v]) => typeof k === "string" && isStringArray(v)
+  )
+}
+
 export function parseSemver(version) {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version ?? ""))
+  if (typeof version !== "string") return null
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version)
   if (!match) return null
   return {
     major: Number(match[1]),
@@ -193,7 +209,8 @@ export function applyFileRules(filename, src, fileRules) {
   const errors = []
   const warnings = []
 
-  for (const rule of fileRules) {
+  for (let ruleIndex = 0; ruleIndex < fileRules.length; ruleIndex++) {
+    const rule = fileRules[ruleIndex]
     const candidates = locations.filter((loc) => loc.key === rule.key)
     if (candidates.length === 0) {
       errors.push(`${filename} (${rule.key}): class-list site not found`)
@@ -265,6 +282,7 @@ export function applyFileRules(filename, src, fileRules) {
       warnings.push({
         file: filename,
         key: rule.key,
+        ruleIndex,
         deprecatedIn: selected.alternative.deprecatedIn,
         removeIn: selected.alternative.removeIn,
         note: selected.alternative.note,
