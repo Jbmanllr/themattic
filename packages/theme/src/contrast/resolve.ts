@@ -33,7 +33,9 @@ const toRgb = converter("rgb")
 export const clamp = (x: number, lo = 0, hi = 1) =>
   Math.min(hi, Math.max(lo, x))
 
-export const quantizeChannel = (x: number) => Math.round(clamp(x) * 255) / 255
+const toByte = (x: number) => Math.round(clamp(x) * 255)
+
+export const quantizeChannel = (x: number) => toByte(x) / 255
 
 export function quantizeRgb(color: Rgb): Rgb {
   return {
@@ -46,21 +48,28 @@ export function quantizeRgb(color: Rgb): Rgb {
 }
 
 /**
- * 8-bit quantized sRGB source-over compositing.
+ * Source-over compositing in 8 bits: each color and each alpha is rounded to
+ * 8 bits, then one rounded source-over. A stack composites bottom-up, every
+ * level this way.
+ *
+ * An approximation, not an exact model of either engine: on a translucent
+ * color Chromium and WebKit each round differently and paint up to 2 channel
+ * steps apart from each other.
  */
 export function quantizedOver(front: Rgb, back: Rgb): Rgb {
-  const af = clamp(front.alpha ?? 1)
-  const ab = clamp(back.alpha ?? 1)
-  const aOut = af + ab * (1 - af)
+  const af = toByte(front.alpha ?? 1)
+  const backWeight = toByte(back.alpha ?? 1) * (255 - af)
+  // Alpha out, in units of 1/255²: integer math leaves no rounding ties.
+  const aOut = af * 255 + backWeight
   if (aOut <= 0) return { mode: "rgb", r: 0, g: 0, b: 0, alpha: 0 }
   const mix = (f: number, b: number) =>
-    quantizeChannel((af * clamp(f) + ab * (1 - af) * clamp(b)) / aOut)
+    Math.round((toByte(f) * af * 255 + toByte(b) * backWeight) / aOut) / 255
   return {
     mode: "rgb",
     r: mix(front.r, back.r),
     g: mix(front.g, back.g),
     b: mix(front.b, back.b),
-    alpha: aOut,
+    alpha: aOut / (255 * 255),
   }
 }
 
@@ -102,7 +111,10 @@ const unresolvableKeywords = new Set([
   "none",
 ])
 
-export function parseStandaloneColor(expr: string): Rgb | undefined {
+function parseColorLeaf(
+  expr: string,
+  outOfSrgb: "clip" | "map"
+): Rgb | undefined {
   const trimmed = expr.trim()
   if (!trimmed) return undefined
   const lower = trimmed.toLowerCase()
@@ -124,19 +136,37 @@ export function parseStandaloneColor(expr: string): Rgb | undefined {
   ) {
     return undefined
   }
-  const mapped = mapToSrgb(parsed)
+  const srgb = outOfSrgb === "map" ? mapToSrgb(parsed) : rawRgb
   return {
     mode: "rgb",
-    r: clamp(mapped.r),
-    g: clamp(mapped.g),
-    b: clamp(mapped.b),
+    r: clamp(srgb.r),
+    g: clamp(srgb.g),
+    b: clamp(srgb.b),
     alpha: clamp(parsed.alpha ?? 1),
   }
 }
 
+/**
+ * The sRGB color the browser paints for a standalone CSS color on an sRGB
+ * output: Chromium and WebKit clip a color outside sRGB per channel, they do
+ * not gamut-map it. The contrast audits and their solvers measure this color.
+ */
+export function parsePaintedColor(expr: string): Rgb | undefined {
+  return parseColorLeaf(expr, "clip")
+}
+
+/**
+ * The sRGB color an export writes for a standalone CSS color: outside sRGB it
+ * is gamut-mapped in OKLCH (`mapToSrgb`). Only a caller that writes a color
+ * reads this.
+ */
+export function parseMappedColor(expr: string): Rgb | undefined {
+  return parseColorLeaf(expr, "map")
+}
+
 export function createResolver(tokens: Tokens): VarResolver<Rgb> {
   return createVarResolver<Rgb>(tokens, {
-    parseLeaf: parseStandaloneColor,
+    parseLeaf: parsePaintedColor,
   })
 }
 
@@ -145,7 +175,7 @@ export type ResolvedSlot = Rgb | typeof EDIT_SLOT | undefined
 
 export function createEditAwareSlots(tokens: Tokens, editToken: string) {
   const resolver = createVarResolver<Rgb | typeof EDIT_SLOT>(tokens, {
-    parseLeaf: parseStandaloneColor,
+    parseLeaf: parsePaintedColor,
     override: (key) =>
       key === editToken ? { hit: true, value: EDIT_SLOT } : undefined,
   })
@@ -154,7 +184,8 @@ export function createEditAwareSlots(tokens: Tokens, editToken: string) {
 
 /**
  * Resolve a single CSS token key from a token map, following `var(--x)` alias
- * chains and returning an sRGB color or `undefined` if unresolvable.
+ * chains and returning the sRGB color the browser paints on an sRGB output, or
+ * `undefined` if unresolvable.
  */
 export function resolveTokenColor(
   tokens: Tokens,
