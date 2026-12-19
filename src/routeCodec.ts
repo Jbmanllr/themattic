@@ -191,8 +191,8 @@ function parseDetail(page: DemoPage, rawDetail: string): string | undefined {
 }
 
 /**
- * Strictly parses a raw route string (path segment, legacy hash body, or
- * postMessage payload) into a canonical StudioTarget, or null if unknown.
+ * Strictly parses a raw route string (path segment or postMessage payload)
+ * into a canonical StudioTarget, or null if unknown.
  */
 export function parseStudioTarget(raw: string): StudioTarget | null {
   const trimmed = raw.replace(/^\/+|\/+$/g, "")
@@ -243,35 +243,20 @@ export function formatStudioUrl(
 
 /**
  * Parses `window.location` parts into canonical Studio state, handling:
- * - One-way migration from legacy `#Route` bookmarks (`/#Themes` -> `/themes`)
  * - Case-insensitive clean paths (`/Overview` -> `/`, `/Charts/Area` -> `/charts/area`)
  * - Preservation of `?panel=surfaces|materials`
+ *
+ * The URL hash never selects a route; it stays free for in-page anchors.
  */
 export function parseStudioLocation({
   pathname,
   search,
-  hash,
 }: {
   pathname: string
   search: string
-  hash: string
 }): ParsedStudioLocation {
   const panel = parsePanelParam(search)
   const query = panelQuery(panel)
-
-  const rawHash = hash.startsWith("#") ? hash.slice(1) : hash
-  if (rawHash) {
-    const fromHash = parseStudioTarget(rawHash)
-    if (fromHash) {
-      const canonicalUrl = formatStudioPath(fromHash) + query
-      return {
-        target: fromHash,
-        panel,
-        canonicalUrl,
-        needsReplace: true,
-      }
-    }
-  }
 
   const normalizedPathname = pathname === "/index.html" ? "/" : pathname || "/"
   const parsed = parseStudioTarget(normalizedPathname)

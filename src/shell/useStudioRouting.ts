@@ -26,7 +26,7 @@ export type HistoryMode = "push" | "replace" | "none"
 
 /**
  * Owns Studio History API routing (`route`, `browsing`, `?panel=` flags,
- * canonical URL normalization, `popstate`/`hashchange`, `document.title`) and
+ * canonical URL normalization, `popstate`, `document.title`) and
  * the typed `previewProtocol` `postMessage` bridge with the preview iframe.
  */
 export function useStudioRouting({
@@ -41,13 +41,7 @@ export function useStudioRouting({
   }) => void
   onSelectButtonSize: (size: ControlSize) => void
 }) {
-  const [initialLocation] = useState(() =>
-    parseStudioLocation({
-      pathname: location.pathname,
-      search: location.search,
-      hash: location.hash,
-    })
-  )
+  const [initialLocation] = useState(() => parseStudioLocation(location))
 
   const openSurfaces = initialLocation.panel === "surfaces"
   const openMaterials = initialLocation.panel === "materials"
@@ -133,11 +127,7 @@ export function useStudioRouting({
   )
 
   const syncFromLocation = useEffectEvent(() => {
-    const parsed = parseStudioLocation({
-      pathname: location.pathname,
-      search: location.search,
-      hash: location.hash,
-    })
+    const parsed = parseStudioLocation(location)
     applyTarget(parsed.target, parsed.needsReplace ? "replace" : "none")
   })
 
@@ -186,11 +176,9 @@ export function useStudioRouting({
 
     window.addEventListener("message", onMessage)
     window.addEventListener("popstate", syncFromLocation)
-    window.addEventListener("hashchange", syncFromLocation)
     return () => {
       window.removeEventListener("message", onMessage)
       window.removeEventListener("popstate", syncFromLocation)
-      window.removeEventListener("hashchange", syncFromLocation)
     }
   }, [frame])
 

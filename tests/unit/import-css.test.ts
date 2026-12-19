@@ -159,6 +159,12 @@ describe("postcss + culori CSS import parser", () => {
       assert.deepEqual(Object.keys(result.theme.light), ["primary"])
       assert.equal(result.skippedCount, 7)
       assert.ok(result.skippedGroups.length >= 3)
+      assert.deepEqual(
+        result.skippedGroups
+          .find((group) => group.reason === "Unrecognized variable ignored")
+          ?.items.map((item) => item.property),
+        ["--themattic-radius", "--themattic-accent", "--custom-brand-glow"]
+      )
       // Verify no legacy/internal/unsafe keys leaked
       assert.equal(result.theme.light["themattic-radius"], undefined)
       assert.equal(result.theme.light["themattic-accent"], undefined)

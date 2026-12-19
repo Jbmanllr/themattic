@@ -20,7 +20,7 @@ import {
 
 describe("Studio routeCodec", () => {
   it("parses root and canonical lowercase paths without requiring replaceState", () => {
-    const root = parseStudioLocation({ pathname: "/", search: "", hash: "" })
+    const root = parseStudioLocation({ pathname: "/", search: "" })
     assert.deepEqual(root, {
       target: { kind: "demo", page: "Overview", route: "Overview" },
       panel: null,
@@ -31,7 +31,6 @@ describe("Studio routeCodec", () => {
     const themes = parseStudioLocation({
       pathname: "/themes",
       search: "",
-      hash: "",
     })
     assert.deepEqual(themes, {
       target: { kind: "themes" },
@@ -43,7 +42,6 @@ describe("Studio routeCodec", () => {
     const chart = parseStudioLocation({
       pathname: "/charts/area",
       search: "",
-      hash: "",
     })
     assert.deepEqual(chart, {
       target: {
@@ -60,7 +58,6 @@ describe("Studio routeCodec", () => {
     const rental = parseStudioLocation({
       pathname: "/rental/villa-sol",
       search: "",
-      hash: "",
     })
     assert.deepEqual(rental, {
       target: {
@@ -88,7 +85,6 @@ describe("Studio routeCodec", () => {
       const parsed = parseStudioLocation({
         pathname: path,
         search: "",
-        hash: "",
       })
       assert.equal(parsed.target.kind, "demo")
       if (parsed.target.kind === "demo") {
@@ -104,7 +100,6 @@ describe("Studio routeCodec", () => {
     const overview = parseStudioLocation({
       pathname: "/overview",
       search: "",
-      hash: "",
     })
     assert.equal(overview.canonicalUrl, "/")
     assert.equal(overview.needsReplace, true)
@@ -117,7 +112,6 @@ describe("Studio routeCodec", () => {
     const mixedThemes = parseStudioLocation({
       pathname: "/Themes/",
       search: "",
-      hash: "",
     })
     assert.equal(mixedThemes.canonicalUrl, "/themes")
     assert.equal(mixedThemes.needsReplace, true)
@@ -126,7 +120,6 @@ describe("Studio routeCodec", () => {
     const mixedChart = parseStudioLocation({
       pathname: "/Charts/Area",
       search: "",
-      hash: "",
     })
     assert.equal(mixedChart.canonicalUrl, "/charts/area")
     assert.equal(mixedChart.needsReplace, true)
@@ -140,7 +133,6 @@ describe("Studio routeCodec", () => {
     const mixedRental = parseStudioLocation({
       pathname: "/Rental/Villa-Sol",
       search: "",
-      hash: "",
     })
     assert.equal(mixedRental.canonicalUrl, "/rental/villa-sol")
     assert.equal(mixedRental.needsReplace, true)
@@ -148,7 +140,6 @@ describe("Studio routeCodec", () => {
     const badChart = parseStudioLocation({
       pathname: "/charts/unknown",
       search: "",
-      hash: "",
     })
     assert.equal(badChart.canonicalUrl, "/charts")
     assert.equal(badChart.needsReplace, true)
@@ -156,7 +147,6 @@ describe("Studio routeCodec", () => {
     const unknown = parseStudioLocation({
       pathname: "/does-not-exist",
       search: "",
-      hash: "",
     })
     assert.equal(unknown.canonicalUrl, "/")
     assert.equal(unknown.needsReplace, true)
@@ -166,7 +156,6 @@ describe("Studio routeCodec", () => {
     const surfaces = parseStudioLocation({
       pathname: "/overview",
       search: "?panel=surfaces",
-      hash: "",
     })
     assert.equal(surfaces.panel, "surfaces")
     assert.equal(surfaces.canonicalUrl, "/?panel=surfaces")
@@ -175,7 +164,6 @@ describe("Studio routeCodec", () => {
     const materials = parseStudioLocation({
       pathname: "/primitives",
       search: "?panel=materials",
-      hash: "",
     })
     assert.equal(materials.panel, "materials")
     assert.equal(materials.canonicalUrl, "/primitives?panel=materials")
@@ -192,55 +180,26 @@ describe("Studio routeCodec", () => {
     assert.equal(formatStudioUrl("Colors", "?foo=bar"), "/colors")
   })
 
-  it("performs one-way migration from legacy #Route bookmarks", () => {
-    const legacyThemes = parseStudioLocation({
-      pathname: "/",
-      search: "",
-      hash: "#Themes",
-    })
-    assert.deepEqual(legacyThemes, {
-      target: { kind: "themes" },
+  it("never resolves the route from the URL hash", () => {
+    const hashOnDemoPath = parseStudioLocation(
+      new URL("https://studio.test/colors#themes")
+    )
+    assert.deepEqual(hashOnDemoPath, {
+      target: { kind: "demo", page: "Colors", route: "Colors" },
       panel: null,
-      canonicalUrl: "/themes",
-      needsReplace: true,
+      canonicalUrl: "/colors",
+      needsReplace: false,
     })
 
-    const legacyCharts = parseStudioLocation({
-      pathname: "/",
-      search: "",
-      hash: "#Charts/area",
-    })
-    assert.deepEqual(legacyCharts, {
-      target: {
-        kind: "demo",
-        page: "Charts",
-        detail: "area",
-        route: "Charts/area",
-      },
-      panel: null,
-      canonicalUrl: "/charts/area",
-      needsReplace: true,
-    })
-
-    const legacyOverviewPanel = parseStudioLocation({
-      pathname: "/",
-      search: "?panel=materials",
-      hash: "#Overview",
-    })
-    assert.deepEqual(legacyOverviewPanel, {
+    const hashOnRoot = parseStudioLocation(
+      new URL("https://studio.test/?panel=materials#Charts/area")
+    )
+    assert.deepEqual(hashOnRoot, {
       target: { kind: "demo", page: "Overview", route: "Overview" },
       panel: "materials",
       canonicalUrl: "/?panel=materials",
-      needsReplace: true,
+      needsReplace: false,
     })
-
-    const legacyRental = parseStudioLocation({
-      pathname: "/",
-      search: "",
-      hash: "#Rental/villa-sol",
-    })
-    assert.equal(legacyRental.canonicalUrl, "/rental/villa-sol")
-    assert.equal(legacyRental.needsReplace, true)
   })
 
   it("encodes studio paths, parses/formats preview queries, and produces document titles", () => {
@@ -297,13 +256,12 @@ describe("Studio routeCodec", () => {
     assert.equal(studioDocumentTitle("FAQ"), "Help & FAQ · Themattic")
   })
 
-  it("round-trips every demo page and rejects malformed slugs or non-route hashes", () => {
+  it("round-trips every demo page and rejects malformed slugs", () => {
     for (const page of allDemoPages) {
       const path = formatStudioPath(page)
       const parsed = parseStudioLocation({
         pathname: path,
         search: "",
-        hash: "",
       })
       assert.equal(parsed.target.kind, "demo")
       if (parsed.target.kind === "demo") {
@@ -328,23 +286,13 @@ describe("Studio routeCodec", () => {
     const indexHtml = parseStudioLocation({
       pathname: "/index.html",
       search: "",
-      hash: "",
     })
     assert.equal(indexHtml.canonicalUrl, "/")
     assert.equal(indexHtml.needsReplace, true)
 
-    const unrelatedHash = parseStudioLocation({
-      pathname: "/primitives",
-      search: "",
-      hash: "#not-a-route",
-    })
-    assert.equal(unrelatedHash.canonicalUrl, "/primitives")
-    assert.equal(unrelatedHash.needsReplace, false)
-
     const upperPanel = parseStudioLocation({
       pathname: "/primitives",
       search: "?panel=SURFACES",
-      hash: "",
     })
     assert.equal(upperPanel.panel, "surfaces")
     assert.equal(upperPanel.canonicalUrl, "/primitives?panel=surfaces")
@@ -353,7 +301,6 @@ describe("Studio routeCodec", () => {
     const extraNonDetail = parseStudioLocation({
       pathname: "/primitives/extra",
       search: "",
-      hash: "",
     })
     assert.deepEqual(extraNonDetail.target, {
       kind: "demo",
