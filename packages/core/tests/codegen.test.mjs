@@ -581,11 +581,15 @@ describe("Core custom property namespaces (ADR 0003)", () => {
    * @param {string} dir
    * @param {string} ext
    */
-  const readCoreDir = (dir, ext) =>
+  const readCoreFiles = (dir, ext) =>
     readdirSync(join(coreRoot, dir))
       .filter((file) => file.endsWith(ext))
       .map((file) => readCore(join(dir, file)))
-      .join("\n")
+  /**
+   * @param {string} dir
+   * @param {string} ext
+   */
+  const readCoreDir = (dir, ext) => readCoreFiles(dir, ext).join("\n")
 
   // `--name: value` declarations in CSS and `[--name:value]` utilities in class lists.
   const DECLARATION_RE = /(?<![\w-])(--[\w-]+)\s*:/g
@@ -619,6 +623,7 @@ describe("Core custom property namespaces (ADR 0003)", () => {
           !name.startsWith("--_tm-") &&
           !name.startsWith("--tw-") &&
           !stockShadcn.has(name) &&
+          // First segment only: a leaked --radius-raised would pass as Tailwind's.
           !tailwindNamespaces.has(namespace(name))
       )
       .sort()
@@ -651,29 +656,48 @@ describe("Core custom property namespaces (ADR 0003)", () => {
   })
 
   it("publishes theme sheets whose every --tm-* token is read by Core, never a Studio-only token", () => {
-    const TOKEN_RE = /--tm-[\w-]+/g
-    const sheets = readCoreDir("themes", ".css")
-    const coreReads = new Set(
-      (readCore("core.css") + readCore("rules.json")).match(TOKEN_RE)
-    )
-    const sheetReads = new Set(
-      [...sheets.matchAll(/var\(\s*(--tm-[\w-]+)/g)].map((match) => match[1])
-    )
-
-    assert.deepEqual(
-      [...declared(sheets)]
+    // A read passes the token to a function: `var()`, a container `style()`
+    // query, or Tailwind's `utility-(--name)`. A declaration is not a read.
+    /** @param {string} text */
+    const read = (text) =>
+      new Set(
+        [...text.matchAll(/\(\s*(--tm-[\w-]+)/g)].map((match) => match[1])
+      )
+    /**
+     * @param {string} sheets
+     * @param {string} core
+     */
+    const unread = (sheets, core) => {
+      const coreReads = read(core)
+      const sheetReads = read(sheets)
+      return [...declared(sheets)]
         .filter(
           (name) =>
             name.startsWith("--tm-") &&
             !coreReads.has(name) &&
             !sheetReads.has(name)
         )
-        .sort(),
-      []
+        .sort()
+    }
+
+    const sheets = readCoreFiles("themes", ".css")
+    const core = readCore("core.css") + readCore("rules.json")
+    assert.equal(sheets.length, 23)
+    assert.deepEqual(unread(sheets.join("\n"), core), [])
+
+    // The census still sees a token that Core only declares, or nothing reads.
+    assert.deepEqual(
+      unread(
+        ":root { --tm-a: 1; --tm-b: 2; --tm-c: var(--tm-d); --tm-d: 3; --tm-e: cut; --tm-f: 4px; }",
+        ".x { --tm-a: 0; color: var(--tm-b); } @container style(--tm-e: cut) {} .y { @apply p-(--tm-f); }"
+      ),
+      ["--tm-a", "--tm-c"]
     )
+
+    const coreTokens = new Set(core.match(/--tm-[\w-]+/g))
     for (const key of studioOnlyTokens) {
       assert.ok(
-        !coreReads.has("--" + key),
+        !coreTokens.has("--" + key),
         `Core reads --${key}, so consumer theme sheets must keep it`
       )
     }
