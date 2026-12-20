@@ -130,6 +130,7 @@ test("Core ContextMenuSubContent submenu shadow fallback cascade @smoke", async 
     const el = document.createElement("div")
     el.setAttribute("data-slot", "context-menu-sub-content")
     el.className = className
+    el.style.transition = "none"
     document.body.append(el)
 
     const submenu = getComputedStyle(el).boxShadow
