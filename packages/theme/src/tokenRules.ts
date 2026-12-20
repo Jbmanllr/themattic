@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { parseCssColor } from "./color.ts"
+import { parseCssColor, splitVarCall } from "./color.ts"
 import { colorKeys } from "./model.ts"
 import { glassScope, glassTokenKeys, paintTargets } from "./paintTargets.ts"
 import { getOwnProtoEntry, isPlainRecord } from "./protoGuard.ts"
@@ -278,7 +278,13 @@ function propertyOf(key: string): string | undefined {
   if (shadowOffsetKeySet.has(key)) {
     return "margin-left"
   }
-  if (key === "tm-field-invalid-border" || key === "tm-field-focus-edge") {
+  if (key === "tm-chart-alt-fill") return "background"
+  if (
+    key === "tm-field-invalid-border" ||
+    key === "tm-field-focus-edge" ||
+    key === "tm-tab-active-border" ||
+    key === "tm-tab-rest-border"
+  ) {
     return "border-color"
   }
   if (isColorToken(key)) return "color"
@@ -340,8 +346,53 @@ export function isLiteralCssColor(value: string): boolean {
   return parseCssColor(trimmed) !== undefined
 }
 
+const UNSIGNED_NUMBER_RE = /^(?:\d+(?:\.\d+)?|\.\d+)$/
+const SIGNED_NUMBER_RE = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/
+const UNSIGNED_PERCENT_RE = /^(?:\d+(?:\.\d+)?|\.\d+)%$/
+const SCALE_VALUE_RE = /^(?:\d+(?:\.\d+)?|\.\d+)%?$/
+const AXIS_LENGTH_RE = /^(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)$/
+
+const CSS_COLOR_FUNCTIONS = new Set([
+  "rgb",
+  "rgba",
+  "hsl",
+  "hsla",
+  "hwb",
+  "lab",
+  "lch",
+  "oklab",
+  "oklch",
+  "color",
+])
+
+const CSS_VAR_CALL_RE = /\bvar\(\s*--[a-z0-9_-]+/i
+
+function extractSingleFunctionCall(
+  value: string
+): { name: string; inner: string } | undefined {
+  const openIdx = value.indexOf("(")
+  if (openIdx <= 0 || !value.endsWith(")")) return undefined
+  const name = value.slice(0, openIdx).toLowerCase()
+  if (!/^[a-z][a-z0-9-]*$/.test(name)) return undefined
+  let depth = 0
+  for (let i = openIdx; i < value.length; i++) {
+    const ch = value[i]
+    if (ch === "(") {
+      depth++
+    } else if (ch === ")") {
+      depth--
+      if (depth < 0) return undefined
+      if (depth === 0 && i !== value.length - 1) return undefined
+    }
+  }
+  if (depth !== 0) return undefined
+  return { name, inner: value.slice(openIdx + 1, -1).trim() }
+}
+
 function isCssColorExpression(value: string): boolean {
-  const lower = value.toLowerCase()
+  const trimmed = value.trim()
+  if (!trimmed) return false
+  const lower = trimmed.toLowerCase()
   if (
     lower === "transparent" ||
     lower === "currentcolor" ||
@@ -350,8 +401,49 @@ function isCssColorExpression(value: string): boolean {
   ) {
     return true
   }
-  if (/(?:var|color-mix|light-dark)\s*\(/i.test(value)) return true
-  return parseCssColor(value) !== undefined
+  if (parseCssColor(trimmed) !== undefined) return true
+  if (splitVarCall(trimmed) !== undefined) return true
+  const call = extractSingleFunctionCall(trimmed)
+  if (!call || !call.inner) return false
+  if (call.name === "color-mix" || call.name === "light-dark") return true
+  return CSS_COLOR_FUNCTIONS.has(call.name) && CSS_VAR_CALL_RE.test(call.inner)
+}
+
+function splitTopLevelWhitespace(value: string): string[] | undefined {
+  const parts: string[] = []
+  let depth = 0
+  let start = -1
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]
+    if (ch === "(") {
+      if (start === -1) start = i
+      depth++
+    } else if (ch === ")") {
+      depth--
+      if (depth < 0) return undefined
+    } else if (/\s/.test(ch) && depth === 0) {
+      if (start !== -1) {
+        parts.push(value.slice(start, i))
+        start = -1
+      }
+    } else if (start === -1) {
+      start = i
+    }
+  }
+  if (depth !== 0) return undefined
+  if (start !== -1) parts.push(value.slice(start))
+  return parts
+}
+
+function isBorderColorExpression(value: string): boolean {
+  if (isCssColorExpression(value)) return true
+  const parts = splitTopLevelWhitespace(value)
+  return (
+    parts !== undefined &&
+    parts.length >= 2 &&
+    parts.length <= 4 &&
+    parts.every(isCssColorExpression)
+  )
 }
 
 export type ValidateTokenOptions = {
@@ -393,7 +485,7 @@ export function validateTokenValue(
   if (key === "tm-scale" || key === "tm-control-scale") {
     const global = key === "tm-scale"
     if (global && fromField && !v.endsWith("%")) v += "%"
-    if (!/^\d*\.?\d+%?$/.test(v) || global !== v.endsWith("%")) return undefined
+    if (!SCALE_VALUE_RE.test(v) || global !== v.endsWith("%")) return undefined
     const bounds = global ? SCALE_BOUNDS.page : SCALE_BOUNDS.control
     const percent = parseFloat(v) * (global ? 1 : 100)
     if (percent < bounds.min || percent > bounds.max) return undefined
@@ -401,13 +493,13 @@ export function validateTokenValue(
   }
   if (isAxis(key)) {
     if (isInitial) return "initial"
-    if (fromField && /^\d*\.?\d+$/.test(v)) v += "px"
-    return /^\d*\.?\d+(px|rem)$/.test(v) && Number.isFinite(parseFloat(v))
+    if (fromField && UNSIGNED_NUMBER_RE.test(v)) v += "px"
+    return AXIS_LENGTH_RE.test(v) && Number.isFinite(parseFloat(v))
       ? v
       : undefined
   }
   if (/^tm-card-steps(-sm)?$/.test(key)) {
-    return /^\d*\.?\d+$/.test(v) ? v : undefined
+    return UNSIGNED_NUMBER_RE.test(v) ? v : undefined
   }
   if (isInitial) {
     // These are the last value in a var() chain. A CSS-wide reset
@@ -423,16 +515,16 @@ export function validateTokenValue(
   }
   if (prop === "box-shadow" && /^none$/i.test(v)) return NO_SHADOW
   if (prop === "unitless-opacity") {
-    if (/^(?:\d*\.)?\d+%$/.test(v)) {
+    if (UNSIGNED_PERCENT_RE.test(v)) {
       return parseFloat(v) <= 100 ? v : undefined
     }
-    if (/^(?:\d*\.)?\d+$/.test(v)) {
+    if (UNSIGNED_NUMBER_RE.test(v)) {
       const num = parseFloat(v)
       return num >= 0 && num <= 1 ? v : undefined
     }
     return undefined
   }
-  if (fromField && /^-?\d*\.?\d+$/.test(v)) {
+  if (fromField && SIGNED_NUMBER_RE.test(v)) {
     if (prop === "opacity" && !v.startsWith("-")) v += "%"
     else if (
       prop === "margin-left" ||
@@ -446,12 +538,12 @@ export function validateTokenValue(
       v += "px"
     }
   }
-  if (prop === "opacity" && !/^(?:\d*\.)?\d+%$/.test(v)) return undefined
+  if (prop === "opacity" && !UNSIGNED_PERCENT_RE.test(v)) return undefined
   if (prop === "opacity" && parseFloat(v) > 100) return undefined
-  if (
-    (prop === "color" || prop === "border-color") &&
-    !isCssColorExpression(v)
-  ) {
+  if (prop === "color" && !isCssColorExpression(v)) {
+    return undefined
+  }
+  if (prop === "border-color" && !isBorderColorExpression(v)) {
     return undefined
   }
   if (prop && browserCheck && !browserCheck.supportsProperty(prop, v)) {

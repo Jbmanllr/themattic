@@ -135,13 +135,13 @@ describe("@themattic/theme canonical color primitives", () => {
       gamutMapped: false,
     })
 
-    // CSS Color 4 `none` (non-finite) channels and dimension-unit CSS functions stay untouched
+    // CSS Color 4 `none` channels resolve to 0 per §4.4; dimension-unit CSS functions stay untouched
     assert.deepEqual(formatExportColor("oklch(none 0.1 200)", "oklch"), {
-      value: "oklch(none 0.1 200)",
+      value: "oklch(0 0.1 200)",
       gamutMapped: false,
     })
     assert.deepEqual(formatExportColor("oklch(0.5 none 200)", "oklch"), {
-      value: "oklch(0.5 none 200)",
+      value: "oklch(0.5 0 0)",
       gamutMapped: false,
     })
     assert.deepEqual(formatExportColor("calc(1px)", "hex"), {
@@ -300,9 +300,9 @@ describe("@themattic/theme canonical color primitives", () => {
       formatExportColor("lch(50% 20 240 / 0.333333)", "oklch").value
     )
     assert.match(formatOklch(roundedAlphaTuple) ?? "", / \/ 0\.3333\)$/)
-    // Non-finite or invalid inputs return undefined
-    assert.equal(formatOklch("oklch(none 0.1 200)"), undefined)
-    assert.equal(formatOklch("oklch(0.5 none 200)"), undefined)
+    // CSS Color 4 `none` channels resolve to 0; non-finite or invalid inputs return undefined
+    assert.equal(formatOklch("oklch(none 0.1 200)"), "oklch(0 0.1 200)")
+    assert.equal(formatOklch("oklch(0.5 none 200)"), "oklch(0.5 0 0)")
     assert.equal(
       formatOklch({ mode: "oklch", l: 0.5, c: 0.1, h: 200, alpha: Number.NaN }),
       undefined
@@ -329,15 +329,12 @@ describe("@themattic/theme canonical color primitives", () => {
   })
 
   it("sameColor treats CSS Color 4 none channels consistently regardless of whitespace", () => {
-    assert.equal(sameColor("oklch(none 0.1 200)", "oklch(none 0.1 200)"), false)
-    assert.equal(
-      sameColor("oklch(none 0.1 200)", "oklch(none  0.1 200)"),
-      false
-    )
-    assert.equal(sameColor("oklch(0.5 none 200)", "oklch(0.5 none 200)"), false)
+    assert.equal(sameColor("oklch(none 0.1 200)", "oklch(none 0.1 200)"), true)
+    assert.equal(sameColor("oklch(none 0.1 200)", "oklch(none  0.1 200)"), true)
+    assert.equal(sameColor("oklch(0.5 none 200)", "oklch(0.5 none 200)"), true)
     assert.equal(
       sameColor("oklch(0.5 none 200)", "oklch(0.5  none  200)"),
-      false
+      true
     )
     assert.equal(
       sameColor("oklch(0.5 0.1 none)", "oklch(0.5  0.1  none)"),
@@ -345,6 +342,97 @@ describe("@themattic/theme canonical color primitives", () => {
     )
     assert.equal(sameColor("rgb(none 100 200)", "rgb(none 100 200)"), true)
     assert.equal(sameColor("rgb(none 100 200)", "rgb(none  100 200)"), true)
+  })
+
+  it("parseCssColor parses uppercase and mixed-case CSS Color 4 functions, units, none, and transparent", () => {
+    assert.equal(formatPaintedHex("RGB(255, 0, 128)"), "#ff0080")
+    assert.equal(formatOklch("OKLCH(0.5 0.1 240)"), "oklch(0.5 0.1 240)")
+    assert.equal(isOutOfSrgbGamut("color(DISPLAY-P3 1 0 0)"), true)
+    assert.ok(toPaintedSrgb("color(DISPLAY-P3 1 0 0)"))
+    assert.equal(formatPaintedHex("hsl(120DEG 100% 50%)"), "#00ff00")
+    assert.equal(formatOklch("oklch(98.5% 0 NONE)"), "oklch(0.985 0 0)")
+    assert.equal(parseCssColor("TRANSPARENT")?.alpha, 0)
+    assert.equal(formatPaintedHex("TRANSPARENT"), "#00000000")
+    assert.equal(formatPaintedHex("RebeccaPurple"), "#663399")
+  })
+
+  it("treats CSS Color 4 none channels as 0 across conversions and sets / none alpha to 0 while rejecting explicit NaN/Infinity", () => {
+    const paintedNoneR = toPaintedSrgb("rgb(none 128 0)")
+    assert.ok(paintedNoneR)
+    assert.equal(paintedNoneR.r, 0)
+    assert.equal(formatPaintedHex("rgb(none 128 0)"), "#008000")
+    assert.equal(formatPaintedHex("rgb(255 none 0)"), "#ff0000")
+    assert.equal(toPaintedSrgb("color(srgb none 0.2 0.8)")?.r, 0)
+    assert.equal(toExportedSrgb("rgb(none 128 0)")?.gamutMapped, false)
+
+    assert.equal(formatOklch("oklch(none 0.1 240)"), "oklch(0 0.1 240)")
+    assert.equal(formatOklch("oklch(0.5 none 240)"), "oklch(0.5 0 0)")
+    assert.match(formatOklch("oklab(none 0.1 -0.1)") ?? "", /^oklch\(0 /)
+
+    assert.equal(sameColor("oklch(none 0.1 240)", "oklch(none 0.1 240)"), true)
+    assert.equal(sameColor("oklch(none 0.1 240)", "oklch(0 0.1 240)"), true)
+    assert.equal(sameColor("oklch(0.5 none 240)", "oklch(0.5 0 0)"), true)
+
+    assert.equal(parseCssColor("rgb(255 0 0 / none)")?.alpha, 0)
+    assert.equal(parseCssColor("oklch(0.5 0.1 240 / NONE )")?.alpha, 0)
+    assert.equal(parseCssColor("color(display-p3 1 0 0 / none)")?.alpha, 0)
+    assert.equal(formatPaintedHex("rgb(255 0 0 / none)"), "#ff000000")
+    assert.equal(
+      formatOklch("oklch(0.5 0.1 240 / none)"),
+      "oklch(0.5 0.1 240 / 0)"
+    )
+    assert.equal(sameColor("rgb(255 0 0 / none)", "rgb(255 0 0 / 0)"), true)
+    assert.equal(sameColor("rgb(255 0 0 / none)", "rgb(255 0 0)"), false)
+
+    assert.equal(
+      toPaintedSrgb({ mode: "rgb", r: Number.NaN, g: 0, b: 0 }),
+      undefined
+    )
+    assert.equal(
+      toPaintedSrgb({ mode: "rgb", r: Number.POSITIVE_INFINITY, g: 0, b: 0 }),
+      undefined
+    )
+    assert.equal(
+      formatOklch({ mode: "oklch", l: Number.NaN, c: 0.1, h: 200 }),
+      undefined
+    )
+    assert.equal(
+      formatOklch({
+        mode: "oklch",
+        l: 0.5,
+        c: Number.POSITIVE_INFINITY,
+        h: 200,
+      }),
+      undefined
+    )
+    assert.equal(
+      formatOklch({ mode: "oklch", l: 0.5, c: 0.1, h: Number.NaN }),
+      undefined
+    )
+  })
+
+  it("omits alpha suffix when rounded OKLCH or 8-bit hex alpha equals opaque", () => {
+    assert.equal(
+      formatOklch("rgb(255 0 0 / 0.99999)"),
+      "oklch(0.628 0.2577 29.23)"
+    )
+    assert.equal(
+      formatOklch("oklch(0.5 0.1 240 / 0.99995)"),
+      "oklch(0.5 0.1 240)"
+    )
+    assert.equal(
+      formatOklch("oklch(0.5 0.1 240 / 0.99994)"),
+      "oklch(0.5 0.1 240 / 0.9999)"
+    )
+    assert.equal(formatPaintedHex("rgb(255 0 0 / 0.999)"), "#ff0000")
+    assert.equal(
+      formatPaintedHex({ mode: "rgb", r: 1, g: 0, b: 0, alpha: 254.5 / 255 }),
+      "#ff0000"
+    )
+    assert.equal(
+      formatPaintedHex({ mode: "rgb", r: 1, g: 0, b: 0, alpha: 254.4 / 255 }),
+      "#ff0000fe"
+    )
   })
 
   it("mixPaintedColors blends clamped painted sRGB colors with premultiplied alpha and rejects invalid inputs", () => {

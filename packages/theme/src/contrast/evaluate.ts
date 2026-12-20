@@ -19,7 +19,7 @@ function quantizeRgb(color: Rgb): Rgb {
     r: quantizeChannel(color.r),
     g: quantizeChannel(color.g),
     b: quantizeChannel(color.b),
-    alpha: clamp(color.alpha ?? 1),
+    alpha: quantizeChannel(color.alpha ?? 1),
   }
 }
 

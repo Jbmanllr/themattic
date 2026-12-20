@@ -88,7 +88,10 @@ export function formatExportColor(
   switch (format) {
     case "hex":
       return {
-        value: alpha < OPAQUE_ALPHA ? formatHex8(safeRgb) : formatHex(safeRgb),
+        value:
+          Math.round(alpha * 255) < 255
+            ? formatHex8(safeRgb)
+            : formatHex(safeRgb),
         gamutMapped,
       }
     case "hsl":

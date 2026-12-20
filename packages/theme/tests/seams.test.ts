@@ -436,4 +436,24 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
     assert.equal(titleOf("a--b"), "A  B")
     assert.equal(titleOf("text-sm--line-height"), "Text Sm  Line Height")
   })
+
+  it("hasActiveMaterial ignores empty and initial image tokens while flagging active paints", () => {
+    assert.equal(hasActiveMaterial({ "tm-card-image": "initial" }), false)
+    assert.equal(hasActiveMaterial({ "tm-card-image": "" }), false)
+    assert.equal(
+      hasActiveMaterial({
+        "tm-card-image": "initial",
+        "tm-page-image": "",
+        "tm-surface-image": "none",
+      }),
+      false
+    )
+    assert.equal(
+      hasActiveMaterial({
+        "tm-card-image": "initial",
+        "tm-page-image": "linear-gradient(red, blue)",
+      }),
+      true
+    )
+  })
 })

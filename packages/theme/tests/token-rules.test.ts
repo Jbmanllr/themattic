@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { performance } from "node:perf_hooks"
 import { describe, it } from "node:test"
 import {
   NO_SHADOW,
@@ -510,6 +511,144 @@ describe("@themattic/theme validateTokenValue and CssBrowserCheck seam", () => {
         `expected --${key}: INITIAL to be rejected`
       )
     }
+  })
+
+  it("tightens CSS color expressions to reject malformed var() wrappers while accepting valid functional, relative, and border-color forms", () => {
+    for (const invalid of [
+      "totally-broken var(--x)",
+      "var(--x) totally-broken",
+      "var(--x) var(--y)",
+      "var(not-a-prop)",
+      "var()",
+      "var(--x foo)",
+      "VAR (--x)",
+      "totally-broken color-mix(in oklab, red, blue)",
+      "color-mix(in oklab, red, blue) extra",
+      "color-mix()",
+      "light-dark()",
+      "unknown-fn(var(--x))",
+      "rgb(from var(--a) r g b / 0.5) trailing",
+      "rgb(1px 2px 3px)",
+      "rgb(totally broken)",
+      "red blue",
+    ]) {
+      assert.equal(
+        validateTokenValue("primary", invalid),
+        undefined,
+        `expected primary to reject ${JSON.stringify(invalid)}`
+      )
+    }
+
+    for (const invalidBorder of [
+      "totally-broken var(--x)",
+      "transparent transparent totally-broken transparent",
+      "red blue green yellow purple",
+    ]) {
+      assert.equal(
+        validateTokenValue("tm-field-focus-edge", invalidBorder),
+        undefined,
+        `expected tm-field-focus-edge to reject ${JSON.stringify(invalidBorder)}`
+      )
+    }
+
+    for (const valid of [
+      "var(--x)",
+      "var(--_tm-zone-ring, var(--ring))",
+      "VAR(--primary, #fff)",
+      "color-mix(in oklab, var(--primary) 40%, transparent)",
+      "light-dark(white, black)",
+      "rgb(from var(--a) r g b / 0.5)",
+      "oklch(from var(--a) l c h)",
+      "oklch(from var(--a) calc(l + 0.1) c h / 0.8)",
+      "color(display-p3 from var(--a) r g b)",
+      "rgb(var(--r) var(--g) var(--b))",
+      "RGB(255, 0, 128)",
+      "OKLCH(0.5 0.1 240)",
+      "rgb(none 128 0)",
+    ]) {
+      assert.equal(
+        validateTokenValue("primary", valid),
+        valid,
+        `expected primary to accept ${JSON.stringify(valid)}`
+      )
+    }
+
+    assert.equal(
+      validateTokenValue(
+        "tm-field-focus-edge",
+        "transparent transparent var(--ring) transparent"
+      ),
+      "transparent transparent var(--ring) transparent"
+    )
+    assert.equal(
+      validateTokenValue(
+        "tm-field-invalid-border",
+        "transparent transparent color-mix(in oklab, var(--destructive) 50%, transparent) transparent"
+      ),
+      "transparent transparent color-mix(in oklab, var(--destructive) 50%, transparent) transparent"
+    )
+    assert.equal(
+      validateTokenValue(
+        "tm-tab-active-border",
+        "transparent transparent var(--primary)"
+      ),
+      "transparent transparent var(--primary)"
+    )
+    assert.equal(
+      validateTokenValue(
+        "tm-chart-alt-fill",
+        "linear-gradient(180deg, var(--chart-2), color-mix(in srgb, var(--chart-2) 58%, var(--primary)))"
+      ),
+      "linear-gradient(180deg, var(--chart-2), color-mix(in srgb, var(--chart-2) 58%, var(--primary)))"
+    )
+  })
+
+  it("validates adversarial long numeric token inputs in linear time without ReDoS backtracking", () => {
+    // Valid fractional forms still pass
+    assert.equal(validateTokenValue("tm-control-scale", ".75"), ".75")
+    assert.equal(validateTokenValue("tm-spacing-x", ".5rem"), ".5rem")
+    assert.equal(
+      validateTokenValue("tm-spacing-x", ".5", { fromField: true }),
+      ".5px"
+    )
+    assert.equal(validateTokenValue("tm-card-steps", ".5"), ".5")
+    assert.equal(validateTokenValue("shadow-opacity", ".25"), ".25")
+    assert.equal(validateTokenValue("shadow-opacity", ".5%"), ".5%")
+    assert.equal(validateTokenValue("tm-focus-opacity", ".5%"), ".5%")
+    assert.equal(
+      validateTokenValue("shadow-x", "-.5", { fromField: true }),
+      "-.5px"
+    )
+
+    const longDigits = "1".repeat(10_000) + "a"
+    const longDotted = "1".repeat(500) + "." + "1".repeat(500) + "a"
+    const t0 = performance.now()
+    for (const bad of [longDigits, longDotted]) {
+      assert.equal(validateTokenValue("tm-scale", bad), undefined)
+      assert.equal(validateTokenValue("tm-control-scale", bad), undefined)
+      assert.equal(
+        validateTokenValue("tm-spacing-x", bad, { fromField: true }),
+        undefined
+      )
+      assert.equal(validateTokenValue("tm-spacing-x", bad + "px"), undefined)
+      assert.equal(validateTokenValue("tm-card-steps", bad), undefined)
+      assert.equal(validateTokenValue("shadow-opacity", bad), undefined)
+      assert.equal(validateTokenValue("shadow-opacity", bad + "%"), undefined)
+      assert.equal(
+        validateTokenValue("tm-focus-opacity", bad, { fromField: true }),
+        undefined
+      )
+      assert.equal(validateTokenValue("tm-focus-opacity", bad + "%"), undefined)
+      assert.equal(
+        validateTokenValue("shadow-x", "-" + bad, { fromField: true }),
+        "-" + bad
+      )
+    }
+    const elapsedMs = performance.now() - t0
+    assert.ok(
+      elapsedMs < 100,
+      `numeric validation took ${elapsedMs.toFixed(1)} ms; expected linear time (< 100 ms)`
+    )
   })
 })
 

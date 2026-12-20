@@ -32,6 +32,12 @@ export type ColorInput = string | CuloriColor | Readonly<Color>
  */
 const bareHexPattern = /^[0-9a-f]{3,8}$/i
 
+/**
+ * Matches CSS Color 4 missing alpha (`/ none)`), which `culori.parse` omits
+ * as `alpha: undefined` instead of resolving to `0` per CSS Color 4 §4.4.
+ */
+const noneAlphaPattern = /\s*\/\s*none\s*\)$/i
+
 // Register the CSS Color 4 spaces used by Themattic (plus linear sRGB for WCAG
 // luminance) while omitting non-CSS spaces (cubehelix, din99o, yiq, okhsl, etc.)
 // and the three rarely used wide-RGB CSS spaces (a98-rgb, prophoto-rgb, rec2020)
@@ -99,15 +105,14 @@ function normalizeColorInput(input: ColorInput): CuloriColor | undefined {
 
 function rawRgbOf(parsed: CuloriColor): Rgb | undefined {
   const raw = parsed.mode === "rgb" ? parsed : toRgb(parsed)
-  if (
-    !raw ||
-    !Number.isFinite(raw.r) ||
-    !Number.isFinite(raw.g) ||
-    !Number.isFinite(raw.b)
-  ) {
+  if (!raw) return undefined
+  const r = raw.r ?? 0
+  const g = raw.g ?? 0
+  const b = raw.b ?? 0
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
     return undefined
   }
-  return raw
+  return raw.r === r && raw.g === g && raw.b === b ? raw : { ...raw, r, g, b }
 }
 
 function isRawRgbOutOfGamut(rgb: Rgb): boolean {
@@ -180,9 +185,12 @@ export function toExportedSrgb(
 export function parseCssColor(raw: string): CuloriColor | undefined {
   const trimmed = raw.trim()
   if (!trimmed || bareHexPattern.test(trimmed)) return undefined
+  const lowered = trimmed.toLowerCase()
   // culori@4.0.2 throws a TypeError on CSS functions with dimension units (e.g. calc(1px), blur(10px)).
   try {
-    return parse(trimmed)
+    const parsed = parse(lowered)
+    if (!parsed) return undefined
+    return noneAlphaPattern.test(lowered) ? { ...parsed, alpha: 0 } : parsed
   } catch {
     return undefined
   }
@@ -202,8 +210,9 @@ function formatOklchChannels(
   const a = clamp(
     alphaRaw !== undefined && Number.isFinite(alphaRaw) ? alphaRaw : 1
   )
-  return a < OPAQUE_ALPHA
-    ? `oklch(${l} ${c} ${h} / ${+a.toFixed(4)})`
+  const roundedAlpha = +a.toFixed(4)
+  return roundedAlpha < 1
+    ? `oklch(${l} ${c} ${h} / ${roundedAlpha})`
     : `oklch(${l} ${c} ${h})`
 }
 
@@ -217,10 +226,14 @@ export function formatOklch(input: ColorInput): string | undefined {
   const parsed = normalizeColorInput(input)
   if (!parsed) return undefined
   const ok = parsed.mode === "oklch" ? parsed : toOklch(parsed)
-  if (!ok || !Number.isFinite(ok.l) || !Number.isFinite(ok.c)) {
+  if (!ok) return undefined
+  const l = ok.l ?? 0
+  const c = ok.c ?? 0
+  const h = ok.h ?? 0
+  if (!Number.isFinite(l) || !Number.isFinite(c) || !Number.isFinite(h)) {
     return undefined
   }
-  return formatOklchChannels(ok.l, ok.c, ok.h, ok.alpha)
+  return formatOklchChannels(l, c, h, ok.alpha)
 }
 
 /**
@@ -238,7 +251,7 @@ export function formatPaintedHex(
   const rgb = toPaintedSrgb(input)
   if (!rgb) return fallback
   const includeAlpha = options?.alpha ?? true
-  if (includeAlpha && (rgb.alpha ?? 1) < OPAQUE_ALPHA) {
+  if (includeAlpha && Math.round((rgb.alpha ?? 1) * 255) < 255) {
     return formatHex8(rgb) ?? fallback
   }
   return formatHex(rgb) ?? fallback
@@ -290,20 +303,22 @@ export function sameColor(
   if (!pa) return false
 
   const oa = pa.mode === "oklch" ? pa : toOklch(pa)
-  const la = oa.l
-  const ca = oa.c
+  const la = oa.l ?? 0
+  const ca = oa.c ?? 0
+  const ha = oa.h ?? 0
   const aa = oa.alpha ?? 1
-  if (![la, ca, aa].every(Number.isFinite)) return false
+  if (![la, ca, ha, aa].every(Number.isFinite)) return false
   if (trimmedA === trimmedB) return true
 
   const pb = parseCssColor(trimmedB)
   if (!pb) return false
 
   const ob = pb.mode === "oklch" ? pb : toOklch(pb)
-  const lb = ob.l
-  const cb = ob.c
+  const lb = ob.l ?? 0
+  const cb = ob.c ?? 0
+  const hb = ob.h ?? 0
   const ab = ob.alpha ?? 1
-  if (![lb, cb, ab].every(Number.isFinite)) return false
+  if (![lb, cb, hb, ab].every(Number.isFinite)) return false
   if (
     Math.abs(la - lb) > 0.0005 ||
     Math.abs(ca - cb) > 0.0005 ||
@@ -312,9 +327,7 @@ export function sameColor(
     return false
   }
   if (ca <= 0.0005 && cb <= 0.0005) return true
-  const dh = Math.abs(
-    (((((oa.h ?? 0) - (ob.h ?? 0) + 180) % 360) + 360) % 360) - 180
-  )
+  const dh = Math.abs(((((ha - hb + 180) % 360) + 360) % 360) - 180)
   return dh <= 0.1
 }
 
@@ -327,7 +340,7 @@ type ParsedVarCall = {
  * Parse a standalone CSS `var(--name)` or `var(--name, fallback)` call,
  * preserving balanced nested parentheses in the fallback expression.
  */
-function splitVarCall(expr: string): ParsedVarCall | undefined {
+export function splitVarCall(expr: string): ParsedVarCall | undefined {
   const trimmed = expr.trim()
   if (!/^var\(/i.test(trimmed) || !trimmed.endsWith(")")) return undefined
   const inner = trimmed.slice(4, -1).trim()

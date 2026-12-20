@@ -396,6 +396,27 @@ describe("@themattic/theme/export exportThemeCss — theme.css formatting & filt
     assert.match(oklchParsed.light.brand, /^oklch\(/)
     assert.match(oklchParsed.dark["my-brand"], /^oklch\(/)
   })
+
+  it("formatExportColor omits near-opaque hex/OKLCH alpha suffixes and handles uppercase and CSS Color 4 none channels", () => {
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.999)", "hex").value,
+      "#ff0000"
+    )
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.996)", "hex").value,
+      "#ff0000fe"
+    )
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.99999)", "oklch").value,
+      "oklch(0.628 0.2577 29.23)"
+    )
+    assert.equal(formatExportColor("RGB(255, 0, 0)", "hex").value, "#ff0000")
+    assert.equal(formatExportColor("rgb(none 128 0)", "hex").value, "#008000")
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / none)", "hex").value,
+      "#ff000000"
+    )
+  })
 })
 
 const sampleGeneratedBase: Theme = {

@@ -233,7 +233,7 @@ export function hasActiveGlass(
 export function hasActiveMaterial(tokens: Readonly<Tokens>): boolean {
   return Object.entries(tokens).some(
     ([k, v]) =>
-      (k.endsWith("-image") && v !== "none") ||
+      (k.endsWith("-image") && Boolean(v) && v !== "none" && v !== "initial") ||
       (isGlassTint(k) && parseFloat(v) < 100)
   )
 }

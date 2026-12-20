@@ -785,13 +785,19 @@ export function solveGeneratedFixAll(
   let working = plan
   const seenRoles = new Set<string>()
   const unsolved: ContrastUnsolvedItem[] = []
+  const unsolvedIds = new Set<string>()
+  const pushUnsolved = (item: ContrastUnsolvedItem) => {
+    if (unsolvedIds.has(item.pairId)) return
+    unsolvedIds.add(item.pairId)
+    unsolved.push(item)
+  }
   const latestSurfaces: Record<Surface, SurfaceContrastSummary> = {
     ...beforeAudit.surfaces,
   }
 
   for (const pair of failing) {
     if (pair.pinned) {
-      unsolved.push({
+      pushUnsolved({
         pairId: pair.id,
         label: `${surfaces[pair.zone]} · ${pair.label}`,
         reason: "Locked by a direct CSS override.",
@@ -804,10 +810,10 @@ export function solveGeneratedFixAll(
     seenRoles.add(roleKey)
 
     const currentSurface = latestSurfaces[pair.zone]
-    const stillFailing = currentSurface.pairs.some(
+    const stillFailingPairs = currentSurface.pairs.filter(
       (p) => p.fgRole === pair.fgRole && !p.pinned && p.status === "fail"
     )
-    if (!stillFailing) continue
+    if (stillFailingPairs.length === 0) continue
 
     const solved = solveGeneratedRoleInPlan(
       working,
@@ -825,12 +831,14 @@ export function solveGeneratedFixAll(
         latestSurfaces[z] = refreshed.auditZone(z)
       }
     } else {
-      unsolved.push({
-        pairId: pair.id,
-        label: `${surfaces[pair.zone]} · ${pair.label}`,
-        reason:
-          "No lightness adjustment works for all paired states on this surface.",
-      })
+      for (const sibling of stillFailingPairs) {
+        pushUnsolved({
+          pairId: sibling.id,
+          label: `${surfaces[sibling.zone]} · ${sibling.label}`,
+          reason:
+            "No lightness adjustment works for all paired states on this surface.",
+        })
+      }
     }
   }
 

@@ -7,6 +7,7 @@ import {
   diffPlanColors,
   formatOklch,
   formatPaintedHex,
+  fromCss,
   getRule,
   getScopedRule,
   hasPlanOverride,
@@ -888,5 +889,42 @@ describe("@themattic/theme SurfacePlan overrides, diffs, transfers, and token pr
       assert.equal(profilesSchema.safeParse(input).success, false)
       assert.equal(themeCatalogSchema.safeParse(input).success, false)
     }
+  })
+
+  it("fromCss handles CSS Color 4 none channels and normalizes rounded 360/-0 hues to 0 alongside surface offsets", () => {
+    assert.deepEqual(fromCss("lch(none 50 240)"), [0, 50, 240, 1])
+    assert.deepEqual(fromCss("lch(50% none 240)"), [50, 0, 240, 1])
+    const labNone = fromCss("lab(none 40 59.5)")
+    assert.ok(labNone)
+    assert.equal(labNone[0], 0)
+    assert.deepEqual(fromCss("lch(50% 10 240 / none)"), [50, 10, 240, 0])
+
+    const negEps = fromCss("lch(50% 10 -0.0000001)")
+    assert.deepEqual(negEps, [50, 10, 0, 1])
+    assert.equal(Object.is(negEps[2], 0), true)
+
+    const near360 = fromCss("lch(50% 10 359.9999999)")
+    assert.deepEqual(near360, [50, 10, 0, 1])
+    assert.equal(Object.is(near360[2], 0), true)
+
+    const baseAtZero = expectOk(
+      setSurfaceColor(sampleLightPlan(), "page", [50, 10, 0, 1])
+    )
+    const offsetNegEps = expectOk(
+      setSurfaceOffset(baseAtZero, "card", [0, 0, -0.0000001, 0])
+    )
+    const cardSurface = matrix(offsetNegEps, "light").card.surface
+    assert.equal(cardSurface[2], 0)
+    assert.equal(Object.is(cardSurface[2], 0), true)
+
+    const baseNear360 = expectOk(
+      setSurfaceColor(sampleLightPlan(), "page", [50, 10, 359.9999999, 1])
+    )
+    const offsetZero = expectOk(
+      setSurfaceOffset(baseNear360, "card", [0, 0, 0, 0])
+    )
+    const cardNear360 = matrix(offsetZero, "light").card.surface
+    assert.equal(cardNear360[2], 0)
+    assert.equal(Object.is(cardNear360[2], 0), true)
   })
 })

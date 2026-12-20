@@ -180,6 +180,45 @@ describe("@themattic/theme unified contrast resolution & 8-bit sRGB compositing"
     assert.ok(Math.abs(fgPair.score - 4.00411) < 0.001)
     assert.equal(fgPair.status, "fail")
   })
+
+  it("quantizes 8-bit backdrop alpha uniformly across 1-layer and 2-layer stacks", () => {
+    const audit = auditContrast({
+      colorMode: "tokens",
+      mode: "light",
+      resolvedTokens: {
+        ...baseLightTokens,
+        background: "rgb(255 255 255 / 0.999)",
+        card: "rgb(255 255 255 / 0.999)",
+      },
+    })
+    const oneLayer = audit.pairs.find((p) => p.id === "tokens:foreground")
+    const twoLayer = audit.pairs.find((p) => p.id === "tokens:card-foreground")
+    assert.ok(oneLayer && twoLayer)
+    assert.equal(oneLayer.status, "pass")
+    assert.equal(twoLayer.status, "pass")
+    assert.equal(oneLayer.bgHex, "#ffffff")
+    assert.equal(twoLayer.bgHex, "#ffffff")
+    assert.equal(oneLayer.score, twoLayer.score)
+
+    const translucentAudit = auditContrast({
+      colorMode: "tokens",
+      mode: "light",
+      resolvedTokens: {
+        ...baseLightTokens,
+        background: "rgb(255 255 255 / 0.5)",
+        card: "rgb(255 255 255 / 0.5)",
+      },
+    })
+    assert.equal(
+      translucentAudit.pairs.find((p) => p.id === "tokens:foreground")?.status,
+      "unknown"
+    )
+    assert.equal(
+      translucentAudit.pairs.find((p) => p.id === "tokens:card-foreground")
+        ?.status,
+      "unknown"
+    )
+  })
 })
 
 describe("@themattic/theme unified Tokens-mode contrast audit & solver", () => {
@@ -437,6 +476,32 @@ describe("@themattic/theme unified Tokens-mode contrast audit & solver", () => {
       false,
       "Fix all must refuse destructive fallback edits when every candidate regresses aliased pairs"
     )
+  })
+
+  it("preserves original lightness at step = 0 when retrying a translucent token at opaque alpha = 1", () => {
+    const translucentFg: Tokens = {
+      ...baseLightTokens,
+      background: "#ffffff",
+      foreground: "oklch(0.4 0.05 240 / 0.2)",
+    }
+    const before = auditContrast({
+      colorMode: "tokens",
+      mode: "light",
+      resolvedTokens: translucentFg,
+    })
+    assert.equal(
+      before.pairs.find((p) => p.id === "tokens:foreground")?.status,
+      "fail"
+    )
+
+    const fix = solveContrastFix(
+      { colorMode: "tokens", mode: "light", resolvedTokens: translucentFg },
+      { kind: "pair", pairId: "tokens:foreground" }
+    )
+    assert.equal(fix.ok, true)
+    if (fix.ok) {
+      assert.equal(fix.patch.edits.foreground, "oklch(0.4 0.05 240)")
+    }
   })
 })
 
@@ -1102,5 +1167,34 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       false,
       "Must refuse an edit that would regress card text aliased via var(--foreground) even when full resolvedModeTokens is supplied"
     )
+  })
+
+  it("reports every still-failing unpinned sibling pair sharing (zone, fgRole) when solveGeneratedFixAll cannot solve the role", () => {
+    const plans = seedPlans(theme)
+    const opposingPlan: SurfacePlan = {
+      ...plans.light,
+      base: [90, 0, 0, 1],
+      overrides: {
+        ...plans.light.overrides,
+        "page/control": { kind: "fixed", value: [90, 0, 0, 1] },
+        "page/hover": { kind: "fixed", value: [10, 0, 0, 1] },
+        "page/ink": { kind: "fixed", value: [50, 0, 0, 1] },
+        "page/field": { kind: "fixed", value: [10, 0, 0, 1] },
+        "page/text": { kind: "fixed", value: [50, 0, 0, 1] },
+        "page/muted": { kind: "fixed", value: [85, 0, 0, 1] },
+      },
+    }
+
+    const batch = solveContrastFix(
+      { colorMode: "generated", mode: "light", plan: opposingPlan },
+      { kind: "all", zone: "page" }
+    )
+    assert.equal(batch.ok, true)
+    const unsolvedIds = batch.unsolved.map((u) => u.pairId)
+    assert.equal(new Set(unsolvedIds).size, unsolvedIds.length)
+    assert.ok(unsolvedIds.includes("generated:page:ink:control"))
+    assert.ok(unsolvedIds.includes("generated:page:ink:hover"))
+    assert.ok(unsolvedIds.includes("generated:page:text:surface"))
+    assert.ok(unsolvedIds.includes("generated:page:text:field"))
   })
 })

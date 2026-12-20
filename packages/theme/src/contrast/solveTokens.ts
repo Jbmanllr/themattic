@@ -136,9 +136,12 @@ function searchOklchLightness(
   const exactCheck = (rgb: Rgb) => affectedChecks.every((fn) => fn(rgb, 0))
 
   for (const alpha of alphas) {
-    for (let step = 1; step <= 400; step++) {
+    const startStep = alpha === originalAlpha ? 1 : 0
+    for (let step = startStep; step <= 400; step++) {
       const delta = step * 0.0025
-      for (const candidateL of [startL - delta, startL + delta]) {
+      for (const candidateL of step === 0
+        ? [startL]
+        : [startL - delta, startL + delta]) {
         if (candidateL < -0.0025 || candidateL > 1.0025) continue
         const exported = toExportedSrgb({
           mode: "oklch",

@@ -127,12 +127,16 @@ export function setRule(
 const clampChannel = (x: number, max = 1) => clamp(x, 0, max)
 const round = (x: number) => +x.toFixed(6)
 const wrap = (h: number) => ((h % 360) + 360) % 360
+const normalizeHue = (h: number) => {
+  const rounded = round(wrap(h))
+  return rounded >= 360 || Object.is(rounded, -0) ? 0 : rounded
+}
 
 function offset([l, c, h, a]: Color, [dl, dc, dh, da]: Color): Color {
   return [
     round(clampChannel(l + dl, 100)),
     round(clampChannel(c + dc, 150)),
-    round(wrap(h + dh)),
+    normalizeHue(h + dh),
     round(clampChannel(a + da)),
   ]
 }
@@ -141,12 +145,17 @@ export function fromCss(s: string): Color | undefined {
   const parsed = parseCssColor(s)
   if (!parsed) return undefined
   const p = toLch(parsed)
-  if (!p || ![p.l, p.c, p.h ?? 0, p.alpha ?? 1].every(Number.isFinite)) return
+  if (!p) return undefined
+  const l = p.l ?? 0
+  const c = p.c ?? 0
+  const h = p.h ?? 0
+  const alpha = p.alpha ?? 1
+  if (![l, c, h, alpha].every(Number.isFinite)) return undefined
   return [
-    round(clampChannel(p.l, 100)),
-    round(clampChannel(p.c, 150)),
-    round(wrap(p.h ?? 0)),
-    round(clampChannel(p.alpha ?? 1)),
+    round(clampChannel(l, 100)),
+    round(clampChannel(c, 150)),
+    normalizeHue(h),
+    round(clampChannel(alpha)),
   ]
 }
 
