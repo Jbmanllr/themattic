@@ -7,7 +7,7 @@ import { TW_SHADOW_XS, unit, x3 } from "../css-helpers.mjs"
  * @param {string} name
  * @param {Record<string, string>} light
  * @param {Record<string, string>} dark
- * @param {{ set: (key: string, value: string, target?: Record<string, string>) => void, traits: { compact: boolean, soft: boolean, sharp: boolean, broad: boolean } }} ctx
+ * @param {import("./index.mjs").MeasuredContext} ctx
  */
 export function actionTheme(name, light, dark, { set, traits }) {
   const { soft, broad } = traits

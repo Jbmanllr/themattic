@@ -106,7 +106,6 @@ export const shared = {
 /**
  * @typedef {object} PaletteOptions
  * @property {"popover" | "inverted"} [tooltip]
- * @property {boolean} [dialogFill]
  * @property {string} [sidebarHover]
  * @property {string} [fieldHoverBorder]
  */
@@ -123,12 +122,7 @@ export const shared = {
  */
 export function expandPalette(
   tokens,
-  {
-    tooltip,
-    dialogFill = true,
-    sidebarHover,
-    fieldHoverBorder = "primary",
-  } = {}
+  { tooltip, sidebarHover, fieldHoverBorder = "primary" } = {}
 ) {
   const primaryForeground = tokens["primary-foreground"] ?? tokens.card
   /** @type {Record<string, string>} */
@@ -147,7 +141,7 @@ export function expandPalette(
     "sidebar-border": tokens.border,
     "sidebar-ring": tokens.ring,
   }
-  if (dialogFill && tokens.card !== undefined) {
+  if (tokens.card !== undefined) {
     defaults["tm-dialog-fill"] = tokens.card
   }
   if (fieldHoverBorder && tokens[fieldHoverBorder] !== undefined) {

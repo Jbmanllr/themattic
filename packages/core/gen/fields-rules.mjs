@@ -22,7 +22,7 @@ export function fieldClasses(site, plan) {
   if (owner === "SelectTrigger" && group === "className") {
     plan.replace(
       "size-4",
-      "size-[var(--tm-select-icon-size,calc(var(--spacing)*4))]"
+      "size-[" + v("select-icon-size", "calc(var(--spacing)*4)") + "]"
     )
   }
   if (
@@ -32,7 +32,7 @@ export function fieldClasses(site, plan) {
   ) {
     plan.replace(
       "size-4",
-      "size-[var(--tm-select-icon-size,calc(var(--spacing)*4))]"
+      "size-[" + v("select-icon-size", "calc(var(--spacing)*4)") + "]"
     )
   }
   if (FIELD_OWNERS.includes(owner) && plan.has("border-input")) {
@@ -46,7 +46,7 @@ export function fieldClasses(site, plan) {
     plan.add("tm-field")
     if (select) plan.add("tm-select")
     if (plan.has("border")) {
-      plan.replace("border", "border-[length:var(--tm-control-edge,1px)]")
+      plan.replace("border", "border-[length:" + v("control-edge", "1px") + "]")
       plan.replace(
         "border-input",
         isSelectTrigger
@@ -78,7 +78,7 @@ export function fieldClasses(site, plan) {
     plan.remove("dark:aria-invalid:border-destructive/50")
     plan.replace(
       "aria-invalid:ring-3",
-      "aria-invalid:ring-[length:var(--tm-field-invalid-width,3px)]"
+      "aria-invalid:ring-[length:" + v("field-invalid-width", "3px") + "]"
     )
     if (select) {
       const native = owner === "NativeSelect"
@@ -150,8 +150,8 @@ export function fieldClasses(site, plan) {
         plan.add("bg-[color:var(--_tm-fill)]")
       } else {
         plan.add(
-          "font-[number:var(--tm-input-weight,400)]",
-          "tracking-[var(--tm-input-tracking,normal)]"
+          "font-[number:" + v("input-weight", "400") + "]",
+          "tracking-[" + v("input-tracking", "normal") + "]"
         )
       }
     }
@@ -206,33 +206,47 @@ export function fieldClasses(site, plan) {
     plan.replace(/^(h|size)-\d+$/, "$1-" + h)
     plan.replace(
       "rounded-[calc(var(--radius)-3px)]",
-      "rounded-[max(0px,calc(var(--tm-input-radius,var(--tm-control-radius))_-_3px))]"
+      "rounded-[max(0px,calc(" +
+        v("input-radius", v("control-radius")) +
+        "_-_3px))]"
     )
     if (kind === "sm") plan.add("h-" + h)
   }
   if (owner === "Label") {
     plan.replace(
       "text-sm",
-      "text-[length:var(--tm-label-size,var(--text-sm))]/[var(--text-sm--line-height,1.42857)]"
+      typed(
+        v("label-size", "var(--text-sm)"),
+        "var(--text-sm--line-height,1.42857)"
+      )
     )
-    plan.replace("font-medium", "font-[number:var(--tm-label-weight,500)]")
+    plan.replace(
+      "font-medium",
+      "font-[number:" + v("label-weight", "500") + "]"
+    )
   }
   if (owner === "Checkbox") {
     plan.replace(
       "size-4",
-      "size-[var(--tm-checkbox-size,calc(var(--spacing)*4))]"
+      "size-[" + v("checkbox-size", "calc(var(--spacing)*4)") + "]"
     )
     plan.replace(
       /^(.*)border-input$/,
-      "$1border-[color:var(--tm-checkbox-border,var(--_tm-zone-field-edge,var(--input)))]"
+      "$1border-[color:" +
+        v("checkbox-border", "var(--_tm-zone-field-edge,var(--input))") +
+        "]"
     )
     plan.replace(
       "dark:bg-input/30",
-      "dark:bg-[color:var(--tm-checkbox-fill,color-mix(in_oklab,var(--input)_30%,transparent))]"
+      "dark:bg-[color:" +
+        v("checkbox-fill", "color-mix(in_oklab,var(--input)_30%,transparent)") +
+        "]"
     )
     plan.replace(
       "rounded-[4px]",
-      "rounded-[var(--tm-checkbox-radius,min(4px,calc(var(--radius)*0.5)))]"
+      "rounded-[" +
+        v("checkbox-radius", "min(4px,calc(var(--radius)*0.5))") +
+        "]"
     )
   }
 }

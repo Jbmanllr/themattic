@@ -28,7 +28,7 @@ const SHADOWS = {
  * @param {string} name
  * @param {Record<string, string>} light
  * @param {Record<string, string>} dark
- * @param {{ setAll: (entries: Record<string, string>, target?: Record<string, string>) => void, traits: { compact: boolean, soft: boolean, sharp: boolean, broad: boolean } }} ctx
+ * @param {import("./index.mjs").MeasuredContext} ctx
  */
 export function surfaceTheme(name, light, dark, { setAll: set, traits }) {
   /** @type {Record<string, number>} */

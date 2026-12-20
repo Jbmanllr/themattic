@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { parse } from "@babel/parser"
 import {
   EXTRA_ZONE_ROLES,
   foundation,
@@ -627,36 +628,47 @@ describe("Theme generation contracts (themes.mjs)", () => {
   })
 
   it("applies expandPalette defaults without clobbering caller keys and honors declarative tm-* options", () => {
-    const expanded = expandPalette(
-      {
-        background: "#ffffff",
-        foreground: "#111111",
-        card: "#f9f9f9",
-        popover: "#fafafa",
-        primary: "#0055ff",
-        secondary: "#eeeeee",
-        "secondary-foreground": "#222222",
-        accent: "#ddeeff",
-        border: "#cccccc",
-        ring: "#0033cc",
-        "tm-dialog-fill": "#f0f0f0",
-      },
+    const base = {
+      background: "#ffffff",
+      foreground: "#111111",
+      card: "#f9f9f9",
+      popover: "#fafafa",
+      primary: "#0055ff",
+      secondary: "#eeeeee",
+      "secondary-foreground": "#222222",
+      accent: "#ddeeff",
+      border: "#cccccc",
+      ring: "#0033cc",
+    }
+
+    const withDefaults = expandPalette(base)
+    assert.equal(withDefaults["secondary-foreground"], "#222222")
+    assert.equal(withDefaults["card-foreground"], "#111111")
+    assert.equal(withDefaults["primary-foreground"], "#f9f9f9")
+    assert.equal(withDefaults["chart-1"], "#0055ff")
+    assert.equal(withDefaults["tm-dialog-fill"], "#f9f9f9")
+    assert.equal(withDefaults["tm-field-hover-border"], "#0055ff")
+    assert.equal(withDefaults["tm-sidebar-hover"], undefined)
+    assert.equal(withDefaults["tm-tooltip-fill"], undefined)
+    assert.equal(withDefaults["tm-tooltip-foreground"], undefined)
+
+    const withPopoverTooltip = expandPalette(
+      { ...base, "tm-dialog-fill": "#f0f0f0" },
       {
         tooltip: "popover",
         sidebarHover: "secondary",
         fieldHoverBorder: "ring",
       }
     )
+    assert.equal(withPopoverTooltip["tm-dialog-fill"], "#f0f0f0")
+    assert.equal(withPopoverTooltip["tm-sidebar-hover"], "#eeeeee")
+    assert.equal(withPopoverTooltip["tm-field-hover-border"], "#0033cc")
+    assert.equal(withPopoverTooltip["tm-tooltip-fill"], "#fafafa")
+    assert.equal(withPopoverTooltip["tm-tooltip-foreground"], "#111111")
 
-    assert.equal(expanded["secondary-foreground"], "#222222")
-    assert.equal(expanded["tm-dialog-fill"], "#f0f0f0")
-    assert.equal(expanded["card-foreground"], "#111111")
-    assert.equal(expanded["primary-foreground"], "#f9f9f9")
-    assert.equal(expanded["chart-1"], "#0055ff")
-    assert.equal(expanded["tm-sidebar-hover"], "#eeeeee")
-    assert.equal(expanded["tm-field-hover-border"], "#0033cc")
-    assert.equal(expanded["tm-tooltip-fill"], "#fafafa")
-    assert.equal(expanded["tm-tooltip-foreground"], "#111111")
+    const withInvertedTooltip = expandPalette(base, { tooltip: "inverted" })
+    assert.equal(withInvertedTooltip["tm-tooltip-fill"], "#111111")
+    assert.equal(withInvertedTooltip["tm-tooltip-foreground"], "#f9f9f9")
   })
 
   it("documents every generated packages/core/themes/*.css file in packages/core/README.md", () => {
@@ -683,19 +695,134 @@ describe("Theme generation contracts (themes.mjs)", () => {
   })
 
   it("keeps validation helpers decoupled from @babel/parser and src/tokens.mjs", () => {
-    const forbiddenImport =
-      /\b(?:import|export)\b[^"'\n]*["'](?:@babel\/parser|\.\.\/src\/tokens\.mjs)["']/
+    /**
+     * Collect every static or dynamic module specifier and detect
+     * `import.meta.dirname` via AST so multiline imports cannot slip past and
+     * comments are ignored.
+     *
+     * @param {string} source
+     * @returns {{ specifiers: string[], hasImportMetaDirname: boolean }}
+     */
+    const analyzeModule = (source) => {
+      const ast = parse(source, { sourceType: "module" })
+      /** @type {string[]} */
+      const specifiers = []
+      let hasImportMetaDirname = false
+      /** @param {unknown} node */
+      const walk = (node) => {
+        if (!node || typeof node !== "object") return
+        if (Array.isArray(node)) {
+          for (const item of node) walk(item)
+          return
+        }
+        const record = /** @type {Record<string, unknown>} */ (node)
+        if (
+          record.type === "ImportDeclaration" ||
+          record.type === "ExportNamedDeclaration" ||
+          record.type === "ExportAllDeclaration"
+        ) {
+          const src =
+            /** @type {Record<string, unknown> | null | undefined} */ (
+              record.source
+            )
+          if (src && typeof src.value === "string") {
+            specifiers.push(src.value)
+          }
+        } else if (record.type === "ImportExpression") {
+          const src = /** @type {Record<string, unknown> | undefined} */ (
+            record.source
+          )
+          specifiers.push(
+            src && typeof src.value === "string" ? src.value : "<dynamic>"
+          )
+        } else if (
+          record.type === "CallExpression" &&
+          record.callee &&
+          typeof record.callee === "object" &&
+          /** @type {Record<string, unknown>} */ (record.callee).type ===
+            "Import"
+        ) {
+          const args = /** @type {unknown[]} */ (record.arguments ?? [])
+          const first = /** @type {Record<string, unknown> | undefined} */ (
+            args[0]
+          )
+          specifiers.push(
+            first && typeof first.value === "string" ? first.value : "<dynamic>"
+          )
+        } else if (
+          record.type === "MemberExpression" &&
+          record.object &&
+          typeof record.object === "object" &&
+          /** @type {Record<string, unknown>} */ (record.object).type ===
+            "MetaProperty"
+        ) {
+          const obj = /** @type {Record<string, unknown>} */ (record.object)
+          const meta = /** @type {Record<string, unknown> | undefined} */ (
+            obj.meta
+          )
+          const objProp = /** @type {Record<string, unknown> | undefined} */ (
+            obj.property
+          )
+          const prop = /** @type {Record<string, unknown> | undefined} */ (
+            record.property
+          )
+          if (
+            meta?.name === "import" &&
+            objProp?.name === "meta" &&
+            ((record.computed === false && prop?.name === "dirname") ||
+              (record.computed === true && prop?.value === "dirname"))
+          ) {
+            hasImportMetaDirname = true
+          }
+        }
+        for (const [key, val] of Object.entries(record)) {
+          if (key === "loc" || key === "start" || key === "end") continue
+          walk(val)
+        }
+      }
+      walk(ast.program)
+      return { specifiers, hasImportMetaDirname }
+    }
+
+    assert.deepEqual(
+      analyzeModule(
+        `import {\n  a,\n  b,\n} from "../src/tokens.mjs"\nexport {\n  c,\n} from "./sites.mjs"\nconst p = import("@babel/parser")\nconst d = import.meta.dirname\n`
+      ),
+      {
+        specifiers: ["../src/tokens.mjs", "./sites.mjs", "@babel/parser"],
+        hasImportMetaDirname: true,
+      }
+    )
+
+    const validateSrc = readFileSync(join(coreRoot, "src/validate.mjs"), "utf8")
+    const validateInfo = analyzeModule(validateSrc)
+    assert.deepEqual(
+      validateInfo.specifiers,
+      [],
+      "src/validate.mjs must have zero import or export ... from statements"
+    )
+    assert.equal(
+      validateInfo.hasImportMetaDirname,
+      false,
+      "src/validate.mjs must not use import.meta.dirname"
+    )
+
+    /** @param {string} spec */
+    const isForbidden = (spec) =>
+      spec === "@babel/parser" ||
+      spec.startsWith("@babel/parser/") ||
+      /(?:^|\/)(?:tokens|sites)\.mjs$/.test(spec)
+
     for (const rel of [
-      "src/validate.mjs",
       "gen/themes.mjs",
       "gen/upstream-fetch.mjs",
       "gen/transitions.mjs",
     ]) {
       const content = readFileSync(join(coreRoot, rel), "utf8")
-      assert.equal(
-        forbiddenImport.test(content),
-        false,
-        `${rel} must not import @babel/parser or ../src/tokens.mjs`
+      assert.deepEqual(
+        analyzeModule(content).specifiers.filter(isForbidden),
+        [],
+        `${rel} must not import @babel/parser, tokens.mjs, or sites.mjs`
       )
     }
   })
@@ -888,8 +1015,9 @@ describe("Core custom property namespaces (ADR 0003)", () => {
 
     const sheets = readCoreFiles("themes", ".css")
     const core = readCore("core.css") + readCore("rules.json")
+    const { themeCount } = runThemes({ coreRoot, check: true })
     assert.ok(sheets.length > 0)
-    assert.equal(sheets.length, generatedThemeFiles.length)
+    assert.equal(sheets.length, themeCount)
     assert.deepEqual(unread(sheets.join("\n"), core), [])
 
     // The census still sees a token that Core only declares, or nothing reads.

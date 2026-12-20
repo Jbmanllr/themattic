@@ -19,7 +19,7 @@ const inputMix = (percent) => colorMix("var(--input)", percent)
  * @param {string} name
  * @param {Record<string, string>} light
  * @param {Record<string, string>} dark
- * @param {{ set: (key: string, value: string, target?: Record<string, string>) => void, traits: { compact: boolean, soft: boolean, sharp: boolean, broad: boolean } }} ctx
+ * @param {import("./index.mjs").MeasuredContext} ctx
  */
 export function fieldTheme(name, light, dark, { set, traits }) {
   const { compact, soft, sharp, broad } = traits
@@ -99,7 +99,7 @@ export function fieldTheme(name, light, dark, { set, traits }) {
   if (broad) set("select-base-padding-end", spacedStep(3))
   if (["Luma", "Maia", "Sera"].includes(name))
     set("textarea-padding-y", spacedStep(3))
-  if (["Vega", "Rhea", "Luma", "Maia"].includes(name))
+  if (name === "Vega" || broad)
     set("native-select-padding-y-sm", "var(--spacing)")
   if (sharp) set("badge-radius", "0px")
   if (name === "Sera") {

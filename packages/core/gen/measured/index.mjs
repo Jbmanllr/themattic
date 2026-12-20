@@ -5,9 +5,23 @@ import { fieldTheme } from "./fields.mjs"
 import { surfaceTheme } from "./surfaces.mjs"
 
 /**
+ * @typedef {object} MeasuredTraits
+ * @property {boolean} compact
+ * @property {boolean} soft
+ * @property {boolean} sharp
+ * @property {boolean} broad
+ *
+ * @typedef {object} MeasuredContext
+ * @property {(key: string, value: string, target?: Record<string, string>) => void} set
+ * @property {(entries: Record<string, string>, target?: Record<string, string>) => void} setAll
+ * @property {MeasuredTraits} traits
+ */
+
+/**
  * Shared trait flags across the measured shadcn/ui baseline styles.
  *
  * @param {string} name
+ * @returns {MeasuredTraits}
  */
 function measuredTraits(name) {
   const compact = name === "Mira" || name === "Lyra"
@@ -27,6 +41,7 @@ function measuredTraits(name) {
  *
  * @param {string} name
  * @param {Record<string, string>} light
+ * @returns {MeasuredContext}
  */
 function createMeasuredContext(name, light) {
   /**

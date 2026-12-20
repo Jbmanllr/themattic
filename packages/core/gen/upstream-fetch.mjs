@@ -19,13 +19,16 @@ import { isPlainObject, parseSemver } from "../src/validate.mjs"
 import { sha256Lf } from "./hash.mjs"
 
 /**
+ * @typedef {"default" | "inverted" | "default-translucent" | "inverted-translucent"} MenuColor
+ * @typedef {"subtle" | "bold"} MenuAccent
+ *
  * @typedef {object} UpstreamInnerConfig
  * @property {boolean} rsc
  * @property {boolean} tsx
  * @property {string} iconLibrary
  * @property {boolean} rtl
- * @property {string} menuColor
- * @property {string} menuAccent
+ * @property {MenuColor} menuColor
+ * @property {MenuAccent} menuAccent
  * @property {string} tailwindPrefix
  *
  * @typedef {object} UpstreamConfig
@@ -41,12 +44,22 @@ import { sha256Lf } from "./hash.mjs"
  * @property {string} version
  * @property {Record<string, string>} devDependencies
  *
+ * @typedef {ReturnType<typeof buildConfig>["config"]} ShadcnConfig
+ *
  * @typedef {object} ShadcnAdapter
  * @property {() => Promise<Array<{ name: string, type: string }>>} getRegistryIndex
- * @property {(names: string[], opts: { config: any }) => Promise<{ dependencies?: string[], devDependencies?: string[] } | null>} resolveRegistryItems
- * @property {(names: string[], opts: { cwd: string, config: any }) => Promise<void>} addRegistryItems
+ * @property {(names: string[], opts: { config: ShadcnConfig }) => Promise<{ dependencies?: string[], devDependencies?: string[] } | null>} resolveRegistryItems
+ * @property {(names: string[], opts: { cwd: string, config: ShadcnConfig }) => Promise<void>} addRegistryItems
  * @property {() => Promise<{ sha: string, date: string }>} getLatestCommit
  */
+
+const MENU_COLORS = new Set([
+  "default",
+  "inverted",
+  "default-translucent",
+  "inverted-translucent",
+])
+const MENU_ACCENTS = new Set(["subtle", "bold"])
 
 export const COMMIT_SHA_RE = /^[0-9a-f]{40}$/
 export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -59,7 +72,7 @@ const GITHUB_TIMEOUT_MS = 15_000
  * @param {unknown} upstreamConfig
  * @param {unknown} pkg
  */
-export function validateUpstreamConfig(upstreamConfig, pkg) {
+function validateUpstreamConfig(upstreamConfig, pkg) {
   if (!isPlainObject(upstreamConfig)) {
     throw new Error("Invalid gen/upstream.json: expected a JSON object")
   }
@@ -103,15 +116,29 @@ export function validateUpstreamConfig(upstreamConfig, pkg) {
       )
     }
   }
-  for (const strKey of ["iconLibrary", "menuColor", "menuAccent"]) {
-    if (
-      typeof config[strKey] !== "string" ||
-      config[strKey].trim().length === 0
-    ) {
-      throw new Error(
-        `Invalid gen/upstream.json config.${strKey}: expected non-empty string`
-      )
-    }
+  if (
+    typeof config.iconLibrary !== "string" ||
+    config.iconLibrary.trim().length === 0
+  ) {
+    throw new Error(
+      "Invalid gen/upstream.json config.iconLibrary: expected non-empty string"
+    )
+  }
+  if (
+    typeof config.menuColor !== "string" ||
+    !MENU_COLORS.has(config.menuColor)
+  ) {
+    throw new Error(
+      `Invalid gen/upstream.json config.menuColor: expected one of ${[...MENU_COLORS].join(", ")}`
+    )
+  }
+  if (
+    typeof config.menuAccent !== "string" ||
+    !MENU_ACCENTS.has(config.menuAccent)
+  ) {
+    throw new Error(
+      `Invalid gen/upstream.json config.menuAccent: expected one of ${[...MENU_ACCENTS].join(", ")}`
+    )
   }
   if (typeof config.tailwindPrefix !== "string") {
     throw new Error(
@@ -140,6 +167,14 @@ export function validateUpstreamConfig(upstreamConfig, pkg) {
     )
   }
   const pkgObj = /** @type {Record<string, unknown>} */ (pkg)
+  if (
+    typeof pkgObj.version !== "string" ||
+    pkgObj.version.trim().length === 0
+  ) {
+    throw new Error(
+      "Invalid packages/core/package.json: expected non-empty version string"
+    )
+  }
   if (!isPlainObject(pkgObj.devDependencies)) {
     throw new Error(
       "Invalid packages/core/package.json: expected devDependencies object"
@@ -254,7 +289,7 @@ const NON_RETRYABLE_ERROR_CODES = new Set([
  */
 function isRetryableError(error) {
   if (!error || typeof error !== "object") return true
-  const err = /** @type {Record<string, any>} */ (error)
+  const err = /** @type {Record<string, unknown>} */ (error)
   if (err.retryable === false) return false
   if (
     error instanceof SyntaxError ||
@@ -264,14 +299,16 @@ function isRetryableError(error) {
   ) {
     return false
   }
+  const responseStatus =
+    isPlainObject(err.response) && typeof err.response.status === "number"
+      ? err.response.status
+      : null
   const status =
     typeof err.status === "number"
       ? err.status
       : typeof err.statusCode === "number"
         ? err.statusCode
-        : typeof err.response?.status === "number"
-          ? err.response.status
-          : null
+        : responseStatus
   if (status !== null) {
     return status === 429 || status >= 500
   }
@@ -411,20 +448,25 @@ export function createShadcnAdapter({
       }
     },
     async getLatestCommit() {
-      const data = /** @type {any} */ (
-        await githubFetchJson(
-          `https://api.github.com/repos/${repo}/commits/main`,
-          {
-            fetchImpl,
-            token: process.env.GITHUB_TOKEN,
-            errorLabel: `GET /repos/${repo}/commits/main`,
-          }
-        )
+      const raw = await githubFetchJson(
+        `https://api.github.com/repos/${repo}/commits/main`,
+        {
+          fetchImpl,
+          token: process.env.GITHUB_TOKEN,
+          errorLabel: `GET /repos/${repo}/commits/main`,
+        }
       )
-      const sha = String(data.sha ?? "")
-      const rawDate = String(
-        data.commit?.committer?.date ?? data.commit?.author?.date ?? ""
-      )
+      const data = isPlainObject(raw) ? raw : {}
+      const commit = isPlainObject(data.commit) ? data.commit : {}
+      const committer = isPlainObject(commit.committer) ? commit.committer : {}
+      const author = isPlainObject(commit.author) ? commit.author : {}
+      const sha = typeof data.sha === "string" ? data.sha : ""
+      const rawDate =
+        typeof committer.date === "string"
+          ? committer.date
+          : typeof author.date === "string"
+            ? author.date
+            : ""
       if (!COMMIT_SHA_RE.test(sha)) {
         /** @type {Error & { retryable?: boolean }} */
         const error = new Error(`Invalid commit SHA from GitHub API: ${sha}`)
