@@ -75,7 +75,7 @@ export function auditTokensMode(
     }
   })
 
-  return { mode, pairs, ...summarizePairs(pairs) }
+  return { colorMode: "tokens", mode, pairs, ...summarizePairs(pairs) }
 }
 
 function evaluateSurfaceRgb(
@@ -157,17 +157,6 @@ function evaluateSurfaceRow(
   return evaluateSurfaceRgb(effectiveRgb, zone, zoneState)
 }
 
-/**
- * Audit all 10 WCAG contrast pairs (7 text @ 4.5:1, 3 UI @ 3:1) for a single
- * computed Surface `Row` using canonical 8-bit quantized sRGB compositing.
- */
-export function auditSurfaceRow(
-  row: Row,
-  zone: Surface = "page"
-): SurfaceContrastSummary {
-  return evaluateSurfaceRow(row, zone)
-}
-
 export function auditSingleSurface(
   plan: SurfacePlan,
   mode: Mode,
@@ -234,6 +223,7 @@ export function auditGeneratedModeWithContext(
 
   return {
     audit: {
+      colorMode: "generated",
       mode,
       surfaces: bySurface,
       allPairs,

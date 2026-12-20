@@ -26,7 +26,7 @@ import type {
   ContrastUnsolvedItem,
   TokensContrastAudit,
   TokensContrastColorChange,
-  TokensFixPreview,
+  TokensContrastFixResult,
 } from "./types.ts"
 
 type CandidateCheck = (candidate: Rgb, margin: number) => boolean
@@ -196,7 +196,7 @@ function solveTokensPairFixWithAudit(
   pairId: string,
   beforeAudit: TokensContrastAudit,
   includeAfterAudit: boolean
-): TokensFixPreview {
+): TokensContrastFixResult {
   const targetPair = beforeAudit.pairs.find((p) => p.id === pairId)
   const targetSpec = specs.find((s) => s.id === pairId)
   if (!targetPair || !targetSpec) {
@@ -253,12 +253,13 @@ function solveTokensPairFixWithAudit(
       : []
     return {
       ok: true,
+      colorMode: "tokens",
+      patch: { colorMode: "tokens", mode, edits },
       changes: [buildTokenChange(tokens, editToken, fixedCss)],
       affectedPairs: includeAfterAudit
         ? diffAffectedPairs(beforeAudit.pairs, afterPairs)
         : [],
       unsolved: [],
-      edits,
     }
   }
 
@@ -307,6 +308,8 @@ function solveTokensPairFixWithAudit(
       if (stillGood?.status === "pass" && noRegression) {
         return {
           ok: true,
+          colorMode: "tokens",
+          patch: { colorMode: "tokens", mode, edits },
           changes: Object.entries(edits).map(([k, v]) =>
             buildTokenChange(tokens, k, v)
           ),
@@ -314,7 +317,6 @@ function solveTokensPairFixWithAudit(
             ? diffAffectedPairs(beforeAudit.pairs, afterAudit.pairs)
             : [],
           unsolved: [],
-          edits,
         }
       }
     }
@@ -332,7 +334,7 @@ export function solveTokensPairFix(
   tokens: Tokens,
   mode: Mode,
   pairId: string
-): TokensFixPreview {
+): TokensContrastFixResult {
   const beforeAudit = auditTokensMode(tokens, mode)
   return solveTokensPairFixWithAudit(
     tokens,
@@ -347,7 +349,7 @@ export function solveTokensPairFix(
 export function solveTokensFixAll(
   tokens: Tokens,
   mode: Mode
-): TokensFixPreview {
+): TokensContrastFixResult {
   const beforeAudit = auditTokensMode(tokens, mode)
   const failing = beforeAudit.pairs.filter((p) => p.status === "fail")
   if (failing.length === 0) {
@@ -383,8 +385,8 @@ export function solveTokensFixAll(
       false
     )
     if (step.ok) {
-      Object.assign(working, step.edits)
-      Object.assign(edits, step.edits)
+      Object.assign(working, step.patch.edits)
+      Object.assign(edits, step.patch.edits)
       currentAudit = auditTokensMode(working, mode)
     } else {
       unsolved.push({
@@ -408,9 +410,10 @@ export function solveTokensFixAll(
 
   return {
     ok: true,
+    colorMode: "tokens",
+    patch: { colorMode: "tokens", mode, edits },
     changes: editEntries.map(([k, v]) => buildTokenChange(tokens, k, v)),
     affectedPairs: diffAffectedPairs(beforeAudit.pairs, currentAudit.pairs),
     unsolved,
-    edits,
   }
 }

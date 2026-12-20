@@ -1,13 +1,10 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
-  auditGeneratedMode,
-  auditSurfaceRow,
   formatExportColor,
   formatOklch,
   formatPaintedHex,
   isOutOfSrgbGamut,
-  matrix,
   parseCssColor,
   resolveVarExpr,
   sameColor,
@@ -19,6 +16,7 @@ import {
   type Color,
   type Tokens,
 } from "../src/index.ts"
+import { auditContrast } from "../src/contrast/index.ts"
 
 describe("@themattic/theme canonical color primitives", () => {
   it("parseCssColor parses valid CSS colors and rejects bare hex, CSS functions, and invalid strings", () => {
@@ -439,7 +437,7 @@ describe("@themattic/theme canonical var() expression resolver", () => {
   })
 })
 
-describe("@themattic/theme unified auditSurfaceRow", () => {
+describe("@themattic/theme unified auditContrast (generated mode)", () => {
   const sampleTokens: Tokens = {
     background: "#ffffff",
     foreground: "#111111",
@@ -451,29 +449,41 @@ describe("@themattic/theme unified auditSurfaceRow", () => {
   }
   const samplePlans = seedPlans({ light: sampleTokens, dark: sampleTokens })
 
-  it("auditSurfaceRow matches auditGeneratedMode(plan, mode, {}).surfaces[zone] across all 7 surfaces", () => {
+  it("audits all 7 surfaces identically whether edits is omitted or empty", () => {
     for (const mode of ["light", "dark"] as const) {
       const plan = samplePlans[mode]
-      const rows = matrix(plan, mode)
-      const fullAudit = auditGeneratedMode(plan, mode, {})
+      const omitted = auditContrast({ colorMode: "generated", plan, mode })
+      const empty = auditContrast({
+        colorMode: "generated",
+        plan,
+        mode,
+        edits: {},
+      })
 
+      assert.equal(omitted.colorMode, "generated")
       for (const zone of zones) {
         assert.deepEqual(
-          auditSurfaceRow(rows[zone], zone),
-          fullAudit.surfaces[zone],
+          omitted.surfaces[zone],
+          empty.surfaces[zone],
           `parity mismatch for ${mode} ${zone}`
         )
       }
     }
   })
 
-  it("auditSurfaceRow uses 8-bit quantized sRGB compositing and flags translucent surfaces as unknown", () => {
-    const baseRow = matrix(samplePlans.light, "light").page
-
-    const translucentFg = auditSurfaceRow(
-      { ...baseRow, text: [0, 0, 0, 0.5], surface: [100, 0, 0, 1] },
-      "page"
-    )
+  it("uses 8-bit quantized sRGB compositing and flags translucent surfaces as unknown", () => {
+    const translucentFg = auditContrast({
+      colorMode: "generated",
+      mode: "light",
+      plan: {
+        ...samplePlans.light,
+        base: [100, 0, 0, 1],
+        overrides: {
+          ...samplePlans.light.overrides,
+          "page/text": { kind: "fixed", value: [0, 0, 0, 0.5] },
+        },
+      },
+    }).surfaces.page
     const textPair = translucentFg.pairs.find(
       (p) => p.fgRole === "text" && p.bgRole === "surface"
     )
@@ -484,10 +494,14 @@ describe("@themattic/theme unified auditSurfaceRow", () => {
     assert.ok(Math.abs(textPair.score - 4.00411) < 0.001)
     assert.equal(textPair.status, "fail")
 
-    const translucentSurface = auditSurfaceRow(
-      { ...baseRow, surface: [0, 0, 0, 0.5] },
-      "page"
-    )
+    const translucentSurface = auditContrast({
+      colorMode: "generated",
+      mode: "light",
+      plan: {
+        ...samplePlans.light,
+        base: [0, 0, 0, 0.5],
+      },
+    }).surfaces.page
     const unknownPair = translucentSurface.pairs.find(
       (p) => p.fgRole === "text" && p.bgRole === "surface"
     )

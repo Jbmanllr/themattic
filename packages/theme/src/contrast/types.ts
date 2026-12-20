@@ -1,8 +1,46 @@
 import type { Role, Surface, SurfacePlan } from "../chroma.ts"
 import type { Mode, Tokens } from "../types.ts"
 
+export type ContrastColorMode = "tokens" | "generated"
 export type ContrastStatus = "pass" | "fail" | "unknown"
 export type ContrastCategory = "text" | "ui"
+
+export type TokensContrastTarget = {
+  readonly colorMode: "tokens"
+  readonly mode: Mode
+  readonly resolvedTokens: Tokens
+  readonly edits?: Tokens
+  readonly material?: boolean
+}
+
+export type GeneratedContrastTarget = {
+  readonly colorMode: "generated"
+  readonly mode: Mode
+  readonly plan: SurfacePlan
+  readonly edits?: Tokens
+  readonly resolvedTokens?: Tokens
+  readonly material?: boolean
+}
+
+export type ContrastTarget = TokensContrastTarget | GeneratedContrastTarget
+
+export type ContrastFixScope =
+  | { readonly kind: "pair"; readonly pairId: string }
+  | { readonly kind: "all"; readonly zone?: Surface }
+
+export type TokensContrastPatch = {
+  readonly colorMode: "tokens"
+  readonly mode: Mode
+  readonly edits: Tokens
+}
+
+export type GeneratedContrastPatch = {
+  readonly colorMode: "generated"
+  readonly mode: Mode
+  readonly plan: SurfacePlan
+}
+
+export type ContrastPatch = TokensContrastPatch | GeneratedContrastPatch
 
 export type ContrastJumpTarget =
   | { kind: "token"; token: string }
@@ -41,6 +79,7 @@ export type ContrastPairResult =
   TokensContrastPairResult | GeneratedContrastPairResult
 
 export type TokensContrastAudit = {
+  colorMode: "tokens"
   mode: Mode
   pairs: TokensContrastPairResult[]
   passed: number
@@ -57,6 +96,7 @@ export type SurfaceContrastSummary = {
 }
 
 export type GeneratedContrastAudit = {
+  colorMode: "generated"
   mode: Mode
   surfaces: Record<Surface, SurfaceContrastSummary>
   allPairs: GeneratedContrastPairResult[]
@@ -64,6 +104,8 @@ export type GeneratedContrastAudit = {
   totalFailed: number
   totalUnknown: number
 }
+
+export type ContrastAudit = TokensContrastAudit | GeneratedContrastAudit
 
 type ContrastColorChangeBase = {
   id: string
@@ -105,28 +147,42 @@ export type ContrastUnsolvedItem = {
   reason: string
 }
 
-type FixPreviewBase<TChange, TPayload extends Record<string, unknown>> =
-  | ({
-      ok: true
-      changes: TChange[]
-      affectedPairs: ContrastAffectedPair[]
-      unsolved: ContrastUnsolvedItem[]
-    } & TPayload)
-  | {
-      ok: false
-      reason: string
-      unsolved: ContrastUnsolvedItem[]
-    }
+export type ContrastFixFailure = {
+  readonly ok: false
+  readonly reason: string
+  readonly unsolved: ContrastUnsolvedItem[]
+}
 
-export type TokensFixPreview = FixPreviewBase<
-  TokensContrastColorChange,
-  { edits: Tokens }
->
+export type TokensContrastFixSuccess = {
+  readonly ok: true
+  readonly colorMode: "tokens"
+  readonly patch: TokensContrastPatch
+  readonly changes: TokensContrastColorChange[]
+  readonly affectedPairs: ContrastAffectedPair[]
+  readonly unsolved: ContrastUnsolvedItem[]
+  readonly focusRole?: undefined
+}
 
-export type GeneratedFixPreview = FixPreviewBase<
-  GeneratedContrastColorChange,
-  { nextPlan: SurfacePlan }
->
+export type GeneratedContrastFixSuccess = {
+  readonly ok: true
+  readonly colorMode: "generated"
+  readonly patch: GeneratedContrastPatch
+  readonly changes: GeneratedContrastColorChange[]
+  readonly affectedPairs: ContrastAffectedPair[]
+  readonly unsolved: ContrastUnsolvedItem[]
+  readonly focusRole?: Role
+}
+
+export type ContrastFixSuccess =
+  TokensContrastFixSuccess | GeneratedContrastFixSuccess
+
+export type TokensContrastFixResult =
+  TokensContrastFixSuccess | ContrastFixFailure
+
+export type GeneratedContrastFixResult =
+  GeneratedContrastFixSuccess | ContrastFixFailure
+
+export type ContrastFixResult = ContrastFixSuccess | ContrastFixFailure
 
 export type DtcgSummary = {
   data: string

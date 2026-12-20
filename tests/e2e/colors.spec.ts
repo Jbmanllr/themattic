@@ -379,3 +379,118 @@ test("Generated color workbench: 7 surfaces, 105 tokens, hover simulation, compa
     await click("Close inspector")
   }
 })
+
+test("Dual /colors ContrastChecks panels synchronize Fix preview, retain on sibling collapse, invalidate on indirect var() edits, and Undo atomically", async ({
+  page,
+}) => {
+  await page.goto("/colors")
+  const f = previewFrame(page)
+  await f.locator(".cd-sample").first().waitFor()
+  await settleFrames(page)
+
+  const stagePanel = f.locator(".contrast-checks.cc-stage")
+  const sidebarPanel = page.locator(".contrast-checks.cc-inspector")
+  const stageTrigger = stagePanel.getByRole("button", {
+    name: /^Contrast checks/,
+  })
+  const sidebarTrigger = sidebarPanel.getByRole("button", {
+    name: /^Contrast checks/,
+  })
+  const stagePreview = stagePanel.getByRole("region", {
+    name: "Contrast fix preview",
+  })
+  const sidebarPreview = sidebarPanel.getByRole("region", {
+    name: "Contrast fix preview",
+  })
+
+  // 1. Disclosures and Issues-only toggles remain independent per panel
+  await stageTrigger.click()
+  await expect(stagePanel.locator(".cc-body")).toBeVisible()
+  await expect(sidebarPanel.locator(".cc-body")).toBeHidden()
+
+  await sidebarTrigger.click()
+  await expect(sidebarPanel.locator(".cc-body")).toBeVisible()
+
+  const stageIssues = stagePanel.getByRole("button", { name: /^Issues only/ })
+  const sidebarIssues = sidebarPanel.getByRole("button", {
+    name: /^Issues only/,
+  })
+  await sidebarIssues.click()
+  await expect(sidebarIssues).toHaveAttribute("aria-pressed", "true")
+  await expect(stageIssues).toHaveAttribute("aria-pressed", "false")
+  await expect(stagePanel.locator(".cc-pair")).toHaveCount(10)
+  expect(await sidebarPanel.locator(".cc-pair").count()).toBeLessThan(10)
+
+  // 2. Triggering Fix in the stage reflects one synchronized preview across both panels
+  await stagePanel
+    .getByRole("button", { name: /^Fix Primary foreground/ })
+    .first()
+    .click()
+  await expect(stagePreview).toBeVisible()
+  await expect(sidebarPreview).toBeVisible()
+  await expect(stagePanel.locator(".cc-score-delta").first()).toBeVisible()
+  await expect(sidebarPanel.locator(".cc-score-delta").first()).toBeVisible()
+
+  // 3. Collapsing one sibling panel preserves the preview in the open panel;
+  //    collapsing the last open panel clears it.
+  await stageTrigger.click()
+  await expect(stagePanel.locator(".cc-body")).toBeHidden()
+  await expect(sidebarPreview).toBeVisible()
+
+  await sidebarTrigger.click()
+  await expect(sidebarPanel.locator(".cc-body")).toBeHidden()
+  await sidebarTrigger.click()
+  await expect(sidebarPanel.locator(".cc-body")).toBeVisible()
+  await expect(sidebarPreview).toHaveCount(0)
+
+  // 4. Editing an indirect token referenced via var(...) in a Generated-mode direct
+  //    override invalidates the active Fix preview immediately across both panels.
+  await page
+    .getByRole("button", { name: /Advanced · Direct overrides/ })
+    .click()
+  const secondaryInput = page.locator("#secondary")
+  await secondaryInput.click()
+  await secondaryInput.fill("var(--chart-1)")
+  await secondaryInput.press("Enter")
+  await settleFrames(page)
+
+  await stageTrigger.click()
+  await expect(stagePanel.locator(".cc-body")).toBeVisible()
+  await stagePanel
+    .getByRole("button", { name: /^Fix Primary foreground/ })
+    .first()
+    .click()
+  await expect(stagePreview).toBeVisible()
+  await expect(sidebarPreview).toBeVisible()
+
+  await page.getByRole("button", { name: /Charts & Status/ }).click()
+  const chartInput = page.locator("#chart-1")
+  await chartInput.click()
+  await chartInput.fill("#112233")
+  await chartInput.press("Enter")
+  await expect(stagePreview).toHaveCount(0)
+  await expect(sidebarPreview).toHaveCount(0)
+
+  // 5. Applying a synchronized Fix from the sibling panel commits one atomic Undo step
+  await stagePanel
+    .getByRole("button", { name: /^Fix Primary foreground/ })
+    .first()
+    .click()
+  await expect(stagePreview).toBeVisible()
+  await expect(sidebarPreview).toBeVisible()
+
+  const draftBeforeFix = await readStoredDraft<StoredDraft>(page)
+  await sidebarPanel
+    .getByRole("button", { name: "Apply fix", exact: true })
+    .click()
+  await expect(stagePreview).toHaveCount(0)
+  await expect(sidebarPreview).toHaveCount(0)
+  await expect
+    .poll(() => readStoredDraft<StoredDraft>(page))
+    .not.toEqual(draftBeforeFix)
+
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect
+    .poll(() => readStoredDraft<StoredDraft>(page))
+    .toEqual(draftBeforeFix)
+})

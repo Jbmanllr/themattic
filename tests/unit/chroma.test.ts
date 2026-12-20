@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import * as engine from "@themattic/theme"
+import { auditContrast, solveContrastFix } from "@themattic/theme/contrast"
 import { z } from "zod"
 import collection from "../../src/generated/collection.json" with { type: "json" }
 import profilesJson from "../../src/generated/profiles.json" with { type: "json" }
@@ -72,13 +73,16 @@ const dtcgDocumentSchema = z.record(
 )
 
 function findPagePair(
-  row: engine.Row,
+  plan: engine.SurfacePlan,
+  mode: engine.Mode,
   fgRole: engine.Role,
   bgRole: engine.Role
 ) {
-  const pair = engine
-    .auditSurfaceRow(row, "page")
-    .pairs.find((t) => t.fgRole === fgRole && t.bgRole === bgRole)
+  const pair = auditContrast({
+    colorMode: "generated",
+    plan,
+    mode,
+  }).surfaces.page.pairs.find((t) => t.fgRole === fgRole && t.bgRole === bgRole)
   assert.ok(pair, `Expected page contrast pair ${fgRole} on ${bgRole}`)
   return pair
 }
@@ -173,15 +177,15 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
             )
           }
           assert.equal(engine.countPlanOverrides(palette, palette), 0)
+          const paletteAudit = auditContrast({
+            colorMode: "generated",
+            plan: palette,
+            mode,
+          })
           for (const zone of engine.zones) {
             const row = rows[zone]
-            for (const {
-              score,
-              target,
-              status,
-              fgRole,
-              bgRole,
-            } of engine.auditSurfaceRow(row, zone).pairs) {
+            for (const { score, target, status, fgRole, bgRole } of paletteAudit
+              .surfaces[zone].pairs) {
               assert.ok(
                 status === "pass" && score !== null && score >= target,
                 [name, mode, zone, fgRole, bgRole, score].join(" ")
@@ -226,17 +230,16 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
   })
 
   it("solves generated contrast pair fixes on Linear light and dark primary actions", () => {
-    const darkPage = engine.matrix(dark, "dark").page
-    const lightPage = engine.matrix(light, "light").page
-
     const lightPrimaryScore = findPagePair(
-      lightPage,
+      light,
+      "light",
       "onPrimary",
       "primary"
     ).score
     assert.ok(lightPrimaryScore !== null && lightPrimaryScore < 3.95)
     const darkHoverScore = findPagePair(
-      darkPage,
+      dark,
+      "dark",
       "onPrimary",
       "actionHover"
     ).score
@@ -249,14 +252,20 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       [light, "light", "generated:page:onPrimary:primary"],
     ]
     for (const [plan, mode, pairId] of fixCases) {
-      const result = engine.solveGeneratedPairFix(plan, mode, {}, pairId)
+      const result = solveContrastFix(
+        { colorMode: "generated", plan, mode },
+        { kind: "pair", pairId }
+      )
       assert.equal(result.ok, true)
       if (!result.ok) continue
-      const tested = engine.matrix(result.nextPlan, mode)
+      const tested = engine.matrix(result.patch.plan, mode)
       assert.ok(
-        engine
-          .auditSurfaceRow(tested.page, "page")
-          .pairs.filter((c) => c.fgRole === "onPrimary")
+        auditContrast({
+          colorMode: "generated",
+          plan: result.patch.plan,
+          mode,
+        })
+          .surfaces.page.pairs.filter((c) => c.fgRole === "onPrimary")
           .every(
             (c) => c.status === "pass" && c.score !== null && c.score >= 4.5
           )
@@ -417,9 +426,13 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     for (const [mode, plan, base] of invertedCases) {
       const inverted = expectPlan(engine.setSurfaceColor(plan, "card", base))
       const row = engine.matrix(inverted, mode).card
-      for (const measurement of engine
-        .auditSurfaceRow(row)
-        .pairs.filter(({ fgRole }) => fgRole === "text" || fgRole === "ink")) {
+      for (const measurement of auditContrast({
+        colorMode: "generated",
+        plan: inverted,
+        mode,
+      }).surfaces.card.pairs.filter(
+        ({ fgRole }) => fgRole === "text" || fgRole === "ink"
+      )) {
         assert.ok(
           measurement.status === "pass" &&
             measurement.score !== null &&
@@ -553,23 +566,22 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
   /** Contrast pairs below target among the colors a DTCG file contains. */
   function belowTargetInFile(data: string) {
     const exported = dtcgDocumentSchema.parse(JSON.parse(data))
-    let failed = 0
+    const direct: engine.Tokens = {}
     for (const zone of engine.zones) {
-      const row = Object.fromEntries(
-        engine.roles.map((role) => {
-          const value = exported[zone]?.[role]?.$value
-          assert.ok(value, `${zone} ${role}`)
-          const [r, g, b] = value.components
-          const color = engine.fromCss(
-            `color(srgb ${r} ${g} ${b} / ${value.alpha ?? 1})`
-          )
-          assert.ok(color, `${zone} ${role}`)
-          return [role, color]
-        })
-      ) as engine.Row
-      failed += engine.auditSurfaceRow(row, zone).failed
+      for (const role of engine.roles) {
+        const value = exported[zone]?.[role]?.$value
+        assert.ok(value, `${zone} ${role}`)
+        const [r, g, b] = value.components
+        direct[`tm-zone-${zone}-${engine.roleToKebab(role)}`] =
+          `color(srgb ${r} ${g} ${b} / ${value.alpha ?? 1})`
+      }
     }
-    return failed
+    return auditContrast({
+      colorMode: "generated",
+      plan: dark,
+      mode: "dark",
+      edits: direct,
+    }).totalFailed
   }
 
   it("counts DTCG contrast failures on the gamut-mapped colors the file contains", () => {
@@ -602,19 +614,20 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     for (const name of names) {
       const plans = seedPlans(themes[name], profiles[name])
       for (const mode of ["light", "dark"] as const) {
-        const rows = engine.matrix(plans[mode], mode)
-        const audits = engine.zones.map((zone) =>
-          engine.auditSurfaceRow(rows[zone], zone)
-        )
+        const audit = auditContrast({
+          colorMode: "generated",
+          plan: plans[mode],
+          mode,
+        })
         const summary = engine.summarizeDtcg(plans[mode], mode)
         assert.equal(
           summary.belowTarget,
-          audits.reduce((sum, audit) => sum + audit.failed, 0),
+          audit.totalFailed,
           `${name} ${mode} below target`
         )
         assert.equal(
           summary.unknownCount,
-          audits.reduce((sum, audit) => sum + audit.unknown, 0),
+          audit.totalUnknown,
           `${name} ${mode} unknown`
         )
       }

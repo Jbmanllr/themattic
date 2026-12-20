@@ -18,8 +18,6 @@ import { Toggle } from "@/components/ui/toggle"
 import {
   DEFAULT_SURFACE_PLAN_KEY,
   activeEditedKeys,
-  auditGeneratedMode,
-  auditTokensMode,
   backdropRules,
   countDraftEdits,
   isColorToken,
@@ -34,8 +32,11 @@ import {
   type Role,
   type Surface,
   type SurfacePlan,
-  type Tokens,
 } from "@themattic/theme"
+import type {
+  ContrastColorMode,
+  ContrastPatch,
+} from "@themattic/theme/contrast"
 import {
   defaultTheme,
   defaultThemeName,
@@ -43,13 +44,11 @@ import {
   themeNames as bootThemeNames,
   typefaces as bootTypefaces,
 } from "virtual:themattic-bootstrap"
-import type { Selection } from "./ColorDemo"
 import {
   IMPORTED_THEME_LABEL,
   browserCssCheck,
   draftThemeLabel,
   empty,
-  hasActiveMaterial,
 } from "./editor"
 import type { CssImportCommit } from "./inspector/ImportDialog"
 import type {
@@ -68,6 +67,12 @@ import {
   createBrowserDraftStorage,
   createBrowserGestureAdapter,
 } from "./shell/browserGestureAdapter"
+import {
+  ColorWorkspaceProvider,
+  type ColorSelection,
+  type ColorWorkspaceInput,
+  type PendingTokenJump,
+} from "./shell/ColorWorkspaceProvider"
 import { DemoNavigation } from "./shell/DemoNavigation"
 import { createDraftSession } from "./shell/draftSession"
 import { PreviewStage } from "./shell/PreviewStage"
@@ -190,7 +195,7 @@ export function Studio() {
   const { studioThemePref, resolvedStudioTheme, handleStudioThemePrefChange } =
     useStudioThemePref(mode)
 
-  const [selection, choose] = useState<Selection>({
+  const [selection, choose] = useState<ColorSelection>({
     zone: "page",
     key: "control",
   })
@@ -207,10 +212,8 @@ export function Studio() {
   const [importOpen, setImportOpen] = useState(false)
   const [error, warn] = useState("")
   const [statusMessage, announce] = useState("")
-  const [pendingTokenJump, setPendingTokenJump] = useState<{
-    token: string
-    tick: number
-  } | null>(null)
+  const [pendingTokenJump, setPendingTokenJump] =
+    useState<PendingTokenJump | null>(null)
 
   const closeSearch = useCallback(() => {
     setSearchOpen(false)
@@ -356,23 +359,6 @@ export function Studio() {
     otherMode,
   } = resolved
 
-  const directColors = useMemo(
-    () => Object.keys(edits[mode]).filter(isColorToken),
-    [edits, mode]
-  )
-  const hasMaterial = useMemo(() => hasActiveMaterial(actual), [actual])
-  const tokensAudit = useMemo(
-    () => (enabled ? null : auditTokensMode(actual, mode)),
-    [enabled, actual, mode]
-  )
-  const generatedAudit = useMemo(
-    () =>
-      enabled
-        ? auditGeneratedMode(plans[mode], mode, edits[mode], actual)
-        : null,
-    [enabled, plans, mode, edits, actual]
-  )
-
   const sheet = useMemo(() => serializeThemeCss(t), [t])
   const previewSheet = useMemo(() => {
     if (page === "Colors" && (compareOriginal || !enabled)) {
@@ -498,30 +484,33 @@ export function Studio() {
     [actual, base, source, edits, mode, pixels, edit, write, reset]
   )
 
-  function inspectColor(zone: Surface, key: Role) {
-    choose({ zone, key })
-    if (!enabled) return
-    setInspectorTab("foundations")
-    setFoundationSection("colors")
-    setSurfaceOverridesOpen(true)
-    closeSearch()
-    hide(false)
-    enlarge(false)
-    requestAnimationFrame(() => {
-      const inspectEl = document.querySelector(".color-panel .cp-inspect")
-      inspectEl?.scrollIntoView({ block: "start" })
-      const focusable = inspectEl?.querySelector<HTMLElement>(
-        'input:not([disabled]), button[data-slot="select-trigger"]:not([disabled])'
-      )
-      focusable?.focus()
-      if (innerWidth <= 600)
-        host
-          ?.querySelector('[data-tm-surface="' + zone + '"]')
-          ?.scrollIntoView({ block: "center" })
-    })
-  }
+  const inspectColor = useCallback(
+    (zone: Surface, key: Role) => {
+      choose({ zone, key })
+      if (!enabled) return
+      setInspectorTab("foundations")
+      setFoundationSection("colors")
+      setSurfaceOverridesOpen(true)
+      closeSearch()
+      hide(false)
+      enlarge(false)
+      requestAnimationFrame(() => {
+        const inspectEl = document.querySelector(".color-panel .cp-inspect")
+        inspectEl?.scrollIntoView({ block: "start" })
+        const focusable = inspectEl?.querySelector<HTMLElement>(
+          'input:not([disabled]), button[data-slot="select-trigger"]:not([disabled])'
+        )
+        focusable?.focus()
+        if (innerWidth <= 600)
+          host
+            ?.querySelector('[data-tm-surface="' + zone + '"]')
+            ?.scrollIntoView({ block: "center" })
+      })
+    },
+    [enabled, closeSearch, host]
+  )
 
-  const handleJumpTokenFromStage = useCallback(
+  const jumpToken = useCallback(
     (token: string) => {
       setInspectorTab("foundations")
       setFoundationSection("colors")
@@ -536,44 +525,44 @@ export function Studio() {
     [closeSearch]
   )
 
-  const handleTokenJumpHandled = useCallback(() => {
+  const clearTokenJump = useCallback(() => {
     setPendingTokenJump(null)
   }, [])
 
-  const handleApplyContrastTokens = useCallback(
-    (tokenEdits: Tokens, summary: string) => {
-      const result = session.applyContrastFix({
-        kind: "tokens",
-        changes: tokenEdits,
-        source,
-        base,
-        actual,
-      })
-      if (!result.ok) {
-        warn(result.error)
-        return
+  const applyContrastFix = useCallback(
+    (
+      patch: ContrastPatch,
+      { focusRole, summary }: { focusRole?: Role; summary: string }
+    ) => {
+      if (patch.colorMode === "tokens") {
+        const result = session.applyContrastFix({
+          kind: "tokens",
+          changes: patch.edits,
+          source,
+          base,
+          actual,
+        })
+        if (!result.ok) {
+          warn(result.error)
+          return
+        }
+        warn("")
+      } else {
+        session.applyContrastFix({
+          kind: "surfacePlan",
+          mode: patch.mode,
+          plan: patch.plan,
+          contextual,
+          seeds,
+        })
+        if (focusRole) {
+          choose((prev) => ({ zone: prev.zone, key: focusRole }))
+        }
       }
-      warn("")
       announce(summary)
     },
-    [session, source, base, actual]
+    [session, source, base, actual, contextual, seeds]
   )
-
-  function handleApplyContrastPlan(
-    nextPlan: SurfacePlan,
-    focusRole: Role | undefined,
-    summary: string
-  ) {
-    session.applyContrastFix({
-      kind: "surfacePlan",
-      mode,
-      plan: nextPlan,
-      contextual,
-      seeds,
-    })
-    if (focusRole) choose({ zone: selection.zone, key: focusRole })
-    announce(summary)
-  }
 
   const handleSetMode = useCallback(
     (next: Mode) => {
@@ -588,6 +577,77 @@ export function Studio() {
     const next = session.toggleMode()
     announce(`Switched preview to ${next} mode.`)
   }, [session])
+
+  const setColorMode = useCallback(
+    (nextColorMode: ContrastColorMode) => {
+      session.toggleContextual(nextColorMode === "generated", resolved)
+    },
+    [session, resolved]
+  )
+
+  const setSurfacePlan = useCallback(
+    (targetMode: Mode, nextPlan: SurfacePlan) => {
+      session.updateSurfacePlan(targetMode, nextPlan, resolved)
+    },
+    [session, resolved]
+  )
+
+  const selectColor = useCallback((zone: Surface, key: Role) => {
+    choose({ zone, key })
+  }, [])
+
+  const selectSurface = useCallback((zone: Surface) => {
+    choose((prev) => ({ zone, key: prev.key }))
+  }, [])
+
+  const compareSurfaces = useCallback(() => {
+    navigate("Colors")
+  }, [navigate])
+
+  const colorWorkspace = useMemo<ColorWorkspaceInput>(
+    () => ({
+      resolved,
+      paletteNames,
+      compareOriginal,
+      selection,
+      isColorsPage: page === "Colors",
+      surfaceOverridesOpen,
+      pendingTokenJump,
+      setPalette: session.setPalette,
+      setColorMode,
+      setSurfacePlan,
+      toggleMode: handleToggleMode,
+      setCompareOriginal: session.setCompareOriginal,
+      applyContrastFix,
+      selectColor,
+      selectSurface,
+      inspectColor,
+      jumpToken,
+      clearTokenJump,
+      compareSurfaces,
+      setSurfaceOverridesOpen,
+    }),
+    [
+      resolved,
+      compareOriginal,
+      selection,
+      page,
+      surfaceOverridesOpen,
+      pendingTokenJump,
+      session.setPalette,
+      setColorMode,
+      setSurfacePlan,
+      handleToggleMode,
+      session.setCompareOriginal,
+      applyContrastFix,
+      selectColor,
+      selectSurface,
+      inspectColor,
+      jumpToken,
+      clearTokenJump,
+      compareSurfaces,
+    ]
+  )
 
   const closeDrawer = useCallback((restoreFocus = false) => {
     hide(true)
@@ -785,266 +845,218 @@ export function Studio() {
         toggleInspectorRef={toggleInspectorRef}
       />
 
-      <PreviewStage
-        navigation={
-          <DemoNavigation
-            page={browsing ? "Themes" : page}
-            navigate={navigate}
-          />
-        }
-        expanded={expanded}
-        enlarge={enlarge}
-        inspecting={inspecting}
-        onToggleInspect={setInspecting}
-        notice={
-          <StudioNotices
-            statusNotice={statusNotice}
-            onDismissStatus={session.dismissStatusNotice}
-            showSwitchNotice={switchNotice}
-            themeLabel={themeLabel}
-            onRestoreEdits={() => {
-              if (session.undo()) {
-                announce("Restored your previous edits.")
-              }
-            }}
-            onDismissSwitchNotice={session.dismissSwitchNotice}
-            catalogAlert={catalog.catalogAlert}
-            onDismissCatalogAlert={catalogs.dismissCatalogAlert}
-            error={error}
-            onDismissError={() => warn("")}
-            returnFocusRef={themeTriggerRef}
-          />
-        }
-        collection={
-          browsing &&
-          (catalog.presetsStatus === "ready" ? (
-            <Suspense
-              fallback={
-                <div className="collection-loading">Loading themes…</div>
-              }
-            >
-              <Collection
-                mode={mode}
-                current={themeLabel}
-                onPick={changeTheme}
-                themes={catalog.themes}
-                featured={featured}
-                originals={originals}
-                page={page}
-              />
-            </Suspense>
-          ) : catalog.presetsStatus === "error" ? (
-            <div className="collection-loading" role="alert">
-              <div className="flex flex-col items-center gap-2">
-                <span>Failed to load the Preset catalog.</span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  type="button"
-                  onClick={catalogs.retryPresets}
-                >
-                  Retry
-                </Button>
+      <ColorWorkspaceProvider value={colorWorkspace}>
+        <PreviewStage
+          navigation={
+            <DemoNavigation
+              page={browsing ? "Themes" : page}
+              navigate={navigate}
+            />
+          }
+          expanded={expanded}
+          enlarge={enlarge}
+          inspecting={inspecting}
+          onToggleInspect={setInspecting}
+          notice={
+            <StudioNotices
+              statusNotice={statusNotice}
+              onDismissStatus={session.dismissStatusNotice}
+              showSwitchNotice={switchNotice}
+              themeLabel={themeLabel}
+              onRestoreEdits={() => {
+                if (session.undo()) {
+                  announce("Restored your previous edits.")
+                }
+              }}
+              onDismissSwitchNotice={session.dismissSwitchNotice}
+              catalogAlert={catalog.catalogAlert}
+              onDismissCatalogAlert={catalogs.dismissCatalogAlert}
+              error={error}
+              onDismissError={() => warn("")}
+              returnFocusRef={themeTriggerRef}
+            />
+          }
+          collection={
+            browsing &&
+            (catalog.presetsStatus === "ready" ? (
+              <Suspense
+                fallback={
+                  <div className="collection-loading">Loading themes…</div>
+                }
+              >
+                <Collection
+                  mode={mode}
+                  current={themeLabel}
+                  onPick={changeTheme}
+                  themes={catalog.themes}
+                  featured={featured}
+                  originals={originals}
+                  page={page}
+                />
+              </Suspense>
+            ) : catalog.presetsStatus === "error" ? (
+              <div className="collection-loading" role="alert">
+                <div className="flex flex-col items-center gap-2">
+                  <span>Failed to load the Preset catalog.</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    onClick={catalogs.retryPresets}
+                  >
+                    Retry
+                  </Button>
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="collection-loading">Loading themes…</div>
-          ))
-        }
-      >
-        <iframe
-          key={previewKey}
-          title="Live preview"
-          ref={frame}
-          onLoad={onFrameLoad}
-          src={formatPreviewUrl(route)}
-        />
-        {page === "Colors" &&
-          host &&
-          createPortal(
-            <Suspense fallback={<div className="p-4">Loading colors…</div>}>
-              <ColorDemo
-                mode={mode}
-                plan={plans[mode]}
-                initial={seeds[mode]}
-                selection={selection}
-                select={inspectColor}
-                onSelectSurface={(z) => choose({ zone: z, key: selection.key })}
-                original={compareOriginal}
-                compare={session.setCompareOriginal}
-                enabled={enabled}
-                enable={() => session.toggleContextual(true, resolved)}
-                other={plans[otherMode]}
-                otherSeed={seeds[otherMode]}
-                switchMode={handleToggleMode}
-                current={actual}
-                edits={edits[mode]}
-                material={hasMaterial}
-                tokensAudit={tokensAudit}
-                generatedAudit={generatedAudit}
-                onJumpToken={handleJumpTokenFromStage}
-                onApplyTokenEdits={handleApplyContrastTokens}
-                onApplyContrastPlan={handleApplyContrastPlan}
-                directColors={directColors}
-              />
-            </Suspense>,
-            host
-          )}
-      </PreviewStage>
-
-      {!hidden && !browsing && !expanded && (
-        <div
-          className="drawer-scrim"
-          aria-hidden="true"
-          onClick={() => closeDrawer(true)}
-        />
-      )}
-
-      <aside
-        id="studio-inspector"
-        ref={inspectorRef}
-        tabIndex={-1}
-        aria-label="Theme inspector"
-      >
-        <div className="inspector">
-          <Segments
-            label="Inspector tabs"
-            items={["Foundations", "Components"] as const}
-            value={
-              inspectorTab === "foundations" ? "Foundations" : "Components"
-            }
-            onChange={(next) => {
-              closeSearch()
-              setInspectorTab(
-                next === "Foundations" ? "foundations" : "components"
-              )
-            }}
+            ) : (
+              <div className="collection-loading">Loading themes…</div>
+            ))
+          }
+        >
+          <iframe
+            key={previewKey}
+            title="Live preview"
+            ref={frame}
+            onLoad={onFrameLoad}
+            src={formatPreviewUrl(route)}
           />
-          <Toggle
-            size="sm"
-            className="icon search-toggle"
-            aria-label="Find a token"
-            title="Find a token (⌘K)"
-            pressed={searchOpen}
-            onPressedChange={(next) => {
-              if (next) setSearchOpen(true)
-              else closeSearch()
-            }}
-          >
-            <Search />
-          </Toggle>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close inspector"
-            className="mobileClose"
-            onClick={() => closeDrawer(window.innerWidth <= BREAKPOINT_DRAWER)}
-            title="Close inspector"
-          >
-            <X />
-          </Button>
-        </div>
+          {page === "Colors" &&
+            host &&
+            createPortal(
+              <Suspense fallback={<div className="p-4">Loading colors…</div>}>
+                <ColorDemo />
+              </Suspense>,
+              host
+            )}
+        </PreviewStage>
 
-        <div className="scroll">
-          {searchOpen ? (
-            <Suspense
-              fallback={
-                <div className="fields">
-                  <small className="hint">Loading token search…</small>
-                </div>
-              }
-            >
-              <SearchPanel
-                helpers={helpers}
-                themeKeys={themeKeys}
-                modifiedKeys={modifiedKeys}
-                otherModeModifiedCount={otherModeModifiedCount}
-                hasColorSystemEdits={Boolean(colors || activeSurfacePlanEdited)}
-                term={term}
-                onTermChange={search}
-                modifiedOnly={modifiedOnly}
-                onModifiedOnlyChange={setModifiedOnly}
-                onClose={closeSearch}
-              />
-            </Suspense>
-          ) : inspectorTab === "foundations" ? (
-            <Suspense
-              fallback={
-                <div className="fields">
-                  <small className="hint">Loading inspector…</small>
-                </div>
-              }
-            >
-              <FoundationsTab
-                helpers={helpers}
-                section={foundationSection}
-                setSection={setFoundationSection}
-                themeName={themeLabel}
-                colorSystem={{
-                  palette: draft.palette || "",
-                  paletteNames,
-                  onPaletteChange: (palette) => {
-                    session.setPalette(palette)
-                  },
-                  enabled,
-                  hasMaterial,
-                  tokensAudit,
-                  generatedAudit,
-                  onApplyContrastTokens: handleApplyContrastTokens,
-                  onApplyContrastPlan: handleApplyContrastPlan,
-                  onJumpSurfaceRole: inspectColor,
-                  pendingTokenJump,
-                  onTokenJumpHandled: handleTokenJumpHandled,
-                  plan: plans[mode],
-                  initialPlan: seeds[mode],
-                  otherPlan: plans[otherMode],
-                  onColorChange: (plan) =>
-                    session.updateSurfacePlan(mode, plan, resolved),
-                  onUpdateOther: (plan) =>
-                    session.updateSurfacePlan(otherMode, plan, resolved),
-                  onToggleContextual: (nextEnabled) =>
-                    session.toggleContextual(nextEnabled, resolved),
-                  selection,
-                  onSelectColor: (zone, key) => choose({ zone, key }),
-                  page,
-                  onCompareSurfaces: () => navigate("Colors"),
-                  surfaceOverridesOpen,
-                  onSurfaceOverridesOpenChange: setSurfaceOverridesOpen,
-                }}
-                links={draft.links ?? {}}
-                onLinkChange={session.setLink}
-                typefaces={typefaces}
-                autoScrollMaterials={openMaterials}
-              />
-            </Suspense>
-          ) : (
-            <Suspense
-              fallback={
-                <div className="fields">
-                  <small className="hint">Loading components…</small>
-                </div>
-              }
-            >
-              <ComponentsTab
-                helpers={helpers}
-                themeName={themeLabel}
-                family={componentFamily}
-                setFamily={setComponentFamily}
-                buttonSize={buttonSize}
-                setButtonSize={setButtonSize}
-                inputKind={inputKind}
-                setInputKind={setInputKind}
-                selectSize={selectSize}
-                setSelectSize={setSelectSize}
-                cardsShadowOpen={cardsShadowOpen}
-                setCardsShadowOpen={setCardsShadowOpen}
-              />
-            </Suspense>
-          )}
+        {!hidden && !browsing && !expanded && (
+          <div
+            className="drawer-scrim"
+            aria-hidden="true"
+            onClick={() => closeDrawer(true)}
+          />
+        )}
 
-          <LegalFooter className="inspector-footer" />
-        </div>
-      </aside>
+        <aside
+          id="studio-inspector"
+          ref={inspectorRef}
+          tabIndex={-1}
+          aria-label="Theme inspector"
+        >
+          <div className="inspector">
+            <Segments
+              label="Inspector tabs"
+              items={["Foundations", "Components"] as const}
+              value={
+                inspectorTab === "foundations" ? "Foundations" : "Components"
+              }
+              onChange={(next) => {
+                closeSearch()
+                setInspectorTab(
+                  next === "Foundations" ? "foundations" : "components"
+                )
+              }}
+            />
+            <Toggle
+              size="sm"
+              className="icon search-toggle"
+              aria-label="Find a token"
+              title="Find a token (⌘K)"
+              pressed={searchOpen}
+              onPressedChange={(next) => {
+                if (next) setSearchOpen(true)
+                else closeSearch()
+              }}
+            >
+              <Search />
+            </Toggle>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close inspector"
+              className="mobileClose"
+              onClick={() =>
+                closeDrawer(window.innerWidth <= BREAKPOINT_DRAWER)
+              }
+              title="Close inspector"
+            >
+              <X />
+            </Button>
+          </div>
+
+          <div className="scroll">
+            {searchOpen ? (
+              <Suspense
+                fallback={
+                  <div className="fields">
+                    <small className="hint">Loading token search…</small>
+                  </div>
+                }
+              >
+                <SearchPanel
+                  helpers={helpers}
+                  themeKeys={themeKeys}
+                  modifiedKeys={modifiedKeys}
+                  otherModeModifiedCount={otherModeModifiedCount}
+                  hasColorSystemEdits={Boolean(
+                    colors || activeSurfacePlanEdited
+                  )}
+                  term={term}
+                  onTermChange={search}
+                  modifiedOnly={modifiedOnly}
+                  onModifiedOnlyChange={setModifiedOnly}
+                  onClose={closeSearch}
+                />
+              </Suspense>
+            ) : inspectorTab === "foundations" ? (
+              <Suspense
+                fallback={
+                  <div className="fields">
+                    <small className="hint">Loading inspector…</small>
+                  </div>
+                }
+              >
+                <FoundationsTab
+                  helpers={helpers}
+                  section={foundationSection}
+                  setSection={setFoundationSection}
+                  themeName={themeLabel}
+                  links={draft.links ?? {}}
+                  onLinkChange={session.setLink}
+                  typefaces={typefaces}
+                  autoScrollMaterials={openMaterials}
+                />
+              </Suspense>
+            ) : (
+              <Suspense
+                fallback={
+                  <div className="fields">
+                    <small className="hint">Loading components…</small>
+                  </div>
+                }
+              >
+                <ComponentsTab
+                  helpers={helpers}
+                  themeName={themeLabel}
+                  family={componentFamily}
+                  setFamily={setComponentFamily}
+                  buttonSize={buttonSize}
+                  setButtonSize={setButtonSize}
+                  inputKind={inputKind}
+                  setInputKind={setInputKind}
+                  selectSize={selectSize}
+                  setSelectSize={setSelectSize}
+                  cardsShadowOpen={cardsShadowOpen}
+                  setCardsShadowOpen={setCardsShadowOpen}
+                />
+              </Suspense>
+            )}
+
+            <LegalFooter className="inspector-footer" />
+          </div>
+        </aside>
+      </ColorWorkspaceProvider>
 
       {exportOpen && (
         <Suspense fallback={null}>

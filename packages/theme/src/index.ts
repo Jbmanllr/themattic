@@ -175,22 +175,7 @@ export {
   type ResolveDraftOptions,
   type ResolvedDraft,
 } from "./draft.ts"
-export {
-  auditGeneratedMode,
-  auditSurfaceRow,
-  auditTokensMode,
-  solveGeneratedFixAll,
-  solveGeneratedPairFix,
-  solveTokensFixAll,
-  solveTokensPairFix,
-  summarizeDtcg,
-  type ContrastAffectedPair,
-  type ContrastColorChange,
-  type ContrastPairResult,
-  type ContrastUnsolvedItem,
-  type GeneratedContrastAudit,
-  type TokensContrastAudit,
-} from "./contrast/index.ts"
+export { summarizeDtcg } from "./contrast/audit.ts"
 
 export { foundation }
 export const { zoneRoles } = zoneDefaultsData

@@ -19,16 +19,13 @@ import {
   gradientBars,
   presetToken,
   requirePaintTarget,
-  type GeneratedContrastAudit,
   type PaintTarget,
-  type Role,
-  type Surface,
-  type SurfacePlan,
   type Tokens,
-  type TokensContrastAudit,
 } from "@themattic/theme"
 import type { SpacingGroup } from "../editor"
 import { ContrastChecks } from "../ContrastChecks"
+import { useContrastAudit } from "../colorWorkbench"
+import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"
 import {
   SHARED_SHADOW_KEYS,
   type PaintSelectionSpec,
@@ -67,37 +64,6 @@ const SHARED_PAINT_SELECTION: PaintSelectionSpec = {
   defaultTarget: "tm-surface-image",
 }
 
-export type FoundationsColorSystem = {
-  palette: string
-  paletteNames: readonly string[]
-  onPaletteChange: (next: string) => void
-  enabled: boolean
-  hasMaterial: boolean
-  tokensAudit: TokensContrastAudit | null
-  generatedAudit: GeneratedContrastAudit | null
-  onApplyContrastTokens: (edits: Tokens, summary: string) => void
-  onApplyContrastPlan: (
-    plan: SurfacePlan,
-    focusRole: Role | undefined,
-    summary: string
-  ) => void
-  onJumpSurfaceRole: (zone: Surface, role: Role) => void
-  pendingTokenJump: { token: string; tick: number } | null
-  onTokenJumpHandled: () => void
-  plan: SurfacePlan
-  initialPlan: SurfacePlan
-  otherPlan: SurfacePlan
-  onColorChange: (plan: SurfacePlan) => void
-  onUpdateOther: (plan: SurfacePlan) => void
-  onToggleContextual: (enabled: boolean) => void
-  selection: { zone: Surface; key: Role }
-  onSelectColor: (zone: Surface, key: Role) => void
-  page: string
-  onCompareSurfaces: () => void
-  surfaceOverridesOpen: boolean
-  onSurfaceOverridesOpenChange: (open: boolean) => void
-}
-
 function ChartDots({ actual }: { actual: Tokens }) {
   return (
     <span className="chart-dots" aria-hidden="true">
@@ -117,7 +83,6 @@ export function FoundationsTab({
   section,
   setSection,
   themeName,
-  colorSystem,
   links,
   onLinkChange,
   typefaces,
@@ -127,7 +92,6 @@ export function FoundationsTab({
   section: FoundationSection | ""
   setSection: (next: FoundationSection | "") => void
   themeName: string
-  colorSystem: FoundationsColorSystem
   links: Links
   onLinkChange: (group: SpacingGroup, value: boolean) => void
   typefaces: readonly string[]
@@ -138,29 +102,17 @@ export function FoundationsTab({
   const {
     palette,
     paletteNames,
-    onPaletteChange,
-    enabled,
-    hasMaterial,
-    tokensAudit,
-    generatedAudit,
-    onApplyContrastTokens,
-    onApplyContrastPlan,
-    onJumpSurfaceRole,
+    setPalette,
+    colorMode,
+    setColorMode,
+    contrastTarget,
     pendingTokenJump,
-    onTokenJumpHandled,
-    plan,
-    initialPlan,
-    otherPlan,
-    onColorChange,
-    onUpdateOther,
-    onToggleContextual,
-    selection,
-    onSelectColor,
-    page,
-    onCompareSurfaces,
-    surfaceOverridesOpen,
-    onSurfaceOverridesOpenChange,
-  } = colorSystem
+    clearTokenJump,
+    isColorsPage,
+    compareSurfaces,
+  } = useColorWorkspace()
+  const isGenerated = colorMode === "generated"
+  const contrastAudit = useContrastAudit(contrastTarget)
 
   const [sharedPaint, setSharedPaint] = useState<PaintTarget>(() =>
     requirePaintTarget("tm-surface-image")
@@ -205,15 +157,10 @@ export function FoundationsTab({
 
   useEffect(() => {
     if (pendingTokenJump) {
-      scheduleTokenJump(pendingTokenJump.token, onTokenJumpHandled)
+      scheduleTokenJump(pendingTokenJump.token, clearTokenJump)
     }
     return cancelPendingJump
-  }, [
-    pendingTokenJump,
-    onTokenJumpHandled,
-    scheduleTokenJump,
-    cancelPendingJump,
-  ])
+  }, [pendingTokenJump, clearTokenJump, scheduleTokenJump, cancelPendingJump])
 
   useEffect(() => {
     if (section === "typography") void loadAllDisplayFonts()
@@ -224,9 +171,10 @@ export function FoundationsTab({
     [actual, pixels, reset, write]
   )
 
-  const contrastFailedCount = enabled
-    ? (generatedAudit?.totalFailed ?? 0)
-    : (tokensAudit?.failed ?? 0)
+  const contrastFailedCount =
+    contrastAudit.colorMode === "generated"
+      ? contrastAudit.totalFailed
+      : contrastAudit.failed
 
   const editedKeys = useMemo(
     () => activeEditedKeys(edits, mode, source.dark),
@@ -325,7 +273,7 @@ export function FoundationsTab({
             : undefined
         }
         badgeTone={contrastFailedCount > 0 ? "danger" : undefined}
-        active={Boolean(palette || enabled)}
+        active={Boolean(palette || isGenerated)}
       >
         <div className="line">
           <Label htmlFor="palette-choice">Palette</Label>
@@ -334,47 +282,30 @@ export function FoundationsTab({
             label="Palette"
             value={palette}
             items={paletteItems}
-            onChange={onPaletteChange}
+            onChange={setPalette}
           />
         </div>
         <div className="color-mode-switch">
           <Segments
             label="Color system"
             items={["Tokens", "Generated"] as const}
-            value={enabled ? "Generated" : "Tokens"}
-            onChange={(next) => onToggleContextual(next === "Generated")}
+            value={isGenerated ? "Generated" : "Tokens"}
+            onChange={(next) =>
+              setColorMode(next === "Generated" ? "generated" : "tokens")
+            }
           />
           <small className="hint">
-            {enabled
+            {isGenerated
               ? "Derive 7 surfaces from Base, Accent & Contrast"
               : "Direct 32-token shadcn palette"}
           </small>
         </div>
-        {enabled && generatedAudit ? (
+        {isGenerated ? (
           <>
             <Suspense
               fallback={<small className="hint">Loading color controls…</small>}
             >
-              <ColorPanel
-                edits={edits[mode]}
-                resolvedTokens={actual}
-                generatedAudit={generatedAudit}
-                material={hasMaterial}
-                plan={plan}
-                other={otherPlan}
-                updateOther={onUpdateOther}
-                initial={initialPlan}
-                mode={mode}
-                selection={selection}
-                select={onSelectColor}
-                onJumpSurfaceRole={onJumpSurfaceRole}
-                onChange={onColorChange}
-                onApplyContrastPlan={onApplyContrastPlan}
-                page={page}
-                onCompareSurfaces={onCompareSurfaces}
-                surfaceOverridesOpen={surfaceOverridesOpen}
-                onSurfaceOverridesOpenChange={onSurfaceOverridesOpenChange}
-              />
+              <ColorPanel />
             </Suspense>
             <StudioSubsection
               title="Charts & Status"
@@ -414,17 +345,7 @@ export function FoundationsTab({
           </>
         ) : (
           <>
-            {tokensAudit && (
-              <ContrastChecks
-                kind="tokens"
-                audit={tokensAudit}
-                tokens={actual}
-                mode={mode}
-                material={hasMaterial}
-                onJumpToken={scheduleTokenJump}
-                onApplyTokenEdits={onApplyContrastTokens}
-              />
-            )}
+            <ContrastChecks />
             {tokenGroups.map((group) => {
               const groupCount = group.items.filter((item) =>
                 editedKeys.has(item.token)
@@ -455,8 +376,8 @@ export function FoundationsTab({
                 </StudioSubsection>
               )
             })}
-            {page !== "Colors" && (
-              <Button size="sm" variant="outline" onClick={onCompareSurfaces}>
+            {!isColorsPage && (
+              <Button size="sm" variant="outline" onClick={compareSurfaces}>
                 Compare surfaces
               </Button>
             )}
