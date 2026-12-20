@@ -19,23 +19,30 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  serializeProjectFile,
-  type Draft,
-  type Mode,
-  type Plans,
-  type Surface,
-  type Theme,
-  type Tokens,
+import type {
+  Draft,
+  Mode,
+  Surface,
+  SurfacePlans,
+  Theme,
+  Tokens,
 } from "@themattic/theme"
 import {
-  formatConsumerThemeCss,
+  exportProjectFile,
+  exportThemeFiles,
   type ExportColorFormat,
-} from "../exportColorFormat"
+} from "@themattic/theme/export"
 import { useClipboardCopy } from "../lib/clipboard"
 import { Changes } from "./Changes"
 import { ColorFiles } from "./ColorFiles"
-import { DownloadLink, ExportColorFormatRow } from "./ExportPrimitives"
+import {
+  DownloadLink,
+  ExportColorFormatRow,
+  ExportGateNotice,
+  getPresetExportGate,
+  getResolvedExportGate,
+  type ExportCatalogReadiness,
+} from "./ExportPrimitives"
 import { StudioSubsection } from "./StudioField"
 import {
   adapterCoverageStats,
@@ -113,6 +120,7 @@ export function ExportDialog({
   selectedZone,
   hasColorOverrides,
   mode,
+  catalogReadiness,
   onWarn,
 }: {
   open: boolean
@@ -120,26 +128,55 @@ export function ExportDialog({
   draft: Draft
   theme: Theme
   activeTokens: Tokens
-  plans: Plans | null
+  plans: SurfacePlans | null
   selectedZone: Surface
   hasColorOverrides: boolean
   mode: Mode
+  catalogReadiness: ExportCatalogReadiness
   onWarn: (message: string) => void
 }) {
   const [panel, setPanel] = useState<ExportTab>("CSS")
   const [colorFormat, setColorFormat] = useState<ExportColorFormat>("oklch")
+  const [surfaceOverride, setSurfaceOverride] = useState<{
+    base: Surface
+    value: Surface
+  } | null>(null)
+  const exportSurface =
+    surfaceOverride?.base === selectedZone
+      ? surfaceOverride.value
+      : selectedZone
   const { copied: copiedCss, copy: copyCss } = useClipboardCopy()
 
-  const projectJson = useMemo(() => serializeProjectFile(draft), [draft])
+  const resolvedGate = useMemo(
+    () => getResolvedExportGate(catalogReadiness),
+    [catalogReadiness]
+  )
+  const presetGate = useMemo(
+    () => getPresetExportGate(catalogReadiness),
+    [catalogReadiness]
+  )
 
-  const formattedCss = useMemo(
-    () => formatConsumerThemeCss(theme, colorFormat),
-    [theme, colorFormat]
+  const projectJson = useMemo(() => exportProjectFile(draft), [draft])
+
+  const themeFiles = useMemo(
+    () =>
+      resolvedGate.kind === "ready"
+        ? exportThemeFiles({
+            theme,
+            plans,
+            format: colorFormat,
+            surface: exportSurface,
+          })
+        : null,
+    [resolvedGate.kind, theme, plans, colorFormat, exportSurface]
   )
 
   const fontSetup = useMemo(
-    () => buildActiveThemeFontSetup(activeTokens),
-    [activeTokens]
+    () =>
+      presetGate.kind === "ready"
+        ? buildActiveThemeFontSetup(activeTokens)
+        : null,
+    [presetGate.kind, activeTokens]
   )
 
   return (
@@ -174,52 +211,67 @@ export function ExportDialog({
           </TabsList>
 
           <TabsContent value="CSS" className="export-tab-panel">
-            <ExportColorFormatRow
-              label="CSS color format"
-              value={colorFormat}
-              onChange={setColorFormat}
-              gamutMappedCount={formattedCss.gamutMappedCount}
-            />
-            <p>Both modes · CSS custom properties only</p>
-            <pre className="export-css-preview">{formattedCss.sheet}</pre>
-            <DialogFooter>
-              <span className="sr-only" aria-live="polite">
-                {copiedCss ? "Copied CSS to clipboard." : ""}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                onClick={() =>
-                  void copyCss(formattedCss.sheet, () =>
-                    onWarn("Select the CSS to copy manually.")
-                  )
-                }
-              >
-                {copiedCss ? (
-                  <Check data-icon="inline-start" />
-                ) : (
-                  <Copy data-icon="inline-start" />
-                )}
-                {copiedCss ? "Copied" : "Copy CSS"}
-              </Button>
-              <DownloadLink
-                file="theme.css"
-                data={formattedCss.sheet}
-                variant="default"
-              />
-            </DialogFooter>
+            {resolvedGate.kind !== "ready" ? (
+              <ExportGateNotice gate={resolvedGate} />
+            ) : (
+              themeFiles && (
+                <>
+                  <ExportColorFormatRow
+                    label="CSS color format"
+                    value={colorFormat}
+                    onChange={setColorFormat}
+                    gamutMappedCount={themeFiles.themeCss.gamutMappedCount}
+                  />
+                  <p>Both modes · CSS custom properties only</p>
+                  <pre className="export-css-preview">
+                    {themeFiles.themeCss.content}
+                  </pre>
+                  <DialogFooter>
+                    <span className="sr-only" aria-live="polite">
+                      {copiedCss ? "Copied CSS to clipboard." : ""}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      onClick={() =>
+                        void copyCss(themeFiles.themeCss.content, () =>
+                          onWarn("Select the CSS to copy manually.")
+                        )
+                      }
+                    >
+                      {copiedCss ? (
+                        <Check data-icon="inline-start" />
+                      ) : (
+                        <Copy data-icon="inline-start" />
+                      )}
+                      {copiedCss ? "Copied" : "Copy CSS"}
+                    </Button>
+                    <DownloadLink
+                      file={themeFiles.themeCss.file}
+                      data={themeFiles.themeCss.content}
+                      variant="default"
+                    />
+                  </DialogFooter>
+                </>
+              )
+            )}
           </TabsContent>
 
           <TabsContent value="Files" className="export-tab-panel">
             <ColorFiles
-              theme={theme}
-              plans={plans}
-              selected={selectedZone}
+              shadcnCss={themeFiles?.shadcnCss ?? null}
+              dtcg={themeFiles?.dtcg ?? null}
+              hasPlans={Boolean(plans)}
+              surface={exportSurface}
+              onSurfaceChange={(next) =>
+                setSurfaceOverride({ base: selectedZone, value: next })
+              }
               project={projectJson}
               overrides={hasColorOverrides}
               colorFormat={colorFormat}
               onColorFormatChange={setColorFormat}
+              resolvedGate={resolvedGate}
             />
           </TabsContent>
 
@@ -238,13 +290,24 @@ export function ExportDialog({
               copyLabel="Copy canonical CSS imports"
               onWarn={onWarn}
             />
-            <CopyableBlock
-              title="3. Active theme fonts"
-              note={fontSetup.note}
-              code={fontSetup.snippet}
-              copyLabel="Copy active theme font setup"
-              onWarn={onWarn}
-            />
+            {presetGate.kind !== "ready" ? (
+              <div className="install-block">
+                <div className="install-block-head">
+                  <b>3. Active theme fonts</b>
+                </div>
+                <ExportGateNotice gate={presetGate} />
+              </div>
+            ) : (
+              fontSetup && (
+                <CopyableBlock
+                  title="3. Active theme fonts"
+                  note={fontSetup.note}
+                  code={fontSetup.snippet}
+                  copyLabel="Copy active theme font setup"
+                  onWarn={onWarn}
+                />
+              )
+            )}
             <DialogFooter className="install-footer">
               <a
                 className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}

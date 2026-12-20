@@ -3,27 +3,61 @@ import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 import {
   colorKeys,
-  formatExportColor,
-  planSchema,
+  createPresetDraft,
+  diffSurfacePlans,
+  mergeImportedEdits,
+  parseProjectFile,
+  resolveDraft,
+  resolvePreset,
+  samePlan,
   themeCatalogSchema,
-  type DraftRecipe,
+  tokenTargetMode,
+  type Draft,
+  type DraftSurfacePlans,
+  type Mode,
+  type SurfacePlan,
   type Theme,
 } from "@themattic/theme"
+import {
+  exportProjectFile,
+  exportThemeFiles,
+  formatExportColor,
+} from "@themattic/theme/export"
 import { palettes } from "@themattic/theme/palettes"
-import { samePlan } from "../../src/editor.ts"
-import { formatConsumerThemeCss } from "../../src/exportColorFormat.ts"
 import themeCatalogRaw from "../../src/generated/themes.json" with { type: "json" }
 import { buildImportedBaseTheme, parseCssImport } from "../../src/importCss.ts"
 import {
   catalogProfiles,
-  diffRecipe,
-  mergeImportedEdits,
   partitionPresetNames,
-  resolveStudioTheme,
-  tokenTargetMode,
 } from "../../src/shell/themeResolution.ts"
 
 const themeCatalog = themeCatalogSchema.parse(themeCatalogRaw)
+
+function makeDraft({
+  imported = false,
+  source = samplePreset,
+  edits = { light: {}, dark: {} },
+  palette = "",
+  surfacePlans,
+  mode = "light",
+}: {
+  imported?: boolean
+  source?: Theme
+  edits?: Theme
+  palette?: string
+  surfacePlans?: Record<string, DraftSurfacePlans>
+  mode?: Mode
+}): Draft {
+  return {
+    source: imported
+      ? { kind: "imported", theme: source }
+      : { kind: "preset", name: "Sample" },
+    palette,
+    mode,
+    edits,
+    ...(surfacePlans ? { surfacePlans } : {}),
+  }
+}
 
 const samplePreset: Theme = {
   light: {
@@ -111,15 +145,13 @@ describe("themeResolution", () => {
     assert.equal(result.themeNameSet.has("Unknown"), false)
   })
 
-  it("resolveStudioTheme links literal preset radii when --radius is edited, except custom themes, var() chains, and tm-frame-radius", () => {
-    const linked = resolveStudioTheme({
+  it("resolveDraft links literal preset radii when --radius is edited, except custom themes, var() chains, and tm-frame-radius", () => {
+    const linked = resolveDraft({
+      draft: makeDraft({
+        edits: { light: { radius: "0.75rem" }, dark: {} },
+        mode: "light",
+      }),
       source: samplePreset,
-      imported: false,
-      edits: { light: { radius: "0.75rem" }, dark: {} },
-      paletteColors: undefined,
-      profile: undefined,
-      recipe: undefined,
-      mode: "light",
     }).base
     assert.equal(linked.light["tm-card-radius"], "var(--radius)")
     assert.equal(linked.light["tm-slider-radius"], "var(--radius)")
@@ -129,28 +161,23 @@ describe("themeResolution", () => {
     assert.equal(samplePreset.light["tm-card-radius"], "12px")
     assert.equal(samplePreset.light["tm-slider-radius"], undefined)
 
-    const customTheme = resolveStudioTheme({
+    const customTheme = resolveDraft({
+      draft: makeDraft({
+        imported: true,
+        edits: { light: { radius: "0.75rem" }, dark: {} },
+        mode: "light",
+      }),
       source: samplePreset,
-      imported: true,
-      edits: { light: { radius: "0.75rem" }, dark: {} },
-      paletteColors: undefined,
-      profile: undefined,
-      recipe: undefined,
-      mode: "light",
     }).base
     assert.equal(customTheme.light["tm-card-radius"], "12px")
     assert.equal(customTheme.light["tm-slider-radius"], undefined)
   })
 
-  it("resolveStudioTheme strips zone, literal color, and layer tokens before overlaying palette colors", () => {
-    const layered = resolveStudioTheme({
+  it("resolveDraft strips zone, literal color, and layer tokens before overlaying palette colors", () => {
+    const layered = resolveDraft({
+      draft: makeDraft({ palette: "Sample", mode: "light" }),
       source: samplePreset,
-      imported: false,
-      edits: { light: {}, dark: {} },
       paletteColors: samplePalette,
-      profile: undefined,
-      recipe: undefined,
-      mode: "light",
     }).base
     // Stripped in both modes
     assert.equal(layered.light["tm-zone-page-control"], undefined)
@@ -172,7 +199,68 @@ describe("themeResolution", () => {
     assert.equal(layered.dark.primary, "#fb7185")
   })
 
-  it("resolveStudioTheme isolates mode-specific light edits in dark mode and omits initial values from actual", () => {
+  it("resolveDraft strips named, CSS Color 4, and expanded color literals on imported Themes while preserving dynamic expressions and width-edge tokens", () => {
+    const importedTheme: Theme = {
+      light: {
+        ...samplePreset.light,
+        "tm-card-fill": "rebeccapurple",
+        "tm-dialog-fill": "lab(50 20 -30)",
+        "tm-menu-fill": "oklab(0.6 0.1 -0.1)",
+        "tm-tooltip-fill": "hwb(120 10% 20%)",
+        "tm-action-primary-hover": "color(display-p3 0.2 0.4 0.9)",
+        "tm-button-expanded": "crimson",
+        "tm-field-fill": "transparent",
+        "tm-select-fill": "currentcolor",
+        "tm-toggle-fill": "color-mix(in oklch, var(--card) 80%, transparent)",
+        "tm-menu-border": "initial",
+        "tm-dialog-border": "inherit",
+        "tm-control-edge": "2px",
+        "tm-switch-edge": "1px",
+      },
+      dark: {
+        ...samplePreset.dark,
+        "tm-card-fill": "steelblue",
+        "tm-button-expanded": "#1e40af",
+        "tm-control-edge": "2px",
+      },
+    }
+
+    const layered = resolveDraft({
+      draft: makeDraft({
+        imported: true,
+        source: importedTheme,
+        palette: "Sample",
+        mode: "light",
+      }),
+      source: importedTheme,
+      paletteColors: samplePalette,
+    }).base
+
+    // Named, CSS Color 4, and -expanded color literals are stripped
+    assert.equal(layered.light["tm-card-fill"], undefined)
+    assert.equal(layered.light["tm-dialog-fill"], undefined)
+    assert.equal(layered.light["tm-menu-fill"], undefined)
+    assert.equal(layered.light["tm-tooltip-fill"], undefined)
+    assert.equal(layered.light["tm-action-primary-hover"], undefined)
+    assert.equal(layered.light["tm-button-expanded"], undefined)
+    assert.equal(layered.dark["tm-card-fill"], undefined)
+    assert.equal(layered.dark["tm-button-expanded"], undefined)
+
+    // Non-literal colors and width-edge tokens stay untouched
+    assert.equal(layered.light["tm-field-fill"], "transparent")
+    assert.equal(layered.light["tm-select-fill"], "currentcolor")
+    assert.equal(
+      layered.light["tm-toggle-fill"],
+      "color-mix(in oklch, var(--card) 80%, transparent)"
+    )
+    assert.equal(layered.light["tm-menu-border"], "initial")
+    assert.equal(layered.light["tm-dialog-border"], "inherit")
+    assert.equal(layered.light["tm-control-edge"], "2px")
+    assert.equal(layered.light["tm-switch-edge"], "1px")
+    assert.equal(layered.dark["tm-control-edge"], "2px")
+  })
+
+  it("resolveDraft isolates mode-specific light edits in dark mode and omits initial values from actual", () => {
     const edits: Theme = {
       light: {
         "tm-card-fill": "#123456",
@@ -181,14 +269,9 @@ describe("themeResolution", () => {
       },
       dark: {},
     }
-    const resolvedDark = resolveStudioTheme({
+    const resolvedDark = resolveDraft({
+      draft: makeDraft({ edits, mode: "dark" }),
       source: samplePreset,
-      imported: false,
-      edits,
-      paletteColors: undefined,
-      profile: undefined,
-      recipe: undefined,
-      mode: "dark",
     })
     assert.equal(resolvedDark.contextual, false)
     assert.equal(resolvedDark.enabled, false)
@@ -202,18 +285,14 @@ describe("themeResolution", () => {
     assert.equal(resolvedDark.actual["tm-card-space"], "20px")
   })
 
-  it("resolveStudioTheme activates contextual Surfaces from profile and honors recipe.enabled overrides", () => {
+  it("resolveDraft activates contextual Surfaces from profile and honors surfacePlans.enabled overrides", () => {
     const linearProfile = catalogProfiles.Linear
     assert.ok(linearProfile, "Linear profile must exist in catalogProfiles")
 
-    const generated = resolveStudioTheme({
+    const generated = resolveDraft({
+      draft: makeDraft({ mode: "light" }),
       source: samplePreset,
-      imported: false,
-      edits: { light: {}, dark: {} },
-      paletteColors: undefined,
       profile: linearProfile,
-      recipe: undefined,
-      mode: "light",
     })
     assert.equal(generated.contextual, true)
     assert.equal(generated.enabled, true)
@@ -222,35 +301,30 @@ describe("themeResolution", () => {
       "Generated mode should emit contextual --tm-zone-* tokens"
     )
 
-    const disabledByRecipe = resolveStudioTheme({
+    const disabledByPlan = resolveDraft({
+      draft: makeDraft({
+        mode: "light",
+        surfacePlans: { default: { enabled: false } },
+      }),
       source: samplePreset,
-      imported: false,
-      edits: { light: {}, dark: {} },
-      paletteColors: undefined,
       profile: linearProfile,
-      recipe: { enabled: false },
-      mode: "light",
     })
-    assert.equal(disabledByRecipe.contextual, true)
-    assert.equal(disabledByRecipe.enabled, false)
+    assert.equal(disabledByPlan.contextual, true)
+    assert.equal(disabledByPlan.enabled, false)
   })
 
-  it("diffRecipe prunes plans identical to baseline seeds (ignoring curve) and drops empty recipe slots", () => {
+  it("diffSurfacePlans prunes plans identical to baseline seeds (ignoring curve) and drops empty slots", () => {
     const linearProfile = catalogProfiles.Linear
-    const { seeds } = resolveStudioTheme({
+    const { seeds } = resolveDraft({
+      draft: makeDraft({ mode: "dark" }),
       source: samplePreset,
-      imported: false,
-      edits: { light: {}, dark: {} },
-      paletteColors: undefined,
       profile: linearProfile,
-      recipe: undefined,
-      mode: "dark",
     })
 
     // Updating dark with a modified contrast records only dark
     const modifiedDark = { ...seeds.dark, contrast: seeds.dark.contrast + 0.1 }
-    const afterEdit = diffRecipe({
-      prevRecipes: undefined,
+    const afterEdit = diffSurfacePlans({
+      prevSurfacePlans: undefined,
       palette: "",
       changes: { dark: modifiedDark },
       contextual: true,
@@ -262,10 +336,10 @@ describe("themeResolution", () => {
     assert.equal(afterEdit.default.dark?.contrast, modifiedDark.contrast)
     assert.equal("curve" in (afterEdit.default.dark ?? {}), false)
 
-    // Reverting dark back to seed (even with a modified curve) prunes the whole recipes map to undefined
+    // Reverting dark back to seed (even with a modified curve) prunes the whole surfacePlans map to undefined
     assert.ok(seeds.dark.curve, "Linear seed should include a curve")
-    const reverted = diffRecipe({
-      prevRecipes: afterEdit,
+    const reverted = diffSurfacePlans({
+      prevSurfacePlans: afterEdit,
       palette: "",
       changes: {
         dark: {
@@ -281,12 +355,12 @@ describe("themeResolution", () => {
     })
     assert.equal(reverted, undefined)
 
-    // Separate palette slot preserves unrelated default recipe
-    const prev: Record<string, DraftRecipe> = {
+    // Separate palette slot preserves unrelated default surface plan
+    const prev: Record<string, DraftSurfacePlans> = {
       default: { enabled: false },
     }
-    const withPalette = diffRecipe({
-      prevRecipes: prev,
+    const withPalette = diffSurfacePlans({
+      prevSurfacePlans: prev,
       palette: "Bubblegum",
       changes: { enabled: true },
       contextual: false,
@@ -298,34 +372,47 @@ describe("themeResolution", () => {
     })
   })
 
-  it("samePlan and diffRecipe treat key-order-permuted palette plans (e.g. Clay via planSchema) as equal", () => {
+  it("samePlan and diffSurfacePlans treat key-order-permuted palette plans (e.g. Clay via planSchema) as equal", () => {
     const clayProfile = catalogProfiles.Clay
     const clayTheme = themeCatalog.Clay
     assert.ok(clayProfile, "Clay profile must exist in catalogProfiles")
     assert.ok(clayTheme, "Clay preset must exist in generated themes")
 
-    const { seeds } = resolveStudioTheme({
+    const { seeds } = resolveDraft({
+      draft: createPresetDraft("Clay", "dark"),
       source: clayTheme,
-      imported: false,
-      edits: { light: {}, dark: {} },
-      paletteColors: undefined,
       profile: clayProfile,
-      recipe: undefined,
-      mode: "dark",
     })
     assert.ok(
       seeds.dark.reference,
       "Clay seed should carry a palette reference"
     )
 
-    // planSchema.parse emits keys in schema order ({ reference, base, ... } and
-    // { page, opposite, surfaces }), whereas withPalette emits { base, ..., reference }
-    // and { page, surfaces, opposite }.
-    const reparsed = planSchema.parse(seeds.dark)
+    const reparsePlan = (plan: SurfacePlan, mode: Mode): SurfacePlan => {
+      const serialized = exportProjectFile({
+        source: { kind: "preset", name: "Linear" },
+        palette: "",
+        mode,
+        edits: { light: {}, dark: {} },
+        surfacePlans: { default: { enabled: true, [mode]: plan } },
+      })
+      const parsed = parseProjectFile(serialized, {
+        knownThemes: new Set(["Linear"]),
+        knownPalettes: new Set(),
+      })
+      assert.equal(parsed.ok, true, parsed.ok ? "" : parsed.error)
+      const recovered = parsed.draft.surfacePlans?.default?.[mode]
+      assert.ok(recovered)
+      return recovered
+    }
+
+    // Persisted project parsing emits keys in schema order ({ reference, base, ... }
+    // and { page, opposite, surfaces }), while samePlan ignores key order.
+    const reparsed = reparsePlan(seeds.dark, "dark")
     assert.equal(samePlan(seeds.dark, reparsed), true)
     assert.equal(
-      diffRecipe({
-        prevRecipes: { default: { enabled: true, dark: reparsed } },
+      diffSurfacePlans({
+        prevSurfacePlans: { default: { enabled: true, dark: reparsed } },
         palette: "",
         changes: { dark: reparsed },
         contextual: true,
@@ -334,36 +421,32 @@ describe("themeResolution", () => {
       undefined
     )
 
-    // Verify every palette-calibrated profile prunes its own planSchema-reparsed seeds cleanly.
+    // Verify every palette-calibrated profile prunes its own reparsed seeds cleanly.
     for (const [name, profile] of Object.entries(catalogProfiles)) {
       const preset = themeCatalog[name]
       assert.ok(preset, `${name} preset must exist in generated themes`)
-      const { seeds: presetSeeds } = resolveStudioTheme({
+      const { seeds: presetSeeds } = resolveDraft({
+        draft: createPresetDraft(name, "dark"),
         source: preset,
-        imported: false,
-        edits: { light: {}, dark: {} },
-        paletteColors: undefined,
         profile,
-        recipe: undefined,
-        mode: "dark",
       })
       for (const m of ["light", "dark"] as const) {
-        const parsedMode = planSchema.parse(presetSeeds[m])
+        const parsedMode = reparsePlan(presetSeeds[m], m)
         assert.equal(
           samePlan(presetSeeds[m], parsedMode),
           true,
           `${name} ${m} plan should match its planSchema-reparsed equivalent`
         )
         assert.equal(
-          diffRecipe({
-            prevRecipes: { default: { enabled: true, [m]: parsedMode } },
+          diffSurfacePlans({
+            prevSurfacePlans: { default: { enabled: true, [m]: parsedMode } },
             palette: "",
             changes: { [m]: parsedMode },
             contextual: true,
             seeds: presetSeeds,
           }),
           undefined,
-          `${name} ${m} diffRecipe should prune unchanged reparsed plan`
+          `${name} ${m} diffSurfacePlans should prune unchanged reparsed plan`
         )
       }
     }
@@ -398,22 +481,21 @@ describe("themeResolution", () => {
     )
   })
 
-  it("resolveStudioTheme isolates Light --tm-field-focus-edge edits from Dark mode on Linear", () => {
+  it("resolveDraft isolates Light --tm-field-focus-edge edits from Dark mode on Linear", () => {
     const linear = themeCatalog.Linear
     const linearProfile = catalogProfiles.Linear
     assert.ok(linear && linearProfile)
 
-    const resolvedDark = resolveStudioTheme({
-      source: linear,
-      imported: false,
-      edits: {
-        light: { "tm-field-focus-edge": "#ff0000" },
-        dark: {},
+    const resolvedDark = resolveDraft({
+      draft: {
+        ...createPresetDraft("Linear", "dark"),
+        edits: {
+          light: { "tm-field-focus-edge": "#ff0000" },
+          dark: {},
+        },
       },
-      paletteColors: undefined,
+      source: linear,
       profile: linearProfile,
-      recipe: undefined,
-      mode: "dark",
     })
     assert.notEqual(resolvedDark.actual["tm-field-focus-edge"], "#ff0000")
   })
@@ -484,19 +566,22 @@ describe("themeResolution", () => {
     }
 
     for (const name of names) {
-      const resolved = resolveStudioTheme({
+      const resolved = resolveDraft({
+        draft: createPresetDraft(name, "light"),
         source: themeCatalog[name],
-        imported: false,
-        edits: { light: {}, dark: {} },
-        paletteColors: undefined,
         profile: catalogProfiles[name],
-        recipe: undefined,
-        mode: "light",
       })
-      const exportedSheet = formatConsumerThemeCss(
+      assert.deepEqual(
         resolved.theme,
-        "oklch"
-      ).sheet
+        resolvePreset(themeCatalog[name], catalogProfiles[name]),
+        `${name}: resolvePreset must match pristine resolveDraft`
+      )
+      const exportedSheet = exportThemeFiles({
+        theme: resolved.theme,
+        plans: null,
+        format: "oklch",
+        surface: "page",
+      }).themeCss.content
       const exportedTokens = parseDeclarations(
         exportedSheet,
         `${name} exported`
@@ -530,17 +615,22 @@ describe("themeResolution", () => {
 
       // Reimporting the exported sheet must round-trip cleanly with identical output
       const reimportedBase = buildImportedBaseTheme(exportedTokens)
-      const reimportedResolved = resolveStudioTheme({
+      const reimportedResolved = resolveDraft({
+        draft: {
+          source: { kind: "imported", theme: reimportedBase },
+          palette: "",
+          mode: "light",
+          edits: { light: {}, dark: {} },
+        },
         source: reimportedBase,
-        imported: true,
-        edits: { light: {}, dark: {} },
-        paletteColors: undefined,
-        profile: undefined,
-        recipe: undefined,
-        mode: "light",
       })
       const reexported = parseDeclarations(
-        formatConsumerThemeCss(reimportedResolved.theme, "oklch").sheet,
+        exportThemeFiles({
+          theme: reimportedResolved.theme,
+          plans: null,
+          format: "oklch",
+          surface: "page",
+        }).themeCss.content,
         `${name} reimported`
       )
       assert.deepEqual(
@@ -555,32 +645,19 @@ describe("themeResolution", () => {
     const paletteEntries = Object.entries(palettes)
     assert.equal(paletteEntries.length, 45)
 
-    const paletteColorKeys = new Set<string>([
-      ...colorKeys,
-      "sidebar-border",
-      "sidebar-ring",
-    ])
+    assert.equal(colorKeys.length, 32)
+    const paletteColorKeys = new Set<string>(colorKeys)
     const geometryOrTypeRe =
       /^(?:radius|spacing|font-|text-)|(?:height|width|padding|radius|size|leading|weight|steps|scale|gap|space)(?:-|$)/
     const linear = themeCatalog.Linear
     const baseline = {
-      light: resolveStudioTheme({
+      light: resolveDraft({
+        draft: createPresetDraft("Linear", "light"),
         source: linear,
-        imported: false,
-        edits: { light: {}, dark: {} },
-        paletteColors: undefined,
-        profile: undefined,
-        recipe: undefined,
-        mode: "light",
       }).actual,
-      dark: resolveStudioTheme({
+      dark: resolveDraft({
+        draft: createPresetDraft("Linear", "dark"),
         source: linear,
-        imported: false,
-        edits: { light: {}, dark: {} },
-        paletteColors: undefined,
-        profile: undefined,
-        recipe: undefined,
-        mode: "dark",
       }).actual,
     }
     const geometryKeys = {
@@ -593,23 +670,15 @@ describe("themeResolution", () => {
     assert.ok(geometryKeys.dark.length > 20)
 
     const defaultOverlay = {
-      light: resolveStudioTheme({
+      light: resolveDraft({
+        draft: { ...createPresetDraft("Linear", "light"), palette: "Default" },
         source: linear,
-        imported: false,
-        edits: { light: {}, dark: {} },
         paletteColors: palettes.Default,
-        profile: undefined,
-        recipe: undefined,
-        mode: "light",
       }).actual,
-      dark: resolveStudioTheme({
+      dark: resolveDraft({
+        draft: { ...createPresetDraft("Linear", "dark"), palette: "Default" },
         source: linear,
-        imported: false,
-        edits: { light: {}, dark: {} },
         paletteColors: palettes.Default,
-        profile: undefined,
-        recipe: undefined,
-        mode: "dark",
       }).actual,
     }
 
@@ -620,14 +689,10 @@ describe("themeResolution", () => {
           paletteModeKeys.every((key) => paletteColorKeys.has(key)),
           `${name} ${mode} contains non-color palette keys`
         )
-        const resolved = resolveStudioTheme({
+        const resolved = resolveDraft({
+          draft: { ...createPresetDraft("Linear", mode), palette: name },
           source: linear,
-          imported: false,
-          edits: { light: {}, dark: {} },
           paletteColors,
-          profile: undefined,
-          recipe: undefined,
-          mode,
         })
         for (const [key, value] of Object.entries(paletteColors[mode])) {
           assert.equal(resolved.actual[key], value, `${name} ${mode} --${key}`)

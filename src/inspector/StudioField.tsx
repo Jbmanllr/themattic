@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react"
+import { lazy, Suspense, type ReactNode, type Ref } from "react"
 import { ChevronRight, Plus } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
@@ -12,29 +12,23 @@ import { Label } from "@/components/ui/label"
 import { Picker } from "../Picker"
 import { Scale } from "../StudioControls"
 import {
-  formatHexSafe,
+  formatPaintedHex,
   frost,
   glass,
+  isTokenModeOwned,
   parseCssColor,
   presetToken,
   resolveVarExpr,
 } from "@themattic/theme"
 import { ColorSwatchInput } from "./ColorSwatchInput"
 import type { InspectorHelpers } from "./types"
+import { useValueEntry } from "./useValueEntry"
 
 const TailwindColorPicker = lazy(() =>
   import("./TailwindColorPicker").then((m) => ({
     default: m.TailwindColorPicker,
   }))
 )
-
-function syncUnfocusedInput(display: string) {
-  return (input: HTMLInputElement | null) => {
-    if (input && input !== document.activeElement && input.value !== display) {
-      input.value = display
-    }
-  }
-}
 
 export function TokenField({
   helpers,
@@ -53,7 +47,7 @@ export function TokenField({
   limit?: number
   onActivate?: (token: string) => void
 }) {
-  const { actual, source, mode, pixels, edit, reset } = helpers
+  const { actual, source, edits, mode, pixels, edit, reset } = helpers
   const raw = actual[token] || fallback
   const shared = actual[token] === undefined
   const unit = token.endsWith("-opacity") ? "%" : "px"
@@ -81,7 +75,9 @@ export function TokenField({
         ? ["Default: " + fallback]
         : []),
     ...(resolved ? [resolved] : []),
-    ...(Object.hasOwn(source.dark, token) ? [mode + " mode"] : []),
+    ...(isTokenModeOwned(token, source.dark, edits.dark)
+      ? [mode + " mode"]
+      : []),
   ].join(" · ")
 
   const activateProps = onActivate
@@ -91,36 +87,21 @@ export function TokenField({
       }
     : undefined
 
-  const textInputProps = {
-    type: "text" as const,
-    id: token,
-    defaultValue: display,
-    ref: syncUnfocusedInput(display),
-    placeholder: shared && resolved ? resolved : fallback || "inherit",
-    onFocus: (e: React.FocusEvent<HTMLInputElement>) => {
-      e.currentTarget.value = actual[token] || ""
-      e.currentTarget.select()
+  const committed = actual[token] ?? ""
+  const { inputProps } = useValueEntry<HTMLInputElement>({
+    value: display,
+    editValue: committed,
+    resetKey: JSON.stringify([token, committed, mode]),
+    onCommit: (next) => {
+      edit(token, next)
     },
-    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter") e.currentTarget.blur()
-      if (e.key === "Escape") {
-        e.preventDefault()
-        e.stopPropagation()
-        e.currentTarget.value = actual[token] || ""
-        e.currentTarget.blur()
-      }
-    },
-    onBlur: (e: React.FocusEvent<HTMLInputElement>) => {
-      const value = e.target.value.trim()
-      e.target.value = display
-      if (value !== (actual[token] || "")) edit(token, value)
-    },
-  }
+  })
+  const placeholder = shared && resolved ? resolved : fallback || "inherit"
 
   if (kind === "color") {
     const resolvedColor =
       resolveVarExpr(raw, actual, { initialStack: [token] }) ?? raw
-    const swatchHex = formatHexSafe(resolvedColor)
+    const swatchHex = formatPaintedHex(resolvedColor, { alpha: false })
     const parsedColor = parseCssColor(resolvedColor)
     const isTransparent = Boolean(parsedColor && (parsedColor.alpha ?? 1) === 0)
     return (
@@ -141,9 +122,11 @@ export function TokenField({
             onChange={(hex) => edit(token, hex)}
           />
           <Input
-            key={JSON.stringify([token, raw, mode])}
+            type="text"
+            id={token}
             className="color-text-input"
-            {...textInputProps}
+            placeholder={placeholder}
+            {...inputProps}
           />
           <Suspense fallback={null}>
             <TailwindColorPicker
@@ -189,9 +172,11 @@ export function TokenField({
         />
       )}
       <Input
-        key={JSON.stringify([token, raw, mode])}
+        type="text"
+        id={token}
         className={slider ? "number" : undefined}
-        {...textInputProps}
+        placeholder={placeholder}
+        {...inputProps}
       />
     </div>
   )
@@ -394,7 +379,7 @@ export function StudioSection({
   badgeTone?: "danger"
   active?: boolean
   optional?: boolean
-  contentRef?: (el: HTMLDivElement | null) => void
+  contentRef?: Ref<HTMLDivElement>
   children: ReactNode
 }) {
   const quiet = optional && !active

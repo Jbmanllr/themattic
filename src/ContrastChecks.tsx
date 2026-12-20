@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import { AlertTriangle, Check, ChevronRight, Wand2 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
@@ -8,109 +8,23 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import { Toggle } from "@/components/ui/toggle"
+import { surfaces, zones } from "@themattic/theme"
 import {
-  solveGeneratedFixAll,
-  solveGeneratedPairFix,
-  solveTokensFixAll,
-  solveTokensPairFix,
-  surfaces,
-  zones,
-  type ContrastAffectedPair,
-  type ContrastColorChange,
+  solveContrastFix,
+  type ContrastFixScope,
   type ContrastPairResult,
-  type ContrastUnsolvedItem,
-  type GeneratedContrastAudit,
-  type Mode,
-  type Plan,
-  type Role,
-  type Surface,
-  type Tokens,
-  type TokensContrastAudit,
-} from "@themattic/theme"
+} from "@themattic/theme/contrast"
+import { useContrastAudit } from "./colorWorkbench"
+import { useColorWorkspace } from "./shell/ColorWorkspaceProvider"
+import { useContrastPreview } from "./shell/ContrastPreviewProvider"
+import {
+  useWorkspaceNavigation,
+  useWorkspaceNavigationState,
+} from "./shell/workspaceAdapters"
 import "./contrast-checks.css"
 
-export type ContrastChecksProps =
-  | {
-      kind: "tokens"
-      audit: TokensContrastAudit
-      tokens: Tokens
-      mode: Mode
-      material: boolean
-      onJumpToken: (token: string) => void
-      onApplyTokenEdits: (edits: Tokens, summary: string) => void
-      variant?: "inspector" | "stage"
-    }
-  | {
-      kind: "generated"
-      audit: GeneratedContrastAudit
-      plan: Plan
-      mode: Mode
-      edits: Tokens
-      resolvedTokens: Tokens
-      selectedZone: Surface
-      material: boolean
-      onSelectSurface: (zone: Surface) => void
-      onJumpSurfaceRole: (zone: Surface, role: Role) => void
-      onApplyPlan: (
-        plan: Plan,
-        focusRole: Role | undefined,
-        summary: string
-      ) => void
-      variant?: "inspector" | "stage"
-    }
-
-type TokensSnapshot = {
-  readonly kind: "tokens"
-  readonly mode: Mode
-  readonly tokens: Tokens
-}
-
-type GeneratedSnapshot = {
-  readonly kind: "generated"
-  readonly mode: Mode
-  readonly selectedZone: Surface
-  readonly plan: Plan
-  readonly edits: Tokens
-}
-
-type ContrastSnapshot = TokensSnapshot | GeneratedSnapshot
-
-type ActivePreviewBase = {
-  scope: "single" | "all"
-  changes: ContrastColorChange[]
-  affectedPairs: ContrastAffectedPair[]
-  unsolved: ContrastUnsolvedItem[]
-}
-
-type ActivePreview =
-  | (ActivePreviewBase & {
-      mode: "tokens"
-      snapshot: TokensSnapshot
-      edits: Tokens
-    })
-  | (ActivePreviewBase & {
-      mode: "generated"
-      snapshot: GeneratedSnapshot
-      nextPlan: Plan
-      focusRole?: Role
-    })
-
-function matchesSnapshot(
-  snapshot: ContrastSnapshot,
-  props: ContrastChecksProps
-): boolean {
-  if (props.kind === "tokens" && snapshot.kind === "tokens") {
-    return snapshot.mode === props.mode && snapshot.tokens === props.tokens
-  }
-  if (props.kind === "generated" && snapshot.kind === "generated") {
-    return (
-      snapshot.mode === props.mode &&
-      snapshot.selectedZone === props.selectedZone &&
-      snapshot.plan === props.plan &&
-      snapshot.edits === props.edits
-    )
-  }
-  return false
+export type ContrastChecksProps = {
+  variant?: "inspector" | "stage"
 }
 
 function SwatchChip({ hex }: { hex: string | null }) {
@@ -134,35 +48,41 @@ function formatRatio(score: number | null): string {
   return score === null ? "Unknown" : `${score.toFixed(2)}:1`
 }
 
-export function ContrastChecks(props: ContrastChecksProps) {
-  const variant = props.variant ?? "inspector"
+export function ContrastChecks({ variant = "inspector" }: ContrastChecksProps) {
+  const panelId = useId()
+  const [open, setOpen] = useState(false)
   const [issuesOnly, setIssuesOnly] = useState(false)
-  const [preview, setPreview] = useState<ActivePreview | null>(null)
-  const [unsolvable, setUnsolvable] = useState<{
-    snapshot: ContrastSnapshot
-    message: string
-  } | null>(null)
 
-  const activePreview =
-    preview && matchesSnapshot(preview.snapshot, props) ? preview : null
-  const unsolvableMsg =
-    unsolvable && matchesSnapshot(unsolvable.snapshot, props)
-      ? unsolvable.message
-      : ""
+  const navigation = useWorkspaceNavigation()
+  const { selection } = useWorkspaceNavigationState(navigation)
+  const workspace = useColorWorkspace()
+  const audit = useContrastAudit(workspace.contrastTarget)
+  const {
+    snapshot,
+    activePreview,
+    unsolvableMsg,
+    setPreview,
+    setUnsolvable,
+    cancelPreview,
+    applyPreview,
+    setPanelOpen,
+  } = useContrastPreview()
 
-  const pairs: readonly ContrastPairResult[] =
-    props.kind === "tokens"
-      ? props.audit.pairs
-      : props.audit.surfaces[props.selectedZone].pairs
+  useEffect(() => () => setPanelOpen(panelId, false), [panelId, setPanelOpen])
 
-  const failedCount =
-    props.kind === "tokens"
-      ? props.audit.failed
-      : props.audit.surfaces[props.selectedZone].failed
-  const unknownCount =
-    props.kind === "tokens"
-      ? props.audit.unknown
-      : props.audit.surfaces[props.selectedZone].unknown
+  const selectedZone = selection.zone
+  const isGenerated = audit.colorMode === "generated"
+
+  const pairs: readonly ContrastPairResult[] = isGenerated
+    ? audit.surfaces[selectedZone].pairs
+    : audit.pairs
+
+  const failedCount = isGenerated
+    ? audit.surfaces[selectedZone].failed
+    : audit.failed
+  const unknownCount = isGenerated
+    ? audit.surfaces[selectedZone].unknown
+    : audit.unknown
   const issueCount = failedCount + unknownCount
 
   const fixableFailedCount = pairs.filter(
@@ -170,15 +90,11 @@ export function ContrastChecks(props: ContrastChecksProps) {
   ).length
   const hasPinned = pairs.some((p) => p.pinned)
 
-  const otherFailingSurfaces =
-    props.kind === "generated"
-      ? zones
-          .filter(
-            (z) =>
-              z !== props.selectedZone && props.audit.surfaces[z].failed > 0
-          )
-          .map((z) => ({ zone: z, count: props.audit.surfaces[z].failed }))
-      : []
+  const otherFailingSurfaces = isGenerated
+    ? zones
+        .filter((z) => z !== selectedZone && audit.surfaces[z].failed > 0)
+        .map((z) => ({ zone: z, count: audit.surfaces[z].failed }))
+    : []
 
   const visiblePairs = issuesOnly
     ? pairs.filter((p) => p.status !== "pass")
@@ -186,7 +102,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
 
   const affectedMap = useMemo(() => {
     if (!activePreview) return null
-    return new Map(activePreview.affectedPairs.map((p) => [p.pairId, p]))
+    return new Map(activePreview.result.affectedPairs.map((p) => [p.pairId, p]))
   }, [activePreview])
 
   const summaryText =
@@ -199,110 +115,53 @@ export function ContrastChecks(props: ContrastChecksProps) {
           : "All passed"
 
   function runSolve(scope: "single" | "all", pair?: ContrastPairResult) {
-    setUnsolvable(null)
-    setPreview(null)
-    if (props.kind === "tokens") {
-      const snapshot: TokensSnapshot = {
-        kind: "tokens",
-        mode: props.mode,
-        tokens: props.tokens,
-      }
-      const result = pair
-        ? solveTokensPairFix(props.tokens, props.mode, pair.id)
-        : solveTokensFixAll(props.tokens, props.mode)
-      if (!result.ok) {
-        setUnsolvable({ snapshot, message: result.reason })
-        return
-      }
-      setPreview({
-        mode: "tokens",
-        scope,
-        snapshot,
-        changes: result.changes,
-        affectedPairs: result.affectedPairs,
-        unsolved: result.unsolved,
-        edits: result.edits,
-      })
-    } else {
-      const snapshot: GeneratedSnapshot = {
-        kind: "generated",
-        mode: props.mode,
-        selectedZone: props.selectedZone,
-        plan: props.plan,
-        edits: props.edits,
-      }
-      const result = pair
-        ? solveGeneratedPairFix(
-            props.plan,
-            props.mode,
-            props.edits,
-            pair.id,
-            props.resolvedTokens
-          )
-        : solveGeneratedFixAll(
-            props.plan,
-            props.mode,
-            props.edits,
-            props.selectedZone,
-            props.resolvedTokens
-          )
-      if (!result.ok) {
-        setUnsolvable({ snapshot, message: result.reason })
-        return
-      }
-      setPreview({
-        mode: "generated",
-        scope,
-        snapshot,
-        changes: result.changes,
-        affectedPairs: result.affectedPairs,
-        unsolved: result.unsolved,
-        nextPlan: result.nextPlan,
-        focusRole: pair?.kind === "generated" ? pair.fgRole : undefined,
-      })
+    const fixScope: ContrastFixScope = pair
+      ? { kind: "pair", pairId: pair.id }
+      : {
+          kind: "all",
+          zone: isGenerated ? selectedZone : undefined,
+        }
+    const result = solveContrastFix(workspace.contrastTarget, fixScope)
+    if (!result.ok) {
+      setUnsolvable(snapshot, result.reason)
+      return
     }
+    setPreview(scope, snapshot, result)
   }
 
   function handleApply() {
     if (!activePreview) return
-    if (activePreview.mode === "tokens" && props.kind === "tokens") {
-      const n = activePreview.changes.length
-      props.onApplyTokenEdits(
-        activePreview.edits,
-        `Applied contrast fix (${n} ${n === 1 ? "token" : "tokens"} updated).`
-      )
-    } else if (
-      activePreview.mode === "generated" &&
-      props.kind === "generated"
-    ) {
-      const n = activePreview.changes.length
-      props.onApplyPlan(
-        activePreview.nextPlan,
-        activePreview.focusRole,
-        `Applied contrast fix on ${surfaces[props.selectedZone]} (${n} ${n === 1 ? "color" : "colors"} updated).`
-      )
-    }
-    setPreview(null)
-    setUnsolvable(null)
+    const { result } = activePreview
+    const n = result.changes.length
+    const summary =
+      result.colorMode === "tokens"
+        ? `Applied contrast fix (${n} ${n === 1 ? "token" : "tokens"} updated).`
+        : `Applied contrast fix on ${surfaces[selectedZone]} (${n} ${n === 1 ? "color" : "colors"} updated).`
+    workspace.applyContrastFix(result.patch, {
+      focusRole: result.focusRole,
+      summary,
+    })
+    applyPreview()
   }
 
   function handleJump(pair: ContrastPairResult) {
-    if (pair.jump.kind === "token" && props.kind === "tokens") {
-      props.onJumpToken(pair.jump.token)
-    } else if (pair.jump.kind === "surface" && props.kind === "generated") {
-      props.onJumpSurfaceRole(pair.jump.zone, pair.jump.role)
+    if (pair.jump.kind === "token") {
+      navigation.revealToken(pair.jump.token)
+    } else {
+      navigation.revealSurfaceRole(pair.jump.zone, pair.jump.role)
     }
   }
 
   return (
     <Collapsible
+      open={open}
       className={cn(
         "contrast-checks",
         variant === "stage" ? "cc-stage" : "cc-inspector"
       )}
-      onOpenChange={() => {
-        setPreview(null)
-        setUnsolvable(null)
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen)
+        setPanelOpen(panelId, nextOpen)
       }}
     >
       <CollapsibleTrigger
@@ -311,9 +170,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
         <ChevronRight className="cc-chevron" aria-hidden="true" />
         <span className="cc-title">
           Contrast checks
-          {props.kind === "generated"
-            ? ` · ${surfaces[props.selectedZone]}`
-            : ""}
+          {isGenerated ? ` · ${surfaces[selectedZone]}` : ""}
         </span>
         <code
           className="cc-summary"
@@ -332,12 +189,12 @@ export function ContrastChecks(props: ContrastChecksProps) {
       <CollapsibleContent>
         <div className="cc-body">
           <p className="cc-meta-note">
-            {props.kind === "generated"
-              ? `${surfaces[props.selectedZone]} · Text 4.5:1, borders & focus 3:1 (8-bit sRGB).`
+            {isGenerated
+              ? `${surfaces[selectedZone]} · Text 4.5:1, borders & focus 3:1 (8-bit sRGB).`
               : "Text 4.5:1, borders & focus 3:1 (8-bit sRGB). Click any pair to jump to its token."}
           </p>
 
-          {otherFailingSurfaces.length > 0 && props.kind === "generated" && (
+          {otherFailingSurfaces.length > 0 && isGenerated && (
             <div className="cc-cross-banner" role="status">
               <span>Other surfaces below target:</span>
               <div className="cc-surface-pills">
@@ -348,7 +205,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
                     variant="outline"
                     type="button"
                     className="cc-surface-pill"
-                    onClick={() => props.onSelectSurface(zone)}
+                    onClick={() => navigation.selectSurface(zone)}
                   >
                     {surfaces[zone]} · {count}
                   </Button>
@@ -364,7 +221,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
             </p>
           )}
 
-          {props.material && (
+          {workspace.material && (
             <p className="cc-caveat">
               Solid colors only. Gradients and translucent materials can shift
               final contrast — verify directly in the preview.
@@ -469,13 +326,13 @@ export function ContrastChecks(props: ContrastChecksProps) {
               <div className="cc-preview-head">
                 <b>
                   {activePreview.scope === "all"
-                    ? `Preview · ${activePreview.changes.length} ${activePreview.changes.length === 1 ? "color" : "colors"} to update`
+                    ? `Preview · ${activePreview.result.changes.length} ${activePreview.result.changes.length === 1 ? "color" : "colors"} to update`
                     : "Preview contrast fix"}
                 </b>
               </div>
 
               <div className="cc-preview-changes">
-                {activePreview.changes.map((change) => (
+                {activePreview.result.changes.map((change) => (
                   <div key={change.id} className="cc-change-row">
                     <span className="cc-change-label">{change.label}</span>
                     <span className="cc-change-swatches">
@@ -489,17 +346,15 @@ export function ContrastChecks(props: ContrastChecksProps) {
                 ))}
               </div>
 
-              {activePreview.affectedPairs.length > 0 && (
+              {activePreview.result.affectedPairs.length > 0 && (
                 <div className="cc-preview-affected">
                   <small>
-                    Affected pairs ({activePreview.affectedPairs.length})
+                    Affected pairs ({activePreview.result.affectedPairs.length})
                   </small>
-                  {activePreview.affectedPairs.map((ap) => (
+                  {activePreview.result.affectedPairs.map((ap) => (
                     <div key={ap.pairId} className="cc-affected-row">
                       <span>
-                        {ap.zone &&
-                        props.kind === "generated" &&
-                        ap.zone !== props.selectedZone
+                        {ap.zone && isGenerated && ap.zone !== selectedZone
                           ? `${surfaces[ap.zone]} · ${ap.label}`
                           : ap.label}
                       </span>
@@ -512,9 +367,9 @@ export function ContrastChecks(props: ContrastChecksProps) {
                 </div>
               )}
 
-              {activePreview.unsolved.length > 0 && (
+              {activePreview.result.unsolved.length > 0 && (
                 <div className="cc-preview-unsolved" role="status">
-                  {activePreview.unsolved.map((item) => (
+                  {activePreview.result.unsolved.map((item) => (
                     <p key={item.pairId}>
                       <strong>{item.label}:</strong> {item.reason}
                     </p>
@@ -527,7 +382,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
                   size="sm"
                   variant="ghost"
                   type="button"
-                  onClick={() => setPreview(null)}
+                  onClick={cancelPreview}
                 >
                   Cancel
                 </Button>

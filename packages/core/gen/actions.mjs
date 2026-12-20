@@ -350,12 +350,11 @@ function switchClasses(plan) {
  * Stock AST class-list transforms for button, toggle, button-group,
  * toggle-group, and switch components.
  *
- * @param {string} file
- * @param {string} key
+ * @param {import("./token-plan.mjs").ParsedSite} site
  * @param {import("./token-plan.mjs").TokenPlan} plan
  */
-export function actionClasses(file, key, plan) {
-  const role = file.replace(".tsx", "")
+export function actionClasses(site, plan) {
+  const { role, key, group: part, kind, variant } = site
   if (role === "switch" || role === "button")
     plan.replace(
       "aria-invalid:ring-3",
@@ -369,9 +368,8 @@ export function actionClasses(file, key, plan) {
     groupClasses(role.split("-")[0], key, plan)
     return
   }
-  const [, part, kind] = key.split("/")
   if (part === "size") {
-    actionSize(role, kind, plan)
+    if (kind) actionSize(role, kind, plan)
     return
   }
   const button = role === "button"
@@ -404,7 +402,6 @@ export function actionClasses(file, key, plan) {
       "tracking-[var(--tm-action-tracking,normal)]"
     )
   }
-  const variant = kind === "default" ? "primary" : kind
   if (button && part === "variant") {
     if (["primary", "destructive"].includes(variant)) {
       if (variant === "primary") plan.add("tm-primary")
@@ -526,12 +523,11 @@ export function actionClasses(file, key, plan) {
 }
 
 /**
- * @param {string} key
+ * @param {import("./token-plan.mjs").ParsedSite} site
  * @param {import("./token-plan.mjs").TokenPlan} plan
  */
-export function badgeClasses(key, plan) {
-  const [, group, kind] = key.split("/")
-  const variant = kind === "default" ? "primary" : kind
+export function badgeClasses(site, plan) {
+  const { group, kind, variant } = site
   const r = v("badge-radius", "calc(var(--radius)*2.6)")
   plan.replace(
     /rounded-(([lrtb])-)?(lg|md|xl|4xl|full|\[min\(.*?\)\])$/,

@@ -1,5 +1,10 @@
-import { NO_SHADOW, formatHexSafe } from "@themattic/theme"
-import { cssSupportsProperty, safe } from "../editor.ts"
+import {
+  NO_SHADOW,
+  formatPaintedHex,
+  isSafeCssValue,
+  type CssBrowserCheck,
+} from "@themattic/theme"
+import { browserCssCheck } from "../editor.ts"
 
 export const layerLimit = 5
 export const off = NO_SHADOW
@@ -28,10 +33,14 @@ export type RawShadow =
   | { kind: "css"; value: string }
   | { kind: "invalid" }
 
-export function parseRawShadow(text: string): RawShadow {
+export function parseRawShadow(
+  text: string,
+  browserCheck: CssBrowserCheck = browserCssCheck
+): RawShadow {
   if (!text || text === "initial") return { kind: "auto" }
   if (text === "none") return { kind: "none" }
-  return safe(text) && cssSupportsProperty("box-shadow", text)
+  return isSafeCssValue(text, browserCheck) &&
+    browserCheck.supportsProperty("box-shadow", text)
     ? { kind: "css", value: text }
     : { kind: "invalid" }
 }
@@ -41,7 +50,7 @@ export function layer(y = 4, blur = 12, alpha = 12, spread = 0): Layer {
 }
 
 function rgbChannels(color: string): string {
-  const hex = formatHexSafe(color, "#000000")
+  const hex = formatPaintedHex(color, { alpha: false, fallback: "#000000" })
   const r = Number.parseInt(hex.slice(1, 3), 16)
   const g = Number.parseInt(hex.slice(3, 5), 16)
   const b = Number.parseInt(hex.slice(5, 7), 16)

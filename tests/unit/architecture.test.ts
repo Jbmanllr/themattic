@@ -30,6 +30,7 @@ type ModuleReference = {
   readonly specifier: string
   readonly kind: "import" | "export" | "dynamic-import" | "import-type"
   readonly isExportStar: boolean
+  readonly isTypeOnly: boolean
 }
 
 type ParsedModule = {
@@ -93,6 +94,33 @@ function scriptKindFor(filePath: string): ts.ScriptKind {
   }
 }
 
+function isTypeOnlyImport(node: ts.ImportDeclaration): boolean {
+  const clause = node.importClause
+  if (!clause) return false
+  if (clause.isTypeOnly) return true
+  if (clause.name) return false
+  if (
+    clause.namedBindings &&
+    ts.isNamedImports(clause.namedBindings) &&
+    clause.namedBindings.elements.length > 0
+  ) {
+    return clause.namedBindings.elements.every((el) => el.isTypeOnly)
+  }
+  return false
+}
+
+function isTypeOnlyExport(node: ts.ExportDeclaration): boolean {
+  if (node.isTypeOnly) return true
+  if (
+    node.exportClause &&
+    ts.isNamedExports(node.exportClause) &&
+    node.exportClause.elements.length > 0
+  ) {
+    return node.exportClause.elements.every((el) => el.isTypeOnly)
+  }
+  return false
+}
+
 function extractModuleReferences(sourceFile: ts.SourceFile): ModuleReference[] {
   const refs: ModuleReference[] = []
 
@@ -105,6 +133,7 @@ function extractModuleReferences(sourceFile: ts.SourceFile): ModuleReference[] {
         specifier: node.moduleSpecifier.text,
         kind: "import",
         isExportStar: false,
+        isTypeOnly: isTypeOnlyImport(node),
       })
     } else if (
       ts.isExportDeclaration(node) &&
@@ -115,6 +144,7 @@ function extractModuleReferences(sourceFile: ts.SourceFile): ModuleReference[] {
         specifier: node.moduleSpecifier.text,
         kind: "export",
         isExportStar: !node.exportClause,
+        isTypeOnly: isTypeOnlyExport(node),
       })
     } else if (
       ts.isCallExpression(node) &&
@@ -126,6 +156,7 @@ function extractModuleReferences(sourceFile: ts.SourceFile): ModuleReference[] {
         specifier: node.arguments[0].text,
         kind: "dynamic-import",
         isExportStar: false,
+        isTypeOnly: false,
       })
     } else if (
       ts.isImportTypeNode(node) &&
@@ -136,6 +167,7 @@ function extractModuleReferences(sourceFile: ts.SourceFile): ModuleReference[] {
         specifier: node.argument.literal.text,
         kind: "import-type",
         isExportStar: false,
+        isTypeOnly: true,
       })
     }
     ts.forEachChild(node, visit)
@@ -205,9 +237,19 @@ function resolveWorkspaceTarget(
       ? "packages/theme/src/index.ts"
       : null
   }
+  if (specifier === "@themattic/theme/export") {
+    return knownFiles.has("packages/theme/src/export.ts")
+      ? "packages/theme/src/export.ts"
+      : null
+  }
   if (specifier === "@themattic/theme/palettes") {
     return knownFiles.has("packages/theme/src/palettes.ts")
       ? "packages/theme/src/palettes.ts"
+      : null
+  }
+  if (specifier === "@themattic/theme/contrast") {
+    return knownFiles.has("packages/theme/src/contrast/index.ts")
+      ? "packages/theme/src/contrast/index.ts"
       : null
   }
 
@@ -452,6 +494,72 @@ function findRawScreenLiterals(mod: ParsedModule): string[] {
   return violations
 }
 
+const IFRAME_DOM_PROPERTIES = new Set(["contentDocument", "contentWindow"])
+
+const IFRAME_DOM_ALLOWED_MODULES = new Set([
+  "src/shell/previewSession.ts",
+  "src/previewProtocol.ts",
+])
+
+function findIframeDomAccesses(mod: ParsedModule): string[] {
+  const violations: string[] = []
+
+  function report(node: ts.Node, description: string) {
+    const { line } = mod.sourceFile.getLineAndCharacterOfPosition(
+      node.getStart(mod.sourceFile)
+    )
+    violations.push(`${mod.relPath}:${line + 1}: ${description}`)
+  }
+
+  function visit(node: ts.Node) {
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      IFRAME_DOM_PROPERTIES.has(node.name.text)
+    ) {
+      report(node, `.${node.name.text}`)
+    } else if (
+      ts.isElementAccessExpression(node) &&
+      ts.isStringLiteralLike(node.argumentExpression) &&
+      IFRAME_DOM_PROPERTIES.has(node.argumentExpression.text)
+    ) {
+      report(node, `[${JSON.stringify(node.argumentExpression.text)}]`)
+    } else if (
+      ts.isBindingElement(node) &&
+      ts.isObjectBindingPattern(node.parent)
+    ) {
+      const propName = node.propertyName
+        ? ts.isIdentifier(node.propertyName) ||
+          ts.isStringLiteralLike(node.propertyName)
+          ? node.propertyName.text
+          : null
+        : ts.isIdentifier(node.name)
+          ? node.name.text
+          : null
+      if (propName && IFRAME_DOM_PROPERTIES.has(propName)) {
+        report(node, `{ ${propName} } destructuring`)
+      }
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "Reflect" &&
+      node.expression.name.text === "get" &&
+      node.arguments.length >= 2 &&
+      ts.isStringLiteralLike(node.arguments[1]) &&
+      IFRAME_DOM_PROPERTIES.has(node.arguments[1].text)
+    ) {
+      report(
+        node,
+        `Reflect.get(..., ${JSON.stringify(node.arguments[1].text)})`
+      )
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(mod.sourceFile)
+  return violations
+}
+
 const STUDIO_INTERNAL_MODULES = new Set([
   "src/StudioControls",
   "src/StudioControls.tsx",
@@ -459,16 +567,12 @@ const STUDIO_INTERNAL_MODULES = new Set([
   "src/Segments.tsx",
   "src/index",
   "src/index.tsx",
-  "src/themeCatalog",
-  "src/themeCatalog.ts",
   "src/storage",
   "src/storage.ts",
   "src/editor",
   "src/editor.ts",
   "src/importCss",
   "src/importCss.ts",
-  "src/exportColorFormat",
-  "src/exportColorFormat.ts",
   "src/LegalFooter",
   "src/LegalFooter.tsx",
   "src/collectionMeta",
@@ -479,10 +583,10 @@ const STUDIO_INTERNAL_MODULES = new Set([
   "src/collectionCovers.tsx",
   "src/ContrastChecks",
   "src/ContrastChecks.tsx",
+  "src/colorWorkbench",
+  "src/colorWorkbench.ts",
   "src/fontHints",
   "src/fontHints.ts",
-  "src/useTimeline",
-  "src/useTimeline.ts",
   "src/themeFonts",
   "src/themeFonts.ts",
 ])
@@ -631,6 +735,154 @@ describe("architecture invariants", () => {
       violations,
       [],
       `Workspace DAG / seam violations:\n  - ${violations.join("\n  - ")}`
+    )
+  })
+
+  it("isolates @themattic/theme/contrast one-way and keeps contrast runtime code off Studio initial boot", () => {
+    const violations: string[] = []
+    const byPath = new Map(graphModules.map((m) => [m.relPath, m]))
+
+    // 1. Inside @themattic/theme, core modules (chroma, color, colorTheme, project,
+    //    draft, tokenRules, etc.) must never import packages/theme/src/contrast/* or
+    //    packages/theme/src/export.ts; lazy export.ts may only read DTCG contrast
+    //    counts from contrast/audit.ts (never contrast solvers).
+    for (const mod of graphModules) {
+      if (
+        !mod.relPath.startsWith("packages/theme/src/") ||
+        mod.relPath.startsWith("packages/theme/src/contrast/") ||
+        mod.relPath === "packages/theme/src/index.ts"
+      ) {
+        continue
+      }
+      for (const ref of mod.references) {
+        const target = resolveWorkspaceTarget(
+          mod.relPath,
+          ref.specifier,
+          knownGraphFiles
+        )
+        if (target === "packages/theme/src/export.ts") {
+          violations.push(
+            `${mod.relPath}: must not import lazy export subpath ${target}`
+          )
+        }
+        if (target?.startsWith("packages/theme/src/contrast/")) {
+          if (
+            mod.relPath === "packages/theme/src/export.ts" &&
+            target === "packages/theme/src/contrast/audit.ts"
+          ) {
+            continue
+          }
+          violations.push(
+            `${mod.relPath}: non-contrast module must not import ${target} (strict one-way contrast -> chroma)`
+          )
+        }
+      }
+    }
+
+    // 2. @themattic/theme root barrel must export zero contrast values or contrast types.
+    const themeRoot = byPath.get("packages/theme/src/index.ts")
+    assert.ok(themeRoot, "Expected packages/theme/src/index.ts")
+    for (const stmt of themeRoot.sourceFile.statements) {
+      if (
+        ts.isExportDeclaration(stmt) &&
+        stmt.moduleSpecifier &&
+        ts.isStringLiteral(stmt.moduleSpecifier)
+      ) {
+        const target = resolveWorkspaceTarget(
+          themeRoot.relPath,
+          stmt.moduleSpecifier.text,
+          knownGraphFiles
+        )
+        if (target?.startsWith("packages/theme/src/contrast/")) {
+          const names: string[] = []
+          if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
+            for (const el of stmt.exportClause.elements) {
+              names.push(el.name.text)
+            }
+          }
+          // Zero contrast values or types (including summarizeDtcg, now behind
+          // @themattic/theme/export) may appear on the root barrel.
+          violations.push(
+            `packages/theme/src/index.ts: forbidden contrast re-export(s) from ${stmt.moduleSpecifier.text}: ${names.join(", ") || "*"}`
+          )
+        }
+      }
+    }
+
+    // 3. ContrastPreviewProvider and contrastPreview must exist and import zero runtime values from @themattic/theme/contrast.
+    for (const rel of [
+      "src/shell/ContrastPreviewProvider.tsx",
+      "src/shell/contrastPreview.ts",
+    ]) {
+      const mod = byPath.get(rel)
+      if (!mod) {
+        violations.push(`Missing expected contrast-free module ${rel}`)
+        continue
+      }
+      for (const ref of mod.references) {
+        if (
+          !ref.isTypeOnly &&
+          (ref.specifier === "@themattic/theme/contrast" ||
+            resolveWorkspaceTarget(
+              mod.relPath,
+              ref.specifier,
+              knownGraphFiles
+            ) === "src/colorWorkbench.ts")
+        ) {
+          violations.push(
+            `${rel}: must not hold runtime value import "${ref.specifier}"`
+          )
+        }
+      }
+    }
+
+    // 4. Static runtime reachability from src/index.tsx (excluding dynamic import())
+    //    must never reach @themattic/theme/contrast or src/colorWorkbench.ts.
+    const visited = new Set<string>()
+    const queue = ["src/index.tsx"]
+    while (queue.length > 0) {
+      const current = queue.shift()!
+      if (visited.has(current)) continue
+      visited.add(current)
+      const mod = byPath.get(current)
+      if (!mod) continue
+      for (const ref of mod.references) {
+        if (ref.isTypeOnly || ref.kind === "dynamic-import") continue
+        if (
+          ref.specifier === "@themattic/theme/contrast" ||
+          ref.specifier === "@themattic/theme/export"
+        ) {
+          violations.push(
+            `${current}: eager Studio boot path imports runtime values from "${ref.specifier}"`
+          )
+          continue
+        }
+        const target = resolveWorkspaceTarget(
+          current,
+          ref.specifier,
+          knownGraphFiles
+        )
+        if (!target) continue
+        if (
+          target === "src/colorWorkbench.ts" ||
+          target === "packages/theme/src/export.ts" ||
+          target.startsWith("packages/theme/src/contrast/")
+        ) {
+          violations.push(
+            `${current}: eager Studio boot path reaches lazy subpath module "${target}"`
+          )
+          continue
+        }
+        if (target.startsWith("src/")) {
+          queue.push(target)
+        }
+      }
+    }
+
+    assert.deepEqual(
+      violations,
+      [],
+      `Contrast seam / lazy-boot violations:\n  - ${violations.join("\n  - ")}`
     )
   })
 
@@ -846,6 +1098,28 @@ describe("architecture invariants", () => {
       unguarded,
       [],
       `Playwright specs must import test from tests/helpers/fixtures.ts or call attachErrorListeners: ${unguarded.join(", ")}`
+    )
+  })
+
+  it("restricts .contentDocument and .contentWindow accesses in Studio source modules strictly to PreviewSession and previewProtocol", () => {
+    for (const allowed of IFRAME_DOM_ALLOWED_MODULES) {
+      assert.ok(
+        knownGraphFiles.has(allowed),
+        `Expected iframe seam module ${allowed} to exist`
+      )
+    }
+
+    const violations: string[] = []
+    for (const mod of graphModules) {
+      if (!mod.relPath.startsWith("src/")) continue
+      if (IFRAME_DOM_ALLOWED_MODULES.has(mod.relPath)) continue
+      violations.push(...findIframeDomAccesses(mod))
+    }
+
+    assert.deepEqual(
+      violations,
+      [],
+      `Direct .contentDocument / .contentWindow access is restricted to PreviewSession and previewProtocol (ADR 0004):\n  - ${violations.join("\n  - ")}`
     )
   })
 })

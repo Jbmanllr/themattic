@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { serializeConsumerThemeCss, studioOnlyTokens } from "@themattic/theme"
+import {
+  serializeConsumerThemeCss,
+  studioOnlyTokens,
+} from "@themattic/theme/export"
 import { buildImportedBaseTheme, parseCssImport } from "../../src/importCss.ts"
 
 describe("postcss + culori CSS import parser", () => {

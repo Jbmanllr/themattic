@@ -91,6 +91,7 @@ test("Material presets, nine paint targets, glass tint/blur, mode isolation, CSS
       else expect(filter).toBe("none")
 
       const idle = await style(primary, "boxShadow")
+      await loc(primary).evaluate((el) => el.ownerDocument.fonts.ready)
       const box = (await loc(primary).boundingBox())!
       await loc(primary).hover()
       await page.mouse.down()

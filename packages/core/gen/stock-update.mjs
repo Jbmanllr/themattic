@@ -6,6 +6,7 @@ import {
   COMMIT_SHA_RE,
   ISO_DATE_RE,
   createUpstreamSession,
+  validateUpstreamConfig,
 } from "./upstream-fetch.mjs"
 
 function splitCsv(value) {
@@ -39,7 +40,9 @@ export async function runStockUpdate({
 } = {}) {
   const upstreamPath = join(coreRoot, "gen/upstream.json")
   const stockDir = join(coreRoot, "stock")
+  const pkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
   const upstreamConfig = JSON.parse(readFileSync(upstreamPath, "utf8"))
+  validateUpstreamConfig(upstreamConfig, pkg)
 
   if (commit !== undefined && !COMMIT_SHA_RE.test(commit)) {
     throw new Error(

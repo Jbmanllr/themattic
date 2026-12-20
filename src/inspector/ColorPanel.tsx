@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { ChevronRight, Pipette, RotateCcw } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
@@ -11,75 +11,57 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ContrastChecks } from "../ContrastChecks"
-import { samePlan } from "../editor"
+import { summarizeTransferContrast, useSurfaceMatrix } from "../colorWorkbench"
 import { Picker } from "../Picker"
+import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"
+import {
+  useWorkspaceNavigation,
+  useWorkspaceNavigationState,
+} from "../shell/workspaceAdapters"
+import type { ColorSelection } from "../shell/workspaceNavigation"
 import { Scale } from "../StudioControls"
 import { ColorSwatchInput } from "./ColorSwatchInput"
-import { useNumericDraft } from "./NumericDraftInput"
 import { StudioSubsection } from "./StudioField"
 import { TailwindColorPicker } from "./TailwindColorPicker"
+import { useNumericEntry, useValueEntry } from "./useValueEntry"
 import {
-  buildTransferPlan,
-  derivedZones,
-  diffColorPlans,
-  originColor,
-  resolveOriginAndDelta,
-  switchRuleKind,
-  type RuleKindChoice,
-} from "./colorPlanOps"
-import {
-  clipped,
+  countPlanOverrides,
   cssVal,
-  difference,
+  derivedZones,
+  formatOklch,
+  formatPaintedHex,
   fromCss,
-  hex,
+  getScopedRule,
+  hasPlanOverride,
+  isOutOfSrgbGamut,
   labels,
-  matrix,
-  oklch,
+  originColor,
   origins,
   otherMode,
-  planSchema,
+  planTransfer,
+  resetSurface,
+  resolveOriginAndDelta,
   roles,
-  setRule,
+  samePlan,
+  setSurfaceColor,
+  setSurfaceOffset,
   sources,
   surfaces,
+  switchPlanRuleKind,
+  updatePlanRule,
   zones,
   type Color,
-  type GeneratedContrastAudit,
   type Mode,
-  type Plan,
-  type Role,
+  type PlanMutationResult,
+  type PlanTransferDescriptor,
   type Row,
   type Rule,
+  type RuleKindChoice,
   type Surface,
-  type Tokens,
+  type SurfacePlan,
 } from "@themattic/theme"
 import "./color-panel.css"
 
-type PanelProps = {
-  edits: Tokens
-  resolvedTokens: Tokens
-  generatedAudit: GeneratedContrastAudit
-  material: boolean
-  plan: Plan
-  initial: Plan
-  other: Plan
-  updateOther: (plan: Plan) => void
-  mode: Mode
-  onChange: (plan: Plan) => void
-  onApplyContrastPlan: (
-    plan: Plan,
-    focusRole: Role | undefined,
-    summary: string
-  ) => void
-  selection: { zone: Surface; key: Role }
-  select: (zone: Surface, key: Role) => void
-  onJumpSurfaceRole: (zone: Surface, role: Role) => void
-  page: string
-  onCompareSurfaces: () => void
-  surfaceOverridesOpen: boolean
-  onSurfaceOverridesOpenChange: (open: boolean) => void
-}
 type EditColor = (color: Color) => void
 
 function Swatch({ color }: { color: Color }) {
@@ -134,13 +116,11 @@ function Measure({
   change: (value: number) => void
 }) {
   const id = useId()
-  const { invalid, inputProps } = useNumericDraft({
+  const { invalid, inputProps } = useNumericEntry({
     value,
     min,
     max,
     step,
-    commitOn: "blur",
-    escapeAction: "select",
     onChange: change,
   })
   return (
@@ -220,33 +200,48 @@ function CssColor({
   value: Color
   change: EditColor
 }) {
-  const [draft, setDraft] = useState<string>()
+  const committed = cssVal(value)
   const [error, setError] = useState("")
+  const [prevCommitted, setPrevCommitted] = useState(committed)
+  if (prevCommitted !== committed) {
+    setPrevCommitted(committed)
+    if (error) setError("")
+  }
   const id = useId()
-  const invalid = draft !== undefined && !fromCss(draft.trim())
   const canSample = typeof EyeDropper !== "undefined"
-  function apply(text: string) {
+  const { invalid, clear, inputProps } = useValueEntry<HTMLInputElement>({
+    value: committed,
+    validate: (text) => Boolean(fromCss(text)),
+    invalidBehavior: "retain",
+    onCommit: (text) => {
+      const color = fromCss(text)
+      if (!color) return
+      setError("")
+      change(color)
+    },
+  })
+  function applyExternal(text: string) {
     const color = fromCss(text.trim())
     if (!color) return
     setError("")
-    setDraft(undefined)
+    clear()
     change(color)
   }
   async function pick() {
     if (!canSample) return
     try {
-      apply((await new EyeDropper().open()).sRGBHex)
+      applyExternal((await new EyeDropper().open()).sRGBHex)
     } catch (reason) {
       if (!(reason instanceof DOMException && reason.name === "AbortError"))
         setError("Could not sample a color. Enter a CSS color instead.")
     }
   }
-  const swatchHex = hex(value).slice(0, 7)
+  const swatchHex = formatPaintedHex(value, { alpha: false })
   function pickNative(nextHex: string) {
     const color = fromCss(nextHex)
     if (!color) return
     setError("")
-    setDraft(undefined)
+    clear()
     change([color[0], color[1], color[2], value[3] === 0 ? 1 : value[3]])
   }
   return (
@@ -264,30 +259,22 @@ function CssColor({
           type="text"
           className="color-text-input"
           aria-label={name + " CSS"}
-          aria-invalid={invalid}
-          aria-describedby={invalid ? id + "-error" : undefined}
-          value={draft ?? cssVal(value)}
+          aria-describedby={invalid || error ? id + "-error" : undefined}
           title="Paste a CSS color, including HEX, LCH or OKLCH"
-          onFocus={(e) => e.currentTarget.select()}
+          {...inputProps}
           onChange={(e) => {
-            setError("")
-            setDraft(e.currentTarget.value)
+            if (error) setError("")
+            inputProps.onChange(e)
           }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault()
-              setDraft(undefined)
-              setError("")
-            } else if (e.key === "Enter" && !invalid) e.currentTarget.blur()
-          }}
-          onBlur={() => {
-            if (draft !== undefined) apply(draft)
+            if (e.key === "Escape" && error) setError("")
+            inputProps.onKeyDown(e)
           }}
         />
         <TailwindColorPicker
           label={name}
-          value={cssVal(value)}
-          onSelect={(swatch) => apply(swatch.oklch)}
+          value={committed}
+          onSelect={(swatch) => applyExternal(swatch.oklch)}
         />
       </div>
       {canSample && (
@@ -323,7 +310,7 @@ function Seed({
   change: EditColor
 }) {
   const [open, setOpen] = useState(false)
-  const swatchHex = hex(value).slice(0, 7)
+  const swatchHex = formatPaintedHex(value, { alpha: false })
   function applyQuick(css: string) {
     const color = fromCss(css)
     if (color) change(color)
@@ -351,7 +338,7 @@ function Seed({
         >
           {open && <Swatch color={value} />}
           {name}
-          <code>{hex(value)}</code>
+          <code>{formatPaintedHex(value)}</code>
           <ChevronRight data-icon="inline-end" />
         </CollapsibleTrigger>
         {!open && (
@@ -369,19 +356,16 @@ function Seed({
       </div>
       <CollapsibleContent>
         <div className="cp-settings">
-          <CssColor
-            key={cssVal(value)}
-            name={name}
-            value={value}
-            change={change}
-          />
+          <CssColor name={name} value={value} change={change} />
           <Channels
             name={name}
             value={value}
             change={change}
             relative={false}
           />
-          {clipped(value) && <p>Outside sRGB. HEX shows the fallback.</p>}
+          {isOutOfSrgbGamut(value) && (
+            <p>Outside sRGB. HEX shows the fallback.</p>
+          )}
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -393,10 +377,10 @@ function Resolved({ value }: { value: Color }) {
     <div className="cp-result">
       <Swatch color={value} />
       <div>
-        <code>{hex(value)}</code>
-        {clipped(value) && <span> · outside sRGB</span>}
+        <code>{formatPaintedHex(value)}</code>
+        {isOutOfSrgbGamut(value) && <span> · outside sRGB</span>}
         <code>{cssVal(value)}</code>
-        <code>{oklch(value)}</code>
+        <code>{formatOklch(value)}</code>
       </div>
     </div>
   )
@@ -408,36 +392,43 @@ function SurfaceEditor({
   zone,
   onChange,
   row,
-}: Pick<PanelProps, "plan" | "initial" | "onChange"> & {
+}: {
+  plan: SurfacePlan
+  initial: SurfacePlan
+  onChange: (plan: SurfacePlan) => void
   zone: Surface
   row: Row
 }) {
   const name = surfaces[zone]
-  const field = zone === "page" ? "base" : zone
-  const change = (color: Color) => onChange({ ...plan, [field]: color })
+  const apply = (result: PlanMutationResult) => {
+    if (result.ok) onChange(result.plan)
+  }
   return (
     <>
       <div className="cp-row">
         <p>{zone === "page" ? "Page base" : "Offsets from the page base"}</p>
         <Reset
           label={"Reset " + name + " surface"}
-          disabled={initial[field].every((n, i) => n === plan[field][i])}
-          reset={() => change(initial[field])}
+          disabled={!hasPlanOverride(plan, initial, zone, "surface")}
+          reset={() => apply(resetSurface(plan, initial, zone))}
         />
       </div>
       <CssColor
-        key={cssVal(row.surface)}
         name="Surface"
         value={row.surface}
-        change={(color) =>
-          change(zone === "page" ? color : difference(color, plan.base))
-        }
+        change={(color) => apply(setSurfaceColor(plan, zone, color))}
       />
       <Channels
         name="Surface"
         relative={zone !== "page"}
-        value={plan[field]}
-        change={change}
+        value={zone === "page" ? plan.base : plan[zone]}
+        change={(value) =>
+          apply(
+            zone === "page"
+              ? setSurfaceColor(plan, zone, value)
+              : setSurfaceOffset(plan, zone, value)
+          )
+        }
       />
     </>
   )
@@ -449,16 +440,20 @@ function RoleEditor({
   onChange,
   selection,
   row,
-}: Pick<PanelProps, "plan" | "mode" | "selection" | "onChange"> & {
+}: {
+  plan: SurfacePlan
+  mode: Mode
+  selection: ColorSelection
+  onChange: (plan: SurfacePlan) => void
   row: Row
 }) {
   const { zone, key } = selection
-  const own = plan.overrides[zone + "/" + key]
+  const own = getScopedRule(plan, zone, key)
   const [explicitLocal, setLocal] = useState<boolean>()
   const local = explicitLocal ?? Boolean(own)
   const [error, setError] = useState("")
   const scope = local ? zone : "all"
-  const rule = plan.overrides[scope + "/" + key]
+  const rule = getScopedRule(plan, scope, key)
   const scopeName = surfaces[zone] + " only"
   const {
     effective,
@@ -466,25 +461,28 @@ function RoleEditor({
     delta: visibleDelta,
   } = resolveOriginAndDelta(plan, row, zone, key)
 
-  function change(next: Rule | undefined) {
-    const checked = planSchema.safeParse(setRule(plan, scope, key, next))
-    if (!checked.success) {
-      setError(checked.error.issues[0].message)
+  function apply(result: PlanMutationResult) {
+    if (!result.ok) {
+      setError(result.error)
       return
     }
     setError("")
-    onChange(checked.data)
+    onChange(result.plan)
+  }
+
+  function change(next: Rule | undefined) {
+    apply(updatePlanRule(plan, scope, key, next))
   }
 
   function choose(kind: RuleKindChoice) {
-    change(
-      switchRuleKind({
+    apply(
+      switchPlanRuleKind({
         plan,
         mode,
         zone,
-        key,
+        role: key,
+        scope,
         row,
-        local,
         nextKind: kind,
       })
     )
@@ -555,7 +553,6 @@ function RoleEditor({
         <div className="cp-settings" key={scope + rule.kind}>
           {rule.kind === "fixed" && (
             <CssColor
-              key={cssVal(rule.value)}
               name="Token"
               value={rule.value}
               change={(value) => change({ ...rule, value })}
@@ -593,17 +590,78 @@ function RoleEditor({
   )
 }
 
+function describeRule(rule: Rule | undefined): string {
+  if (!rule) return "Inherited"
+  if (rule.kind === "fixed") return cssVal(rule.value)
+  return (
+    origins[rule.from] +
+    (rule.kind === "token" ? "" : " Δ " + rule.value.join(" "))
+  )
+}
+
+function formatTransferItem(item: PlanTransferDescriptor): {
+  key: string
+  label: string
+  before: string
+  after: string
+} {
+  switch (item.kind) {
+    case "base":
+      return {
+        key: item.key,
+        label: "Base",
+        before: cssVal(item.before),
+        after: cssVal(item.after),
+      }
+    case "accent":
+      return {
+        key: item.key,
+        label: "Accent",
+        before: cssVal(item.before),
+        after: cssVal(item.after),
+      }
+    case "contrast":
+      return {
+        key: item.key,
+        label: "Contrast",
+        before: item.before + "%",
+        after: item.after + "%",
+      }
+    case "surfaceOffset":
+      return {
+        key: item.key,
+        label: surfaces[item.zone] + " offsets",
+        before: "Δ " + item.before.join(" "),
+        after: "Δ " + item.after.join(" "),
+      }
+    case "rule":
+      return {
+        key: item.key,
+        label:
+          labels[item.role] +
+          " · " +
+          (item.scope === "all" ? "All surfaces" : surfaces[item.scope]),
+        before: describeRule(item.before),
+        after: describeRule(item.after),
+      }
+    default: {
+      const _exhaustive: never = item
+      return _exhaustive
+    }
+  }
+}
+
 function ColorDiff({
   before,
   after,
   mode,
 }: {
-  before: Plan
-  after: Plan
+  before: SurfacePlan
+  after: SurfacePlan
   mode: Mode
 }) {
   const { changed, beforeIssues, afterIssues } = useMemo(
-    () => diffColorPlans(before, after, mode),
+    () => summarizeTransferContrast(before, after, mode),
     [before, after, mode]
   )
   return (
@@ -629,9 +687,9 @@ function ColorDiff({
               </b>
               <div className="cp-samples">
                 <Swatch color={from} />
-                <code title={cssVal(from)}>{hex(from)}</code>→{" "}
+                <code title={cssVal(from)}>{formatPaintedHex(from)}</code>→{" "}
                 <Swatch color={to} />
-                <code title={cssVal(to)}>{hex(to)}</code>
+                <code title={cssVal(to)}>{formatPaintedHex(to)}</code>
               </div>
             </div>
           ))}
@@ -641,12 +699,26 @@ function ColorDiff({
   )
 }
 
-function Transfer({ plan, mode, other, updateOther }: PanelProps) {
+function Transfer({
+  plan,
+  mode,
+  other,
+  updateOther,
+}: {
+  plan: SurfacePlan
+  mode: Mode
+  other: SurfacePlan
+  updateOther: (plan: SurfacePlan) => void
+}) {
   const target = otherMode(mode)
   const [picked, choose] = useState<string[]>([])
-  const { items, attempt } = useMemo(
-    () => buildTransferPlan(plan, other, picked),
+  const { items: descriptors, candidate } = useMemo(
+    () => planTransfer(plan, other, picked),
     [plan, other, picked]
+  )
+  const items = useMemo(
+    () => descriptors.map(formatTransferItem),
+    [descriptors]
   )
   return (
     <Collapsible onOpenChange={() => choose([])}>
@@ -688,10 +760,14 @@ function Transfer({ plan, mode, other, updateOther }: PanelProps) {
               ))}
             </div>
           )}
-          {attempt &&
-            (attempt.success ? (
+          {candidate &&
+            (candidate.ok ? (
               <>
-                <ColorDiff before={other} after={attempt.data} mode={target} />
+                <ColorDiff
+                  before={other}
+                  after={candidate.plan}
+                  mode={target}
+                />
                 <div className="cp-row">
                   <Button variant="ghost" size="sm" onClick={() => choose([])}>
                     Clear selection
@@ -699,7 +775,7 @@ function Transfer({ plan, mode, other, updateOther }: PanelProps) {
                   <Button
                     size="sm"
                     onClick={() => {
-                      updateOther(attempt.data)
+                      updateOther(candidate.plan)
                       choose([])
                     }}
                   >
@@ -708,7 +784,7 @@ function Transfer({ plan, mode, other, updateOther }: PanelProps) {
                 </div>
               </>
             ) : (
-              <FieldError>{attempt.error.issues[0].message}</FieldError>
+              <FieldError>{candidate.error}</FieldError>
             ))}
         </div>
       </CollapsibleContent>
@@ -716,26 +792,47 @@ function Transfer({ plan, mode, other, updateOther }: PanelProps) {
   )
 }
 
-function ColorSettings(props: PanelProps) {
+function ColorSettings() {
+  const navigation = useWorkspaceNavigation()
+  const nav = useWorkspaceNavigationState(navigation)
+  const { selection, surfaceOverridesOpen } = nav
+  const isColorsPage = nav.page === "Colors"
   const {
-    plan,
-    initial,
+    plans,
+    seeds,
     mode,
-    selection,
-    select,
-    onChange,
-    page,
-    onCompareSurfaces,
-    surfaceOverridesOpen,
-    onSurfaceOverridesOpenChange,
-  } = props
+    otherMode: oppositeMode,
+    setSurfacePlan,
+  } = useColorWorkspace()
+
+  const inspectRef = useRef<HTMLDivElement>(null)
+  const pendingSurfaceJump =
+    surfaceOverridesOpen && nav.pendingJump?.kind === "surface-role"
+      ? nav.pendingJump
+      : null
+
+  useEffect(() => {
+    if (!pendingSurfaceJump) return
+    const inspectEl = inspectRef.current
+    if (!inspectEl) return
+    inspectEl.scrollIntoView({ block: "start" })
+    const focusable = inspectEl.querySelector<HTMLElement>(
+      'input:not([disabled]), button[data-slot="select-trigger"]:not([disabled])'
+    )
+    focusable?.focus()
+    navigation.completePendingJump(pendingSurfaceJump.id)
+  }, [pendingSurfaceJump, navigation])
+
+  const plan = plans[mode]
+  const initial = seeds[mode]
+  const other = plans[oppositeMode]
+  const onChange = (next: SurfacePlan) => setSurfacePlan(mode, next)
+  const updateOther = (next: SurfacePlan) => setSurfacePlan(oppositeMode, next)
+
   const { zone, key } = selection
-  const rows = useMemo(() => matrix(plan, mode), [plan, mode])
+  const rows = useSurfaceMatrix(plan, mode)
   const row = rows[zone]
-  const surfaceOverrideCount =
-    Object.keys(plan.overrides).length +
-    derivedZones.filter((z) => !initial[z].every((n, i) => n === plan[z][i]))
-      .length
+  const surfaceOverrideCount = countPlanOverrides(plan, initial)
   return (
     <>
       <div className="cp-settings">
@@ -754,7 +851,10 @@ function ColorSettings(props: PanelProps) {
           name="Base"
           value={plan.base}
           initial={initial.base}
-          change={(base) => onChange({ ...plan, base })}
+          change={(base) => {
+            const res = setSurfaceColor(plan, "page", base)
+            if (res.ok) onChange(res.plan)
+          }}
         />
         <Seed
           name="Accent"
@@ -779,29 +879,26 @@ function ColorSettings(props: PanelProps) {
           />
         </div>
       </div>
-      <ContrastChecks
-        kind="generated"
-        audit={props.generatedAudit}
+      <ContrastChecks />
+      <Transfer
         plan={plan}
         mode={mode}
-        edits={props.edits}
-        resolvedTokens={props.resolvedTokens}
-        selectedZone={zone}
-        material={props.material}
-        onSelectSurface={(nextZone) => select(nextZone, key)}
-        onJumpSurfaceRole={props.onJumpSurfaceRole}
-        onApplyPlan={props.onApplyContrastPlan}
+        other={other}
+        updateOther={updateOther}
       />
-      <Transfer {...props} />
-      {page !== "Colors" && (
-        <Button size="sm" variant="outline" onClick={onCompareSurfaces}>
+      {!isColorsPage && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => navigation.navigate("Colors")}
+        >
           Compare surfaces
         </Button>
       )}
       <StudioSubsection
         title="Surface overrides"
         open={surfaceOverridesOpen}
-        onOpenChange={onSurfaceOverridesOpenChange}
+        onOpenChange={navigation.setSurfaceOverridesOpen}
         count={surfaceOverrideCount}
       >
         <Collapsible>
@@ -826,7 +923,7 @@ function ColorSettings(props: PanelProps) {
                   className="cp-seed"
                   aria-label={"Edit " + surfaces[z] + " surface"}
                   title={cssVal(rows[z].surface)}
-                  onClick={() => select(z, "surface")}
+                  onClick={() => navigation.selectColor(z, "surface")}
                 >
                   <Swatch color={rows[z].surface} />
                   {surfaces[z]}
@@ -839,7 +936,7 @@ function ColorSettings(props: PanelProps) {
             </div>
           </CollapsibleContent>
         </Collapsible>
-        <div className="cp-inspect cp-settings">
+        <div ref={inspectRef} className="cp-inspect cp-settings">
           <b>Inspect color</b>
           <div className="cp-setting">
             <span>Surface</span>
@@ -851,7 +948,7 @@ function ColorSettings(props: PanelProps) {
                 label: surfaces[value],
                 icon: <Swatch color={rows[value].surface} />,
               }))}
-              onChange={(nextZone) => select(nextZone, key)}
+              onChange={(nextZone) => navigation.selectColor(nextZone, key)}
             />
           </div>
           <div className="cp-setting">
@@ -864,14 +961,28 @@ function ColorSettings(props: PanelProps) {
                 label: labels[value],
                 icon: <Swatch color={row[value]} />,
               }))}
-              onChange={(nextRole) => select(zone, nextRole)}
+              onChange={(nextRole) => navigation.selectColor(zone, nextRole)}
             />
           </div>
           <Resolved value={row[key]} />
           {key === "surface" ? (
-            <SurfaceEditor {...props} key={zone} row={row} zone={zone} />
+            <SurfaceEditor
+              key={zone}
+              plan={plan}
+              initial={initial}
+              onChange={onChange}
+              row={row}
+              zone={zone}
+            />
           ) : (
-            <RoleEditor {...props} key={zone + key} row={row} />
+            <RoleEditor
+              key={zone + key}
+              plan={plan}
+              mode={mode}
+              onChange={onChange}
+              selection={selection}
+              row={row}
+            />
           )}
         </div>
       </StudioSubsection>
@@ -879,10 +990,11 @@ function ColorSettings(props: PanelProps) {
   )
 }
 
-export function ColorPanel(props: PanelProps) {
+export function ColorPanel() {
+  const { mode } = useColorWorkspace()
   return (
     <div className="color-panel">
-      <ColorSettings key={props.mode} {...props} />
+      <ColorSettings key={mode} />
     </div>
   )
 }

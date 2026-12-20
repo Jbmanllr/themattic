@@ -4,8 +4,10 @@ import type { FrameLocator, Locator, Page } from "@playwright/test"
 import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
+  attachErrorListeners,
   importFileViaDialog,
   importInvalidFileViaDialog,
+  openSection,
   previewFrame,
   primaryPreviewButton,
   readStoredDraft,
@@ -17,7 +19,7 @@ test.use({
 })
 
 interface StoredDraft {
-  recipes?: {
+  surfacePlans?: {
     default?: {
       light?: {
         overrides?: Record<string, { kind?: string }>
@@ -205,18 +207,19 @@ test("Generated color workbench: 7 surfaces, 105 tokens, hover simulation, compa
 
   await click("Copy to light")
   await exact("Copy Control · Dialog").click()
-  expect((await draft())?.recipes?.default?.light).toBeUndefined()
+  expect((await draft())?.surfacePlans?.default?.light).toBeUndefined()
   await click("Apply to light")
   await expect
     .poll(
       async () =>
-        (await draft())?.recipes?.default?.light?.overrides?.["dialog/control"]
-          ?.kind
+        (await draft())?.surfacePlans?.default?.light?.overrides?.[
+          "dialog/control"
+        ]?.kind
     )
     .toBe("fixed")
   await click("Undo")
   await expect
-    .poll(async () => (await draft())?.recipes?.default?.light)
+    .poll(async () => (await draft())?.surfacePlans?.default?.light)
     .toBeUndefined()
   await button(f, "Compare and filter").click()
 
@@ -376,5 +379,232 @@ test("Generated color workbench: 7 surfaces, 105 tokens, hover simulation, compa
         .evaluate((e) => e.scrollWidth <= e.clientWidth)
     ).toBe(true)
     await click("Close inspector")
+  }
+})
+
+test("Dual /colors ContrastChecks panels synchronize Fix preview, retain on sibling collapse, invalidate on indirect var() edits, and Undo atomically", async ({
+  page,
+}) => {
+  await page.goto("/colors")
+  const f = previewFrame(page)
+  await f.locator(".cd-sample").first().waitFor()
+  await settleFrames(page)
+
+  const stagePanel = f.locator(".contrast-checks.cc-stage")
+  const sidebarPanel = page.locator(".contrast-checks.cc-inspector")
+  const stageTrigger = stagePanel.getByRole("button", {
+    name: /^Contrast checks/,
+  })
+  const sidebarTrigger = sidebarPanel.getByRole("button", {
+    name: /^Contrast checks/,
+  })
+  const stagePreview = stagePanel.getByRole("region", {
+    name: "Contrast fix preview",
+  })
+  const sidebarPreview = sidebarPanel.getByRole("region", {
+    name: "Contrast fix preview",
+  })
+
+  // 1. Disclosures and Issues-only toggles remain independent per panel
+  await stageTrigger.click()
+  await expect(stagePanel.locator(".cc-body")).toBeVisible()
+  await expect(sidebarPanel.locator(".cc-body")).toBeHidden()
+
+  await sidebarTrigger.click()
+  await expect(sidebarPanel.locator(".cc-body")).toBeVisible()
+
+  const stageIssues = stagePanel.getByRole("button", { name: /^Issues only/ })
+  const sidebarIssues = sidebarPanel.getByRole("button", {
+    name: /^Issues only/,
+  })
+  await sidebarIssues.click()
+  await expect(sidebarIssues).toHaveAttribute("aria-pressed", "true")
+  await expect(stageIssues).toHaveAttribute("aria-pressed", "false")
+  await expect(stagePanel.locator(".cc-pair")).toHaveCount(10)
+  expect(await sidebarPanel.locator(".cc-pair").count()).toBeLessThan(10)
+
+  // 2. Triggering Fix in the stage reflects one synchronized preview across both panels
+  await stagePanel
+    .getByRole("button", { name: /^Fix Primary foreground/ })
+    .first()
+    .click()
+  await expect(stagePreview).toBeVisible()
+  await expect(sidebarPreview).toBeVisible()
+  await expect(stagePanel.locator(".cc-score-delta").first()).toBeVisible()
+  await expect(sidebarPanel.locator(".cc-score-delta").first()).toBeVisible()
+
+  // 3. Collapsing one sibling panel preserves the preview in the open panel;
+  //    collapsing the last open panel clears it.
+  await stageTrigger.click()
+  await expect(stagePanel.locator(".cc-body")).toBeHidden()
+  await expect(sidebarPreview).toBeVisible()
+
+  await sidebarTrigger.click()
+  await expect(sidebarPanel.locator(".cc-body")).toBeHidden()
+  await sidebarTrigger.click()
+  await expect(sidebarPanel.locator(".cc-body")).toBeVisible()
+  await expect(sidebarPreview).toHaveCount(0)
+
+  // 4. Editing an indirect token referenced via var(...) in a Generated-mode direct
+  //    override invalidates the active Fix preview immediately across both panels.
+  await page
+    .getByRole("button", { name: /Advanced · Direct overrides/ })
+    .click()
+  const secondaryInput = page.locator("#secondary")
+  await secondaryInput.click()
+  await secondaryInput.fill("var(--chart-1)")
+  await secondaryInput.press("Enter")
+  await settleFrames(page)
+
+  await stageTrigger.click()
+  await expect(stagePanel.locator(".cc-body")).toBeVisible()
+  await stagePanel
+    .getByRole("button", { name: /^Fix Primary foreground/ })
+    .first()
+    .click()
+  await expect(stagePreview).toBeVisible()
+  await expect(sidebarPreview).toBeVisible()
+
+  await page.getByRole("button", { name: /Charts & Status/ }).click()
+  const chartInput = page.locator("#chart-1")
+  await chartInput.click()
+  await chartInput.fill("#112233")
+  await chartInput.press("Enter")
+  await expect(stagePreview).toHaveCount(0)
+  await expect(sidebarPreview).toHaveCount(0)
+
+  // 5. Applying a synchronized Fix from the sibling panel commits one atomic Undo step
+  await stagePanel
+    .getByRole("button", { name: /^Fix Primary foreground/ })
+    .first()
+    .click()
+  await expect(stagePreview).toBeVisible()
+  await expect(sidebarPreview).toBeVisible()
+
+  const draftBeforeFix = await readStoredDraft<StoredDraft>(page)
+  await sidebarPanel
+    .getByRole("button", { name: "Apply fix", exact: true })
+    .click()
+  await expect(stagePreview).toHaveCount(0)
+  await expect(sidebarPreview).toHaveCount(0)
+  await expect
+    .poll(() => readStoredDraft<StoredDraft>(page))
+    .not.toEqual(draftBeforeFix)
+
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect
+    .poll(() => readStoredDraft<StoredDraft>(page))
+    .toEqual(draftBeforeFix)
+})
+
+test("Destination-owned jumps: cold-mount Surface/Role focus from Components tab, #ring inside Borders & Inputs, and mobile /colors closed-drawer boot", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  // 1. Cold-mount Surface/Role jump: boot directly on /colors?panel=surfaces so
+  //    ComponentsTab is active and neither FoundationsTab nor ColorPanel has loaded yet.
+  await page.goto("/colors?panel=surfaces")
+  const f = previewFrame(page)
+  const rows = f.locator(".cd-sample")
+  await rows.first().waitFor()
+  await expect(
+    page
+      .getByRole("group", { name: "Inspector tabs" })
+      .getByRole("button", { name: "Components", exact: true })
+  ).toHaveAttribute("aria-pressed", "true")
+
+  // Clicking a Surface/Role button must reveal Foundations -> Colors -> Surface overrides
+  // and focus the ColorPanel inspect control once its lazy chunks finish mounting.
+  await rows
+    .nth(1)
+    .getByRole("button", { name: "Options", exact: true })
+    .click()
+  await expect(page.getByLabel("Color surface", { exact: true })).toHaveText(
+    /Dialog/
+  )
+  await expect(page.getByLabel("Color role", { exact: true })).toHaveText(
+    /Control/
+  )
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Boolean(document.activeElement?.closest(".color-panel .cp-inspect"))
+      )
+    )
+    .toBe(true)
+
+  // 2. #ring token jump in Tokens mode must land inside Foundations -> Colors -> Borders & Inputs
+  //    rather than the Focus section's #ring control (even when Focus was open).
+  await page
+    .getByRole("group", { name: "Color system" })
+    .getByRole("button", { name: "Tokens", exact: true })
+    .click()
+  await openSection(page, "Focus")
+  await expect(page.locator("#ring")).toBeVisible()
+
+  const stagePanel = f.locator(".contrast-checks.cc-stage")
+  await stagePanel.getByRole("button", { name: /^Contrast checks/ }).click()
+  await stagePanel.locator('button[title="Jump to --ring"]').click()
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const active = document.activeElement
+        if (!(active instanceof HTMLElement)) return null
+        return {
+          id: active.id,
+          section: active
+            .closest(".studio-section")
+            ?.querySelector(".fold-title")
+            ?.textContent?.trim(),
+          subsection: active
+            .closest(".sub-disclosure")
+            ?.querySelector(".sub-trigger > span:first-of-type")
+            ?.textContent?.trim(),
+        }
+      })
+    )
+    .toEqual({
+      id: "ring",
+      section: "Colors",
+      subsection: "Borders & Inputs",
+    })
+
+  // 3. Mobile (<= 820px / <= 600px) /colors boots with inspector closed and scrolls
+  //    the selected Surface card into view above the bottom-sheet via ColorDemo refs.
+  const mobileCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    baseURL,
+  })
+  const mobilePage = await mobileCtx.newPage()
+  const mobileCollector = attachErrorListeners(mobilePage)
+  try {
+    await mobilePage.goto("/colors")
+    const mf = previewFrame(mobilePage)
+    const mobileRows = mf.locator(".cd-sample")
+    await mobileRows.first().waitFor()
+    await settleFrames(mobilePage)
+
+    await expect(mobilePage.locator(".shell.closed")).toBeVisible()
+
+    await mobileRows
+      .nth(2)
+      .getByRole("button", { name: "Options", exact: true })
+      .click()
+    await mobilePage.getByLabel("Color role", { exact: true }).waitFor()
+    await settleFrames(mobilePage)
+
+    await expect(mobilePage.locator(".shell:not(.closed)")).toBeVisible()
+    await expect(
+      mobilePage.getByLabel("Color surface", { exact: true })
+    ).toHaveText(/Menu/)
+    const sampleBox = (await mobileRows.nth(2).boundingBox())!
+    const panelBox = (await mobilePage.locator("aside").boundingBox())!
+    expect(sampleBox.y).toBeGreaterThanOrEqual(0)
+    expect(sampleBox.y + sampleBox.height).toBeLessThanOrEqual(panelBox.y + 2)
+    mobileCollector.assertNoErrors()
+  } finally {
+    await mobileCtx.close()
   }
 })

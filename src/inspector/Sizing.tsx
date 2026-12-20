@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import type { ReactNode } from "react"
 import { ChevronRight, Link2, Unlink2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -9,15 +9,15 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Toggle } from "@/components/ui/toggle"
-import type { Tokens } from "@themattic/theme"
 import {
   SCALE_BOUNDS,
   SPACING_GROUPS,
-  spacingAxisKey,
-  type SpacingAxis,
   type SpacingGroup,
-} from "../editor"
+  type Tokens,
+} from "@themattic/theme"
+import { spacingAxisKey, type SpacingAxis } from "../editor"
 import { Scale } from "../StudioControls"
+import { useValueEntry } from "./useValueEntry"
 
 export type Links = Partial<Record<SpacingGroup, boolean>>
 
@@ -48,7 +48,11 @@ function Metric({
   onSlide,
   onCommit,
 }: FieldProps) {
-  const [draft, setDraft] = useState<string>()
+  const { inputProps } = useValueEntry<HTMLInputElement>({
+    value: display,
+    normalize: (text) => text.trim().replace(",", "."),
+    onCommit,
+  })
   return (
     <div className="line metric" title={"--" + id}>
       <Label htmlFor={id}>{label}</Label>
@@ -61,29 +65,7 @@ function Metric({
         step={step}
         onChange={onSlide}
       />
-      <Input
-        type="text"
-        id={id}
-        value={draft ?? display}
-        inputMode="decimal"
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault()
-            e.stopPropagation()
-            setDraft(undefined)
-            e.currentTarget.value = display
-            e.currentTarget.blur()
-          }
-          if (e.key === "Enter") e.currentTarget.blur()
-        }}
-        onBlur={(e) => {
-          const next = e.currentTarget.value.trim().replace(",", ".")
-          setDraft(undefined)
-          if (next !== display) onCommit(next)
-        }}
-      />
+      <Input type="text" id={id} inputMode="decimal" {...inputProps} />
     </div>
   )
 }

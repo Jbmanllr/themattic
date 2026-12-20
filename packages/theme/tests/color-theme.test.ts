@@ -2,16 +2,20 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   backdropRules,
-  flatten,
-  planSchema,
+  parseProjectFile,
   resolveTheme,
   roles,
   seedPlans,
-  setRule,
-  shouldStripZoneDefault,
+  updatePlanRule,
   zones,
+  type SurfacePlan,
   type Theme,
 } from "../src/index.ts"
+import {
+  exportProjectFile,
+  exportThemeFiles,
+  formatExportColor,
+} from "../src/export.ts"
 
 const sampleBase: Theme = {
   light: {
@@ -88,49 +92,139 @@ const sampleBase: Theme = {
 }
 
 describe("@themattic/theme colorTheme", () => {
-  it("shouldStripZoneDefault strips solid zone defaults and preserves transparent/color-mix/initial", () => {
-    assert.equal(
-      shouldStripZoneDefault("tm-field-fill", { "tm-field-fill": "#ffffff" }),
-      true
+  it("resolveTheme strips solid zone defaults and preserves transparent/color-mix/initial and non-zone tokens", () => {
+    const solidPlans = seedPlans(sampleBase)
+    const solidResolved = resolveTheme(
+      {
+        light: { ...sampleBase.light, "tm-card-space": "16px" },
+        dark: { ...sampleBase.dark },
+      },
+      { light: {}, dark: {} },
+      solidPlans
     )
-    assert.equal(
-      shouldStripZoneDefault("tm-field-fill", {
-        "tm-field-fill": "transparent",
-      }),
-      false
-    )
-    assert.equal(
-      shouldStripZoneDefault("tm-field-fill", {
-        "tm-field-fill": "color-mix(in oklch, var(--card), transparent 20%)",
-      }),
-      false
-    )
-    assert.equal(
-      shouldStripZoneDefault("tm-field-disabled-fill", {
+    assert.equal(solidResolved.light["tm-field-fill"], undefined)
+    assert.equal(solidResolved.light["tm-field-disabled-fill"], undefined)
+    assert.equal(solidResolved.dark["tm-field-fill"], undefined)
+    assert.equal(solidResolved.light["tm-card-space"], "16px")
+
+    const transparentBase: Theme = {
+      light: {
+        ...sampleBase.light,
         "tm-field-fill": "transparent",
         "tm-field-disabled-fill": "var(--tm-field-fill)",
-      }),
-      false
+      },
+      dark: {
+        ...sampleBase.dark,
+        "tm-field-fill": "color-mix(in oklch, var(--card), transparent 20%)",
+      },
+    }
+    const transparentResolved = resolveTheme(
+      transparentBase,
+      { light: {}, dark: {} },
+      seedPlans(transparentBase)
+    )
+    assert.equal(transparentResolved.light["tm-field-fill"], "transparent")
+    assert.equal(
+      transparentResolved.light["tm-field-disabled-fill"],
+      "var(--tm-field-fill)"
     )
     assert.equal(
-      shouldStripZoneDefault("tm-field-fill", {
-        "tm-field-fill": "initial",
-      }),
-      false
+      transparentResolved.dark["tm-field-fill"],
+      "color-mix(in oklch, var(--card), transparent 20%)"
     )
-    assert.equal(
-      shouldStripZoneDefault("background", { background: "#ffffff" }),
-      false
+
+    const initialBase: Theme = {
+      light: { ...sampleBase.light, "tm-field-fill": "initial" },
+      dark: { ...sampleBase.dark },
+    }
+    const initialResolved = resolveTheme(
+      initialBase,
+      { light: {}, dark: {} },
+      seedPlans(initialBase)
     )
+    assert.equal(initialResolved.light["tm-field-fill"], "initial")
+  })
+
+  it("resolveTheme isolates light-only edits of mode-specific tokens from leaking into dark mode", () => {
+    const baseWithoutDarkFieldFill: Theme = {
+      light: {
+        ...sampleBase.light,
+        "tm-card-fill": "#fafafa",
+        "tm-card-space": "16px",
+      },
+      dark: Object.fromEntries(
+        Object.entries(sampleBase.dark).filter(
+          ([k]) =>
+            k !== "tm-field-fill" &&
+            k !== "tm-action-primary-hover" &&
+            k !== "tm-card-fill"
+        )
+      ),
+    }
+
+    // Tokens mode (plans = null): missing dark mode-specific keys preserve base.light or fall back to "initial"
+    const tokensResolved = resolveTheme(
+      baseWithoutDarkFieldFill,
+      {
+        light: {
+          "tm-card-fill": "#123456",
+          "tm-field-focus-edge": "#ff0000",
+          "tm-card-space": "20px",
+        },
+        dark: {},
+      },
+      null
+    )
+    assert.equal(tokensResolved.light["tm-card-fill"], "#123456")
+    assert.equal(tokensResolved.dark["tm-card-fill"], "#fafafa")
+    assert.equal(tokensResolved.light["tm-field-focus-edge"], "#ff0000")
+    assert.equal(tokensResolved.dark["tm-field-focus-edge"], "initial")
+    // Shared non-mode token carries into dark by staying absent from dark overrides
+    assert.equal(tokensResolved.light["tm-card-space"], "20px")
+    assert.equal(Object.hasOwn(tokensResolved.dark, "tm-card-space"), false)
+
+    // Generated mode (plans != null): light edit to a stripped solid zone default isolates dark to "initial"
+    const generatedPlans = seedPlans(baseWithoutDarkFieldFill)
+    const generatedSolid = resolveTheme(
+      baseWithoutDarkFieldFill,
+      {
+        light: { "tm-field-fill": "#ff00ff" },
+        dark: {},
+      },
+      generatedPlans
+    )
+    assert.equal(generatedSolid.light["tm-field-fill"], "#ff00ff")
+    assert.equal(generatedSolid.dark["tm-field-fill"], "initial")
+
+    // Generated mode (plans != null): light edit to a preserved transparent zone default isolates dark to "transparent"
+    const transparentLightBase: Theme = {
+      light: {
+        ...baseWithoutDarkFieldFill.light,
+        "tm-field-fill": "transparent",
+      },
+      dark: baseWithoutDarkFieldFill.dark,
+    }
+    const generatedTransparent = resolveTheme(
+      transparentLightBase,
+      {
+        light: { "tm-field-fill": "#ff00ff" },
+        dark: {},
+      },
+      seedPlans(transparentLightBase)
+    )
+    assert.equal(generatedTransparent.light["tm-field-fill"], "#ff00ff")
+    assert.equal(generatedTransparent.dark["tm-field-fill"], "transparent")
   })
 
   it("resolveTheme compiles generated plans, fans out direct role and surface edits across all 7 surfaces, and isolates mode leaks", () => {
     const plans = seedPlans(sampleBase)
+    const updatedLight = updatePlanRule(plans.light, "card", "border", {
+      kind: "fixed",
+      value: [60, 40, 260, 1],
+    })
+    assert.equal(updatedLight.ok, true)
     const customPlans = {
-      light: setRule(plans.light, "card", "border", {
-        kind: "fixed",
-        value: [60, 40, 260, 1],
-      }),
+      light: updatedLight.plan,
       dark: plans.dark,
     }
     const resolved = resolveTheme(
@@ -160,14 +254,38 @@ describe("@themattic/theme colorTheme", () => {
   it("flatten strips --tm-* tokens and maps selected surface into standard shadcn variables", () => {
     const plans = seedPlans(sampleBase)
     const resolved = resolveTheme(sampleBase, { light: {}, dark: {} }, plans)
-    const flat = flatten(resolved, plans, "card")
+    const { content } = exportThemeFiles({
+      theme: resolved,
+      plans,
+      format: "oklch",
+      surface: "card",
+    }).shadcnCss
+    const [lightBlock = "", darkBlock = ""] = content.split(".dark {")
+    const flat = {
+      light: Object.fromEntries(
+        [...lightBlock.matchAll(/^ {2}--([\w-]+): (.*?);$/gm)].map(
+          ([, k, v]) => [k, v]
+        )
+      ),
+      dark: Object.fromEntries(
+        [...darkBlock.matchAll(/^ {2}--([\w-]+): (.*?);$/gm)].map(
+          ([, k, v]) => [k, v]
+        )
+      ),
+    }
     for (const m of ["light", "dark"] as const) {
       for (const [k, v] of Object.entries(flat[m])) {
         assert.ok(!k.startsWith("tm-"), `Unexpected tm token ${k}`)
         assert.ok(!v.includes("var(--tm-"), `Unexpected tm var ref ${k}: ${v}`)
       }
-      assert.equal(flat[m].background, resolved[m]["tm-zone-card-surface"])
-      assert.equal(flat[m].foreground, resolved[m]["tm-zone-card-text"])
+      assert.equal(
+        flat[m].background,
+        formatExportColor(resolved[m]["tm-zone-card-surface"], "oklch").value
+      )
+      assert.equal(
+        flat[m].foreground,
+        formatExportColor(resolved[m]["tm-zone-card-text"], "oklch").value
+      )
     }
   })
 
@@ -178,23 +296,41 @@ describe("@themattic/theme colorTheme", () => {
       "chart-1": "500",
     })
     assert.ok(cssText.includes('[data-tm-backdrop="primary"]'))
+    assert.ok(cssText.includes('[data-tm-backdrop="sidebar-border"]'))
+    assert.ok(cssText.includes('[data-tm-backdrop="sidebar-ring"]'))
     assert.ok(cssText.includes("--tm-zone-custom-surface:"))
     assert.equal(cssText.includes('[data-tm-backdrop="chart-1"]'), false)
   })
 
-  it("seedPlans with a palette profile emits Plan and reference keys in canonical planSchema order", () => {
+  it("seedPlans with a palette profile emits SurfacePlan and reference keys in canonical schema order", () => {
     const paletteTheme: Theme = {
       light: { ...sampleBase.light, "tm-field-hover-border": "#a1a1aa" },
       dark: { ...sampleBase.dark, "tm-field-hover-border": "#3f3f46" },
     }
     const plans = seedPlans(paletteTheme, "palette")
+    const serialized = exportProjectFile({
+      source: { kind: "preset", name: "Linear" },
+      palette: "",
+      mode: "light",
+      edits: { light: {}, dark: {} },
+      surfacePlans: {
+        default: { enabled: true, light: plans.light, dark: plans.dark },
+      },
+    })
+    const reparsed = parseProjectFile(serialized, {
+      knownThemes: new Set(["Linear"]),
+      knownPalettes: new Set(),
+    })
+    assert.equal(reparsed.ok, true)
     for (const mode of ["light", "dark"] as const) {
       const plan = plans[mode]
-      const parsed = planSchema.parse(plan)
+      const parsed: SurfacePlan | undefined =
+        reparsed.draft.surfacePlans?.default?.[mode]
+      assert.ok(parsed, `expected parsed ${mode} SurfacePlan`)
       assert.equal(
         JSON.stringify(plan),
         JSON.stringify(parsed),
-        `${mode} palette Plan JSON must match planSchema key order`
+        `${mode} palette SurfacePlan JSON must match canonical schema key order`
       )
       assert.deepEqual(Object.keys(plan), Object.keys(parsed))
       assert.ok(plan.reference && parsed.reference)

@@ -1192,6 +1192,16 @@
         ]
       },
       {
+        "key": "ContextMenuSubContent/className",
+        "remove": [],
+        "replace": {
+          "shadow-lg": [
+            "shadow-[shadow:var(--tm-submenu-shadow,var(--tm-menu-shadow,var(--tm-surface-shadow,var(--shadow-lg))))]"
+          ]
+        },
+        "add": []
+      },
+      {
         "key": "ContextMenuCheckboxItem/cn",
         "remove": [],
         "replace": {

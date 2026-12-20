@@ -1,13 +1,9 @@
-import { converter, formatHex, formatHex8, type Rgb, type Lch } from "culori"
+import { converter } from "culori"
 import { z } from "zod"
-import {
-  clamp,
-  createVarResolver,
-  isOutOfSrgbGamut,
-  mapToSrgb,
-  parseCssColor,
-} from "./color.ts"
-import type { Mode, Tokens } from "./types.ts"
+import { clamp, createVarResolver, parseCssColor, sameColor } from "./color.ts"
+import type { Color, Mode, Tokens } from "./types.ts"
+
+export type { Color }
 
 export const zones = [
   "page",
@@ -19,6 +15,11 @@ export const zones = [
   "tooltip",
 ] as const
 export type Surface = (typeof zones)[number]
+export type DerivedSurface = Exclude<Surface, "page">
+export const derivedZones: readonly DerivedSurface[] = zones.filter(
+  (z): z is DerivedSurface => z !== "page"
+)
+export type PlanScope = Surface | "all"
 export const surfaces: Record<Surface, string> = {
   page: "Page",
   dialog: "Dialog",
@@ -76,7 +77,6 @@ export const sources = (key: Role) =>
 const n = (lo: number, hi: number) => z.number().min(lo).max(hi)
 const colorSchema = z.tuple([n(0, 100), n(0, 150), n(0, 360), n(0, 1)])
 const delta = z.tuple([n(-100, 100), n(-150, 150), n(-360, 360), n(-1, 1)])
-export type Color = z.infer<typeof colorSchema>
 export type Row = Record<Role, Color>
 const ruleSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("fixed"), value: colorSchema }),
@@ -138,21 +138,29 @@ const shape = z.strictObject({
     ruleSchema
   ),
 })
-export type Plan = z.infer<typeof shape>
+export type SurfacePlan = z.infer<typeof shape>
 
-export function getRule(
-  p: Plan,
-  zone: Surface | "all",
+export function getScopedRule(
+  p: SurfacePlan,
+  scope: PlanScope,
   key: Role
 ): Rule | undefined {
-  return p.overrides[zone + "/" + key] ?? p.overrides["all/" + key]
+  const k = scope + "/" + key
+  return Object.hasOwn(p.overrides, k) ? p.overrides[k] : undefined
+}
+export function getRule(
+  p: SurfacePlan,
+  zone: PlanScope,
+  key: Role
+): Rule | undefined {
+  return getScopedRule(p, zone, key) ?? getScopedRule(p, "all", key)
 }
 export function setRule(
-  p: Plan,
+  p: SurfacePlan,
   zone: Surface | "all",
   key: Role,
   rule: Rule | undefined
-): Plan {
+): SurfacePlan {
   const overrides = { ...p.overrides }
   const k = zone + "/" + key
   if (rule) overrides[k] = rule
@@ -170,12 +178,7 @@ function offset([l, c, h, a]: Color, [dl, dc, dh, da]: Color): Color {
     round(clampChannel(a + da)),
   ]
 }
-const toLch = converter("lch"),
-  toRgb = converter("rgb"),
-  toOk = converter("oklch")
-function native([l, c, h, alpha]: Color): Lch {
-  return { mode: "lch", l, c, h, alpha }
-}
+const toLch = converter("lch")
 export function fromCss(s: string): Color | undefined {
   const parsed = parseCssColor(s)
   if (!parsed) return undefined
@@ -191,38 +194,10 @@ export function fromCss(s: string): Color | undefined {
 export function cssVal([l, c, h, a]: Color) {
   return "lch(" + l + "% " + c + " " + h + (a === 1 ? "" : " / " + a) + ")"
 }
-export function oklch(c: Color) {
-  const o = toOk(native(c))
-  return (
-    "oklch(" +
-    round(o.l) +
-    " " +
-    round(o.c) +
-    " " +
-    round(o.c < 1e-6 ? 0 : (o.h ?? 0)) +
-    (c[3] === 1 ? "" : " / " + c[3]) +
-    ")"
-  )
-}
-export function rgb(c: Color): Rgb {
-  const { r, g, b } = toRgb(native(c))
-  return {
-    mode: "rgb",
-    r: clamp(r),
-    g: clamp(g),
-    b: clamp(b),
-    alpha: clamp(c[3]),
-  }
-}
-export const hex = (c: Color) =>
-  c[3] === 1 ? formatHex(rgb(c)) : formatHex8(rgb(c))
-export function clipped(c: Color) {
-  return isOutOfSrgbGamut(toRgb(native(c)))
-}
 
 // Default relationships also participate in the dependency graph. A token
 // referencing hover from control would otherwise look acyclic on import.
-export const parent: Record<Role, Origin> = {
+const parent: Record<Role, Origin> = {
   surface: "base",
   control: "surface",
   hover: "control",
@@ -239,12 +214,12 @@ export const parent: Record<Role, Origin> = {
   ring: "primary",
   active: "surface",
 }
-function dependency(p: Plan, zone: Surface | "all", role: Role) {
+function dependency(p: SurfacePlan, zone: Surface | "all", role: Role) {
   const rule = getRule(p, zone, role)
   return !rule ? parent[role] : rule.kind === "fixed" ? undefined : rule.from
 }
 export function roleDependsOn(
-  p: Plan,
+  p: SurfacePlan,
   zone: Surface | "all",
   start: Role,
   target: Role
@@ -258,7 +233,7 @@ export function roleDependsOn(
   }
   return false
 }
-function cycle(p: Plan) {
+function cycle(p: SurfacePlan) {
   for (const zone of ["all", ...zones] as const) {
     const done = new Set<Role>()
     for (const key of roles) {
@@ -283,13 +258,13 @@ export const planSchema = shape.superRefine((p, ctx) => {
     })
 })
 
-export const difference = (a: Color, b: Color): Color => [
+const difference = (a: Color, b: Color): Color => [
   round(a[0] - b[0]),
   round(a[1] - b[1]),
   round(wrap(a[2] - b[2] + 180) - 180),
   round(a[3] - b[3]),
 ]
-export function seed(tokens: Tokens, mode: Mode, curve?: Curve): Plan {
+export function seed(tokens: Tokens, mode: Mode, curve?: Curve): SurfacePlan {
   const dark = mode === "dark"
   const resolver = createVarResolver<Color>(tokens, { parseLeaf: fromCss })
   const value = (key: string, fallback: Color): Color =>
@@ -359,10 +334,10 @@ function palette(tokens: Tokens) {
   return { page, surfaces }
 }
 export function withPalette(
-  plan: Plan,
+  plan: SurfacePlan,
   tokens: Tokens,
   opposite: Tokens
-): Plan {
+): SurfacePlan {
   const { page, surfaces } = palette(tokens)
   return {
     ...(plan.curve !== undefined && { curve: plan.curve }),
@@ -496,7 +471,7 @@ function derive(
 }
 
 export function compute(
-  p: Plan,
+  p: SurfacePlan,
   mode: Mode,
   zone: Surface | "all",
   background?: Color
@@ -563,7 +538,7 @@ export function compute(
   }
 }
 
-export function matrix(p: Plan, mode: Mode): Record<Surface, Row> {
+export function matrix(p: SurfacePlan, mode: Mode): Record<Surface, Row> {
   const row = (z: Surface) => compute(p, mode, z)
   return {
     page: row("page"),
@@ -588,7 +563,7 @@ function zoneTokens(zone: Surface | "custom", row: Row): Tokens {
     roles.map((key) => [zoneKey(zone, key), cssVal(row[key])])
   )
 }
-export function custom(p: Plan, mode: Mode, bg: Color): Tokens {
+export function custom(p: SurfacePlan, mode: Mode, bg: Color): Tokens {
   return zoneTokens("custom", compute(p, mode, "all", bg))
 }
 
@@ -614,7 +589,7 @@ const compiledSurfaceFillKeys: readonly [Surface, string][] = [
   ["tooltip", "tm-tooltip-fill"],
 ]
 
-export function compile(p: Plan, mode: Mode): Tokens {
+export function compile(p: SurfacePlan, mode: Mode): Tokens {
   const rows = matrix(p, mode)
   const tokens: Tokens = {}
   for (const [role, token] of Object.entries(pageCompiledKeys) as [
@@ -630,44 +605,409 @@ export function compile(p: Plan, mode: Mode): Tokens {
   return tokens
 }
 
-// The sRGB value an export writes. Colors outside sRGB are gamut-mapped in
-// OKLCH (`mapToSrgb`), exactly as the CSS export maps them.
-export function exportRgb(c: Color): Rgb {
-  const lch = native(c)
-  const raw = toRgb(lch)
-  const srgb = isOutOfSrgbGamut(raw) ? mapToSrgb(lch) : raw
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a === "number" && typeof b === "number") {
+    return Number.isNaN(a) && Number.isNaN(b)
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, i) => sameValue(item, b[i]))
+    )
+  }
+  if (!isPlainObject(a) || !isPlainObject(b)) return false
+  const keysA = Object.keys(a).filter((k) => a[k] !== undefined)
+  const keysB = Object.keys(b).filter((k) => b[k] !== undefined)
+  if (keysA.length !== keysB.length) return false
+  return keysA.every((k) => Object.hasOwn(b, k) && sameValue(a[k], b[k]))
+}
+
+/**
+ * Structural equality for two **Surface plans**, independent of plain
+ * object key order and ignoring derived `curve` metadata.
+ */
+export function samePlan(a: SurfacePlan, b: SurfacePlan): boolean {
+  if (a === b) return true
+  return (
+    a.contrast === b.contrast &&
+    sameColorTuple(a.base, b.base) &&
+    sameColorTuple(a.accent, b.accent) &&
+    derivedZones.every((z) => sameColorTuple(a[z], b[z])) &&
+    sameValue(a.overrides, b.overrides) &&
+    sameValue(a.reference, b.reference)
+  )
+}
+
+export function originColor(
+  plan: SurfacePlan,
+  row: Row,
+  origin: Origin
+): Color {
+  return origin === "base" || origin === "accent" ? plan[origin] : row[origin]
+}
+
+export type ResolvedOriginDelta = {
+  effective: Rule | undefined
+  origin: Origin | undefined
+  originColor: Color | undefined
+  delta: Color | undefined
+}
+
+export function resolveOriginAndDelta(
+  plan: SurfacePlan,
+  row: Row,
+  zone: Surface,
+  key: Role
+): ResolvedOriginDelta {
+  const effective = getRule(plan, zone, key)
+  const origin =
+    effective?.kind === "fixed" ? undefined : (effective?.from ?? parent[key])
+  const baseColor = origin ? originColor(plan, row, origin) : undefined
+  const delta = baseColor ? difference(row[key], baseColor) : undefined
+  return { effective, origin, originColor: baseColor, delta }
+}
+
+export type PlanMutationResult =
+  { ok: true; plan: SurfacePlan } | { ok: false; error: string }
+
+export type RuleKindChoice = "auto" | Rule["kind"]
+
+function validatePlanCandidate(candidate: SurfacePlan): PlanMutationResult {
+  const checked = planSchema.safeParse(candidate)
+  if (!checked.success) {
+    return {
+      ok: false,
+      error: checked.error.issues[0]?.message ?? "Invalid surface plan.",
+    }
+  }
+  return { ok: true, plan: checked.data }
+}
+
+export function updatePlanRule(
+  plan: SurfacePlan,
+  scope: PlanScope,
+  role: Role,
+  rule: Rule | undefined
+): PlanMutationResult {
+  return validatePlanCandidate(setRule(plan, scope, role, rule))
+}
+
+export function switchPlanRuleKind({
+  plan,
+  mode,
+  zone,
+  role,
+  scope,
+  nextKind,
+  row,
+}: {
+  plan: SurfacePlan
+  mode: Mode
+  zone: Surface
+  role: Role
+  scope: PlanScope
+  nextKind: RuleKindChoice
+  row?: Row
+}): PlanMutationResult {
+  if (nextKind === "auto") {
+    return updatePlanRule(plan, scope, role, undefined)
+  }
+  const local = scope !== "all"
+  const targetZone = local ? scope : zone
+  const effectiveRow =
+    row && (scope === "all" || scope === zone)
+      ? row
+      : compute(plan, mode, targetZone)
+  const own = getScopedRule(plan, targetZone, role)
+  const scopedRule = getScopedRule(plan, scope, role)
+  const effective = getRule(plan, targetZone, role)
+  // Keep an exception out of the initial value for an all-surfaces edit.
+  const current =
+    !local && own
+      ? compute(plan, mode, "all", effectiveRow.surface)
+      : effectiveRow
+  const basis = local ? effective : scopedRule
+  const from = basis && basis.kind !== "fixed" ? basis.from : parent[role]
+  let nextRule: Rule
+  switch (nextKind) {
+    case "token":
+      nextRule = { kind: "token", from }
+      break
+    case "fixed":
+      nextRule = { kind: "fixed", value: current[role] }
+      break
+    case "relative":
+      nextRule = {
+        kind: "relative",
+        from,
+        value: difference(current[role], originColor(plan, current, from)),
+      }
+      break
+    default: {
+      const _exhaustive: never = nextKind
+      return _exhaustive
+    }
+  }
+  return updatePlanRule(plan, scope, role, nextRule)
+}
+
+export function setSurfaceColor(
+  plan: SurfacePlan,
+  zone: Surface,
+  color: Color
+): PlanMutationResult {
+  const parsedColor = colorSchema.safeParse(color)
+  if (!parsedColor.success) {
+    return {
+      ok: false,
+      error: parsedColor.error.issues[0]?.message ?? "Invalid surface color.",
+    }
+  }
+  return validatePlanCandidate(
+    zone === "page"
+      ? { ...plan, base: parsedColor.data }
+      : { ...plan, [zone]: difference(parsedColor.data, plan.base) }
+  )
+}
+
+export function setSurfaceOffset(
+  plan: SurfacePlan,
+  zone: DerivedSurface,
+  offset: Color
+): PlanMutationResult {
+  return validatePlanCandidate({ ...plan, [zone]: offset })
+}
+
+export function resetSurface(
+  plan: SurfacePlan,
+  initial: SurfacePlan,
+  zone: Surface
+): PlanMutationResult {
+  return validatePlanCandidate(
+    zone === "page"
+      ? { ...plan, base: initial.base }
+      : { ...plan, [zone]: initial[zone] }
+  )
+}
+
+function sameColorTuple(a: Color, b: Color): boolean {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3]
+}
+
+function sameRule(a: Rule | undefined, b: Rule | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b || a.kind !== b.kind) return false
+  if (a.kind === "fixed" && b.kind === "fixed") {
+    return sameColorTuple(a.value, b.value)
+  }
+  if (a.kind === "token" && b.kind === "token") {
+    return a.from === b.from
+  }
+  if (a.kind === "relative" && b.kind === "relative") {
+    return a.from === b.from && sameColorTuple(a.value, b.value)
+  }
+  return false
+}
+
+export function countPlanOverrides(
+  plan: SurfacePlan,
+  initial: SurfacePlan
+): number {
+  return (
+    Object.keys(plan.overrides).length +
+    derivedZones.filter((z) => !sameColorTuple(initial[z], plan[z])).length
+  )
+}
+
+export function hasPlanOverride(
+  plan: SurfacePlan,
+  initial: SurfacePlan,
+  zone: Surface,
+  role: Role
+): boolean {
+  if (role === "surface") {
+    return zone === "page"
+      ? !sameColorTuple(plan.base, initial.base)
+      : !sameColorTuple(plan[zone], initial[zone])
+  }
+  return getRule(plan, zone, role) !== undefined
+}
+
+export type PlanColorChange = {
+  zone: Surface
+  role: Role
+  from: Color
+  to: Color
+}
+
+export function diffMatrixRows(
+  prior: Record<Surface, Row>,
+  next: Record<Surface, Row>
+): PlanColorChange[] {
+  const changed: PlanColorChange[] = []
+  for (const zone of zones) {
+    for (const role of roles) {
+      const from = prior[zone][role]
+      const to = next[zone][role]
+      if (cssVal(from) === cssVal(to)) continue
+      changed.push({ zone, role, from, to })
+    }
+  }
+  return changed
+}
+
+export function diffPlanColors(
+  before: SurfacePlan,
+  after: SurfacePlan,
+  mode: Mode
+): PlanColorChange[] {
+  return diffMatrixRows(matrix(before, mode), matrix(after, mode))
+}
+
+export type PlanTransferDescriptor =
+  | {
+      kind: "base"
+      key: "base"
+      before: Color
+      after: Color
+    }
+  | {
+      kind: "accent"
+      key: "accent"
+      before: Color
+      after: Color
+    }
+  | {
+      kind: "contrast"
+      key: "contrast"
+      before: number
+      after: number
+    }
+  | {
+      kind: "surfaceOffset"
+      key: DerivedSurface
+      zone: DerivedSurface
+      before: Color
+      after: Color
+    }
+  | {
+      kind: "rule"
+      key: string
+      scope: PlanScope
+      role: Role
+      before: Rule | undefined
+      after: Rule
+    }
+
+export type PlanTransferResult = {
+  items: PlanTransferDescriptor[]
+  candidate: PlanMutationResult | undefined
+}
+
+export function planTransfer(
+  source: SurfacePlan,
+  target: SurfacePlan,
+  picked: readonly string[]
+): PlanTransferResult {
+  const pickedSet = new Set(picked)
+  const next: SurfacePlan = { ...target, overrides: { ...target.overrides } }
+  const items: PlanTransferDescriptor[] = []
+
+  if (!sameColorTuple(target.base, source.base)) {
+    items.push({
+      kind: "base",
+      key: "base",
+      before: target.base,
+      after: source.base,
+    })
+    if (pickedSet.has("base")) next.base = source.base
+  }
+
+  if (!sameColorTuple(target.accent, source.accent)) {
+    items.push({
+      kind: "accent",
+      key: "accent",
+      before: target.accent,
+      after: source.accent,
+    })
+    if (pickedSet.has("accent")) next.accent = source.accent
+  }
+
+  if (target.contrast !== source.contrast) {
+    items.push({
+      kind: "contrast",
+      key: "contrast",
+      before: target.contrast,
+      after: source.contrast,
+    })
+    if (pickedSet.has("contrast")) next.contrast = source.contrast
+  }
+
+  for (const zone of derivedZones) {
+    if (sameColorTuple(target[zone], source[zone])) continue
+    items.push({
+      kind: "surfaceOffset",
+      key: zone,
+      zone,
+      before: target[zone],
+      after: source[zone],
+    })
+    if (pickedSet.has(zone)) next[zone] = source[zone]
+  }
+
+  for (const scope of ["all", ...zones] as const) {
+    for (const role of roles) {
+      const rule = getScopedRule(source, scope, role)
+      if (!rule) continue
+      const existing = getScopedRule(target, scope, role)
+      if (sameRule(existing, rule)) continue
+      const key = scope + "/" + role
+      items.push({
+        kind: "rule",
+        key,
+        scope,
+        role,
+        before: existing,
+        after: rule,
+      })
+      if (pickedSet.has(key)) next.overrides[key] = rule
+    }
+  }
+
+  const hasSelection = items.some((item) => pickedSet.has(item.key))
   return {
-    mode: "rgb",
-    r: clamp(srgb.r),
-    g: clamp(srgb.g),
-    b: clamp(srgb.b),
-    alpha: clamp(c[3]),
+    items,
+    candidate: hasSelection ? validatePlanCandidate(next) : undefined,
   }
 }
 
-export function formatDtcgRows(rows: Record<Surface, Row>): string {
-  const groups = Object.fromEntries(
-    zones.map((zone) => [
-      zone,
-      Object.fromEntries(
-        roles.map((key) => {
-          const value = rows[zone][key]
-          const { r, g, b } = exportRgb(value)
-          return [
-            key,
-            {
-              $type: "color",
-              $value: {
-                colorSpace: "srgb",
-                components: [r, g, b],
-                alpha: value[3],
-                hex: formatHex({ mode: "rgb", r, g, b }),
-              },
-            },
-          ]
-        })
-      ),
-    ])
-  )
-  return JSON.stringify(groups, null, 2)
+export type PlanTokenChange = {
+  key: string
+  before: string | undefined
+  after: string
+}
+
+export function previewPlanTokenChanges(
+  plan: SurfacePlan,
+  mode: Mode,
+  currentTokens: Readonly<Tokens>
+): PlanTokenChange[] {
+  const changes: PlanTokenChange[] = []
+  for (const [key, after] of Object.entries(compile(plan, mode))) {
+    if (key.startsWith("tm-")) continue
+    const before = Object.hasOwn(currentTokens, key)
+      ? currentTokens[key]
+      : undefined
+    if (!sameColor(before, after)) {
+      changes.push({ key, before, after })
+    }
+  }
+  return changes
 }

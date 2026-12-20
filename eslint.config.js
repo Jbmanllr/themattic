@@ -194,11 +194,9 @@ export default defineConfig([
                   "index",
                   "StudioControls",
                   "Segments",
-                  "themeCatalog",
                   "storage",
                   "editor",
                   "importCss",
-                  "exportColorFormat",
                 ]),
               ],
               message:

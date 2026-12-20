@@ -1,28 +1,31 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
-  consumerTheme,
   isSafeCssValue,
   isValidTokenKey,
   parseProjectFile,
   parseStoredDraft,
   seedPlans,
-  serializeConsumerThemeCss,
-  serializeProjectFile,
   serializeStoredDraft,
   serializeThemeCss,
-  setRule,
-  studioOnlyTokens,
   themeCatalogSchema,
   truncateRecoveryPayload,
+  updatePlanRule,
+  type CssBrowserCheck,
   type Draft,
 } from "../src/index.ts"
+import {
+  consumerTheme,
+  exportProjectFile,
+  serializeConsumerThemeCss,
+  studioOnlyTokens,
+} from "../src/export.ts"
 
 const knownThemes = new Set(["Linear", "Nova", "Glass"])
 const knownPalettes = new Set(["Default", "Amber Minimal", "Violet Bloom"])
 
 function sampleDraft(): Draft {
-  const lightPlan = setRule(
+  const lightPlanRes = updatePlanRule(
     seedPlans({
       light: { background: "#ffffff", primary: "#2563eb" },
       dark: { background: "#09090b", primary: "#60a5fa" },
@@ -31,6 +34,8 @@ function sampleDraft(): Draft {
     "control",
     { kind: "fixed", value: [92, 4, 240, 1] }
   )
+  assert.equal(lightPlanRes.ok, true, lightPlanRes.ok ? "" : lightPlanRes.error)
+  const lightPlan = lightPlanRes.plan
   return {
     source: { kind: "preset", name: "Linear" },
     palette: "Amber Minimal",
@@ -45,7 +50,7 @@ function sampleDraft(): Draft {
         primary: "oklch(0.65 0.2 255)",
       },
     },
-    recipes: {
+    surfacePlans: {
       "Amber Minimal": {
         enabled: true,
         light: lightPlan,
@@ -156,12 +161,12 @@ describe("@themattic/theme CSS serialization, catalog schema & safe CSS validati
       )
 
       const draft = sampleDraft()
-      draft.edits.light[key] = "0"
-      const reopened = parseProjectFile(serializeProjectFile(draft), {
+      draft.edits.light[key] = "initial"
+      const reopened = parseProjectFile(exportProjectFile(draft), {
         knownThemes,
         knownPalettes,
       })
-      assert.equal(reopened.ok && reopened.draft.edits.light[key], "0")
+      assert.equal(reopened.ok && reopened.draft.edits.light[key], "initial")
     }
   })
 
@@ -288,7 +293,7 @@ describe("@themattic/theme CSS serialization, catalog schema & safe CSS validati
 describe("@themattic/theme Project file (themattic.json) schema", () => {
   it("round-trips a complete Draft losslessly", () => {
     const draft = sampleDraft()
-    const raw = serializeProjectFile(draft)
+    const raw = exportProjectFile(draft)
     const parsedJson = JSON.parse(raw) as Record<string, unknown>
     assert.equal(parsedJson.format, "themattic.project")
     assert.equal(parsedJson.version, 1)
@@ -313,7 +318,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       mode: "light",
       edits: { light: {}, dark: {} },
     }
-    const raw = serializeProjectFile(imported)
+    const raw = exportProjectFile(imported)
     const result = parseProjectFile(raw, { knownThemes, knownPalettes })
     assert.equal(result.ok, true)
     if (result.ok) {
@@ -353,7 +358,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
 
     // Unsafe CSS declaration: semicolon injection
-    const injected = serializeProjectFile({
+    const injected = exportProjectFile({
       ...valid,
       edits: {
         light: { radius: "12px; color:red" },
@@ -366,7 +371,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
 
     // Unsafe CSS declaration: url(...)
-    const urlPayload = serializeProjectFile({
+    const urlPayload = exportProjectFile({
       ...valid,
       edits: {
         light: { "tm-page-image": "url(https://evil.example/bg.png)" },
@@ -379,7 +384,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
 
     // Unknown preset name
-    const unknownTheme = serializeProjectFile({
+    const unknownTheme = exportProjectFile({
       ...valid,
       source: { kind: "preset", name: "NonExistentPreset" },
     })
@@ -389,7 +394,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
 
     // Unknown palette
-    const unknownPalette = serializeProjectFile({
+    const unknownPalette = exportProjectFile({
       ...valid,
       palette: "NoSuchPalette",
     })
@@ -399,7 +404,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
 
     // Empty imported Theme
-    const emptyImported = serializeProjectFile({
+    const emptyImported = exportProjectFile({
       ...valid,
       source: { kind: "imported", theme: { light: {}, dark: {} } },
       palette: "",
@@ -567,24 +572,44 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       "corrupt"
     )
 
-    // __proto__ in recipes -> rejected in project file, sanitized in stored draft
-    const protoRecipesProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"__proto__":{"enabled":true}}}}`
-    assert.equal(
-      parseProjectFile(protoRecipesProject, { knownThemes, knownPalettes }).ok,
-      false
-    )
-    const protoRecipesDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"__proto__":{"enabled":true}}}}`
-    const recipesDraftRes = parseStoredDraft(protoRecipesDraft, {
+    // __proto__ in surfacePlans -> rejected in project file, sanitized in stored draft
+    const protoSurfacePlansProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"surfacePlans":{"__proto__":{"enabled":true}}}}`
+    const protoSurfacePlansRes = parseProjectFile(protoSurfacePlansProject, {
       knownThemes,
       knownPalettes,
     })
-    assert.equal(recipesDraftRes.kind, "sanitized")
-    if (recipesDraftRes.kind === "sanitized") {
-      assert.equal(recipesDraftRes.resetUnknownPalette, true)
-      assert.equal(recipesDraftRes.draft.recipes, undefined)
+    assert.equal(protoSurfacePlansRes.ok, false)
+    if (!protoSurfacePlansRes.ok) {
+      assert.match(protoSurfacePlansRes.error, /Unknown Surface plan palette/)
+    }
+    const protoSurfacePlansDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"surfacePlans":{"__proto__":{"enabled":true}}}}`
+    const surfacePlansDraftRes = parseStoredDraft(protoSurfacePlansDraft, {
+      knownThemes,
+      knownPalettes,
+    })
+    assert.equal(surfacePlansDraftRes.kind, "sanitized")
+    if (surfacePlansDraftRes.kind === "sanitized") {
+      assert.equal(surfacePlansDraftRes.resetUnknownPalette, true)
+      assert.equal(surfacePlansDraftRes.draft.surfacePlans, undefined)
     }
 
-    // __proto__ inside recipe plan overrides -> rejected / corrupt
+    // Unknown palette key in surfacePlans -> rejected in project file with Surface plan error wording
+    const unknownSurfacePlanRes = parseProjectFile(
+      exportProjectFile({
+        ...sampleDraft(),
+        surfacePlans: { "Unknown Palette": { enabled: true } },
+      }),
+      { knownThemes, knownPalettes }
+    )
+    assert.equal(unknownSurfacePlanRes.ok, false)
+    if (!unknownSurfacePlanRes.ok) {
+      assert.equal(
+        unknownSurfacePlanRes.error,
+        "Unknown Surface plan palette “Unknown Palette”."
+      )
+    }
+
+    // __proto__ inside Surface plan overrides -> rejected / corrupt
     const basePlanJson = JSON.stringify(
       seedPlans({
         light: { background: "#ffffff", primary: "#2563eb" },
@@ -594,12 +619,12 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       '"overrides":{}',
       '"overrides":{"__proto__":{"kind":"fixed","value":[50,0,0,1]}}'
     )
-    const protoPlanProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"default":{"enabled":true,"light":${basePlanJson}}}}}`
+    const protoPlanProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"surfacePlans":{"default":{"enabled":true,"light":${basePlanJson}}}}}`
     assert.equal(
       parseProjectFile(protoPlanProject, { knownThemes, knownPalettes }).ok,
       false
     )
-    const protoPlanDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"default":{"enabled":true,"light":${basePlanJson}}}}}`
+    const protoPlanDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"surfacePlans":{"default":{"enabled":true,"light":${basePlanJson}}}}}`
     assert.equal(
       parseStoredDraft(protoPlanDraft, { knownThemes, knownPalettes }).kind,
       "corrupt"
@@ -638,7 +663,7 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
           border: "bad !important",
         },
       },
-      recipes: {
+      surfacePlans: {
         "Unknown Retired Palette": { enabled: true },
         default: { enabled: true },
       },
@@ -652,12 +677,40 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
       assert.equal(result.prunedTokens.length, 4)
       assert.deepEqual(result.draft.edits.light, { primary: "#2563eb" })
       assert.deepEqual(result.draft.edits.dark, { background: "#0b0b0c" })
-      assert.deepEqual(Object.keys(result.draft.recipes ?? {}), ["default"])
+      assert.deepEqual(Object.keys(result.draft.surfacePlans ?? {}), [
+        "default",
+      ])
     }
   })
 
-  it("supports custom token validator callback for browser-level CSS validation during partial sanitization", () => {
-    const draft: Draft = {
+  it("enforces pure semantic token validation by default in Node and applies optional CssBrowserCheck probing", () => {
+    const semanticallyInvalidCases: Array<[string, string]> = [
+      ["tm-scale", "999%"],
+      ["primary", "500"],
+      ["tm-frame-shape", "triangle"],
+      ["radius", "initial"],
+    ]
+
+    for (const [key, value] of semanticallyInvalidCases) {
+      const projectRaw = exportProjectFile({
+        ...sampleDraft(),
+        edits: {
+          light: { primary: "#2563eb", [key]: value },
+          dark: {},
+        },
+      })
+      const projectRes = parseProjectFile(projectRaw, {
+        knownThemes,
+        knownPalettes,
+      })
+      assert.equal(
+        projectRes.ok,
+        false,
+        `parseProjectFile must reject --${key}: ${value} by default in Node`
+      )
+    }
+
+    const storedInvalidRaw = serializeStoredDraft({
       source: { kind: "preset", name: "Linear" },
       palette: "",
       mode: "dark",
@@ -665,20 +718,82 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
         light: {
           primary: "#2563eb",
           "tm-scale": "999%",
+          background: "500",
+          "tm-frame-shape": "triangle",
+          radius: "initial",
+        },
+        dark: {},
+      },
+    })
+    const pureSanitized = parseStoredDraft(storedInvalidRaw, {
+      knownThemes,
+      knownPalettes,
+    })
+    assert.equal(pureSanitized.kind, "sanitized")
+    if (pureSanitized.kind === "sanitized") {
+      assert.deepEqual(pureSanitized.draft.edits.light, { primary: "#2563eb" })
+      assert.deepEqual([...pureSanitized.prunedTokens].sort(), [
+        "background",
+        "radius",
+        "tm-frame-shape",
+        "tm-scale",
+      ])
+    }
+
+    const fakeBrowserCheck: CssBrowserCheck = {
+      probeDeclaration: (value) => !value.includes("bad-probe"),
+      supportsProperty: (prop, value) =>
+        !(prop === "padding-left" && value.startsWith("-")),
+    }
+    const browserRejectedDraft: Draft = {
+      source: { kind: "preset", name: "Linear" },
+      palette: "",
+      mode: "dark",
+      edits: {
+        light: {
+          primary: "#2563eb",
+          "shadow-blur": "-1px",
+          "tm-page-image": "linear-gradient(bad-probe, red)",
         },
         dark: {},
       },
     }
-    const raw = serializeStoredDraft(draft)
-    const result = parseStoredDraft(raw, {
-      knownThemes,
-      knownPalettes,
-      validateToken: (k, v) => (k === "tm-scale" ? undefined : v),
-    })
-    assert.equal(result.kind, "sanitized")
-    if (result.kind === "sanitized") {
-      assert.deepEqual(result.draft.edits.light, { primary: "#2563eb" })
-      assert.deepEqual(result.prunedTokens, ["tm-scale"])
+
+    // Without browserCheck, pure validation accepts these syntax-safe declarations
+    assert.equal(
+      parseProjectFile(exportProjectFile(browserRejectedDraft), {
+        knownThemes,
+        knownPalettes,
+      }).ok,
+      true
+    )
+
+    // With browserCheck, parseProjectFile rejects and parseStoredDraft prunes them
+    assert.equal(
+      parseProjectFile(exportProjectFile(browserRejectedDraft), {
+        knownThemes,
+        knownPalettes,
+        browserCheck: fakeBrowserCheck,
+      }).ok,
+      false
+    )
+    const browserSanitized = parseStoredDraft(
+      serializeStoredDraft(browserRejectedDraft),
+      {
+        knownThemes,
+        knownPalettes,
+        browserCheck: fakeBrowserCheck,
+      }
+    )
+    assert.equal(browserSanitized.kind, "sanitized")
+    if (browserSanitized.kind === "sanitized") {
+      assert.deepEqual(browserSanitized.draft.edits.light, {
+        primary: "#2563eb",
+      })
+      assert.deepEqual([...browserSanitized.prunedTokens].sort(), [
+        "shadow-blur",
+        "tm-page-image",
+      ])
     }
   })
 
@@ -787,11 +902,20 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
       edits,
     }
 
+    const retiredRecipes = {
+      source: { kind: "preset", name: "Linear" },
+      palette: "",
+      mode: "dark",
+      edits,
+      recipes: { default: { enabled: true } },
+    }
+
     for (const draft of [
       retiredPreset,
       retiredImported,
       mixedSource,
       namedImport,
+      retiredRecipes,
     ]) {
       const label = JSON.stringify(draft)
       assert.equal(

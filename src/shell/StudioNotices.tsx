@@ -1,6 +1,7 @@
 import type { RefObject } from "react"
 import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import type { CatalogAlert } from "./studioCatalogs"
 
 function NoticeBanner({
   tone,
@@ -61,9 +62,9 @@ export function StudioNotices({
   themeLabel,
   onRestoreEdits,
   onDismissSwitchNotice,
+  catalogAlert,
+  onDismissCatalogAlert,
   error,
-  showRetryThemes,
-  onRetryThemes,
   onDismissError,
   returnFocusRef,
 }: {
@@ -73,9 +74,9 @@ export function StudioNotices({
   themeLabel: string
   onRestoreEdits: () => void
   onDismissSwitchNotice: () => void
+  catalogAlert: CatalogAlert | null
+  onDismissCatalogAlert: () => void
   error: string
-  showRetryThemes: boolean
-  onRetryThemes: () => void
   onDismissError: () => void
   returnFocusRef: RefObject<HTMLButtonElement | null>
 }) {
@@ -114,12 +115,21 @@ export function StudioNotices({
         aria-atomic="true"
         className="studio-live-region"
       >
+        {catalogAlert && (
+          <NoticeBanner
+            tone="alert"
+            text={catalogAlert.message}
+            actionLabel="Retry"
+            onAction={catalogAlert.retry}
+            dismissLabel="Dismiss catalog error notice"
+            onDismiss={onDismissCatalogAlert}
+            returnFocusRef={returnFocusRef}
+          />
+        )}
         {error && (
           <NoticeBanner
             tone="alert"
             text={error}
-            actionLabel={showRetryThemes ? "Retry" : undefined}
-            onAction={showRetryThemes ? onRetryThemes : undefined}
             dismissLabel="Dismiss error notice"
             onDismiss={onDismissError}
             returnFocusRef={returnFocusRef}

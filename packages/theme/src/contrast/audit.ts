@@ -1,19 +1,20 @@
 import type { Rgb } from "culori"
-import type { VarResolver } from "../color.ts"
 import {
-  clipped,
+  formatPaintedHex,
+  toExportedSrgb,
+  toPaintedSrgb,
+  type VarResolver,
+} from "../color.ts"
+import {
   compute,
-  exportRgb,
-  formatDtcgRows,
   labels,
   matrix,
   roles,
   zones,
-  type Color,
-  type Plan,
   type Role,
   type Row,
   type Surface,
+  type SurfacePlan,
 } from "../chroma.ts"
 import { directTokens } from "../colorTheme.ts"
 import type { Mode, Tokens } from "../types.ts"
@@ -25,9 +26,7 @@ import {
   directHasVarRef,
   evaluateColors,
   generatedPairSpecs,
-  lchToRgb,
   resolveZoneDirectState,
-  rgbToHex,
   scaleAlpha,
   summarizePairs,
   type ZoneDirectState,
@@ -76,24 +75,16 @@ export function auditTokensMode(
     }
   })
 
-  return { mode, pairs, ...summarizePairs(pairs) }
+  return { colorMode: "tokens", mode, pairs, ...summarizePairs(pairs) }
 }
 
-function evaluateSurfaceRow(
-  row: Row,
+function evaluateSurfaceRgb(
+  effectiveRgb: Partial<Record<Role, Rgb | undefined>>,
   zone: Surface,
-  zoneState?: ZoneDirectState,
-  toSrgb: (color: Color) => Rgb = lchToRgb
+  zoneState?: ZoneDirectState
 ): SurfaceContrastSummary {
   const locked = zoneState?.locked
   const unresolved = zoneState?.unresolved
-  const overrideRgb = zoneState?.overrideRgb
-
-  const effectiveRgb: Partial<Record<Role, Rgb | undefined>> = {}
-  for (const role of roles) {
-    effectiveRgb[role] =
-      locked && locked.has(role) ? overrideRgb?.[role] : toSrgb(row[role])
-  }
 
   const surfaceRgb = effectiveRgb.surface
   const surfacePairs: GeneratedContrastPairResult[] = []
@@ -122,8 +113,8 @@ function evaluateSurfaceRow(
         ? {
             score: null,
             status: "unknown" as const,
-            fgHex: fgRgb ? rgbToHex(fgRgb) : null,
-            bgHex: bgRgb ? rgbToHex(bgRgb) : null,
+            fgHex: fgRgb ? formatPaintedHex(fgRgb) : null,
+            bgHex: bgRgb ? formatPaintedHex(bgRgb) : null,
             note: "Direct CSS override could not be resolved to a solid color.",
           }
         : evaluateColors(fgRgb, bgRgb, target)
@@ -147,19 +138,27 @@ function evaluateSurfaceRow(
   return { zone, pairs: surfacePairs, ...counts }
 }
 
-/**
- * Audit all 10 WCAG contrast pairs (7 text @ 4.5:1, 3 UI @ 3:1) for a single
- * computed Surface `Row` using canonical 8-bit quantized sRGB compositing.
- */
-export function auditSurfaceRow(
+function evaluateSurfaceRow(
   row: Row,
-  zone: Surface = "page"
+  zone: Surface,
+  zoneState?: ZoneDirectState
 ): SurfaceContrastSummary {
-  return evaluateSurfaceRow(row, zone)
+  const locked = zoneState?.locked
+  const overrideRgb = zoneState?.overrideRgb
+
+  const effectiveRgb: Partial<Record<Role, Rgb | undefined>> = {}
+  for (const role of roles) {
+    effectiveRgb[role] =
+      locked && locked.has(role)
+        ? overrideRgb?.[role]
+        : toPaintedSrgb(row[role])
+  }
+
+  return evaluateSurfaceRgb(effectiveRgb, zone, zoneState)
 }
 
 export function auditSingleSurface(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   zone: Surface,
   direct: Tokens,
@@ -180,7 +179,7 @@ export type GeneratedAuditContext = {
 }
 
 export function auditGeneratedModeWithContext(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   edits: Tokens,
   resolvedModeTokens?: Tokens
@@ -224,6 +223,7 @@ export function auditGeneratedModeWithContext(
 
   return {
     audit: {
+      colorMode: "generated",
       mode,
       surfaces: bySurface,
       allPairs,
@@ -239,7 +239,7 @@ export function auditGeneratedModeWithContext(
 }
 
 export function auditGeneratedMode(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   edits: Tokens,
   resolvedModeTokens?: Tokens
@@ -248,30 +248,64 @@ export function auditGeneratedMode(
     .audit
 }
 
+type DtcgColorEntry = {
+  $type: "color"
+  $value: {
+    colorSpace: "srgb"
+    components: [number, number, number]
+    alpha: number
+    hex: string
+  }
+}
+
 /**
- * Serialize a Generated `Plan` to W3C DTCG JSON alongside the count of tokens
+ * Serialize a Generated `SurfacePlan` to W3C DTCG JSON alongside the count of tokens
  * gamut-mapped to sRGB and unified quantized WCAG contrast counts across all
- * 7 Surfaces × 15 roles. The contrast counts read the sRGB colors the file
- * contains, so an out-of-sRGB color counts as it was gamut-mapped.
+ * 7 Surfaces × 15 roles from a single `toExportedSrgb` pass per Role. The
+ * contrast counts read the sRGB colors the file contains, so an out-of-sRGB
+ * color counts as it was gamut-mapped.
  */
-export function summarizeDtcg(plan: Plan, mode: Mode): DtcgSummary {
+export function summarizeDtcg(plan: SurfacePlan, mode: Mode): DtcgSummary {
   const rows = matrix(plan, mode)
   let gamutMappedCount = 0
   let belowTarget = 0
   let unknownCount = 0
+  const groups: Record<string, Record<string, DtcgColorEntry>> = {}
 
   for (const zone of zones) {
     const row = rows[zone]
+    const zoneRgb: Partial<Record<Role, Rgb | undefined>> = {}
+    const group: Record<string, DtcgColorEntry> = {}
+
     for (const role of roles) {
-      if (clipped(row[role])) gamutMappedCount++
+      const value = row[role]
+      const exported = toExportedSrgb(value)
+      if (!exported) {
+        zoneRgb[role] = undefined
+        continue
+      }
+      const { rgb, gamutMapped } = exported
+      if (gamutMapped) gamutMappedCount++
+      zoneRgb[role] = rgb
+      group[role] = {
+        $type: "color",
+        $value: {
+          colorSpace: "srgb",
+          components: [rgb.r, rgb.g, rgb.b],
+          alpha: value[3],
+          hex: formatPaintedHex(rgb, { alpha: false }),
+        },
+      }
     }
-    const summary = evaluateSurfaceRow(row, zone, undefined, exportRgb)
+
+    groups[zone] = group
+    const summary = evaluateSurfaceRgb(zoneRgb, zone)
     belowTarget += summary.failed
     unknownCount += summary.unknown
   }
 
   return {
-    data: formatDtcgRows(rows),
+    data: JSON.stringify(groups, null, 2),
     tokenCount: zones.length * roles.length,
     gamutMappedCount,
     belowTarget,

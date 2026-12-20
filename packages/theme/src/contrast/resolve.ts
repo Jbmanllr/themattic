@@ -1,25 +1,19 @@
-import {
-  converter,
-  formatHex,
-  formatHex8,
-  wcagContrast,
-  type Rgb,
-} from "culori"
+import { wcagContrast, type Rgb } from "culori"
 import {
   clamp,
   createVarResolver,
-  mapToSrgb,
-  parseCssColor,
+  formatPaintedHex,
+  toExportedSrgb,
+  toPaintedSrgb,
   type VarResolver,
 } from "../color.ts"
 import {
   compile,
-  rgb as lchToRgb,
   roles,
   zoneKey,
-  type Plan,
   type Role,
   type Surface,
+  type SurfacePlan,
 } from "../chroma.ts"
 import { colorPairs, foregroundOf, titleOf } from "../model.ts"
 import type { Mode, Tokens } from "../types.ts"
@@ -30,9 +24,7 @@ import type {
   ContrastStatus,
 } from "./types.ts"
 
-export { clamp, lchToRgb }
-
-const toRgb = converter("rgb")
+export { clamp }
 
 const toByte = (x: number) => Math.round(clamp(x) * 255)
 
@@ -74,42 +66,10 @@ function quantizedOver(front: Rgb, back: Rgb): Rgb {
   }
 }
 
-export function rgbToHex(color: Rgb): string {
-  const q = quantizeRgb(color)
-  return (q.alpha ?? 1) >= 1 - 1e-6 ? formatHex(q) : formatHex8(q)
-}
-
 export function scaleAlpha(color: Rgb, factor: number): Rgb {
   return {
     ...color,
     alpha: clamp((color.alpha ?? 1) * factor),
-  }
-}
-
-function parseColorLeaf(
-  expr: string,
-  outOfSrgb: "clip" | "map"
-): Rgb | undefined {
-  const trimmed = expr.trim()
-  if (!trimmed) return undefined
-  const parsed = parseCssColor(trimmed)
-  if (!parsed) return undefined
-  const rawRgb = toRgb(parsed)
-  if (
-    !rawRgb ||
-    !Number.isFinite(rawRgb.r) ||
-    !Number.isFinite(rawRgb.g) ||
-    !Number.isFinite(rawRgb.b)
-  ) {
-    return undefined
-  }
-  const srgb = outOfSrgb === "map" ? mapToSrgb(parsed) : rawRgb
-  return {
-    mode: "rgb",
-    r: clamp(srgb.r),
-    g: clamp(srgb.g),
-    b: clamp(srgb.b),
-    alpha: clamp(parsed.alpha ?? 1),
   }
 }
 
@@ -119,16 +79,16 @@ function parseColorLeaf(
  * not gamut-map it. The contrast audits and their solvers measure this color.
  */
 export function parsePaintedColor(expr: string): Rgb | undefined {
-  return parseColorLeaf(expr, "clip")
+  return toPaintedSrgb(expr)
 }
 
 /**
  * The sRGB color an export writes for a standalone CSS color: outside sRGB it
- * is gamut-mapped in OKLCH (`mapToSrgb`). Only a caller that writes a color
- * reads this.
+ * is gamut-mapped in OKLCH (`toExportedSrgb`). Only a caller that writes a
+ * color reads this.
  */
 export function parseMappedColor(expr: string): Rgb | undefined {
-  return parseColorLeaf(expr, "map")
+  return toExportedSrgb(expr)?.rgb
 }
 
 export function createResolver(tokens: Tokens): VarResolver<Rgb> {
@@ -199,8 +159,8 @@ export function evaluateColors(
     return {
       score: null,
       status: "unknown",
-      fgHex: fg ? rgbToHex(fg) : null,
-      bgHex: bg ? rgbToHex(bg) : null,
+      fgHex: fg ? formatPaintedHex(fg) : null,
+      bgHex: bg ? formatPaintedHex(bg) : null,
       note: "Unresolvable color expression or missing token.",
     }
   }
@@ -209,16 +169,16 @@ export function evaluateColors(
     return {
       score: null,
       status: "unknown",
-      fgHex: rgbToHex(fg),
-      bgHex: rgbToHex(quantizeRgb(bg)),
+      fgHex: formatPaintedHex(fg),
+      bgHex: formatPaintedHex(bg),
       note: "Background is translucent over an unknown backdrop.",
     }
   }
   return {
     score: computed.score,
     status: computed.score >= target ? "pass" : "fail",
-    fgHex: rgbToHex(computed.renderedFg),
-    bgHex: rgbToHex(computed.opaqueBg),
+    fgHex: formatPaintedHex(computed.renderedFg),
+    bgHex: formatPaintedHex(computed.opaqueBg),
   }
 }
 
@@ -568,22 +528,34 @@ export function directHasVarRef(direct: Tokens): boolean {
   return false
 }
 
+export function mergeGeneratedTokens(
+  plan: SurfacePlan,
+  mode: Mode,
+  direct: Tokens,
+  resolvedModeTokens?: Tokens,
+  includeCompiled = true
+): Tokens {
+  if (!includeCompiled) {
+    return {
+      ...(resolvedModeTokens ?? {}),
+      ...direct,
+    }
+  }
+  return {
+    ...(resolvedModeTokens ?? {}),
+    ...compile(plan, mode),
+    ...direct,
+  }
+}
+
 export function createGeneratedResolver(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   direct: Tokens,
   resolvedModeTokens?: Tokens,
   needsCompile = directHasVarRef(direct)
 ): VarResolver<Rgb> {
-  if (!needsCompile) {
-    return createResolver({
-      ...(resolvedModeTokens ?? {}),
-      ...direct,
-    })
-  }
-  return createResolver({
-    ...(resolvedModeTokens ?? {}),
-    ...compile(plan, mode),
-    ...direct,
-  })
+  return createResolver(
+    mergeGeneratedTokens(plan, mode, direct, resolvedModeTokens, needsCompile)
+  )
 }

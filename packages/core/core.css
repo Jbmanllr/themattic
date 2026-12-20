@@ -1161,7 +1161,7 @@
     --_tm-zone-field-hover: var(--tm-zone-page-field-hover);
     --_tm-zone-outline-edge: var(--tm-zone-page-outline-edge);
   }
-  :where([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="drawer-content"], [data-slot="sheet-content"]):not([data-tm-surface]),
+  :where([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="drawer-popup"], [data-slot="sheet-content"]):not([data-tm-surface]),
   [data-tm-surface="dialog"] {
     --_tm-zone-text: var(--tm-zone-dialog-text);
     --_tm-zone-primary: var(--tm-zone-dialog-primary);

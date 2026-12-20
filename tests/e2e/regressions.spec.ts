@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { formatExportColor } from "@themattic/theme"
+import { formatExportColor } from "@themattic/theme/export"
 import { palettes } from "@themattic/theme/palettes"
 import type { Locator, Page } from "@playwright/test"
 import { expect, test } from "../helpers/fixtures.ts"

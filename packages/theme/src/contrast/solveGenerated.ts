@@ -1,15 +1,15 @@
-import { converter, type Rgb } from "culori"
+import type { Rgb } from "culori"
 import {
   createVarResolver,
-  isOutOfSrgbGamut,
+  formatPaintedHex,
+  toPaintedSrgb,
+  toPaintedSrgbWithGamut,
   type VarResolver,
 } from "../color.ts"
 import {
-  clipped,
-  compile,
   compute,
   cssVal,
-  hex as lchHex,
+  diffMatrixRows,
   labels,
   matrix,
   pageCompiledKeys,
@@ -19,13 +19,12 @@ import {
   surfaces,
   zoneKey,
   zones,
-  type Color,
-  type Plan,
   type Role,
   type Row,
   type Surface,
+  type SurfacePlan,
 } from "../chroma.ts"
-import type { Mode, Tokens } from "../types.ts"
+import type { Color, Mode, Tokens } from "../types.ts"
 import {
   auditGeneratedMode,
   auditGeneratedModeWithContext,
@@ -37,7 +36,7 @@ import {
   createGeneratedResolver,
   diffAffectedPairs,
   findDirectOverrideKey,
-  lchToRgb,
+  mergeGeneratedTokens,
   parsePaintedColor,
   passesContrastNumeric,
   resolveZoneDirectState,
@@ -46,11 +45,53 @@ import {
 import type {
   ContrastUnsolvedItem,
   GeneratedContrastColorChange,
-  GeneratedFixPreview,
+  GeneratedContrastFixResult,
   SurfaceContrastSummary,
 } from "./types.ts"
 
-const toRgb = converter("rgb")
+type GeneratedEnv = {
+  readonly mode: Mode
+  readonly direct: Tokens
+  readonly needsCompile: boolean
+  readonly resolvedModeTokens?: Tokens
+}
+
+function refreshGenerated(
+  env: GeneratedEnv,
+  plan: SurfacePlan,
+  prevResolve: VarResolver<Rgb>
+) {
+  const resolve = env.needsCompile
+    ? createGeneratedResolver(
+        plan,
+        env.mode,
+        env.direct,
+        env.resolvedModeTokens,
+        true
+      )
+    : prevResolve
+  let cachedRows: Record<Surface, Row> | undefined
+  const rowFor = (z: Surface): Row | undefined => {
+    if (!env.needsCompile) return undefined
+    cachedRows ??= matrix(plan, env.mode)
+    return cachedRows[z]
+  }
+  const auditZone = (z: Surface): SurfaceContrastSummary =>
+    auditSingleSurface(plan, env.mode, z, env.direct, resolve, rowFor(z))
+
+  return {
+    resolve,
+    zoneState(zone: Surface, fallback: ZoneDirectState): ZoneDirectState {
+      return env.needsCompile
+        ? resolveZoneDirectState(zone, env.direct, resolve)
+        : fallback
+    },
+    auditZone,
+    affectedZones(editedZone: Surface): readonly Surface[] {
+      return env.needsCompile ? zones : [editedZone]
+    },
+  }
+}
 
 type PairSpec = readonly [fgRole: Role, bgRole: Role, target: number]
 type DynamicRoleOverrides = Partial<Record<Role, Role>>
@@ -88,23 +129,15 @@ function resolveCandidateColorAndRgb(
   lightness: number,
   c: number,
   h: number
-): { candidate: Color; rgb: Rgb } {
+): { candidate: Color; rgb: Rgb | undefined } {
   const l = +clamp(lightness, 0, 100).toFixed(6)
-  const raw = toRgb({ mode: "lch", l, c, h, alpha: 1 })
-  if (!isOutOfSrgbGamut(raw)) {
-    return {
-      candidate: [l, c, h, 1],
-      rgb: {
-        mode: "rgb",
-        r: clamp(raw.r),
-        g: clamp(raw.g),
-        b: clamp(raw.b),
-        alpha: 1,
-      },
-    }
+  const candidate: Color = [l, c, h, 1]
+  const painted = toPaintedSrgbWithGamut(candidate)
+  if (painted && !painted.outOfGamut) {
+    return { candidate, rgb: painted.rgb }
   }
   const neutral: Color = [l, 0, h, 1]
-  return { candidate: neutral, rgb: lchToRgb(neutral) }
+  return { candidate: neutral, rgb: toPaintedSrgb(neutral) }
 }
 
 function resolveZoneRoleRgb(
@@ -114,10 +147,10 @@ function resolveZoneRoleRgb(
   dynamicOverrides?: DynamicRoleOverrides
 ): Rgb | undefined {
   const dynamicRole = dynamicOverrides?.[role]
-  if (dynamicRole !== undefined) return lchToRgb(row[dynamicRole])
+  if (dynamicRole !== undefined) return toPaintedSrgb(row[dynamicRole])
   return zoneState.locked.has(role)
     ? zoneState.overrideRgb[role]
-    : lchToRgb(row[role])
+    : toPaintedSrgb(row[role])
 }
 
 function checkGeneratedRolePairsFast(
@@ -164,17 +197,17 @@ function checkCrossZonePairs(
   for (const item of checks) {
     const surfaceRgb =
       item.surfaceDynamicRole !== undefined
-        ? lchToRgb(editZoneRow[item.surfaceDynamicRole])
+        ? toPaintedSrgb(editZoneRow[item.surfaceDynamicRole])
         : item.surfaceStatic
     const fgRgb =
       item.fgDynamicRole !== undefined
-        ? lchToRgb(editZoneRow[item.fgDynamicRole])
+        ? toPaintedSrgb(editZoneRow[item.fgDynamicRole])
         : item.fgStatic
     const bgRgb = item.bgIsSurface
       ? surfaceRgb
       : compositeBackdrop([
           item.bgDynamicRole !== undefined
-            ? lchToRgb(editZoneRow[item.bgDynamicRole])
+            ? toPaintedSrgb(editZoneRow[item.bgDynamicRole])
             : item.bgStatic,
           surfaceRgb,
         ])
@@ -184,23 +217,21 @@ function checkCrossZonePairs(
 }
 
 function buildRoleGuards(
-  plan: Plan,
-  mode: Mode,
+  plan: SurfacePlan,
+  env: GeneratedEnv,
   editZone: Surface,
   editRole: Role,
-  direct: Tokens,
   resolve: VarResolver<Rgb>,
-  needsCompile: boolean,
   allSurfaces: Record<Surface, SurfaceContrastSummary>,
   zoneState: ZoneDirectState,
   baseSpecs: readonly PairSpec[],
-  excludeSpecKeys?: ReadonlySet<string>,
-  resolvedModeTokens?: Tokens
+  excludeSpecKeys?: ReadonlySet<string>
 ): {
   pairsToCheck: PairSpec[]
   dynamicOverrides: DynamicRoleOverrides | undefined
   crossZoneChecks: CrossZoneCheck[]
 } {
+  const { mode, direct, needsCompile, resolvedModeTokens } = env
   const pairsToCheck: PairSpec[] = [...baseSpecs]
   const seenSpecKeys = new Set(baseSpecs.map(([fg, bg]) => pairSpecKey(fg, bg)))
 
@@ -254,11 +285,7 @@ function buildRoleGuards(
   }
 
   const slotResolver = createVarResolver<Rgb | Role>(
-    {
-      ...(resolvedModeTokens ?? {}),
-      ...compile(plan, mode),
-      ...direct,
-    },
+    mergeGeneratedTokens(plan, mode, direct, resolvedModeTokens, true),
     {
       parseLeaf: parsePaintedColor,
       override: (k) => {
@@ -342,7 +369,7 @@ function buildRoleGuards(
 }
 
 function adjustGeneratedRole(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   zone: Surface,
   role: Role,
@@ -351,7 +378,7 @@ function adjustGeneratedRole(
   baseRow?: Row,
   dynamicOverrides?: DynamicRoleOverrides,
   crossZoneChecks: readonly CrossZoneCheck[] = []
-): Plan | undefined {
+): SurfacePlan | undefined {
   const row = baseRow ?? compute(plan, mode, zone)
   const [l, c, h] = row[role]
 
@@ -381,7 +408,7 @@ function adjustGeneratedRole(
     if (unresolved.has("surface")) return undefined
     const surfaceRgb = locked.has("surface")
       ? overrideRgb.surface
-      : lchToRgb(row.surface)
+      : toPaintedSrgb(row.surface)
 
     type StaticCheck =
       | { kind: "fg"; bg: Rgb | undefined; target: number }
@@ -402,26 +429,26 @@ function adjustGeneratedRole(
             : compositeBackdrop([
                 locked.has(bgRole)
                   ? overrideRgb[bgRole]
-                  : lchToRgb(row[bgRole]),
+                  : toPaintedSrgb(row[bgRole]),
                 surfaceRgb,
               ])
         compiledChecks.push({ kind: "fg", bg: bgRgb, target })
       } else if (bgIsEdit) {
         const fgRgb = locked.has(fgRole)
           ? overrideRgb[fgRole]
-          : lchToRgb(row[fgRole])
+          : toPaintedSrgb(row[fgRole])
         compiledChecks.push({ kind: "bg", fg: fgRgb, target })
       } else {
         const fgRgb = locked.has(fgRole)
           ? overrideRgb[fgRole]
-          : lchToRgb(row[fgRole])
+          : toPaintedSrgb(row[fgRole])
         const bgRgb =
           bgRole === "surface"
             ? surfaceRgb
             : compositeBackdrop([
                 locked.has(bgRole)
                   ? overrideRgb[bgRole]
-                  : lchToRgb(row[bgRole]),
+                  : toPaintedSrgb(row[bgRole]),
                 surfaceRgb,
               ])
         if (!passesContrastNumeric(fgRgb, bgRgb, target, 0)) return undefined
@@ -453,10 +480,13 @@ function adjustGeneratedRole(
 
   const overrideKey = `${zone}/${role}`
   const scratchOverrides = { ...plan.overrides }
-  const scratchPlan: Plan = { ...plan, overrides: scratchOverrides }
+  const scratchPlan: SurfacePlan = { ...plan, overrides: scratchOverrides }
   return findOutwardLightness(l, (lightness) => {
-    const candidate: Color = [+clamp(lightness, 0, 100).toFixed(6), c, h, 1]
-    if (clipped(candidate)) candidate[1] = 0
+    const l = +clamp(lightness, 0, 100).toFixed(6)
+    const rawCandidate: Color = [l, c, h, 1]
+    const candidate: Color = toPaintedSrgbWithGamut(rawCandidate)?.outOfGamut
+      ? [l, 0, h, 1]
+      : rawCandidate
     const rule = { kind: "fixed" as const, value: candidate }
     scratchOverrides[overrideKey] = rule
     const candidateRow = compute(scratchPlan, mode, zone)
@@ -476,16 +506,14 @@ function adjustGeneratedRole(
 }
 
 function solveGeneratedRoleInPlan(
-  plan: Plan,
-  mode: Mode,
-  direct: Tokens,
+  plan: SurfacePlan,
+  env: GeneratedEnv,
   resolve: VarResolver<Rgb>,
-  needsCompile: boolean,
   zone: Surface,
   fgRole: Role,
-  allSurfaces: Record<Surface, SurfaceContrastSummary>,
-  resolvedModeTokens?: Tokens
-): Plan | undefined {
+  allSurfaces: Record<Surface, SurfaceContrastSummary>
+): SurfacePlan | undefined {
+  const { mode, direct } = env
   const row = compute(plan, mode, zone)
   const surfaceSummary = allSurfaces[zone]
   const zoneState = resolveZoneDirectState(zone, direct, resolve)
@@ -501,17 +529,13 @@ function solveGeneratedRoleInPlan(
 
   const directGuards = buildRoleGuards(
     plan,
-    mode,
+    env,
     zone,
     fgRole,
-    direct,
     resolve,
-    needsCompile,
     allSurfaces,
     zoneState,
-    baseSpecs,
-    undefined,
-    resolvedModeTokens
+    baseSpecs
   )
   const directFix = adjustGeneratedRole(
     plan,
@@ -541,12 +565,9 @@ function solveGeneratedRoleInPlan(
     for (let idx = 0; idx < baseSpecs.length; idx++) {
       const spec = baseSpecs[idx]
       const [, bgRole] = spec
-      const liveResolve = needsCompile
-        ? createGeneratedResolver(next, mode, direct, resolvedModeTokens, true)
-        : resolve
-      const liveZoneState = needsCompile
-        ? resolveZoneDirectState(zone, direct, liveResolve)
-        : zoneState
+      const live = refreshGenerated(env, next, resolve)
+      const liveResolve = live.resolve
+      const liveZoneState = live.zoneState(zone, zoneState)
       const nextRow = compute(next, mode, zone)
       if (checkGeneratedRolePairsFast(nextRow, liveZoneState, [spec])) {
         completedSpecs.push(spec)
@@ -567,17 +588,14 @@ function solveGeneratedRoleInPlan(
 
       const fillGuards = buildRoleGuards(
         next,
-        mode,
+        env,
         zone,
         bgRole,
-        direct,
         liveResolve,
-        needsCompile,
         allSurfaces,
         liveZoneState,
         [...completedSpecs, spec],
-        excludeLater,
-        resolvedModeTokens
+        excludeLater
       )
       const adjusted = adjustGeneratedRole(
         next,
@@ -600,18 +618,8 @@ function solveGeneratedRoleInPlan(
 
     if (failed) continue
 
-    const verifyResolve = needsCompile
-      ? createGeneratedResolver(next, mode, direct, resolvedModeTokens, true)
-      : resolve
-    const verifyRows = needsCompile ? matrix(next, mode) : undefined
-    const verifiedZone = auditSingleSurface(
-      next,
-      mode,
-      zone,
-      direct,
-      verifyResolve,
-      verifyRows?.[zone]
-    )
+    const verify = refreshGenerated(env, next, resolve)
+    const verifiedZone = verify.auditZone(zone)
     const allBasePass = baseSpecs.every(
       ([fg, bg]) =>
         verifiedZone.pairs.find((p) => p.fgRole === fg && p.bgRole === bg)
@@ -619,29 +627,16 @@ function solveGeneratedRoleInPlan(
     )
     if (!allBasePass) continue
 
-    const zoneClean = allSurfaces[zone].pairs.every(
-      (prev, i) =>
-        prev.status !== "pass" || verifiedZone.pairs[i].status === "pass"
-    )
-    if (!zoneClean) continue
-
-    if (!needsCompile) return next
-
-    const allZonesClean = zones.every((z) => {
-      if (z === zone) return true
-      const verifiedOther = auditSingleSurface(
-        next,
-        mode,
-        z,
-        direct,
-        verifyResolve,
-        verifyRows?.[z]
-      )
-      return allSurfaces[z].pairs.every(
+    const isSurfaceClean = (z: Surface, verified: SurfaceContrastSummary) =>
+      allSurfaces[z].pairs.every(
         (prev, i) =>
-          prev.status !== "pass" || verifiedOther.pairs[i].status === "pass"
+          prev.status !== "pass" || verified.pairs[i].status === "pass"
       )
-    })
+    if (!isSurfaceClean(zone, verifiedZone)) continue
+
+    const allZonesClean = verify
+      .affectedZones(zone)
+      .every((z) => z === zone || isSurfaceClean(z, verify.auditZone(z)))
     if (allZonesClean) return next
   }
   return undefined
@@ -649,39 +644,31 @@ function solveGeneratedRoleInPlan(
 
 function diffGeneratedChanges(
   prior: Record<Surface, Row>,
-  after: Plan,
+  after: SurfacePlan,
   mode: Mode
 ): GeneratedContrastColorChange[] {
-  const next = matrix(after, mode)
-  const changes: GeneratedContrastColorChange[] = []
-  for (const zone of zones) {
-    for (const role of roles) {
-      const from = prior[zone][role]
-      const to = next[zone][role]
-      if (cssVal(from) === cssVal(to)) continue
-      changes.push({
-        kind: "generated",
-        id: `generated:${zone}/${role}`,
-        label: `${surfaces[zone]} · ${labels[role]}`,
-        zone,
-        role,
-        beforeCss: cssVal(from),
-        afterCss: cssVal(to),
-        beforeHex: lchHex(from),
-        afterHex: lchHex(to),
-      })
-    }
-  }
-  return changes
+  return diffMatrixRows(prior, matrix(after, mode)).map(
+    ({ zone, role, from, to }) => ({
+      kind: "generated",
+      id: `generated:${zone}/${role}`,
+      label: `${surfaces[zone]} · ${labels[role]}`,
+      zone,
+      role,
+      beforeCss: cssVal(from),
+      afterCss: cssVal(to),
+      beforeHex: formatPaintedHex(from),
+      afterHex: formatPaintedHex(to),
+    })
+  )
 }
 
 export function solveGeneratedPairFix(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   edits: Tokens,
   pairId: string,
   resolvedModeTokens?: Tokens
-): GeneratedFixPreview {
+): GeneratedContrastFixResult {
   const {
     audit: beforeAudit,
     rows: beforeRows,
@@ -724,16 +711,14 @@ export function solveGeneratedPairFix(
     }
   }
 
+  const env: GeneratedEnv = { mode, direct, needsCompile, resolvedModeTokens }
   const nextPlan = solveGeneratedRoleInPlan(
     plan,
-    mode,
-    direct,
+    env,
     resolve,
-    needsCompile,
     targetPair.zone,
     targetPair.fgRole,
-    beforeAudit.surfaces,
-    resolvedModeTokens
+    beforeAudit.surfaces
   )
   if (!nextPlan) {
     const reason =
@@ -753,20 +738,22 @@ export function solveGeneratedPairFix(
   )
   return {
     ok: true,
+    colorMode: "generated",
+    patch: { colorMode: "generated", mode, plan: nextPlan },
     changes: diffGeneratedChanges(beforeRows, nextPlan, mode),
     affectedPairs: diffAffectedPairs(beforeAudit.allPairs, afterAudit.allPairs),
     unsolved: [],
-    nextPlan,
+    focusRole: targetPair.fgRole,
   }
 }
 
 export function solveGeneratedFixAll(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   edits: Tokens,
   zone?: Surface,
   resolvedModeTokens?: Tokens
-): GeneratedFixPreview {
+): GeneratedContrastFixResult {
   const {
     audit: beforeAudit,
     rows: beforeRows,
@@ -786,6 +773,7 @@ export function solveGeneratedFixAll(
     }
   }
 
+  const env: GeneratedEnv = { mode, direct, needsCompile, resolvedModeTokens }
   let resolve = initialResolve
   let working = plan
   const seenRoles = new Set<string>()
@@ -816,44 +804,18 @@ export function solveGeneratedFixAll(
 
     const solved = solveGeneratedRoleInPlan(
       working,
-      mode,
-      direct,
+      env,
       resolve,
-      needsCompile,
       pair.zone,
       pair.fgRole,
-      latestSurfaces,
-      resolvedModeTokens
+      latestSurfaces
     )
     if (solved) {
       working = solved
-      if (needsCompile) {
-        resolve = createGeneratedResolver(
-          working,
-          mode,
-          direct,
-          resolvedModeTokens,
-          true
-        )
-        const updatedRows = matrix(working, mode)
-        for (const z of zones) {
-          latestSurfaces[z] = auditSingleSurface(
-            working,
-            mode,
-            z,
-            direct,
-            resolve,
-            updatedRows[z]
-          )
-        }
-      } else {
-        latestSurfaces[pair.zone] = auditSingleSurface(
-          working,
-          mode,
-          pair.zone,
-          direct,
-          resolve
-        )
+      const refreshed = refreshGenerated(env, working, resolve)
+      resolve = refreshed.resolve
+      for (const z of refreshed.affectedZones(pair.zone)) {
+        latestSurfaces[z] = refreshed.auditZone(z)
       }
     } else {
       unsolved.push({
@@ -879,9 +841,10 @@ export function solveGeneratedFixAll(
   const afterPairs = zones.flatMap((z) => latestSurfaces[z].pairs)
   return {
     ok: true,
+    colorMode: "generated",
+    patch: { colorMode: "generated", mode, plan: working },
     changes,
     affectedPairs: diffAffectedPairs(beforeAudit.allPairs, afterPairs),
     unsolved,
-    nextPlan: working,
   }
 }

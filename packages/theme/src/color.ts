@@ -2,14 +2,15 @@ import {
   converter,
   formatHex,
   formatHex8,
-  formatHsl,
-  formatRgb,
   parse,
   toGamut,
   type Color as CuloriColor,
+  type Oklch,
   type Rgb,
 } from "culori"
-import type { Tokens } from "./types.ts"
+import type { Color, Tokens } from "./types.ts"
+
+export type ColorInput = string | CuloriColor | Readonly<Color>
 
 /**
  * Matches bare hex strings without a leading `#` (e.g. `"500"`, `"510"`,
@@ -19,14 +20,55 @@ import type { Tokens } from "./types.ts"
 const bareHexPattern = /^[0-9a-f]{3,8}$/i
 
 const toRgb = converter("rgb")
-const toOklch = converter("oklch")
+const toOklchConverter = converter("oklch")
 
-export const mapToSrgb = toGamut("rgb", "oklch")
+export function toOklch(color: CuloriColor): Oklch {
+  return color.mode === "oklch" ? color : toOklchConverter(color)
+}
+
+const mapToSrgb = toGamut("rgb", "oklch")
 
 export const clamp = (x: number, lo = 0, hi = 1): number =>
   Math.min(hi, Math.max(lo, x))
 
-export function isOutOfSrgbGamut(rgb: Rgb): boolean {
+function isColorTuple(input: ColorInput): input is Readonly<Color> {
+  return Array.isArray(input)
+}
+
+function normalizeColorInput(input: ColorInput): CuloriColor | undefined {
+  if (typeof input === "string") return parseCssColor(input)
+  if (isColorTuple(input)) {
+    const [l, c, h, alpha] = input
+    if (
+      !Number.isFinite(l) ||
+      !Number.isFinite(c) ||
+      !Number.isFinite(h) ||
+      !Number.isFinite(alpha)
+    ) {
+      return undefined
+    }
+    return { mode: "lch", l, c, h, alpha }
+  }
+  if (input.alpha !== undefined && !Number.isFinite(input.alpha)) {
+    return undefined
+  }
+  return input
+}
+
+function rawRgbOf(parsed: CuloriColor): Rgb | undefined {
+  const raw = parsed.mode === "rgb" ? parsed : toRgb(parsed)
+  if (
+    !raw ||
+    !Number.isFinite(raw.r) ||
+    !Number.isFinite(raw.g) ||
+    !Number.isFinite(raw.b)
+  ) {
+    return undefined
+  }
+  return raw
+}
+
+function isRawRgbOutOfGamut(rgb: Rgb): boolean {
   return (
     rgb.r < -1e-5 ||
     rgb.r > 1 + 1e-5 ||
@@ -35,6 +77,81 @@ export function isOutOfSrgbGamut(rgb: Rgb): boolean {
     rgb.b < -1e-5 ||
     rgb.b > 1 + 1e-5
   )
+}
+
+export function isOutOfSrgbGamut(input: ColorInput): boolean {
+  const parsed = normalizeColorInput(input)
+  if (!parsed) return false
+  const raw = rawRgbOf(parsed)
+  return raw !== undefined && isRawRgbOutOfGamut(raw)
+}
+
+/**
+ * Browser-painted sRGB on an sRGB output: channels outside `[0, 1]` are
+ * clamped per channel rather than gamut-mapped.
+ */
+export function toPaintedSrgb(input: ColorInput): Rgb | undefined {
+  const parsed = normalizeColorInput(input)
+  if (!parsed) return undefined
+  const raw = rawRgbOf(parsed)
+  if (!raw) return undefined
+  return {
+    mode: "rgb",
+    r: clamp(raw.r),
+    g: clamp(raw.g),
+    b: clamp(raw.b),
+    alpha: clamp(parsed.alpha ?? 1),
+  }
+}
+
+/**
+ * Single-pass painted sRGB conversion returning both the channel-clamped
+ * `rgb` and whether the unclipped color lay outside sRGB gamut.
+ */
+export function toPaintedSrgbWithGamut(
+  input: ColorInput
+): { rgb: Rgb; outOfGamut: boolean } | undefined {
+  const parsed = normalizeColorInput(input)
+  if (!parsed) return undefined
+  const raw = rawRgbOf(parsed)
+  if (!raw) return undefined
+  const outOfGamut = isRawRgbOutOfGamut(raw)
+  return {
+    rgb: {
+      mode: "rgb",
+      r: clamp(raw.r),
+      g: clamp(raw.g),
+      b: clamp(raw.b),
+      alpha: clamp(parsed.alpha ?? 1),
+    },
+    outOfGamut,
+  }
+}
+
+/**
+ * Exported sRGB conversion: guards OKLCH chroma-reduction gamut mapping
+ * behind `isOutOfSrgbGamut` so in-gamut inputs skip binary search while
+ * out-of-gamut colors map perceptually into sRGB.
+ */
+export function toExportedSrgb(
+  input: ColorInput
+): { rgb: Rgb; gamutMapped: boolean } | undefined {
+  const parsed = normalizeColorInput(input)
+  if (!parsed) return undefined
+  const raw = rawRgbOf(parsed)
+  if (!raw) return undefined
+  const gamutMapped = isRawRgbOutOfGamut(raw)
+  const srgb = gamutMapped ? mapToSrgb(parsed) : raw
+  return {
+    rgb: {
+      mode: "rgb",
+      r: clamp(srgb.r),
+      g: clamp(srgb.g),
+      b: clamp(srgb.b),
+      alpha: clamp(parsed.alpha ?? 1),
+    },
+    gamutMapped,
+  }
 }
 
 export function parseCssColor(raw: string): CuloriColor | undefined {
@@ -68,12 +185,15 @@ function formatOklchChannels(
 }
 
 /**
- * Try to format any culori color into canonical CSS `oklch(...)` notation,
- * returning `undefined` when OKLCH lightness or chroma is non-finite
- * (for example CSS Color 4 `none` channels such as `oklch(none 0.1 200)`).
+ * Format any valid color input into canonical CSS `oklch(L C H)` or
+ * `oklch(L C H / A)` notation (4-decimal L/C/A, 2-decimal normalized hue in
+ * `[0, 360)`, hue normalized to `0` when achromatic, alpha omitted when
+ * opaque). Returns `undefined` for unparseable inputs or non-finite channels.
  */
-function tryFormatOklch(color: CuloriColor): string | undefined {
-  const ok = color.mode === "oklch" ? color : toOklch(color)
+export function formatOklch(input: ColorInput): string | undefined {
+  const parsed = normalizeColorInput(input)
+  if (!parsed) return undefined
+  const ok = parsed.mode === "oklch" ? parsed : toOklch(parsed)
   if (!ok || !Number.isFinite(ok.l) || !Number.isFinite(ok.c)) {
     return undefined
   }
@@ -81,99 +201,24 @@ function tryFormatOklch(color: CuloriColor): string | undefined {
 }
 
 /**
- * Format any culori color into canonical CSS `oklch(L C H)` or
- * `oklch(L C H / A)` notation (4-decimal L/C/A, 2-decimal normalized hue in
- * `[0, 360)`, hue normalized to `0` when achromatic, alpha omitted when opaque).
+ * Format the browser-painted sRGB color as 6-digit hex when opaque (or when
+ * `alpha: false` is passed for native `<input type="color">` controls), or
+ * 8-digit hex when translucent. Returns `fallback` (default `"#808080"`) for
+ * missing, bare-hex, unparseable, or non-finite inputs.
  */
-export function formatOklch(color: CuloriColor): string {
-  const ok = color.mode === "oklch" ? color : toOklch(color)
-  return formatOklchChannels(
-    Number.isFinite(ok.l) ? ok.l : 0,
-    Number.isFinite(ok.c) ? ok.c : 0,
-    ok.h,
-    ok.alpha
-  )
-}
-
-export function formatHexSafe(
-  rawOrColor: string | CuloriColor | undefined,
-  fallback = "#808080"
+export function formatPaintedHex(
+  input: ColorInput | undefined,
+  options?: { fallback?: string; alpha?: boolean }
 ): string {
-  if (!rawOrColor) return fallback
-  const color =
-    typeof rawOrColor === "string" ? parseCssColor(rawOrColor) : rawOrColor
-  if (!color) return fallback
-  const rgb = color.mode === "rgb" ? color : toRgb(color)
-  if (
-    !rgb ||
-    !Number.isFinite(rgb.r) ||
-    !Number.isFinite(rgb.g) ||
-    !Number.isFinite(rgb.b)
-  ) {
-    return fallback
+  const fallback = options?.fallback ?? "#808080"
+  if (input === undefined) return fallback
+  const rgb = toPaintedSrgb(input)
+  if (!rgb) return fallback
+  const includeAlpha = options?.alpha ?? true
+  if (includeAlpha && (rgb.alpha ?? 1) < 1 - 1e-6) {
+    return formatHex8(rgb) ?? fallback
   }
   return formatHex(rgb) ?? fallback
-}
-
-export const EXPORT_COLOR_FORMATS = ["oklch", "hex", "hsl", "rgb"] as const
-export type ExportColorFormat = (typeof EXPORT_COLOR_FORMATS)[number]
-
-export function formatExportColor(
-  raw: string,
-  format: ExportColorFormat
-): { value: string; gamutMapped: boolean } {
-  const trimmed = raw.trim()
-  if (!trimmed || trimmed.toLowerCase() === "transparent") {
-    return { value: raw, gamutMapped: false }
-  }
-
-  const parsed = parseCssColor(trimmed)
-  if (!parsed) return { value: raw, gamutMapped: false }
-
-  const alpha = clamp(parsed.alpha ?? 1)
-
-  if (format === "oklch") {
-    const formatted = tryFormatOklch(parsed)
-    return formatted
-      ? { value: formatted, gamutMapped: false }
-      : { value: raw, gamutMapped: false }
-  }
-
-  const rawRgb = toRgb(parsed)
-  if (
-    !rawRgb ||
-    !Number.isFinite(rawRgb.r) ||
-    !Number.isFinite(rawRgb.g) ||
-    !Number.isFinite(rawRgb.b)
-  ) {
-    return { value: raw, gamutMapped: false }
-  }
-
-  const outOfGamut = isOutOfSrgbGamut(rawRgb)
-  const mappedRgb = outOfGamut ? mapToSrgb(parsed) : rawRgb
-  const safeRgb: Rgb = {
-    mode: "rgb",
-    r: clamp(mappedRgb.r),
-    g: clamp(mappedRgb.g),
-    b: clamp(mappedRgb.b),
-    ...(alpha < 1 - 1e-6 ? { alpha } : {}),
-  }
-
-  switch (format) {
-    case "hex":
-      return {
-        value: alpha < 1 - 1e-6 ? formatHex8(safeRgb) : formatHex(safeRgb),
-        gamutMapped: outOfGamut,
-      }
-    case "hsl":
-      return { value: formatHsl(safeRgb), gamutMapped: outOfGamut }
-    case "rgb":
-      return { value: formatRgb(safeRgb), gamutMapped: outOfGamut }
-    default: {
-      const _exhaustive: never = format
-      return _exhaustive
-    }
-  }
 }
 
 /**

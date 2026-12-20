@@ -1,0 +1,544 @@
+import assert from "node:assert/strict"
+import { describe, it } from "node:test"
+import {
+  NO_SHADOW,
+  SCALE_BOUNDS,
+  STANDARD_NON_TM_KEYS,
+  canHoldColorValue,
+  colorKeys,
+  isAxis,
+  isColorToken,
+  isLiteralCssColor,
+  isSafeCssValue,
+  isZoneToken,
+  needsMode,
+  roles,
+  roleToKebab,
+  validateTheme,
+  validateTokenValue,
+  zoneTokenKeys,
+  zones,
+  type CssBrowserCheck,
+} from "../src/index.ts"
+
+describe("@themattic/theme pure token classification and allowlists", () => {
+  it("classifies color tokens, width-edge tokens, expanded color tokens, and mode-specific tokens accurately", () => {
+    for (const key of colorKeys) {
+      assert.equal(
+        isColorToken(key),
+        true,
+        `colorKey "${key}" must be classified as color token`
+      )
+      assert.equal(
+        STANDARD_NON_TM_KEYS.has(key),
+        true,
+        `colorKey "${key}" must be in STANDARD_NON_TM_KEYS`
+      )
+      assert.equal(
+        needsMode(key),
+        true,
+        `colorKey "${key}" must be mode-specific`
+      )
+      assert.equal(
+        canHoldColorValue(key),
+        true,
+        `colorKey "${key}" must hold color values`
+      )
+    }
+
+    assert.equal(isColorToken("sidebar-border"), true)
+    assert.equal(isColorToken("sidebar-ring"), true)
+    assert.equal(isColorToken("tm-field-focus-edge"), true)
+    assert.equal(needsMode("tm-field-focus-edge"), true)
+    assert.equal(isColorToken("tm-outline-edge"), true)
+    assert.equal(isColorToken("tm-outline-base"), true)
+    assert.equal(isColorToken("tm-outline-focus"), true)
+    assert.equal(isColorToken("tm-button-expanded"), true)
+    assert.equal(isColorToken("tm-action-expanded"), true)
+
+    // Width/dimension edge tokens must NOT be misclassified as colors
+    assert.equal(isColorToken("tm-control-edge"), false)
+    assert.equal(isColorToken("tm-switch-edge"), false)
+    assert.equal(isColorToken("tm-surface-width"), false)
+    assert.equal(isColorToken("radius"), false)
+    assert.equal(isColorToken("tm-card-space"), false)
+
+    // Axes
+    for (const axis of [
+      "tm-spacing-x",
+      "tm-spacing-y",
+      "tm-padding-x",
+      "tm-padding-y",
+      "tm-gap-x",
+      "tm-gap-y",
+    ]) {
+      assert.equal(isAxis(axis), true, `${axis} must be an axis`)
+      assert.equal(canHoldColorValue(axis), false, `${axis} cannot hold color`)
+      assert.equal(needsMode(axis), false, `${axis} is shared across modes`)
+    }
+    assert.equal(isAxis("tm-spacing-z"), false)
+    assert.equal(isAxis("spacing"), false)
+
+    // Structural vs color-holding tokens
+    assert.equal(canHoldColorValue("tm-scale"), false)
+    assert.equal(canHoldColorValue("tm-control-scale"), false)
+    assert.equal(canHoldColorValue("tm-frame-shape"), false)
+    assert.equal(canHoldColorValue("tm-card-steps"), false)
+    assert.equal(canHoldColorValue("radius"), false)
+    assert.equal(canHoldColorValue("font-sans"), false)
+    assert.equal(canHoldColorValue("tm-card-shadow"), false)
+    assert.equal(canHoldColorValue("tm-focus-opacity"), false)
+    assert.equal(canHoldColorValue("tm-field-invalid-border"), true)
+    assert.equal(canHoldColorValue("tm-custom-unmapped"), true)
+
+    // Mode-specific non-color tokens vs shared geometry
+    assert.equal(needsMode("tm-card-image"), true)
+    assert.equal(needsMode("tm-card-blur"), true)
+    assert.equal(needsMode("tm-card-opacity"), true)
+    assert.equal(needsMode("tm-finish-frame"), true)
+    assert.equal(needsMode("tm-card-rule"), true)
+    assert.equal(needsMode("tm-page-period"), true)
+    assert.equal(needsMode("shadow-md"), true)
+    assert.equal(needsMode("tm-card-shadow"), true)
+    assert.equal(needsMode("tm-surface-opacity"), true)
+    assert.equal(needsMode("tm-card-space"), false)
+    assert.equal(needsMode("radius"), false)
+    assert.equal(needsMode("tm-scale"), false)
+    assert.equal(needsMode("font-sans"), false)
+
+    assert.deepEqual(SCALE_BOUNDS, {
+      page: { min: 80, max: 125 },
+      control: { min: 50, max: 150 },
+    })
+  })
+
+  it("enumerates all 130 canonical --tm-zone-* token keys and rejects unknown surfaces or roles", () => {
+    const expectedSurfaces = [...zones, "custom"]
+    const expectedRoles = [...roles.map(roleToKebab), "outline-edge"]
+    assert.equal(
+      zoneTokenKeys.length,
+      expectedSurfaces.length * expectedRoles.length + 2
+    )
+    assert.equal(new Set(zoneTokenKeys).size, zoneTokenKeys.length)
+
+    for (const surface of expectedSurfaces) {
+      for (const role of expectedRoles) {
+        const key = `tm-zone-${surface}-${role}`
+        assert.equal(isZoneToken(key), true, `expected valid zone key ${key}`)
+        assert.equal(isColorToken(key), true, `zone key ${key} must be color`)
+      }
+    }
+    assert.equal(isZoneToken("tm-zone-accent-foreground"), true)
+    assert.equal(isZoneToken("tm-zone-sidebar-accent-foreground"), true)
+
+    assert.equal(isZoneToken("tm-zone-bogus-surface"), false)
+    assert.equal(isZoneToken("tm-zone-card-bogus"), false)
+    assert.equal(isZoneToken("tm-zone-page-actionHover"), false)
+    assert.equal(isZoneToken("primary"), false)
+    assert.equal(isZoneToken("tm-card-fill"), false)
+  })
+
+  it("recognizes literal CSS colors including named and CSS Color 4 formats while excluding transparent and dynamic expressions", () => {
+    for (const literal of [
+      "#fff",
+      "#2563eb",
+      "#2563eb80",
+      "rgb(12, 34, 56)",
+      "rgba(12, 34, 56, 0.5)",
+      "hsl(220 50% 50%)",
+      "hsla(220, 50%, 50%, 0.5)",
+      "lch(50% 40 200)",
+      "oklch(0.62 0.2 250)",
+      "lab(50 20 -30)",
+      "oklab(0.6 0.1 -0.1)",
+      "hwb(120 10% 20%)",
+      "color(display-p3 1 0.5 0)",
+      "red",
+      "rebeccapurple",
+      "Crimson",
+      "  steelblue  ",
+    ]) {
+      assert.equal(
+        isLiteralCssColor(literal),
+        true,
+        `expected literal CSS color: ${literal}`
+      )
+    }
+
+    for (const nonLiteral of [
+      "transparent",
+      "TRANSPARENT",
+      "currentcolor",
+      "currentColor",
+      "initial",
+      "inherit",
+      "var(--primary)",
+      "color-mix(in oklch, var(--primary) 50%, transparent)",
+      "light-dark(white, black)",
+      "500",
+      "deadbeef",
+      "fff",
+      "1px",
+      "none",
+      "",
+      "   ",
+    ]) {
+      assert.equal(
+        isLiteralCssColor(nonLiteral),
+        false,
+        `expected non-literal CSS value: ${nonLiteral}`
+      )
+    }
+  })
+})
+
+describe("@themattic/theme validateTokenValue and CssBrowserCheck seam", () => {
+  it("enforces pure semantic validation rules in Node without DOM globals", () => {
+    // Rejects bare hex and invalid color strings for color & border-color tokens
+    for (const token of [
+      "primary",
+      "background",
+      "border",
+      "sidebar-border",
+      "sidebar-ring",
+      "tm-field-invalid-border",
+      "tm-field-focus-edge",
+    ]) {
+      assert.equal(validateTokenValue(token, "500"), undefined)
+      assert.equal(validateTokenValue(token, "deadbeef"), undefined)
+      assert.equal(validateTokenValue(token, "fff"), undefined)
+      assert.equal(validateTokenValue(token, "not-a-color"), undefined)
+      assert.equal(validateTokenValue(token, "#2563eb"), "#2563eb")
+      assert.equal(
+        validateTokenValue(token, "oklch(0.62 0.2 250)"),
+        "oklch(0.62 0.2 250)"
+      )
+      assert.equal(validateTokenValue(token, "rebeccapurple"), "rebeccapurple")
+      assert.equal(validateTokenValue(token, "transparent"), "transparent")
+      assert.equal(validateTokenValue(token, "currentcolor"), "currentcolor")
+      assert.equal(
+        validateTokenValue(
+          token,
+          "color-mix(in oklab, var(--primary) 40%, transparent)"
+        ),
+        "color-mix(in oklab, var(--primary) 40%, transparent)"
+      )
+      assert.equal(validateTokenValue(token, "var(--ring)"), "var(--ring)")
+    }
+
+    // Rejects invalid keys and unsafe CSS declarations
+    assert.equal(validateTokenValue("_tm-internal", "1px"), undefined)
+    assert.equal(validateTokenValue("studio-bg", "#000"), undefined)
+    assert.equal(validateTokenValue("constructor", "#000"), undefined)
+    assert.equal(validateTokenValue("radius", "12px; color: red"), undefined)
+    assert.equal(validateTokenValue("primary", "rgb(1, 2, 3"), undefined)
+    assert.equal(
+      validateTokenValue("tm-page-image", "url(https://evil.test/a.png)"),
+      undefined
+    )
+
+    // Enum tokens
+    assert.equal(validateTokenValue("tm-finish-frame", "block"), "block")
+    assert.equal(validateTokenValue("tm-finish-frame", "flex"), undefined)
+    assert.equal(validateTokenValue("tm-frame-shape", "cut"), "cut")
+    assert.equal(validateTokenValue("tm-frame-shape", "triangle"), undefined)
+    assert.equal(validateTokenValue("tm-frame-style", "dashed"), "dashed")
+    assert.equal(validateTokenValue("tm-frame-style", "wavy"), undefined)
+
+    // SCALE_BOUNDS & fromField normalization
+    assert.equal(validateTokenValue("tm-scale", "100%"), "100%")
+    assert.equal(validateTokenValue("tm-scale", "80%"), "80%")
+    assert.equal(validateTokenValue("tm-scale", "125%"), "125%")
+    assert.equal(validateTokenValue("tm-scale", "79%"), undefined)
+    assert.equal(validateTokenValue("tm-scale", "999%"), undefined)
+    assert.equal(validateTokenValue("tm-scale", "100"), undefined)
+    assert.equal(
+      validateTokenValue("tm-scale", "100", { fromField: true }),
+      "100%"
+    )
+    assert.equal(validateTokenValue("tm-control-scale", "1.25"), "1.25")
+    assert.equal(validateTokenValue("tm-control-scale", "0.5"), "0.5")
+    assert.equal(validateTokenValue("tm-control-scale", "1.5"), "1.5")
+    assert.equal(validateTokenValue("tm-control-scale", "0.4"), undefined)
+    assert.equal(validateTokenValue("tm-control-scale", "1.6"), undefined)
+    assert.equal(validateTokenValue("tm-control-scale", "100%"), undefined)
+
+    // Axes & card-steps
+    assert.equal(validateTokenValue("tm-spacing-x", "initial"), "initial")
+    assert.equal(validateTokenValue("tm-spacing-x", "8px"), "8px")
+    assert.equal(validateTokenValue("tm-spacing-x", "0.5rem"), "0.5rem")
+    assert.equal(
+      validateTokenValue("tm-spacing-x", "12", { fromField: true }),
+      "12px"
+    )
+    assert.equal(validateTokenValue("tm-spacing-x", "-4px"), undefined)
+    assert.equal(validateTokenValue("tm-spacing-x", "2em"), undefined)
+    assert.equal(validateTokenValue("tm-card-steps", "4"), "4")
+    assert.equal(validateTokenValue("tm-card-steps-sm", "2.5"), "2.5")
+    assert.equal(validateTokenValue("tm-card-steps", "4px"), undefined)
+
+    // Forbidden initial fallback-tail resets vs allowed initial
+    for (const forbidden of [
+      "radius",
+      "spacing",
+      "tm-control-height",
+      "tm-control-height-sm",
+      "tm-control-radius",
+      "tm-field-padding",
+      "tm-action-padding",
+      "tm-focus-opacity",
+      "tm-focus-width",
+      "tm-switch-width",
+      "tm-switch-height",
+      "tm-thumb",
+      "tm-thumb-sm",
+    ]) {
+      assert.equal(
+        validateTokenValue(forbidden, "initial"),
+        undefined,
+        `${forbidden} must forbid initial reset`
+      )
+    }
+    assert.equal(validateTokenValue("primary", "INITIAL"), "initial")
+    assert.equal(validateTokenValue("tm-card-radius", "initial"), "initial")
+
+    // NO_SHADOW normalization
+    assert.equal(validateTokenValue("tm-card-shadow", "none"), NO_SHADOW)
+    assert.equal(validateTokenValue("shadow-md", "NONE"), NO_SHADOW)
+
+    // Opacity & unitless shadow-opacity
+    assert.equal(validateTokenValue("tm-focus-opacity", "60%"), "60%")
+    assert.equal(
+      validateTokenValue("tm-focus-opacity", "60", { fromField: true }),
+      "60%"
+    )
+    assert.equal(validateTokenValue("tm-focus-opacity", "101%"), undefined)
+    assert.equal(validateTokenValue("tm-focus-opacity", "0.6"), undefined)
+    assert.equal(validateTokenValue("shadow-opacity", "0.25"), "0.25")
+    assert.equal(validateTokenValue("shadow-opacity", "25%"), "25%")
+    assert.equal(validateTokenValue("shadow-opacity", "1.5"), undefined)
+    assert.equal(validateTokenValue("shadow-opacity", "120%"), undefined)
+  })
+
+  it("delegates browser CSS.supports and declaration probing through an injected CssBrowserCheck without mutating globals", () => {
+    const probedValues: string[] = []
+    const supportedCalls: Array<[string, string]> = []
+    const fakeBrowserCheck: CssBrowserCheck = {
+      probeDeclaration(value) {
+        probedValues.push(value)
+        return !value.includes("bad-probe")
+      },
+      supportsProperty(prop, value) {
+        supportedCalls.push([prop, value])
+        const trimmed = value.trim()
+        const isNegative = /^-/.test(trimmed)
+        const isLength = /^-?(?:\d*\.?\d+(?:px|rem|em)|0)$/.test(trimmed)
+        if (prop === "padding-left") return isLength && !isNegative
+        if (prop === "margin-left") return isLength
+        if (prop === "box-shadow") return trimmed !== "not a shadow"
+        return true
+      },
+    }
+
+    // Signed shadow offsets and spread accept negatives; shadow-blur stays non-negative
+    for (const token of [
+      "shadow-x",
+      "shadow-y",
+      "shadow-spread",
+      "shadow-offset-x",
+      "shadow-offset-y",
+    ]) {
+      assert.equal(
+        validateTokenValue(token, "-1px", { browserCheck: fakeBrowserCheck }),
+        "-1px"
+      )
+      assert.equal(
+        validateTokenValue(token, "-2.5rem", {
+          browserCheck: fakeBrowserCheck,
+        }),
+        "-2.5rem"
+      )
+      assert.equal(
+        validateTokenValue(token, "-2", {
+          fromField: true,
+          browserCheck: fakeBrowserCheck,
+        }),
+        "-2px"
+      )
+      assert.equal(
+        validateTokenValue(token, "4", {
+          fromField: true,
+          browserCheck: fakeBrowserCheck,
+        }),
+        "4px"
+      )
+    }
+    assert.equal(
+      validateTokenValue("shadow-blur", "-1px", {
+        browserCheck: fakeBrowserCheck,
+      }),
+      undefined
+    )
+    assert.equal(
+      validateTokenValue("shadow-blur", "-2", {
+        fromField: true,
+        browserCheck: fakeBrowserCheck,
+      }),
+      undefined
+    )
+    assert.equal(
+      validateTokenValue("shadow-blur", "4px", {
+        browserCheck: fakeBrowserCheck,
+      }),
+      "4px"
+    )
+    assert.equal(
+      validateTokenValue("shadow-blur", "4", {
+        fromField: true,
+        browserCheck: fakeBrowserCheck,
+      }),
+      "4px"
+    )
+    assert.equal(
+      validateTokenValue("shadow-md", "not a shadow", {
+        browserCheck: fakeBrowserCheck,
+      }),
+      undefined
+    )
+
+    // Simple values without quotes/parens/brackets skip probeDeclaration
+    assert.equal(probedValues.length, 0)
+    assert.equal(
+      validateTokenValue("font-sans", '"Inter Variable", sans-serif', {
+        browserCheck: fakeBrowserCheck,
+      }),
+      '"Inter Variable", sans-serif'
+    )
+    assert.deepEqual(probedValues, ['"Inter Variable", sans-serif'])
+    assert.equal(
+      validateTokenValue("tm-page-image", "linear-gradient(bad-probe, red)", {
+        browserCheck: fakeBrowserCheck,
+      }),
+      undefined
+    )
+    assert.deepEqual(probedValues, [
+      '"Inter Variable", sans-serif',
+      "linear-gradient(bad-probe, red)",
+    ])
+    assert.ok(supportedCalls.some(([prop]) => prop === "margin-left"))
+    assert.ok(supportedCalls.some(([prop]) => prop === "padding-left"))
+  })
+
+  it("applies the canonical delimiter-probe policy inside isSafeCssValue when a CssBrowserCheck is provided", () => {
+    const probed: string[] = []
+    const check: Pick<CssBrowserCheck, "probeDeclaration"> = {
+      probeDeclaration(value) {
+        probed.push(value)
+        return !value.includes("bad-probe")
+      },
+    }
+
+    // Without browserCheck, pure-JS syntax checks accept balanced delimiter values
+    assert.equal(isSafeCssValue("rgb(bad-probe)"), true)
+    assert.deepEqual(probed, [])
+
+    // Simple values without quotes, parens, or brackets skip probeDeclaration
+    assert.equal(isSafeCssValue("  #2563eb  ", check), true)
+    assert.equal(isSafeCssValue("0 1px 2px red", check), true)
+    assert.deepEqual(probed, [])
+
+    // Syntax-unsafe values fail before invoking probeDeclaration
+    assert.equal(isSafeCssValue("rgb(1, 2, 3", check), false)
+    assert.equal(isSafeCssValue("rgb(1, 2, 3); color: red", check), false)
+    assert.deepEqual(probed, [])
+
+    // Balanced values with quotes, parens, or brackets probe trimmed values
+    assert.equal(isSafeCssValue("  rgb(10 20 30 / 50%)  ", check), true)
+    assert.equal(isSafeCssValue('"Inter Variable", sans-serif', check), true)
+    assert.equal(isSafeCssValue("'single-quoted'", check), true)
+    assert.equal(isSafeCssValue("grid-area[0]", check), true)
+    assert.equal(isSafeCssValue("rgb(bad-probe)", check), false)
+    assert.deepEqual(probed, [
+      "rgb(10 20 30 / 50%)",
+      '"Inter Variable", sans-serif',
+      "'single-quoted'",
+      "grid-area[0]",
+      "rgb(bad-probe)",
+    ])
+  })
+})
+
+describe("@themattic/theme validateTheme", () => {
+  it("accepts valid light/dark Themes and returns discriminated failures for schema, own __proto__, invalid keys, and unsafe CSS values", () => {
+    const valid = validateTheme({
+      light: { background: "#ffffff", primary: "#2563eb" },
+      dark: { background: "#09090b", primary: "#60a5fa" },
+    })
+    assert.equal(valid.ok, true)
+    if (valid.ok) {
+      assert.equal(valid.theme.light.primary, "#2563eb")
+      assert.equal(valid.theme.dark.primary, "#60a5fa")
+    }
+
+    // Schema errors
+    for (const malformed of [
+      null,
+      "not-an-object",
+      { light: {} },
+      { light: {}, dark: {}, extra: {} },
+      { light: { background: 42 }, dark: {} },
+      JSON.parse('{"light":{},"dark":{},"__proto__":{}}'),
+      JSON.parse('{"light":{"__proto__":123},"dark":{}}'),
+    ]) {
+      const res = validateTheme(malformed)
+      assert.equal(res.ok, false)
+      if (!res.ok) {
+        assert.equal(res.kind, "schema")
+        assert.ok(res.message.length > 0)
+      }
+    }
+
+    // Raw own __proto__ string key caught before Zod z.record strips it
+    const protoTheme = JSON.parse(
+      '{"light":{"__proto__":"#fff","background":"#000"},"dark":{}}'
+    )
+    const protoRes = validateTheme(protoTheme)
+    assert.equal(protoRes.ok, false)
+    if (!protoRes.ok) {
+      assert.equal(protoRes.kind, "invalid-key")
+      if (protoRes.kind === "invalid-key") {
+        assert.equal(protoRes.mode, "light")
+        assert.equal(protoRes.key, "__proto__")
+        assert.match(protoRes.message, /--__proto__/)
+      }
+    }
+
+    // Invalid token keys (_tm-*, studio-*, constructor, uppercase)
+    for (const badKey of ["_tm-leak", "studio-bg", "constructor", "Primary"]) {
+      const res = validateTheme({ light: {}, dark: { [badKey]: "#fff" } })
+      assert.equal(res.ok, false)
+      if (!res.ok) {
+        assert.equal(res.kind, "invalid-key")
+        if (res.kind === "invalid-key") {
+          assert.equal(res.mode, "dark")
+          assert.equal(res.key, badKey)
+        }
+      }
+    }
+
+    // Unsafe CSS values
+    const unsafeRes = validateTheme({
+      light: { background: "#fff; color: red" },
+      dark: {},
+    })
+    assert.equal(unsafeRes.ok, false)
+    if (!unsafeRes.ok) {
+      assert.equal(unsafeRes.kind, "unsafe-value")
+      if (unsafeRes.kind === "unsafe-value") {
+        assert.equal(unsafeRes.mode, "light")
+        assert.equal(unsafeRes.key, "background")
+        assert.equal(unsafeRes.value, "#fff; color: red")
+      }
+    }
+  })
+})

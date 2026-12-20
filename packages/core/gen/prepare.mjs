@@ -3,13 +3,8 @@ import { existsSync, readdirSync, readFileSync as read } from "node:fs"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { sites } from "../src/sites.mjs"
-import {
-  applyFileRules,
-  isPlainObject,
-  parseSemver,
-  splitTokens,
-  toLogicalToken,
-} from "../src/tokens.mjs"
+import { validateRulesDoc } from "../src/sync.mjs"
+import { applyFileRules, splitTokens, toLogicalToken } from "../src/tokens.mjs"
 import { actionClasses, badgeClasses } from "./actions.mjs"
 import { hoverUtility, parseColorToken } from "./css-helpers.mjs"
 import { fieldClasses } from "./fields-rules.mjs"
@@ -17,161 +12,59 @@ import { sha256Lf } from "./hash.mjs"
 import { isDirectRun, writeOrCheckOutputs } from "./io.mjs"
 import { utilities } from "./spacing.mjs"
 import { focusClasses, surfaceClasses } from "./surfaces.mjs"
-import { TokenPlan } from "./token-plan.mjs"
+import { TokenPlan, parseSite } from "./token-plan.mjs"
 import { attachTransitions, transitions } from "./transitions.mjs"
-import { COMMIT_SHA_RE, ISO_DATE_RE } from "./upstream-fetch.mjs"
+import { validateUpstreamConfig } from "./upstream-fetch.mjs"
 import { hoverColor, zoneCss } from "./zones.mjs"
 
 const defaultGenDir = import.meta.dirname
 const defaultCoreRoot = resolve(defaultGenDir, "..")
 
 /**
- * Validate `gen/upstream.json` shape and assert that its pinned `shadcnVersion`
- * matches `packages/core/package.json`'s `devDependencies.shadcn`.
+ * Convert a single Stock class-list site into a token-level rule, or `null`
+ * when no Core token transform applies.
  *
- * @param {unknown} upstreamConfig
- * @param {unknown} pkg
- */
-function validateUpstreamConfig(upstreamConfig, pkg) {
-  if (!isPlainObject(upstreamConfig)) {
-    throw new Error("Invalid gen/upstream.json: expected a JSON object")
-  }
-  const cfg = /** @type {Record<string, unknown>} */ (upstreamConfig)
-  if (typeof cfg.repo !== "string" || !/^[^/\s]+\/[^/\s]+$/.test(cfg.repo)) {
-    throw new Error(
-      `Invalid gen/upstream.json repo: expected "owner/name" (got ${JSON.stringify(cfg.repo)})`
-    )
-  }
-  if (typeof cfg.style !== "string" || cfg.style.trim().length === 0) {
-    throw new Error(
-      "Invalid gen/upstream.json style: expected non-empty string"
-    )
-  }
-  if (
-    typeof cfg.shadcnVersion !== "string" ||
-    !parseSemver(cfg.shadcnVersion)
-  ) {
-    throw new Error(
-      `Invalid gen/upstream.json shadcnVersion: expected semver x.y.z (got ${JSON.stringify(cfg.shadcnVersion)})`
-    )
-  }
-  if (typeof cfg.commit !== "string" || !COMMIT_SHA_RE.test(cfg.commit)) {
-    throw new Error(
-      `Invalid gen/upstream.json commit: expected 40-char lowercase SHA (got ${JSON.stringify(cfg.commit)})`
-    )
-  }
-  if (typeof cfg.date !== "string" || !ISO_DATE_RE.test(cfg.date)) {
-    throw new Error(
-      `Invalid gen/upstream.json date: expected YYYY-MM-DD (got ${JSON.stringify(cfg.date)})`
-    )
-  }
-  if (!isPlainObject(cfg.config)) {
-    throw new Error("Invalid gen/upstream.json config: expected an object")
-  }
-  const config = /** @type {Record<string, unknown>} */ (cfg.config)
-  for (const boolKey of ["rsc", "tsx", "rtl"]) {
-    if (typeof config[boolKey] !== "boolean") {
-      throw new Error(
-        `Invalid gen/upstream.json config.${boolKey}: expected boolean`
-      )
-    }
-  }
-  for (const strKey of ["iconLibrary", "menuColor", "menuAccent"]) {
-    if (
-      typeof config[strKey] !== "string" ||
-      config[strKey].trim().length === 0
-    ) {
-      throw new Error(
-        `Invalid gen/upstream.json config.${strKey}: expected non-empty string`
-      )
-    }
-  }
-  if (typeof config.tailwindPrefix !== "string") {
-    throw new Error(
-      "Invalid gen/upstream.json config.tailwindPrefix: expected string"
-    )
-  }
-  if (cfg.ignored !== undefined) {
-    if (!isPlainObject(cfg.ignored)) {
-      throw new Error(
-        "Invalid gen/upstream.json ignored: expected an object mapping component names to rationales"
-      )
-    }
-    for (const [name, rationale] of Object.entries(
-      /** @type {Record<string, unknown>} */ (cfg.ignored)
-    )) {
-      if (typeof rationale !== "string" || rationale.trim().length === 0) {
-        throw new Error(
-          `Invalid gen/upstream.json ignored["${name}"]: expected non-empty rationale string`
-        )
-      }
-    }
-  }
-  if (!isPlainObject(pkg)) {
-    throw new Error(
-      "Invalid packages/core/package.json: expected devDependencies object"
-    )
-  }
-  const pkgObj = /** @type {Record<string, unknown>} */ (pkg)
-  if (!isPlainObject(pkgObj.devDependencies)) {
-    throw new Error(
-      "Invalid packages/core/package.json: expected devDependencies object"
-    )
-  }
-  const devDeps = /** @type {Record<string, unknown>} */ (
-    pkgObj.devDependencies
-  )
-  const pinnedShadcn = devDeps.shadcn
-  if (cfg.shadcnVersion !== pinnedShadcn) {
-    throw new Error(
-      `upstream.json shadcnVersion (${cfg.shadcnVersion}) does not match package.json devDependencies.shadcn (${String(pinnedShadcn)})`
-    )
-  }
-}
-
-/**
  * @param {string} file
  * @param {string} key
- * @param {string} s
+ * @param {string} value
+ * @returns {import("./token-plan.mjs").TokenRule | null}
  */
-function convert(file, key, s) {
-  const plan = new TokenPlan(s)
-  const [, group, kind] = key.split("/")
-  const role = file.replace(".tsx", "")
-  const variant = kind === "default" ? "primary" : kind
+export function convertSite(file, key, value) {
+  const plan = new TokenPlan(value)
+  const site = parseSite(file, key)
 
-  focusClasses(file, key, plan)
+  focusClasses(site, plan)
   if (
     ["button", "toggle", "button-group", "toggle-group", "switch"].includes(
-      role
+      site.role
     )
   ) {
-    actionClasses(file, key, plan)
-    return plan.toRule(key)
+    actionClasses(site, plan)
+    return plan.toRule(site.key)
   }
 
-  surfaceClasses(file, key, plan)
-  if (role === "badge") badgeClasses(key, plan)
-  fieldClasses(role, key, plan)
+  surfaceClasses(site, plan)
+  if (site.role === "badge") badgeClasses(site, plan)
+  fieldClasses(site, plan)
 
   plan.replace(
     /(^|.*:)hover:(bg|text)-([^\s]+)$/,
-    (full, prefix, prop, value) => {
-      if (value.includes("--tm-") || value.includes("--_tm-")) return full
-      const main = role === "badge" && group === "variant"
-      const id = main ? role + "-" + variant : role
+    (full, prefix, prop, color) => {
+      if (color.includes("--tm-") || color.includes("--_tm-")) return full
+      const main = site.role === "badge" && site.group === "variant"
+      const id = main ? site.role + "-" + site.variant : site.role
       const family =
-        main && !["outline", "ghost"].includes(variant)
-          ? "action-" + variant
+        main && !["outline", "ghost"].includes(site.variant ?? "")
+          ? "action-" + site.variant
           : "action-neutral"
       const fallback = main
-        ? hoverColor(family.slice(7), prop, parseColorToken(value))
-        : parseColorToken(value)
+        ? hoverColor(family.slice(7), prop, parseColorToken(color))
+        : parseColorToken(color)
       return hoverUtility(prefix, prop, id, family, fallback)
     }
   )
 
-  return plan.toRule(key)
+  return plan.toRule(site.key)
 }
 
 /** @param {string} token */
@@ -316,7 +209,7 @@ export function runPrepare({ coreRoot = defaultCoreRoot, check = false } = {}) {
     const fileRules = []
 
     for (const site of fileSites) {
-      const rule = convert(file, site.key, site.value)
+      const rule = convertSite(file, site.key, site.value)
       if (!rule) continue
       const sameKeySites = fileSites.filter((s) => s.key === site.key)
       const match = chooseMatchTokens(site, sameKeySites, rule)
@@ -356,7 +249,7 @@ export function runPrepare({ coreRoot = defaultCoreRoot, check = false } = {}) {
     if (result.errors.length > 0) {
       throw new Error(
         `Generated rules failed self-check on ${file}:\n` +
-          result.errors.join("\n")
+          result.errors.map((err) => err.detail).join("\n")
       )
     }
     if (result.changed !== plan.length) {
@@ -379,6 +272,7 @@ export function runPrepare({ coreRoot = defaultCoreRoot, check = false } = {}) {
     },
     files,
   }
+  validateRulesDoc(rulesDoc)
 
   const cssDir = existsSync(join(coreRoot, "gen/base.css"))
     ? join(coreRoot, "gen")

@@ -5,6 +5,7 @@ import {
   unit,
 } from "./css-helpers.mjs"
 import { gx, gy, px, py, times } from "./spacing.mjs"
+import { surfaceHostByOwner } from "./zones.mjs"
 
 // Maintenance only. Keep the original utility modifiers and let cn merge local classes.
 const copy = typed(
@@ -49,11 +50,11 @@ function thumb(plan) {
 /**
  * Stock AST focus-ring transforms shared across controls and surfaces.
  *
- * @param {string} file
- * @param {string} key
+ * @param {import("./token-plan.mjs").ParsedSite} site
  * @param {import("./token-plan.mjs").TokenPlan} plan
  */
-export function focusClasses(file, key, plan) {
+export function focusClasses(site, plan) {
+  const { file, owner } = site
   if (file === "slider.tsx" && plan.has("hover:ring-3")) {
     plan.add("tm-focus")
     thumb(plan)
@@ -74,7 +75,6 @@ export function focusClasses(file, key, plan) {
     return
   }
   if (!plan.has((tok) => tok.includes("ring-ring/50"))) return
-  const owner = key.split("/")[0]
   let scope
   if (
     [
@@ -349,36 +349,32 @@ function card(owner, plan) {
   )
 }
 
-// Only actual surface hosts own elevation. Internal controls can reuse the fill.
-const menus = new Set([
-  "ComboboxContent",
-  "ContextMenuContent",
-  "DropdownMenuContent",
-  "DropdownMenuSubContent",
-  "HoverCardContent",
-  "MenubarContent",
-  "MenubarSubContent",
-  "NavigationMenuPositioner",
-  "PopoverContent",
-  "SelectContent",
-])
-const dialogs = new Set([
-  "DialogContent",
-  "AlertDialogContent",
-  "DrawerContent",
-  "SheetContent",
-])
+/**
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ * @returns {{ token: string, fallback: string } | null}
+ */
+function findStockShadow(plan) {
+  for (const tok of plan.currentTokens()) {
+    const m = /^shadow(?:-(md|lg))?$/.exec(tok)
+    if (m) {
+      return {
+        token: tok,
+        fallback: "var(--shadow-" + (m[1] || "sm") + ")",
+      }
+    }
+  }
+  return null
+}
 
 /**
  * Stock AST class-list transforms for cards, dialogs, menus, tooltips, tabs,
  * sliders, commands, and overlays.
  *
- * @param {string} file
- * @param {string} key
+ * @param {import("./token-plan.mjs").ParsedSite} site
  * @param {import("./token-plan.mjs").TokenPlan} plan
  */
-export function surfaceClasses(file, key, plan) {
-  const owner = key.split("/")[0]
+export function surfaceClasses(site, plan) {
+  const { file, key, owner } = site
   if (file === "slider.tsx" && plan.has("data-horizontal:h-1")) {
     const thickness = "[var(--tm-slider-track-thickness,var(--spacing))]"
     plan.replace("rounded-full", "rounded-[var(--tm-slider-radius,9999px)]")
@@ -548,57 +544,57 @@ export function surfaceClasses(file, key, plan) {
     )
     return
   }
-  if (!plan.has("bg-popover") && owner !== "Card") return
-  const role = menus.has(owner)
-    ? "menu"
-    : dialogs.has(owner)
-      ? "dialog"
-      : owner === "Card"
-        ? "card"
-        : null
-  if (!role) return
+  const host = surfaceHostByOwner.get(owner)
+  if (!host) return
+
+  if (host.chrome === "shadow-only") {
+    const stockShadow = findStockShadow(plan)
+    if (!stockShadow) return
+    const sharedShadow =
+      "var(--tm-" +
+      host.zone +
+      "-shadow,var(--tm-surface-shadow," +
+      stockShadow.fallback +
+      "))"
+    const elevation = host.shadowToken
+      ? shadowUtility(host.shadowToken, sharedShadow)
+      : "shadow-[shadow:" + sharedShadow + "]"
+    plan.replace(stockShadow.token, elevation, { firstOnly: true })
+    return
+  }
+
+  if (host.chrome !== "panel") return
+  if (!plan.has("bg-popover") && !plan.has("bg-card")) return
+
+  const role = host.zone
   plan.add("tm-" + role)
-  const navigation = owner === "NavigationMenuPositioner"
-  if (navigation) plan.add("tm-navigation-popup")
-  const popup = owner === "HoverCardContent" || owner === "PopoverContent"
+  if (host.extraClass) plan.add(host.extraClass)
+
   let radius =
     role === "menu"
       ? "var(--tm-menu-radius,var(--radius))"
-      : "var(--tm-dialog-radius,var(--radius-xl))"
-  if (navigation) radius = "var(--tm-navigation-radius," + radius + ")"
-  if (popup)
-    radius =
-      "var(--tm-" +
-      (owner === "HoverCardContent" ? "hover-card" : "popover") +
-      "-radius," +
-      radius +
-      ")"
-  let originalShadow = null
-  let shadowMatch = null
-  for (const tok of plan.currentTokens()) {
-    const m = /^shadow(?:-(md|lg))?$/.exec(tok)
-    if (m) {
-      originalShadow = tok
-      shadowMatch = m
-      break
-    }
+      : "var(--tm-" + role + "-radius,var(--radius-xl))"
+  if (host.radiusToken) {
+    radius = "var(--tm-" + host.radiusToken + "-radius," + radius + ")"
   }
-  const fallback = shadowMatch
-    ? "var(--shadow-" + (shadowMatch[1] || "sm") + ")"
-    : NO_SHADOW_UTILITY
+
+  const stockShadow = findStockShadow(plan)
+  const fallback = stockShadow ? stockShadow.fallback : NO_SHADOW_UTILITY
   const sharedShadow =
     "var(--tm-" + role + "-shadow,var(--tm-surface-shadow," + fallback + "))"
-  const elevation = navigation
-    ? shadowUtility("navigation", sharedShadow)
-    : owner.endsWith("SubContent")
-      ? shadowUtility("submenu", sharedShadow)
-      : "shadow-[shadow:" + sharedShadow + "]"
+  const elevation = host.shadowToken
+    ? shadowUtility(host.shadowToken, sharedShadow)
+    : "shadow-[shadow:" + sharedShadow + "]"
+
   let border =
     "var(--tm-" +
     role +
     "-border,var(--tm-surface-border,var(--_tm-zone-border,var(--border))))"
-  if (owner === "DropdownMenuContent")
-    border = "var(--tm-dropdown-border," + border + ")"
+  if (host.borderToken) {
+    border = "var(--tm-" + host.borderToken + "-border," + border + ")"
+  }
+
+  const paddingToken = host.paddingToken ?? role
 
   plan.replace(/^(.*)rounded-([tblr]-)?(?:lg|xl)$/, (_, prefix, side = "") => {
     return prefix + "rounded-" + side + "[" + radius + "]"
@@ -627,7 +623,7 @@ export function surfaceClasses(file, key, plan) {
     /^p-(1|2\.5|4)$/,
     (_, n) =>
       "p-[var(--tm-" +
-      (popup ? "popover" : role) +
+      paddingToken +
       "-padding," +
       times(py, n) +
       "_" +
@@ -635,8 +631,8 @@ export function surfaceClasses(file, key, plan) {
       ")]",
     { firstOnly: true }
   )
-  if (originalShadow) {
-    plan.replace(originalShadow, elevation, { firstOnly: true })
+  if (stockShadow) {
+    plan.replace(stockShadow.token, elevation, { firstOnly: true })
   } else {
     plan.add(elevation)
   }

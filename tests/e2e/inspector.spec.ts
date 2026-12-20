@@ -3,6 +3,7 @@ import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
   openComponent,
+  openRawCss,
   openSection,
   previewFrame,
   sectionTrigger,
@@ -231,4 +232,165 @@ test("--tm-field-focus-edge is a mode-isolated color token and dark-owned light 
   await page.getByRole("button", { name: "dark", exact: true }).click()
   await modifiedChip.click()
   await expect(page.locator("#tm-switch-off-opacity")).toHaveCount(0)
+})
+
+test("Mobile viewport two-step Escape exits ColorPanel CssColor, ColorPanel Measure, and RawCssField before closing the inspector drawer", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/colors")
+  await previewFrame(page).locator(".cd-sample").first().waitFor()
+  await settleFrames(page)
+
+  const toggleInspector = page.getByRole("button", {
+    name: "Toggle inspector",
+    exact: true,
+  })
+  const ensureDrawerOpen = async () => {
+    if ((await page.locator(".shell.closed").count()) > 0) {
+      await toggleInspector.click()
+      await expect(page.locator(".shell:not(.closed)")).toBeVisible()
+    }
+  }
+
+  // 1. ColorPanel.CssColor: Escape #1 cancels invalid edit, clears error, blurs input,
+  //    keeps the mobile bottom-sheet open; Escape #2 closes drawer and restores focus.
+  await ensureDrawerOpen()
+  await page.getByRole("button", { name: "Base color", exact: true }).click()
+  const baseCss = page.getByLabel("Base CSS", { exact: true })
+  await baseCss.waitFor()
+  const initialBaseCss = await baseCss.inputValue()
+  await baseCss.click()
+  await baseCss.fill("not-a-color")
+  await expect(baseCss).toHaveAttribute("aria-invalid", "true")
+  await expect(page.locator(".cp-css [role='alert']")).toBeVisible()
+  await baseCss.press("Escape")
+  await expect(baseCss).toHaveValue(initialBaseCss)
+  await expect(baseCss).not.toHaveAttribute("aria-invalid", /.*/)
+  await expect(page.locator(".cp-css [role='alert']")).toHaveCount(0)
+  await expect(baseCss).not.toBeFocused()
+  await expect(page.locator(".shell.closed")).toHaveCount(0)
+
+  await page.keyboard.press("Escape")
+  await expect(page.locator(".shell.closed")).toBeVisible()
+  await expect(toggleInspector).toBeFocused()
+
+  // 2. ColorPanel.Measure: Escape #1 cancels out-of-range edit, clears error, blurs input,
+  //    keeps the mobile bottom-sheet open; Escape #2 closes drawer and restores focus.
+  await ensureDrawerOpen()
+  const contrast = page.getByLabel("Theme contrast", { exact: true })
+  await contrast.waitFor()
+  const initialContrast = await contrast.inputValue()
+  await contrast.click()
+  await contrast.fill("999")
+  await expect(contrast).toHaveAttribute("aria-invalid", "true")
+  await expect(page.locator(".cp-contrast [role='alert']")).toBeVisible()
+  await contrast.press("Escape")
+  await expect(contrast).toHaveValue(initialContrast)
+  await expect(contrast).not.toHaveAttribute("aria-invalid", /.*/)
+  await expect(page.locator(".cp-contrast [role='alert']")).toHaveCount(0)
+  await expect(contrast).not.toBeFocused()
+  await expect(page.locator(".shell.closed")).toHaveCount(0)
+
+  await page.keyboard.press("Escape")
+  await expect(page.locator(".shell.closed")).toBeVisible()
+  await expect(toggleInspector).toBeFocused()
+
+  // 3. RawCssField with retained invalid alert: Escape #1 clears retained invalid text
+  //    and alert, blurs textarea, keeps drawer open; Escape #2 closes drawer and restores focus.
+  await ensureDrawerOpen()
+  await openComponent(page, "Menus & Dialogs", "Shadows")
+  const shadowEditor = page.locator(".shadow-editor")
+  await shadowEditor.waitFor()
+  await openRawCss(page, shadowEditor)
+  const rawCss = page.getByLabel("Shadow CSS", { exact: true })
+  await rawCss.waitFor()
+  const initialShadowCss = await rawCss.inputValue()
+  await rawCss.fill("not a shadow")
+  await rawCss.blur()
+  await expect(rawCss).toHaveAttribute("aria-invalid", "true")
+  await expect(rawCss).toHaveValue("not a shadow")
+  await expect(shadowEditor.locator(".shadow-css [role='alert']")).toBeVisible()
+
+  await rawCss.focus()
+  await rawCss.press("Escape")
+  await expect(rawCss).toHaveValue(initialShadowCss)
+  await expect(rawCss).not.toHaveAttribute("aria-invalid", /.*/)
+  await expect(shadowEditor.locator(".shadow-css [role='alert']")).toHaveCount(
+    0
+  )
+  await expect(rawCss).not.toBeFocused()
+  await expect(page.locator(".shell.closed")).toHaveCount(0)
+
+  await page.keyboard.press("Escape")
+  await expect(page.locator(".shell.closed")).toBeVisible()
+  await expect(toggleInspector).toBeFocused()
+})
+
+test("Numeric measure inputs support ArrowUp/ArrowDown stepping with Shift/Alt modifiers, clamping, and Escape revert", async ({
+  page,
+}) => {
+  await page.goto("/colors")
+  await previewFrame(page).locator(".cd-sample").first().waitFor()
+  await settleFrames(page)
+
+  // ColorPanel.Measure: Theme contrast (min 50, max 150, step 1, Shift 10, Alt 0.1)
+  const contrast = page.getByLabel("Theme contrast", { exact: true })
+  await contrast.waitFor()
+  await expect(contrast).toHaveValue("100")
+  await contrast.focus()
+  await contrast.press("ArrowUp")
+  await expect(contrast).toHaveValue("101")
+  await expect(contrast).toBeFocused()
+  await contrast.press("Shift+ArrowUp")
+  await expect(contrast).toHaveValue("111")
+  await contrast.press("Alt+ArrowDown")
+  await expect(contrast).toHaveValue("110.9")
+
+  // Inclusive max/min clamping
+  await contrast.fill("148")
+  await contrast.press("Shift+ArrowUp")
+  await expect(contrast).toHaveValue("150")
+  await contrast.press("ArrowUp")
+  await expect(contrast).toHaveValue("150")
+
+  await contrast.fill("52")
+  await contrast.press("Shift+ArrowDown")
+  await expect(contrast).toHaveValue("50")
+  await contrast.press("ArrowDown")
+  await expect(contrast).toHaveValue("50")
+
+  // ShadowEditor.Measure: Layer X (min -96, max 96, step 1, Shift 10, Alt 0.5)
+  await openComponent(page, "Menus & Dialogs", "Shadows")
+  const layerX = page.getByLabel("Layer X", { exact: true })
+  await layerX.waitFor()
+  const initialX = Number(await layerX.inputValue())
+  await layerX.focus()
+  await layerX.press("ArrowUp")
+  await expect(layerX).toHaveValue(String(Number((initialX + 1).toFixed(5))))
+  await layerX.press("Alt+ArrowUp")
+  await expect(layerX).toHaveValue(String(Number((initialX + 1.5).toFixed(5))))
+  await layerX.press("Shift+ArrowDown")
+  await expect(layerX).toHaveValue(String(Number((initialX - 8.5).toFixed(5))))
+
+  // Commit-on-blur/Enter parity: valid edit reverts cleanly on Escape without committing.
+  const beforeEscape = await layerX.inputValue()
+  await layerX.fill("-3.5")
+  await layerX.press("Escape")
+  await expect(layerX).toHaveValue(beforeEscape)
+  await expect(layerX).not.toBeFocused()
+
+  // Clamping at max/min bounds (-96..96)
+  await layerX.focus()
+  await layerX.fill("92")
+  await layerX.press("Shift+ArrowUp")
+  await expect(layerX).toHaveValue("96")
+  await layerX.press("ArrowUp")
+  await expect(layerX).toHaveValue("96")
+
+  await layerX.fill("-92")
+  await layerX.press("Shift+ArrowDown")
+  await expect(layerX).toHaveValue("-96")
+  await layerX.press("ArrowDown")
+  await expect(layerX).toHaveValue("-96")
 })

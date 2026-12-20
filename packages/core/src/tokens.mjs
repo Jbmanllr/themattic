@@ -204,22 +204,58 @@ function formatMismatchDiff(filename, ruleKey, primary, candidates) {
   return `${filename} (${ruleKey}): missing required token(s): ${missingPreview}${foundSuffix}`
 }
 
+/**
+ * @typedef {"parse" | "missing-site" | "ambiguous-site" | "token-mismatch" | "protected-hand-authored" | "protected-replace-required"} SyncErrorKind
+ * @typedef {{ file: string, kind: SyncErrorKind, detail: string, key?: string }} SyncError
+ * @typedef {{ file: string, key: string, ruleIndex: number, deprecatedIn: string, removeIn: string, note: string }} SyncWarning
+ */
+
 export function applyFileRules(filename, src, fileRules) {
   if (!fileRules || fileRules.length === 0) {
-    return { text: src, changed: 0, errors: [], warnings: [] }
+    return {
+      text: src,
+      changed: 0,
+      errors: /** @type {SyncError[]} */ ([]),
+      warnings: /** @type {SyncWarning[]} */ ([]),
+    }
   }
 
-  const locations = sites(filename, src)
+  let locations
+  try {
+    locations = sites(filename, src)
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    return {
+      text: src,
+      changed: 0,
+      errors: [
+        {
+          file: filename,
+          kind: /** @type {const} */ ("parse"),
+          detail,
+        },
+      ],
+      warnings: [],
+    }
+  }
+
   const usedStarts = new Set()
   const edits = []
+  /** @type {SyncError[]} */
   const errors = []
+  /** @type {SyncWarning[]} */
   const warnings = []
 
   for (let ruleIndex = 0; ruleIndex < fileRules.length; ruleIndex++) {
     const rule = fileRules[ruleIndex]
     const candidates = locations.filter((loc) => loc.key === rule.key)
     if (candidates.length === 0) {
-      errors.push(`${filename} (${rule.key}): class-list site not found`)
+      errors.push({
+        file: filename,
+        key: rule.key,
+        kind: "missing-site",
+        detail: `${filename} (${rule.key}): class-list site not found`,
+      })
       continue
     }
 
@@ -232,9 +268,12 @@ export function applyFileRules(filename, src, fileRules) {
     if (primaryHits.length === 1) {
       selected = { loc: primaryHits[0], variant: primary, alternative: null }
     } else if (primaryHits.length > 1) {
-      errors.push(
-        `${filename} (${rule.key}): ambiguous site (${primaryHits.length} class lists matched primary rule)`
-      )
+      errors.push({
+        file: filename,
+        key: rule.key,
+        kind: "ambiguous-site",
+        detail: `${filename} (${rule.key}): ambiguous site (${primaryHits.length} class lists matched primary rule)`,
+      })
       continue
     } else if (rule.alternatives && rule.alternatives.length > 0) {
       const ordered = rule.alternatives
@@ -255,9 +294,12 @@ export function applyFileRules(filename, src, fileRules) {
           break
         }
         if (hits.length > 1) {
-          errors.push(
-            `${filename} (${rule.key}): ambiguous site (${hits.length} class lists matched deprecated alternative ${alt.deprecatedIn})`
-          )
+          errors.push({
+            file: filename,
+            key: rule.key,
+            kind: "ambiguous-site",
+            detail: `${filename} (${rule.key}): ambiguous site (${hits.length} class lists matched deprecated alternative ${alt.deprecatedIn})`,
+          })
           failedAmbiguous = true
           break
         }
@@ -266,14 +308,22 @@ export function applyFileRules(filename, src, fileRules) {
     }
 
     if (!selected) {
-      errors.push(formatMismatchDiff(filename, rule.key, primary, candidates))
+      errors.push({
+        file: filename,
+        key: rule.key,
+        kind: "token-mismatch",
+        detail: formatMismatchDiff(filename, rule.key, primary, candidates),
+      })
       continue
     }
 
     if (usedStarts.has(selected.loc.start)) {
-      errors.push(
-        `${filename} (${rule.key}): ambiguous site (multiple rules targeted the same class literal)`
-      )
+      errors.push({
+        file: filename,
+        key: rule.key,
+        kind: "ambiguous-site",
+        detail: `${filename} (${rule.key}): ambiguous site (multiple rules targeted the same class literal)`,
+      })
       continue
     }
 

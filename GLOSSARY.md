@@ -40,10 +40,18 @@ _Avoid_: Color preset, color scheme, swatch set
 A named visual container layer within a **Theme** (such as page, card, dialog, menu, sidebar, selection, or tooltip) with its own background tone and contextually derived foreground, control, border, and focus colors. Tokens and code identifiers spell a **Surface** `zone` (`--tm-zone-<surface>-<role>`): the same concept under its token-family name, because `--tm-surface-*` already names the material tokens that all panels share.
 _Avoid_: Zone (in prose and UI), elevation layer, container theme
 
+**Surface plan**:
+A per-mode set of base, accent, contrast, **Surface** offset, and **Role** rules that generates the contextual colors of a **Theme** across all seven **Surfaces**.
+_Avoid_: Color recipe, chroma plan, surface rules, color-generation settings
+
+**Role**:
+One of the named semantic color slots computed for every **Surface** in a **Surface plan** (such as surface, foreground, control, hover, border, primary, field, and ring).
+_Avoid_: Color key, token (when referring to a Surface slot)
+
 **Draft**:
-The user's single active working state in **Studio**—combining a chosen **Preset** or imported **Theme**, an optional **Palette**, color-generation settings, and in-progress edits across light and dark modes.
+The user's single active working state in **Studio**—combining a chosen **Preset** or imported **Theme**, an optional **Palette**, **Surface plans**, and in-progress edits across light and dark modes.
 _Avoid_: Session state, workspace state, revision, working copy
 
 **Project**:
-A portable, lossless snapshot of a **Draft** exported from **Studio** so the complete editing state—including both modes, **Surface** rules, and overrides—can be saved, shared, and reopened later without flattening.
+A portable, lossless snapshot of a **Draft** exported from **Studio** so the complete editing state—including both modes, **Surface plans**, and overrides—can be saved, shared, and reopened later without flattening.
 _Avoid_: Save file, backup, config dump, theme export

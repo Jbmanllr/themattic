@@ -1,67 +1,53 @@
-import { useMemo, useState } from "react"
 import {
-  flatten,
   modes,
-  serializeThemeCss,
-  summarizeDtcg,
   surfaces,
   zones,
-  type Plans,
+  type Mode,
   type Surface,
-  type Theme,
 } from "@themattic/theme"
-import { formatThemeColors, type ExportColorFormat } from "../exportColorFormat"
+import type {
+  ExportColorFormat,
+  ExportedCssFile,
+  ExportedDtcgFile,
+} from "@themattic/theme/export"
 import { Picker } from "../Picker"
-import { DownloadLink, ExportColorFormatRow } from "./ExportPrimitives"
+import {
+  DownloadLink,
+  ExportColorFormatRow,
+  ExportGateNotice,
+  type ExportGateState,
+} from "./ExportPrimitives"
 
 export function ColorFiles({
-  theme,
-  plans,
-  selected,
+  shadcnCss,
+  dtcg,
+  hasPlans,
+  surface,
+  onSurfaceChange,
   project,
   overrides,
   colorFormat,
   onColorFormatChange,
+  resolvedGate,
 }: {
-  theme: Theme
-  plans: Plans | null
-  selected: Surface
+  shadcnCss: ExportedCssFile<"shadcn.css"> | null
+  dtcg: Record<Mode, ExportedDtcgFile> | null
+  hasPlans: boolean
+  surface: Surface
+  onSurfaceChange: (next: Surface) => void
   project: string
   overrides: boolean
   colorFormat: ExportColorFormat
   onColorFormatChange: (next: ExportColorFormat) => void
+  resolvedGate: ExportGateState
 }) {
-  const [override, setOverride] = useState<{
-    base: Surface
-    value: Surface
-  } | null>(null)
-  const zone = override?.base === selected ? override.value : selected
-
-  const shadcnExport = useMemo(() => {
-    const flat = flatten(theme, plans, zone)
-    const formatted = formatThemeColors(flat, colorFormat)
-    return {
-      cssText: serializeThemeCss(formatted.theme),
-      gamutMappedCount: formatted.gamutMappedCount,
-    }
-  }, [theme, plans, zone, colorFormat])
-
-  const dtcgStats = useMemo(() => {
-    if (!plans) return null
-    return modes.map((m) => ({
-      mode: m,
-      file: (m === "dark" ? "Dark" : "Light") + ".tokens.json",
-      ...summarizeDtcg(plans[m], m),
-    }))
-  }, [plans])
-
   return (
     <div className="theme-files">
       <section className="file-section">
         <b>Editable project</b>
         <p>
           Lossless snapshot of both modes, Preset or Imported Theme, Palette,
-          Surface rules, and overrides. Reopen with Import in the toolbar.
+          Surface plans, and overrides. Reopen with Import in the toolbar.
         </p>
         <DownloadLink file="themattic.json" data={project} />
       </section>
@@ -70,31 +56,44 @@ export function ColorFiles({
         <b>shadcn / tweakcn CSS</b>
         <p>
           Standard shadcn theme variables for both modes with zero{" "}
-          <code>--tm-*</code> tokens. Contextual surfaces and recipes are
+          <code>--tm-*</code> tokens. Contextual Surfaces and Surface plans are
           flattened.
         </p>
-        <ExportColorFormatRow
-          label="shadcn CSS color format"
-          value={colorFormat}
-          onChange={onColorFormatChange}
-          gamutMappedCount={shadcnExport.gamutMappedCount}
-        />
-        <div className="file-actions-row">
-          {plans && (
-            <Picker
-              label="Export surface"
-              items={zones.map((value) => ({ value, label: surfaces[value] }))}
-              value={zone}
-              onChange={(next) => setOverride({ base: selected, value: next })}
-            />
-          )}
-          <DownloadLink file="shadcn.css" data={shadcnExport.cssText} />
-        </div>
+        {resolvedGate.kind !== "ready" ? (
+          <ExportGateNotice gate={resolvedGate} />
+        ) : (
+          shadcnCss && (
+            <>
+              <ExportColorFormatRow
+                label="shadcn CSS color format"
+                value={colorFormat}
+                onChange={onColorFormatChange}
+                gamutMappedCount={shadcnCss.gamutMappedCount}
+              />
+              <div className="file-actions-row">
+                {hasPlans && (
+                  <Picker
+                    label="Export surface"
+                    items={zones.map((value) => ({
+                      value,
+                      label: surfaces[value],
+                    }))}
+                    value={surface}
+                    onChange={onSurfaceChange}
+                  />
+                )}
+                <DownloadLink file={shadcnCss.file} data={shadcnCss.content} />
+              </div>
+            </>
+          )
+        )}
       </section>
 
       <section className="file-section">
         <b>Figma · DTCG colors</b>
-        {dtcgStats ? (
+        {resolvedGate.kind !== "ready" ? (
+          <ExportGateNotice gate={resolvedGate} />
+        ) : dtcg ? (
           <>
             <p>
               W3C Design Tokens (DTCG) sRGB JSON: 7 Surfaces × 15 roles = 105
@@ -104,19 +103,22 @@ export function ColorFiles({
               {overrides ? "Direct CSS overrides are excluded." : ""}
             </p>
             <div className="dtcg-files-grid">
-              {dtcgStats.map((stat) => (
-                <div key={stat.mode} className="dtcg-mode-card">
-                  <DownloadLink file={stat.file} data={stat.data} />
-                  <small>
-                    {stat.tokenCount} sRGB tokens · {stat.gamutMappedCount}{" "}
-                    gamut-mapped to sRGB
-                  </small>
-                  <small>
-                    {stat.belowTarget} below target · {stat.unknownCount}{" "}
-                    unknown
-                  </small>
-                </div>
-              ))}
+              {modes.map((m) => {
+                const stat = dtcg[m]
+                return (
+                  <div key={stat.mode} className="dtcg-mode-card">
+                    <DownloadLink file={stat.file} data={stat.content} />
+                    <small>
+                      {stat.tokenCount} sRGB tokens · {stat.gamutMappedCount}{" "}
+                      gamut-mapped to sRGB
+                    </small>
+                    <small>
+                      {stat.belowTarget} below target · {stat.unknownCount}{" "}
+                      unknown
+                    </small>
+                  </div>
+                )
+              })}
             </div>
           </>
         ) : (

@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react"
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
@@ -29,30 +29,37 @@ import {
   Square,
   ChevronDown,
 } from "lucide-react"
-import { ContrastChecks } from "./ContrastChecks"
 import {
-  auditSurfaceRow,
-  compile,
   cssVal,
-  clipped,
+  formatPaintedHex,
   getRule,
-  matrix,
-  hex,
-  sameColor,
-  zones,
-  surfaces,
-  roles,
+  hasPlanOverride,
+  isColorToken,
+  isOutOfSrgbGamut,
   labels,
-  type GeneratedContrastAudit,
+  matrix,
+  previewPlanTokenChanges,
+  roles,
+  surfaces,
+  zones,
   type Mode,
-  type Plan,
   type Role,
+  type Row,
   type Surface,
-  type Tokens,
-  type TokensContrastAudit,
+  type SurfacePlan,
 } from "@themattic/theme"
+import {
+  auditContrast,
+  type GeneratedContrastAudit,
+} from "@themattic/theme/contrast"
+import { ContrastChecks } from "./ContrastChecks"
+import { useContrastAudit, useSurfaceMatrix } from "./colorWorkbench"
+import { useColorWorkspace } from "./shell/ColorWorkspaceProvider"
+import {
+  useWorkspaceNavigation,
+  useWorkspaceNavigationState,
+} from "./shell/workspaceAdapters"
 
-export type Selection = { zone: Surface; key: Role }
 const icons = {
   page: PanelTop,
   dialog: AppWindow,
@@ -63,34 +70,18 @@ const icons = {
   tooltip: MessageSquare,
 }
 const primaryZones = zones.slice(0, 3)
-type Props = {
-  plan: Plan
-  initial: Plan
-  other: Plan
-  otherSeed: Plan
-  current: Tokens
-  edits: Tokens
-  material: boolean
-  tokensAudit: TokensContrastAudit | null
-  generatedAudit: GeneratedContrastAudit | null
-  onJumpToken: (token: string) => void
-  onApplyTokenEdits: (edits: Tokens, summary: string) => void
-  onApplyContrastPlan: (
-    plan: Plan,
-    focusRole: Role | undefined,
-    summary: string
-  ) => void
-  switchMode: () => void
-  mode: Mode
-  selection: Selection
-  select: (zone: Surface, key: Role) => void
-  onSelectSurface: (zone: Surface) => void
-  original: boolean
-  compare: (value: boolean) => void
-  enabled: boolean
-  enable: () => void
-  directColors: string[]
+
+type CompareColumn = {
+  readonly z: Surface
+  readonly title: string
+  readonly seed: SurfacePlan
+  readonly plan: SurfacePlan
+  readonly rows: Record<Surface, Row>
+  readonly audit: GeneratedContrastAudit | null
+  readonly alternate: boolean
+  readonly pinned?: boolean
 }
+
 function simulatedHover(zone: Surface): CSSProperties {
   const prefix = "--tm-zone-" + zone + "-"
   return {
@@ -105,51 +96,89 @@ function simulatedHover(zone: Surface): CSSProperties {
       "action-hover)))",
   } as CSSProperties
 }
-export function ColorDemo({
-  plan,
-  initial,
-  other,
-  otherSeed,
-  current,
-  edits,
-  material,
-  tokensAudit,
-  generatedAudit,
-  onJumpToken,
-  onApplyTokenEdits,
-  onApplyContrastPlan,
-  switchMode,
-  mode,
-  selection,
-  select,
-  onSelectSurface,
-  original,
-  compare,
-  enabled,
-  enable,
-  directColors,
-}: Props) {
+
+export function ColorDemo() {
+  const navigation = useWorkspaceNavigation()
+  const { selection, pendingJump } = useWorkspaceNavigationState(navigation)
+  const {
+    mode,
+    otherMode,
+    colorMode,
+    plans,
+    seeds,
+    resolvedTokens,
+    modeEdits,
+    contrastTarget,
+    compareOriginal,
+    setCompareOriginal,
+    setColorMode,
+    toggleMode,
+  } = useColorWorkspace()
+
+  const plan = plans[mode]
+  const initial = seeds[mode]
+  const other = plans[otherMode]
+  const otherSeed = seeds[otherMode]
+  const isGenerated = colorMode === "generated"
+
+  const surfaceCardRefs = useRef(new Map<Surface, HTMLDivElement>())
+  const lastScrolledJumpIdRef = useRef<number | null>(null)
+  const scrollRafRef = useRef(0)
+
+  useEffect(() => {
+    if (
+      pendingJump?.kind !== "surface-role" ||
+      lastScrolledJumpIdRef.current === pendingJump.id
+    ) {
+      return
+    }
+    lastScrolledJumpIdRef.current = pendingJump.id
+    if (window.innerWidth > 600) return
+    const targetZone = pendingJump.zone
+    surfaceCardRefs.current.get(targetZone)?.scrollIntoView({ block: "center" })
+    cancelAnimationFrame(scrollRafRef.current)
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = 0
+      surfaceCardRefs.current
+        .get(targetZone)
+        ?.scrollIntoView({ block: "center" })
+    })
+  }, [pendingJump])
+
+  useEffect(() => () => cancelAnimationFrame(scrollRafRef.current), [])
+
+  function inspectColor(z: Surface, key: Role) {
+    if (!isGenerated) {
+      navigation.selectColor(z, key)
+      return
+    }
+    navigation.revealSurfaceRole(z, key)
+  }
+
   const [hover, setHover] = useState(false)
   const [all, showAll] = useState(false)
   const [filters, setFilters] = useState(false)
   const [filter, setFilter] = useState("")
   const [view, setView] = useState("")
   const [both, setBoth] = useState(false)
-  const [pin, setPin] = useState<{ plan: Plan; mode: Mode; seed: Plan } | null>(
-    null
-  )
+  const [pin, setPin] = useState<{
+    plan: SurfacePlan
+    mode: Mode
+    seed: SurfacePlan
+  } | null>(null)
+
   const { zone } = selection
   const visible = all
     ? zones
     : primaryZones.includes(zone)
       ? primaryZones
       : [...primaryZones, zone]
-  const colors = useMemo(() => matrix(plan, mode), [plan, mode])
+
+  const colors = useSurfaceMatrix(plan, mode)
   const sample = useMemo(
-    () => (original ? matrix(initial, mode) : colors),
-    [original, initial, mode, colors]
+    () => (compareOriginal ? matrix(initial, mode) : colors),
+    [compareOriginal, initial, mode, colors]
   )
-  const otherMode = mode === "light" ? "dark" : "light"
   const otherColors = useMemo(
     () => (both ? matrix(other, otherMode) : null),
     [both, other, otherMode]
@@ -158,13 +187,47 @@ export function ColorDemo({
     () => (both && pin ? matrix(pin.plan, pin.mode) : null),
     [both, pin]
   )
-  const previewChanges = useMemo(() => {
-    if (enabled) return []
-    return Object.entries(compile(plan, mode)).filter(
-      ([k, v]) => !k.startsWith("tm-") && !sameColor(current[k], v)
-    )
-  }, [enabled, plan, mode, current])
-  const columns = both
+  const previewChanges = useMemo(
+    () =>
+      isGenerated ? [] : previewPlanTokenChanges(plan, mode, resolvedTokens),
+    [isGenerated, plan, mode, resolvedTokens]
+  )
+  const directColors = useMemo(
+    () => Object.keys(modeEdits).filter(isColorToken),
+    [modeEdits]
+  )
+
+  const activeAudit = useContrastAudit(contrastTarget)
+  const contrastFilterActive = filters && view === "Contrast"
+
+  // Memoize once per column when filtering by Contrast: active Generated mode reuses
+  // the single-run cached audit; Tokens preview, alternate mode, and pinned columns
+  // each evaluate auditContrast at most once per (plan, mode) change.
+  const activePlanAudit = useMemo<GeneratedContrastAudit | null>(() => {
+    if (!contrastFilterActive) return null
+    if (activeAudit.colorMode === "generated") return activeAudit
+    return auditContrast({ colorMode: "generated", plan, mode })
+  }, [contrastFilterActive, activeAudit, plan, mode])
+
+  const otherAudit = useMemo<GeneratedContrastAudit | null>(() => {
+    if (!contrastFilterActive || !both) return null
+    return auditContrast({
+      colorMode: "generated",
+      plan: other,
+      mode: otherMode,
+    })
+  }, [contrastFilterActive, both, other, otherMode])
+
+  const pinnedAudit = useMemo<GeneratedContrastAudit | null>(() => {
+    if (!contrastFilterActive || !both || !pin) return null
+    return auditContrast({
+      colorMode: "generated",
+      plan: pin.plan,
+      mode: pin.mode,
+    })
+  }, [contrastFilterActive, both, pin])
+
+  const columns: CompareColumn[] = both
     ? [
         {
           z: zone,
@@ -172,6 +235,7 @@ export function ColorDemo({
           seed: mode === "light" ? initial : otherSeed,
           plan: mode === "light" ? plan : other,
           rows: mode === "light" ? colors : (otherColors ?? colors),
+          audit: mode === "light" ? activePlanAudit : otherAudit,
           alternate: mode === "dark",
         },
         {
@@ -180,6 +244,7 @@ export function ColorDemo({
           seed: mode === "dark" ? initial : otherSeed,
           plan: mode === "dark" ? plan : other,
           rows: mode === "dark" ? colors : (otherColors ?? colors),
+          audit: mode === "dark" ? activePlanAudit : otherAudit,
           alternate: mode === "light",
         },
         ...(pin && pinnedColors
@@ -190,6 +255,7 @@ export function ColorDemo({
                 plan: pin.plan,
                 seed: pin.seed,
                 rows: pinnedColors,
+                audit: pinnedAudit,
                 alternate: false,
                 pinned: true,
               },
@@ -202,44 +268,34 @@ export function ColorDemo({
         seed: initial,
         rows: colors,
         plan,
+        audit: activePlanAudit,
         alternate: false,
       }))
+
   const matching = roles.filter(
     (k) =>
       !filters ||
       columns.some((col) => {
         const v = col.rows[col.z][k]
-        const query = [labels[k], surfaces[col.z], hex(v), k]
+        const query = [labels[k], surfaces[col.z], formatPaintedHex(v), k]
           .join(" ")
           .toLowerCase()
         if (!query.includes(filter.trim().toLowerCase())) return false
         if (view === "Rules") {
-          const field = col.z === "page" ? "base" : col.z
-          return (
-            !!getRule(col.plan, col.z, k) ||
-            (k === "surface" &&
-              col.plan[field].some((n, idx) => n !== col.seed[field][idx]))
-          )
+          return hasPlanOverride(col.plan, col.seed, col.z, k)
         }
-        if (view === "Gamut") return clipped(v)
+        if (view === "Gamut") return isOutOfSrgbGamut(v)
         if (view === "Contrast") {
-          if (
-            enabled &&
-            generatedAudit &&
-            !col.alternate &&
-            !("pinned" in col)
-          ) {
-            return generatedAudit.surfaces[col.z].pairs.some(
+          return (
+            col.audit?.surfaces[col.z].pairs.some(
               (p) => p.status !== "pass" && (p.fgRole === k || p.bgRole === k)
-            )
-          }
-          return auditSurfaceRow(col.rows[col.z], col.z).pairs.some(
-            (p) => p.status !== "pass" && (p.fgRole === k || p.bgRole === k)
+            ) ?? false
           )
         }
         return true
       })
   )
+
   return (
     <div className="cd-canvas" data-mode={mode}>
       <div className="cd-inner">
@@ -250,8 +306,8 @@ export function ColorDemo({
             <Switch
               size="sm"
               id="cd-original"
-              checked={original}
-              onCheckedChange={compare}
+              checked={compareOriginal}
+              onCheckedChange={setCompareOriginal}
             />
           </Label>
           <Label htmlFor="cd-hover">
@@ -264,7 +320,7 @@ export function ColorDemo({
             />
           </Label>
         </div>
-        {!enabled && (
+        {!isGenerated && (
           <div className="cd-note">
             <Collapsible>
               <CollapsibleTrigger render={<Button size="sm" variant="ghost" />}>
@@ -275,14 +331,14 @@ export function ColorDemo({
                   Switching to Generated mode recalculates both modes. Status
                   and chart colors stay in place.
                 </p>
-                {previewChanges.map(([k, v]) => (
-                  <p key={k}>
-                    {k} · {current[k] || "inherited"} → {v}
+                {previewChanges.map(({ key, before, after }) => (
+                  <p key={key}>
+                    {key} · {before || "inherited"} → {after}
                   </p>
                 ))}
               </CollapsibleContent>
             </Collapsible>
-            <Button size="sm" onClick={enable}>
+            <Button size="sm" onClick={() => setColorMode("generated")}>
               Switch to Generated
             </Button>
           </div>
@@ -293,6 +349,10 @@ export function ColorDemo({
             return (
               <div
                 key={z}
+                ref={(el) => {
+                  if (el) surfaceCardRefs.current.set(z, el)
+                  else surfaceCardRefs.current.delete(z)
+                }}
                 data-tm-surface={z}
                 className="cd-sample"
                 style={hover ? simulatedHover(z) : undefined}
@@ -301,7 +361,7 @@ export function ColorDemo({
                   variant="ghost"
                   className="cd-name"
                   aria-label={"Inspect " + surfaces[z] + " surface"}
-                  onClick={() => select(z, "surface")}
+                  onClick={() => inspectColor(z, "surface")}
                 >
                   <Icon />
                   <span>
@@ -312,12 +372,14 @@ export function ColorDemo({
                 <div className="cd-actions">
                   <Button
                     variant="secondary"
-                    onClick={() => select(z, hover ? "hover" : "control")}
+                    onClick={() => inspectColor(z, hover ? "hover" : "control")}
                   >
                     Options
                   </Button>
                   <Button
-                    onClick={() => select(z, hover ? "actionHover" : "primary")}
+                    onClick={() =>
+                      inspectColor(z, hover ? "actionHover" : "primary")
+                    }
                   >
                     Create
                   </Button>
@@ -328,9 +390,9 @@ export function ColorDemo({
         </div>
         <div className="cd-meta">
           <p>
-            {original
+            {compareOriginal
               ? "The samples show the original palette. The table keeps your edits."
-              : !enabled
+              : !isGenerated
                 ? "Preview only — switch to Generated mode to inspect or override surface tokens."
                 : "Select a surface, button or swatch to inspect its token."}
           </p>
@@ -399,7 +461,7 @@ export function ColorDemo({
             </div>
           </div>
         )}
-        {enabled && directColors.length > 0 && (
+        {isGenerated && directColors.length > 0 && (
           <p className="cd-override">
             The table shows generated colors. Direct overrides take priority in
             the preview and CSS · {directColors.map((k) => "--" + k).join(", ")}
@@ -429,7 +491,7 @@ export function ColorDemo({
                 <TableHead scope="row">{labels[k]}</TableHead>
                 {columns.map((col) => {
                   const { z, rows } = col
-                  const pinned = "pinned" in col
+                  const pinned = Boolean(col.pinned)
                   const v = rows[z][k],
                     title = col.title + " · " + labels[k],
                     rule = getRule(col.plan, z, k)
@@ -440,7 +502,7 @@ export function ColorDemo({
                         size="sm"
                         aria-label={title}
                         aria-current={
-                          enabled &&
+                          isGenerated &&
                           !pinned &&
                           !col.alternate &&
                           zone === z &&
@@ -452,19 +514,19 @@ export function ColorDemo({
                           title,
                           cssVal(v),
                           rule?.kind,
-                          clipped(v) ? "Clipped in sRGB" : null,
+                          isOutOfSrgbGamut(v) ? "Clipped in sRGB" : null,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
-                        aria-disabled={pinned || !enabled || undefined}
+                        aria-disabled={pinned || !isGenerated || undefined}
                         onClick={() => {
-                          if (pinned || !enabled) return
-                          if (col.alternate) switchMode()
-                          select(z, k)
+                          if (pinned || !isGenerated) return
+                          if (col.alternate) toggleMode()
+                          inspectColor(z, k)
                         }}
                       >
                         <i style={{ backgroundColor: cssVal(v) }} />
-                        <code>{hex(v)}</code>
+                        <code>{formatPaintedHex(v)}</code>
                         {rule && (
                           <span className="cd-dot" aria-label={rule.kind} />
                         )}
@@ -476,33 +538,7 @@ export function ColorDemo({
             ))}
           </TableBody>
         </Table>
-        {enabled && generatedAudit ? (
-          <ContrastChecks
-            kind="generated"
-            variant="stage"
-            audit={generatedAudit}
-            plan={plan}
-            mode={mode}
-            edits={edits}
-            resolvedTokens={current}
-            selectedZone={zone}
-            material={material}
-            onSelectSurface={onSelectSurface}
-            onJumpSurfaceRole={select}
-            onApplyPlan={onApplyContrastPlan}
-          />
-        ) : tokensAudit ? (
-          <ContrastChecks
-            kind="tokens"
-            variant="stage"
-            audit={tokensAudit}
-            tokens={current}
-            mode={mode}
-            material={material}
-            onJumpToken={onJumpToken}
-            onApplyTokenEdits={onApplyTokenEdits}
-          />
-        ) : null}
+        <ContrastChecks variant="stage" />
       </div>
     </div>
   )

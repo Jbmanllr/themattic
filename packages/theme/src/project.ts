@@ -1,36 +1,40 @@
 import { z } from "zod"
 import { planSchema } from "./chroma.ts"
+import {
+  isPlainRecord,
+  isSafeCssValue,
+  isValidTokenKey,
+  themeSchema,
+  validateTokenValue,
+  type CssBrowserCheck,
+} from "./tokenRules.ts"
 import { modes, type Theme, type Tokens } from "./types.ts"
 
-const PROJECT_FORMAT = "themattic.project"
+export const PROJECT_FORMAT = "themattic.project"
 const DRAFT_SCHEMA_VERSION = 1
-const PROJECT_SCHEMA_VERSION = 1
-export const DEFAULT_RECIPE_ID = "default"
+export const PROJECT_SCHEMA_VERSION = 1
+export const DEFAULT_SURFACE_PLAN_KEY = "default"
+export const SPACING_GROUPS = ["spacing", "padding", "gap"] as const
+export type SpacingGroup = (typeof SPACING_GROUPS)[number]
 
 const MAX_RECOVERY_PAYLOAD_BYTES = 256 * 1024
-
-const tokensSchema = z.record(z.string(), z.string())
-
-export const themeSchema = z.strictObject({
-  light: tokensSchema,
-  dark: tokensSchema,
-})
 
 /** **Preset** and **Palette** catalogs keyed by display name. */
 export const themeCatalogSchema = z.record(z.string(), themeSchema)
 
-const draftRecipeSchema = z.strictObject({
+const draftSurfacePlansSchema = z.strictObject({
   enabled: z.boolean(),
   light: planSchema.optional(),
   dark: planSchema.optional(),
 })
-export type DraftRecipe = z.infer<typeof draftRecipeSchema>
+export type DraftSurfacePlans = z.infer<typeof draftSurfacePlansSchema>
 
 const draftLinksSchema = z.strictObject({
   spacing: z.boolean().optional(),
   padding: z.boolean().optional(),
   gap: z.boolean().optional(),
 })
+export type DraftLinks = z.infer<typeof draftLinksSchema>
 
 /** What a **Draft** starts from: a named **Preset** or an imported **Theme**. */
 const draftSourceSchema = z.discriminatedUnion("kind", [
@@ -44,7 +48,7 @@ const draftSchema = z.strictObject({
   palette: z.string(),
   mode: z.enum(modes),
   edits: themeSchema,
-  recipes: z.record(z.string(), draftRecipeSchema).optional(),
+  surfacePlans: z.record(z.string(), draftSurfacePlansSchema).optional(),
   links: draftLinksSchema.optional(),
 })
 export type Draft = z.infer<typeof draftSchema>
@@ -60,69 +64,12 @@ const projectFileSchema = z.strictObject({
   version: z.literal(PROJECT_SCHEMA_VERSION),
   draft: draftSchema,
 })
-type ProjectFile = z.infer<typeof projectFileSchema>
-
-const FORBIDDEN_TOKEN_KEYS = new Set(["constructor", "prototype"])
-
-export function isValidTokenKey(key: string): boolean {
-  return (
-    !FORBIDDEN_TOKEN_KEYS.has(key) &&
-    /^[a-z0-9-]+$/.test(key) &&
-    !key.startsWith("studio-")
-  )
-}
-
-/**
- * Pure-JS safe CSS declaration value check (zero DOM globals).
- * Rejects declaration breaks, blocks, at-rules, comments, `url()`,
- * `image-set()`, `src()`, `expression()`, `!important`, escapes, control
- * characters, and unbalanced quotes/brackets/parentheses that could leak into
- * following declarations.
- */
-export function isSafeCssValue(raw: string): boolean {
-  const value = raw.trim()
-  if (!value) return false
-  if (
-    /[;{}@<>!\\]|(?:url|image-set|src|expression)\s*\(|javascript\s*:|\/\*|\*\//i.test(
-      value
-    )
-  ) {
-    return false
-  }
-  const stack: ("(" | "[")[] = []
-  let quote: '"' | "'" | null = null
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i)
-    if ((code <= 0x1f && code !== 0x09) || code === 0x7f) return false
-    const ch = value[i]
-    if (quote) {
-      if (ch === quote) quote = null
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch === "(" || ch === "[") {
-      stack.push(ch)
-    } else if (ch === ")") {
-      if (stack.pop() !== "(") return false
-    } else if (ch === "]") {
-      if (stack.pop() !== "[") return false
-    }
-  }
-  return quote === null && stack.length === 0
-}
-
-export type TokenValidator = (key: string, value: string) => string | undefined
+export type ProjectFile = z.infer<typeof projectFileSchema>
 
 export type DraftValidationOptions = {
   knownThemes: ReadonlySet<string>
   knownPalettes: ReadonlySet<string>
-  validateToken?: TokenValidator
-}
-
-function defaultValidateToken(key: string, value: string): string | undefined {
-  if (!isValidTokenKey(key) || !isSafeCssValue(value)) return undefined
-  return value.trim()
+  browserCheck?: CssBrowserCheck
 }
 
 function hasAnyToken(theme: Theme): boolean {
@@ -130,26 +77,6 @@ function hasAnyToken(theme: Theme): boolean {
     Object.keys(theme.light).length > 0 || Object.keys(theme.dark).length > 0
   )
 }
-
-/**
- * `--tm-*` tokens that only **Studio**'s own stylesheets read (the chart,
- * figure, and region motifs of its overview pages). A **Theme** and its
- * **Project** keep them; the theme sheet a consumer application imports
- * omits them.
- */
-export const studioOnlyTokens: readonly string[] = [
-  "tm-axis-border",
-  "tm-axis-width",
-  "tm-chart-alt-fill",
-  "tm-chart-alt-opacity",
-  "tm-chart-image",
-  "tm-chart-radius",
-  "tm-figure-color",
-  "tm-figure-size",
-  "tm-region-gap",
-]
-
-const studioOnlyTokenSet: ReadonlySet<string> = new Set(studioOnlyTokens)
 
 /** Every valid token of a **Theme**, as **Studio** applies it to its own pages. */
 export function serializeThemeCss(theme: Theme): string {
@@ -164,43 +91,12 @@ export function serializeThemeCss(theme: Theme): string {
   return block(":root", theme.light) + block(".dark", theme.dark)
 }
 
-/** A **Theme** without its `studioOnlyTokens`: what a consumer theme sheet holds. */
-export function consumerTheme(theme: Theme): Theme {
-  const consumed = (tokens: Tokens): Tokens =>
-    Object.fromEntries(
-      Object.entries(tokens).filter(([key]) => !studioOnlyTokenSet.has(key))
-    )
-  return { light: consumed(theme.light), dark: consumed(theme.dark) }
-}
-
-/**
- * The theme sheet a consumer application imports: **Core**'s packaged
- * **Preset** sheets and **Studio**'s `theme.css` export. Omits
- * `studioOnlyTokens`, which nothing in **Core** reads.
- */
-export function serializeConsumerThemeCss(theme: Theme): string {
-  return serializeThemeCss(consumerTheme(theme))
-}
-
 export function serializeStoredDraft(draft: Draft): string {
   const payload: StoredDraftEnvelope = {
     version: DRAFT_SCHEMA_VERSION,
     draft,
   }
   return JSON.stringify(payload)
-}
-
-export function serializeProjectFile(draft: Draft): string {
-  const payload: ProjectFile = {
-    format: PROJECT_FORMAT,
-    version: PROJECT_SCHEMA_VERSION,
-    draft,
-  }
-  return JSON.stringify(payload, null, 2)
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function getOwnProtoEntry(
@@ -232,7 +128,7 @@ type RawDraftProtoReport =
   | {
       kind: "checked"
       tokenProtoCount: number
-      hasRecipeProto: boolean
+      hasSurfacePlansProto: boolean
     }
 
 // Zod 4's z.record / z.partialRecord silently skip own "__proto__" keys rather
@@ -244,7 +140,7 @@ function inspectRawDraftProtoKeys(rawJson: unknown): RawDraftProtoReport {
   }
   const rawDraft = rawJson.draft
   let tokenProtoCount = 0
-  let hasRecipeProto = false
+  let hasSurfacePlansProto = false
 
   const rawTokenMaps: unknown[] = []
   if (isPlainRecord(rawDraft.edits)) {
@@ -265,27 +161,27 @@ function inspectRawDraftProtoKeys(rawJson: unknown): RawDraftProtoReport {
     }
   }
 
-  if (rawDraft.recipes !== undefined) {
-    if (!isPlainRecord(rawDraft.recipes)) return { kind: "schema-invalid" }
-    const recipeProto = getOwnProtoEntry(rawDraft.recipes)
-    if (recipeProto.present) {
+  if (rawDraft.surfacePlans !== undefined) {
+    if (!isPlainRecord(rawDraft.surfacePlans)) return { kind: "schema-invalid" }
+    const surfacePlansProto = getOwnProtoEntry(rawDraft.surfacePlans)
+    if (surfacePlansProto.present) {
       if (
-        !draftRecipeSchema.safeParse(recipeProto.value).success ||
-        hasAnyOwnProtoKey(recipeProto.value)
+        !draftSurfacePlansSchema.safeParse(surfacePlansProto.value).success ||
+        hasAnyOwnProtoKey(surfacePlansProto.value)
       ) {
         return { kind: "schema-invalid" }
       }
-      hasRecipeProto = true
+      hasSurfacePlansProto = true
     }
-    for (const key of Object.keys(rawDraft.recipes)) {
+    for (const key of Object.keys(rawDraft.surfacePlans)) {
       if (key === "__proto__") continue
-      if (hasAnyOwnProtoKey(rawDraft.recipes[key])) {
+      if (hasAnyOwnProtoKey(rawDraft.surfacePlans[key])) {
         return { kind: "schema-invalid" }
       }
     }
   }
 
-  return { kind: "checked", tokenProtoCount, hasRecipeProto }
+  return { kind: "checked", tokenProtoCount, hasSurfacePlansProto }
 }
 
 function parseDraftEnvelope(
@@ -336,8 +232,7 @@ export function parseProjectFile(
   text: string,
   options: DraftValidationOptions
 ): ParseProjectResult {
-  const { knownPalettes } = options
-  const validate = options.validateToken ?? defaultValidateToken
+  const { knownPalettes, browserCheck } = options
 
   const envelope = parseDraftEnvelope(text, projectFileSchema, {
     json: "Invalid JSON syntax in project file.",
@@ -346,10 +241,10 @@ export function parseProjectFile(
   if (!envelope.ok) return envelope
 
   const { draft, protoReport } = envelope
-  if (protoReport.hasRecipeProto) {
+  if (protoReport.hasSurfacePlansProto) {
     return {
       ok: false,
-      error: "Unknown color recipe palette “__proto__”.",
+      error: "Unknown Surface plan palette “__proto__”.",
     }
   }
   if (protoReport.tokenProtoCount > 0) {
@@ -381,12 +276,12 @@ export function parseProjectFile(
     }
   }
 
-  if (draft.recipes) {
-    for (const key of Object.keys(draft.recipes)) {
-      if (key !== DEFAULT_RECIPE_ID && !knownPalettes.has(key)) {
+  if (draft.surfacePlans) {
+    for (const key of Object.keys(draft.surfacePlans)) {
+      if (key !== DEFAULT_SURFACE_PLAN_KEY && !knownPalettes.has(key)) {
         return {
           ok: false,
-          error: `Unknown color recipe palette “${key}”.`,
+          error: `Unknown Surface plan palette “${key}”.`,
         }
       }
     }
@@ -407,7 +302,7 @@ export function parseProjectFile(
             error: `Invalid or unsafe CSS declaration for --${k}.`,
           }
         }
-        const checked = validate(k, v)
+        const checked = validateTokenValue(k, v, { browserCheck })
         if (checked === undefined) {
           return {
             ok: false,
@@ -443,8 +338,7 @@ export function parseStoredDraft(
   raw: string,
   options: DraftValidationOptions
 ): ParseStoredDraftResult {
-  const { knownPalettes } = options
-  const validate = options.validateToken ?? defaultValidateToken
+  const { knownPalettes, browserCheck } = options
 
   const envelope = parseDraftEnvelope(raw, storedDraftEnvelopeSchema, {
     json: "Malformed JSON in saved draft.",
@@ -461,24 +355,24 @@ export function parseStoredDraft(
     }
   }
 
-  let resetUnknownPalette = protoReport.hasRecipeProto
+  let resetUnknownPalette = protoReport.hasSurfacePlansProto
   let nextPalette = draft.palette
   if (nextPalette && !knownPalettes.has(nextPalette)) {
     nextPalette = ""
     resetUnknownPalette = true
   }
 
-  let nextRecipes = draft.recipes
-  if (nextRecipes) {
-    const filtered: Record<string, DraftRecipe> = {}
-    for (const [key, recipe] of Object.entries(nextRecipes)) {
-      if (key === DEFAULT_RECIPE_ID || knownPalettes.has(key)) {
-        filtered[key] = recipe
+  let nextSurfacePlans = draft.surfacePlans
+  if (nextSurfacePlans) {
+    const filtered: Record<string, DraftSurfacePlans> = {}
+    for (const [key, surfacePlan] of Object.entries(nextSurfacePlans)) {
+      if (key === DEFAULT_SURFACE_PLAN_KEY || knownPalettes.has(key)) {
+        filtered[key] = surfacePlan
       } else {
         resetUnknownPalette = true
       }
     }
-    nextRecipes = Object.keys(filtered).length > 0 ? filtered : undefined
+    nextSurfacePlans = Object.keys(filtered).length > 0 ? filtered : undefined
   }
 
   const prunedTokens: string[] = Array.from(
@@ -494,8 +388,7 @@ export function parseStoredDraft(
   for (const [sourceTheme, targetTheme] of themePairs) {
     for (const m of modes) {
       for (const [k, v] of Object.entries(sourceTheme[m])) {
-        const checked =
-          isValidTokenKey(k) && isSafeCssValue(v) ? validate(k, v) : undefined
+        const checked = validateTokenValue(k, v, { browserCheck })
         if (checked !== undefined) {
           targetTheme[m][k] = checked
         } else {
@@ -521,7 +414,7 @@ export function parseStoredDraft(
     mode: draft.mode,
     edits: sanitizedEdits,
     ...(draft.links ? { links: draft.links } : {}),
-    ...(nextRecipes ? { recipes: nextRecipes } : {}),
+    ...(nextSurfacePlans ? { surfacePlans: nextSurfacePlans } : {}),
   }
 
   if (prunedTokens.length > 0 || resetUnknownPalette) {
@@ -575,6 +468,8 @@ export function truncateRecoveryPayload(raw: string): string {
 export function countDraftEdits(draft: Draft): number {
   const editTokens =
     Object.keys(draft.edits.light).length + Object.keys(draft.edits.dark).length
-  const recipeCount = draft.recipes ? Object.keys(draft.recipes).length : 0
-  return editTokens + Number(Boolean(draft.palette)) + recipeCount
+  const surfacePlanCount = draft.surfacePlans
+    ? Object.keys(draft.surfacePlans).length
+    : 0
+  return editTokens + Number(Boolean(draft.palette)) + surfacePlanCount
 }

@@ -41,5 +41,7 @@ export const colorKeys = [
   "border",
   "input",
   "ring",
+  "sidebar-border",
+  "sidebar-ring",
   ...Array.from({ length: 5 }, (_, i) => "chart-" + (i + 1)),
 ]

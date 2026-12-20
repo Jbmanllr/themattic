@@ -1,6 +1,4 @@
-import { spawnSync } from "node:child_process"
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -9,38 +7,42 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { syncDirectory, validateRulesDoc } from "../src/sync.mjs"
+import { isPlainObject } from "../src/tokens.mjs"
 import { sha256 } from "./hash.mjs"
 import { isDirectRun } from "./io.mjs"
 import {
   createUpstreamSession,
   githubFetchJson,
+  validateUpstreamConfig,
   withRetry,
 } from "./upstream-fetch.mjs"
 
 const DRIFT_LABEL = "upstream-drift"
 const DRIFT_ISSUE_TITLE = "Upstream shadcn/ui Base Nova drift"
-const SYNC_ERROR_FILE_RE = /^([a-z0-9-]+\.tsx)\s+(?:\(|is not valid TSX:)/i
 
-function parseSyncErrors(errors, mode = null) {
-  const inputs = Array.isArray(errors) ? errors : [errors ?? ""]
-  const entries = []
-  for (const raw of inputs) {
-    for (const line of String(raw).split(/\r?\n/)) {
-      const trimmed = line.trim()
-      if (!trimmed || trimmed.startsWith("Warning (deprecated):")) continue
-      if (/^\s+/.test(line) && entries.length > 0) {
-        entries[entries.length - 1].detail += `; ${trimmed}`
-        continue
-      }
-      const match = SYNC_ERROR_FILE_RE.exec(trimmed)
-      entries.push({
-        file: match ? match[1] : "unknown",
-        ...(mode !== null ? { mode } : {}),
-        detail: trimmed,
-      })
-    }
-  }
-  return entries
+/**
+ * Collapse multiline token-diff continuations (`\n  found tokens: ...`) into
+ * single-line text so GitHub issue bullets and drift fingerprints remain flat.
+ *
+ * @param {string} detail
+ */
+function normalizeDriftDetail(detail) {
+  return String(detail ?? "")
+    .trim()
+    .replace(/\r?\n\s+/g, "; ")
+}
+
+/**
+ * @param {Array<{ file: string, detail: string }>} errors
+ * @param {"canonical" | "rtl"} mode
+ */
+function normalizeSyncErrorEntries(errors, mode) {
+  return errors.map((entry) => ({
+    file: entry.file,
+    mode,
+    detail: normalizeDriftDetail(entry.detail),
+  }))
 }
 
 export function classifyDrift({
@@ -66,8 +68,8 @@ export function classifyDrift({
 
   const tierA = [
     ...missingTracked,
-    ...parseSyncErrors(canonicalSyncErrors, "canonical"),
-    ...parseSyncErrors(rtlSyncErrors, "rtl"),
+    ...normalizeSyncErrorEntries(canonicalSyncErrors, "canonical"),
+    ...normalizeSyncErrorEntries(rtlSyncErrors, "rtl"),
   ].sort(
     (a, b) =>
       a.file.localeCompare(b.file) ||
@@ -224,40 +226,11 @@ export async function reconcileDriftIssue({ report, issueClient }) {
   return { action: "updated-quietly", issueNumber: existing.number }
 }
 
-function interpretSyncSpawnResult(res, stepLabel) {
-  if (res.error) {
-    throw new Error(
-      `CLI sync (${stepLabel}) failed to spawn: ${res.error.message}`,
-      { cause: res.error }
-    )
-  }
-  if (res.signal) {
-    throw new Error(
-      `CLI sync (${stepLabel}) terminated by signal ${res.signal}`
-    )
-  }
-  if (res.status === 0) return null
-  if (res.status === 1) {
-    const entries = parseSyncErrors(res.stderr ?? "")
-    if (entries.length === 0) {
-      throw new Error(
-        `CLI sync (${stepLabel}) exited with code 1 without diagnostic stderr`
-      )
-    }
-    return entries.map((entry) => entry.detail)
-  }
-  const detail = (res.stderr || res.stdout || "").trim()
-  throw new Error(
-    `CLI sync (${stepLabel}) failed with exit code ${res.status}${detail ? `: ${detail}` : ""}`
-  )
-}
-
-function runCliSyncVerification(cliPath, filesMap) {
-  if (!existsSync(cliPath)) {
-    throw new Error(
-      `Missing built CLI at ${cliPath}; run \`pnpm --filter @themattic/core run build:cli\` before upstream-watch.`
-    )
-  }
+/**
+ * @param {unknown} rulesDoc
+ * @param {Map<string, string>} filesMap
+ */
+function runInProcessSyncVerification(rulesDoc, filesMap) {
   const dir = mkdtempSync(join(tmpdir(), "tm-watch-sync-"))
   try {
     const src = join(dir, "stock")
@@ -267,21 +240,21 @@ function runCliSyncVerification(cliPath, filesMap) {
       writeFileSync(join(src, file), content)
     }
 
-    const writeRes = spawnSync(
-      process.execPath,
-      [cliPath, "sync", "--from", src, "--out", out],
-      { encoding: "utf8" }
-    )
-    const writeErrors = interpretSyncSpawnResult(writeRes, "write")
-    if (writeErrors !== null) return writeErrors
+    const writeRes = syncDirectory({ from: src, out, rules: rulesDoc })
+    if (writeRes.errors.length > 0) return writeRes.errors
 
-    const checkRes = spawnSync(
-      process.execPath,
-      [cliPath, "sync", "--from", src, "--out", out, "--check"],
-      { encoding: "utf8" }
-    )
-    const checkErrors = interpretSyncSpawnResult(checkRes, "check")
-    if (checkErrors !== null) return checkErrors
+    const checkRes = syncDirectory({
+      from: src,
+      out,
+      check: true,
+      rules: rulesDoc,
+    })
+    if (checkRes.errors.length > 0) return checkRes.errors
+    if (checkRes.exitCode !== 0) {
+      throw new Error(
+        `Sync verification (check) was not idempotent: pending=[${checkRes.pending.join(", ")}], orphans=[${checkRes.orphans.join(", ")}]`
+      )
+    }
 
     return []
   } finally {
@@ -396,13 +369,24 @@ export async function runUpstreamWatch({
   baseDelayMs = 1000,
   sleep,
 } = {}) {
+  const pkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
   const upstreamConfig = JSON.parse(
     readFileSync(join(coreRoot, "gen/upstream.json"), "utf8")
   )
+  validateUpstreamConfig(upstreamConfig, pkg)
+
   const rulesDoc = JSON.parse(
     readFileSync(join(coreRoot, "rules.json"), "utf8")
   )
-  const cliPath = join(coreRoot, "dist/cli.mjs")
+  validateRulesDoc(rulesDoc)
+  if (
+    !isPlainObject(rulesDoc.upstream) ||
+    !isPlainObject(rulesDoc.upstream.components)
+  ) {
+    throw new Error(
+      "Malformed rules.json: missing upstream.components digest map"
+    )
+  }
 
   const session = createUpstreamSession({
     adapter,
@@ -429,8 +413,11 @@ export async function runUpstreamWatch({
     // Non-fatal: commit SHA display falls back to pinned commit.
   }
 
-  const canonicalSyncErrors = runCliSyncVerification(cliPath, canonical.files)
-  const rtlSyncErrors = runCliSyncVerification(cliPath, rtl.files)
+  const canonicalSyncErrors = runInProcessSyncVerification(
+    rulesDoc,
+    canonical.files
+  )
+  const rtlSyncErrors = runInProcessSyncVerification(rulesDoc, rtl.files)
 
   const drift = classifyDrift({
     trackedComponents: rulesDoc.upstream.components,

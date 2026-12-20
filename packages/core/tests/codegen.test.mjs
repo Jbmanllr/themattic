@@ -16,12 +16,16 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import {
+  isZoneToken,
+  resolvePreset,
   roleToKebab,
   roles as chromaRoles,
-  serializeConsumerThemeCss,
-  studioOnlyTokens,
   zoneRoles,
 } from "@themattic/theme"
+import {
+  serializeConsumerThemeCss,
+  studioOnlyTokens,
+} from "@themattic/theme/export"
 import { palettes } from "@themattic/theme/palettes"
 import { atomicWriteFile, writeOrCheckOutputs } from "../gen/io.mjs"
 import { runPrepare } from "../gen/prepare.mjs"
@@ -390,9 +394,42 @@ describe("Theme generation contracts (themes.mjs)", () => {
     assert.equal(ok.cssFiles[0][0], "sample.css")
     assert.equal(
       ok.cssFiles[0][1],
-      serializeConsumerThemeCss(cleanThemes.Sample)
+      serializeConsumerThemeCss(resolvePreset(cleanThemes.Sample))
     )
     assert.ok(!ok.cssFiles[0][1].includes("--tm-chart-radius"))
+
+    // Profiled presets route through @themattic/theme's unified resolvePreset
+    const sampleCurve = {
+      light: {
+        control: [-3, 0],
+        hover: [-4, 0],
+        ink: [20, 0],
+        muted: [40, 0],
+        border: [-8, 0],
+        actionHover: [-6, 0],
+        field: [2, 0],
+        fieldEdge: [-12, 0],
+        fieldHover: [-8, 0],
+        active: [-3, 0],
+      },
+      dark: {
+        control: [5, 0],
+        hover: [5, 0],
+        ink: [90, 0],
+        muted: [65, 0],
+        border: [8, 0],
+        actionHover: [5, 0],
+        field: [7, 0],
+        fieldEdge: [16, 0],
+        fieldHover: [6, 0],
+        active: [15, 0],
+      },
+    }
+    const profiled = validateEmittedThemes(cleanThemes, { Sample: sampleCurve })
+    assert.equal(
+      profiled.cssFiles[0][1],
+      serializeConsumerThemeCss(resolvePreset(cleanThemes.Sample, sampleCurve))
+    )
 
     // Reject internal or malformed token keys
     assert.throws(
@@ -585,6 +622,11 @@ describe("Zones parity with @themattic/theme in emitted core.css", () => {
         `Expected core.css to define [data-tm-surface="${surface}"]`
       )
       for (const role of expectedRoles) {
+        assert.equal(
+          isZoneToken(`tm-zone-${surface}-${role}`),
+          true,
+          `Expected tm-zone-${surface}-${role} to be recognized by @themattic/theme isZoneToken`
+        )
         assert.ok(
           css.includes(
             `--_tm-zone-${role}: var(--tm-zone-${surface}-${role});`

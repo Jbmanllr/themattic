@@ -7,8 +7,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Toggle } from "@/components/ui/toggle"
-import { otherMode } from "@themattic/theme"
-import { isColorToken } from "../editor"
+import { isColorToken, otherMode } from "@themattic/theme"
 import generatedKeys from "../generated/keys.json"
 import { TokenField } from "./StudioField"
 import type { InspectorHelpers } from "./types"
@@ -75,7 +74,7 @@ export function SearchPanel({
     otherModeModifiedCount > 0
       ? `${otherModeModifiedCount} in ${alternateMode} mode`
       : "",
-    hasColorSystemEdits ? "color palette/recipe active" : "",
+    hasColorSystemEdits ? "color palette / Surface plan active" : "",
   ].filter(Boolean)
   const modifiedTitle = [
     `Show tokens edited in ${helpers.mode} mode`,

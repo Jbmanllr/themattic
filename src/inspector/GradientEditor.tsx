@@ -8,9 +8,10 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Scale } from "../StudioControls"
 import { Picker } from "../Picker"
-import { cssSupportsProperty, safe } from "../editor"
+import { browserCssCheck } from "../editor"
 import { ColorSwatchInput } from "./ColorSwatchInput"
 import { TailwindColorPicker } from "./TailwindColorPicker"
+import { useValueEntry } from "./useValueEntry"
 import {
   angleDegrees,
   buildStopRail,
@@ -29,7 +30,8 @@ import {
   type Stop,
 } from "./gradients"
 import {
-  formatHexSafe,
+  formatPaintedHex,
+  isSafeCssValue,
   parseCssColor,
   resolveVarExpr,
   swatch,
@@ -57,32 +59,19 @@ function Value({
   placeholder?: string
   change: (css: string) => void
 }) {
-  const [draft, setDraft] = useState<string>()
+  const { inputProps } = useValueEntry<HTMLInputElement>({
+    value,
+    onCommit: (text) => {
+      change(/^-?(?:\d*\.)?\d+$/.test(text) ? text + unit : text)
+    },
+  })
   return (
     <Input
       aria-label={label}
       title={label}
       spellCheck={false}
-      value={draft ?? value}
       placeholder={placeholder}
-      onFocus={(e) => e.target.select()}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={(e) => {
-        const text = e.target.value.trim()
-        setDraft(undefined)
-        if (text === value) return
-        change(/^-?(?:\d*\.)?\d+$/.test(text) ? text + unit : text)
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.preventDefault()
-          e.stopPropagation()
-          setDraft(undefined)
-          e.currentTarget.value = value
-          e.currentTarget.blur()
-        }
-        if (e.key === "Enter") e.currentTarget.blur()
-      }}
+      {...inputProps}
     />
   )
 }
@@ -335,7 +324,10 @@ function Stops({
       <div className="grad-row grad-color">
         <ColorSwatchInput
           ariaLabel="Stop color picker"
-          value={formatHexSafe(pickerColor, "#ffffff")}
+          value={formatPaintedHex(pickerColor, {
+            alpha: false,
+            fallback: "#ffffff",
+          })}
           transparent={Boolean(pickerColor && (pickerColor.alpha ?? 1) === 0)}
           onChange={(hex) => tint(hex, opacity || 100)}
         />
@@ -343,7 +335,7 @@ function Stops({
           label="Stop color"
           value={
             pickerColor && (pickerColor.alpha ?? 1) >= 0.999
-              ? formatHexSafe(pickerColor, "")
+              ? formatPaintedHex(pickerColor, { alpha: false, fallback: "" })
               : undefined
           }
           onSelect={(swatch) => tint(swatch.hex, opacity || 100)}
@@ -352,7 +344,10 @@ function Stops({
           label="Stop color"
           value={s.color}
           change={(color) => {
-            if (safe(color) && cssSupportsProperty("color", color))
+            if (
+              isSafeCssValue(color, browserCssCheck) &&
+              browserCssCheck.supportsProperty("color", color)
+            )
               patch({ color })
           }}
         />
@@ -383,7 +378,7 @@ function Stops({
             value={opacity}
             step={1}
             max={100}
-            onChange={(n) => tint(formatHexSafe(color), n)}
+            onChange={(n) => tint(formatPaintedHex(color, { alpha: false }), n)}
           />
           <Value
             label="Stop opacity"
@@ -392,7 +387,7 @@ function Stops({
             change={(text) => {
               const n = parseFloat(text)
               if (/^\d*\.?\d+%$/.test(text) && n >= 0 && n <= 100)
-                tint(formatHexSafe(color), n)
+                tint(formatPaintedHex(color, { alpha: false }), n)
             }}
           />
         </div>
@@ -427,7 +422,7 @@ export function GradientEditor({
     // A single var() defers CSS grammar checks until computed-value time.
     // Check the geometry independently so a typo never blanks a tokenized layer.
     const geometry = stripVarForValidation(next)
-    if (!cssSupportsProperty("background-image", geometry)) {
+    if (!browserCssCheck.supportsProperty("background-image", geometry)) {
       setInvalid(true)
       return
     }

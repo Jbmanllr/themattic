@@ -1,13 +1,10 @@
 import {
   foundation,
-  isSafeCssValue,
-  isValidTokenKey,
   profilesSchema,
-  resolveTheme,
-  seedPlans,
-  serializeConsumerThemeCss,
-  themeSchema,
+  resolvePreset,
+  validateTheme,
 } from "@themattic/theme"
+import { serializeConsumerThemeCss } from "@themattic/theme/export"
 import { palettes } from "@themattic/theme/palettes"
 import { existsSync, readFileSync as read } from "node:fs"
 import { join, resolve } from "node:path"
@@ -109,34 +106,27 @@ function validateMatrixEntry(name, entry) {
  * @param {unknown} theme
  */
 function assertValidTheme(name, stage, theme) {
-  // Check raw own keys BEFORE Zod parsing because z.record silently strips own
-  // "__proto__" keys instead of rejecting them.
-  if (isPlainObject(theme)) {
-    const raw = /** @type {Record<string, unknown>} */ (theme)
-    for (const mode of /** @type {const} */ (["light", "dark"])) {
-      const vars = raw[mode]
-      if (isPlainObject(vars)) {
-        for (const key of Object.keys(vars)) {
-          if (!isValidTokenKey(key)) {
-            throw new Error(
-              `Invalid token key "--${key}" in ${stage} theme "${name}" (${mode})`
-            )
-          }
-        }
-      }
-    }
-  }
-  const parsed = themeSchema.parse(theme)
-  for (const mode of /** @type {const} */ (["light", "dark"])) {
-    for (const [key, value] of Object.entries(parsed[mode])) {
-      if (!isSafeCssValue(value)) {
+  const result = validateTheme(theme)
+  if ("kind" in result) {
+    switch (result.kind) {
+      case "invalid-key":
         throw new Error(
-          `Unsafe CSS value for "--${key}" in ${stage} theme "${name}" (${mode}): ${JSON.stringify(value)}`
+          `Invalid token key "--${result.key}" in ${stage} theme "${name}" (${result.mode})`
         )
+      case "unsafe-value":
+        throw new Error(
+          `Unsafe CSS value for "--${result.key}" in ${stage} theme "${name}" (${result.mode}): ${JSON.stringify(result.value)}`
+        )
+      case "schema":
+        throw new Error(`Invalid ${stage} theme "${name}": ${result.message}`)
+      default: {
+        /** @type {never} */
+        const _exhaustive = result
+        throw new Error(String(_exhaustive))
       }
     }
   }
-  return parsed
+  return result.theme
 }
 
 /**
@@ -165,13 +155,7 @@ export function validateEmittedThemes(themes, profiles) {
     const profile = Object.hasOwn(validatedProfiles, name)
       ? validatedProfiles[name]
       : undefined
-    const preset = profile
-      ? resolveTheme(
-          validRaw,
-          { light: {}, dark: {} },
-          seedPlans(validRaw, profile)
-        )
-      : validRaw
+    const preset = resolvePreset(validRaw, profile)
     const validPreset = assertValidTheme(name, "resolved", preset)
     cssFiles.push([fileName, serializeConsumerThemeCss(validPreset)])
   }
