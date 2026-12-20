@@ -750,6 +750,53 @@ describe("Core sync module (sync.mjs)", () => {
       ws.cleanup()
     }
   })
+
+  it("syncs context-menu.tsx ContextMenuSubContent with the submenu shadow cascade and compiles it cleanly with Tailwind v4", async () => {
+    const ws = makeTempWorkspace()
+    try {
+      copyFileSync(
+        join(stockDir, "context-menu.tsx"),
+        join(ws.src, "context-menu.tsx")
+      )
+      const res = syncDirectory({ from: ws.src, out: ws.out })
+      assert.equal(res.exitCode, 0)
+
+      const syncedMenu = readFileSync(join(ws.out, "context-menu.tsx"), "utf8")
+      const submenuShadowToken =
+        "shadow-[shadow:var(--tm-submenu-shadow,var(--tm-menu-shadow,var(--tm-surface-shadow,var(--shadow-lg))))]"
+      assert.ok(
+        syncedMenu.includes(`className="${submenuShadowToken}"`),
+        "Expected ContextMenuSubContent to emit a plain double-quoted JSX attribute with the submenu shadow cascade and no duplicate tm-menu"
+      )
+      assert.equal(
+        syncedMenu.includes('className="shadow-lg"'),
+        false,
+        "Synced context-menu.tsx must not retain stock shadow-lg on ContextMenuSubContent"
+      )
+
+      const compiler = await compile(
+        [
+          readFileSync(tailwindThemeCssPath, "utf8"),
+          readFileSync(join(coreRoot, "core.css"), "utf8"),
+          "@tailwind utilities;",
+        ].join("\n")
+      )
+      const submenuCss = compiler.build([submenuShadowToken])
+      assert.equal(
+        /var\(--\s/.test(submenuCss),
+        false,
+        "Compiled ContextMenuSubContent CSS must not contain corrupted var(-- ...) custom properties"
+      )
+      assert.ok(
+        submenuCss.includes(
+          "--tw-shadow: var(--tm-submenu-shadow,var(--tm-menu-shadow,var(--tm-surface-shadow,var(--shadow-lg))));"
+        ),
+        "Compiled ContextMenuSubContent shadow utility must preserve the full submenu fallback cascade"
+      )
+    } finally {
+      ws.cleanup()
+    }
+  })
 })
 
 function extractClassNameAttr(code) {

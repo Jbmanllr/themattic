@@ -12,7 +12,7 @@ import { sha256Lf } from "./hash.mjs"
 import { isDirectRun, writeOrCheckOutputs } from "./io.mjs"
 import { utilities } from "./spacing.mjs"
 import { focusClasses, surfaceClasses } from "./surfaces.mjs"
-import { TokenPlan } from "./token-plan.mjs"
+import { TokenPlan, parseSite } from "./token-plan.mjs"
 import { attachTransitions, transitions } from "./transitions.mjs"
 import { validateUpstreamConfig } from "./upstream-fetch.mjs"
 import { hoverColor, zoneCss } from "./zones.mjs"
@@ -21,48 +21,50 @@ const defaultGenDir = import.meta.dirname
 const defaultCoreRoot = resolve(defaultGenDir, "..")
 
 /**
+ * Convert a single Stock class-list site into a token-level rule, or `null`
+ * when no Core token transform applies.
+ *
  * @param {string} file
  * @param {string} key
- * @param {string} s
+ * @param {string} value
+ * @returns {import("./token-plan.mjs").TokenRule | null}
  */
-function convert(file, key, s) {
-  const plan = new TokenPlan(s)
-  const [, group, kind] = key.split("/")
-  const role = file.replace(".tsx", "")
-  const variant = kind === "default" ? "primary" : kind
+export function convertSite(file, key, value) {
+  const plan = new TokenPlan(value)
+  const site = parseSite(file, key)
 
-  focusClasses(file, key, plan)
+  focusClasses(site, plan)
   if (
     ["button", "toggle", "button-group", "toggle-group", "switch"].includes(
-      role
+      site.role
     )
   ) {
-    actionClasses(file, key, plan)
-    return plan.toRule(key)
+    actionClasses(site, plan)
+    return plan.toRule(site.key)
   }
 
-  surfaceClasses(file, key, plan)
-  if (role === "badge") badgeClasses(key, plan)
-  fieldClasses(role, key, plan)
+  surfaceClasses(site, plan)
+  if (site.role === "badge") badgeClasses(site, plan)
+  fieldClasses(site, plan)
 
   plan.replace(
     /(^|.*:)hover:(bg|text)-([^\s]+)$/,
-    (full, prefix, prop, value) => {
-      if (value.includes("--tm-") || value.includes("--_tm-")) return full
-      const main = role === "badge" && group === "variant"
-      const id = main ? role + "-" + variant : role
+    (full, prefix, prop, color) => {
+      if (color.includes("--tm-") || color.includes("--_tm-")) return full
+      const main = site.role === "badge" && site.group === "variant"
+      const id = main ? site.role + "-" + site.variant : site.role
       const family =
-        main && !["outline", "ghost"].includes(variant)
-          ? "action-" + variant
+        main && !["outline", "ghost"].includes(site.variant ?? "")
+          ? "action-" + site.variant
           : "action-neutral"
       const fallback = main
-        ? hoverColor(family.slice(7), prop, parseColorToken(value))
-        : parseColorToken(value)
+        ? hoverColor(family.slice(7), prop, parseColorToken(color))
+        : parseColorToken(color)
       return hoverUtility(prefix, prop, id, family, fallback)
     }
   )
 
-  return plan.toRule(key)
+  return plan.toRule(site.key)
 }
 
 /** @param {string} token */
@@ -207,7 +209,7 @@ export function runPrepare({ coreRoot = defaultCoreRoot, check = false } = {}) {
     const fileRules = []
 
     for (const site of fileSites) {
-      const rule = convert(file, site.key, site.value)
+      const rule = convertSite(file, site.key, site.value)
       if (!rule) continue
       const sameKeySites = fileSites.filter((s) => s.key === site.key)
       const match = chooseMatchTokens(site, sameKeySites, rule)

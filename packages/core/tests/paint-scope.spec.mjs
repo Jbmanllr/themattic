@@ -307,3 +307,74 @@ test("Core paint scopes, interactive states, nested glass, forced-colors, and un
   ])
   expect(errors, `Unexpected runtime errors:\n${errors.join("\n")}`).toEqual([])
 })
+
+test("Core Drawer popup Surface scoping and data-tm-surface override preservation @smoke", async ({
+  page,
+}) => {
+  const errors = attachErrorListeners(page)
+
+  await page.setContent(`<style>${css}</style>
+    <style>
+      :root {
+        --tm-zone-page-surface: rgb(11, 12, 13);
+        --tm-zone-page-border: rgb(14, 15, 16);
+        --tm-zone-page-text: rgb(17, 18, 19);
+        --tm-zone-dialog-surface: rgb(21, 22, 23);
+        --tm-zone-dialog-border: rgb(24, 25, 26);
+        --tm-zone-dialog-text: rgb(27, 28, 29);
+        --tm-zone-card-surface: rgb(31, 32, 33);
+        --tm-zone-card-border: rgb(34, 35, 36);
+        --tm-zone-card-text: rgb(37, 38, 39);
+      }
+      .probe {
+        background-color: var(--_tm-zone-surface);
+        border: 1px solid var(--_tm-zone-border);
+        color: var(--_tm-zone-text);
+      }
+    </style>
+    <div id="drawer-default" data-slot="drawer-popup" class="probe">
+      <div id="drawer-handle" data-slot="drawer-swipe-handle" class="probe"></div>
+      <div id="drawer-default-content" data-slot="drawer-content" class="probe"></div>
+    </div>
+    <div id="drawer-card" data-slot="drawer-popup" data-tm-surface="card" class="probe">
+      <div id="drawer-card-content" data-slot="drawer-content" class="probe"></div>
+    </div>`)
+
+  const readSurface = (id) =>
+    page.locator(`#${id}`).evaluate((el) => {
+      const style = getComputedStyle(el)
+      return {
+        surface: style.getPropertyValue("--_tm-zone-surface").trim(),
+        border: style.getPropertyValue("--_tm-zone-border").trim(),
+        text: style.getPropertyValue("--_tm-zone-text").trim(),
+        bg: style.backgroundColor,
+        borderColor: style.borderTopColor,
+        color: style.color,
+      }
+    })
+
+  const expectedDialog = {
+    surface: "rgb(21, 22, 23)",
+    border: "rgb(24, 25, 26)",
+    text: "rgb(27, 28, 29)",
+    bg: "rgb(21, 22, 23)",
+    borderColor: "rgb(24, 25, 26)",
+    color: "rgb(27, 28, 29)",
+  }
+  const expectedCard = {
+    surface: "rgb(31, 32, 33)",
+    border: "rgb(34, 35, 36)",
+    text: "rgb(37, 38, 39)",
+    bg: "rgb(31, 32, 33)",
+    borderColor: "rgb(34, 35, 36)",
+    color: "rgb(37, 38, 39)",
+  }
+
+  expect(await readSurface("drawer-default")).toEqual(expectedDialog)
+  expect(await readSurface("drawer-handle")).toEqual(expectedDialog)
+  expect(await readSurface("drawer-default-content")).toEqual(expectedDialog)
+  expect(await readSurface("drawer-card")).toEqual(expectedCard)
+  expect(await readSurface("drawer-card-content")).toEqual(expectedCard)
+
+  expect(errors, `Unexpected runtime errors:\n${errors.join("\n")}`).toEqual([])
+})

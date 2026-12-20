@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
+import { cn } from "cn"
 import { compile } from "tailwindcss"
 import { expect, test } from "@playwright/test"
+import { sites } from "../src/sites.mjs"
+import { applyFileRules } from "../src/tokens.mjs"
 import { attachErrorListeners } from "./helpers.mjs"
 
 // Compile a standalone Tailwind consumer. Exercise classes that are absent
@@ -67,5 +70,89 @@ test("Core Tailwind spacing and height utility cascade @smoke", async ({
   }, cases)
 
   expect(mismatches).toEqual([])
+  expect(errors, `Unexpected runtime errors:\n${errors.join("\n")}`).toEqual([])
+})
+
+test("Core ContextMenuSubContent submenu shadow fallback cascade @smoke", async ({
+  page,
+}) => {
+  const errors = attachErrorListeners(page)
+  const stockSrc = read("../stock/context-menu.tsx")
+  const rulesDoc = JSON.parse(read("../rules.json"))
+  const applied = applyFileRules(
+    "context-menu.tsx",
+    stockSrc,
+    rulesDoc.files["context-menu.tsx"]
+  )
+  expect(applied.errors).toEqual([])
+
+  const syncedSites = sites("context-menu.tsx", applied.text)
+  const contentSite = syncedSites.find(
+    (site) => site.key === "ContextMenuContent/cn"
+  )
+  const subSite = syncedSites.find(
+    (site) => site.key === "ContextMenuSubContent/className"
+  )
+  expect(contentSite).toBeTruthy()
+  expect(subSite).toBeTruthy()
+
+  const mergedClasses = cn(contentSite.value, subSite.value)
+  const mergedTokens = mergedClasses.split(/\s+/).filter(Boolean)
+  expect(mergedTokens.filter((token) => token === "tm-menu")).toHaveLength(1)
+  expect(mergedTokens).not.toContain("shadow-lg")
+
+  const { build } = await compile(
+    [
+      readFileSync(require.resolve("tailwindcss/theme.css"), "utf8"),
+      read("../core.css"),
+      "@tailwind utilities;",
+    ].join("\n")
+  )
+  const css = build(mergedTokens)
+
+  await page.setContent("<!DOCTYPE html><body></body>")
+  await page.addStyleTag({ content: css })
+
+  const shadows = await page.evaluate((className) => {
+    const root = document.documentElement
+    root.style.setProperty("--border", "rgb(200, 200, 200)")
+    root.style.setProperty(
+      "--tm-submenu-shadow",
+      "0px 11px 22px 1px rgb(1, 2, 3)"
+    )
+    root.style.setProperty("--tm-menu-shadow", "0px 7px 14px 1px rgb(4, 5, 6)")
+    root.style.setProperty(
+      "--tm-surface-shadow",
+      "0px 3px 6px 1px rgb(7, 8, 9)"
+    )
+    root.style.setProperty("--shadow-lg", "0px 15px 30px 1px rgb(10, 11, 12)")
+
+    const el = document.createElement("div")
+    el.setAttribute("data-slot", "context-menu-sub-content")
+    el.className = className
+    document.body.append(el)
+
+    const submenu = getComputedStyle(el).boxShadow
+    root.style.removeProperty("--tm-submenu-shadow")
+    const menu = getComputedStyle(el).boxShadow
+    root.style.removeProperty("--tm-menu-shadow")
+    const surface = getComputedStyle(el).boxShadow
+    root.style.removeProperty("--tm-surface-shadow")
+    const stockLg = getComputedStyle(el).boxShadow
+
+    return { submenu, menu, surface, stockLg }
+  }, mergedClasses)
+
+  expect(shadows.submenu).toContain("rgb(1, 2, 3)")
+  expect(shadows.submenu).toContain("0px 11px 22px 1px")
+  expect(shadows.menu).not.toContain("rgb(1, 2, 3)")
+  expect(shadows.menu).toContain("rgb(4, 5, 6)")
+  expect(shadows.menu).toContain("0px 7px 14px 1px")
+  expect(shadows.surface).not.toContain("rgb(4, 5, 6)")
+  expect(shadows.surface).toContain("rgb(7, 8, 9)")
+  expect(shadows.surface).toContain("0px 3px 6px 1px")
+  expect(shadows.stockLg).not.toContain("rgb(7, 8, 9)")
+  expect(shadows.stockLg).toContain("rgb(10, 11, 12)")
+  expect(shadows.stockLg).toContain("0px 15px 30px 1px")
   expect(errors, `Unexpected runtime errors:\n${errors.join("\n")}`).toEqual([])
 })
