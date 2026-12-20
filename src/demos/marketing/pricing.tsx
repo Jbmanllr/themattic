@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { toast } from "sonner"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 import {
   BuildingIcon,
   CircleCheckIcon,

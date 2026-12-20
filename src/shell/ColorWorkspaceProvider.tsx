@@ -1,18 +1,18 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react"
-import type {
-  Mode,
-  ResolvedDraft,
-  Role,
-  SurfacePlan,
-  SurfacePlans,
-  Tokens,
+import {
+  hasActiveMaterial,
+  type Mode,
+  type ResolvedDraft,
+  type Role,
+  type SurfacePlan,
+  type SurfacePlans,
+  type Tokens,
 } from "@themattic/theme"
 import type {
   ContrastColorMode,
   ContrastPatch,
   ContrastTarget,
 } from "@themattic/theme/contrast"
-import { hasActiveMaterial } from "../editor"
 import { ContrastPreviewProvider } from "./ContrastPreviewProvider"
 import type { ContrastSnapshot } from "./contrastPreview"
 import {

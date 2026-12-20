@@ -12,7 +12,7 @@ import {
   type Theme,
 } from "@themattic/theme"
 import generatedKeys from "./generated/keys.json" with { type: "json" }
-import { browserCssCheck, empty } from "./editor.ts"
+import { browserCssCheck } from "./lib/browserCssCheck.ts"
 
 export type SkippedItem = {
   property: string
@@ -250,7 +250,7 @@ export function parseCssImport(
     }
   }
 
-  const theme = empty()
+  const theme: Theme = { light: {}, dark: {} }
   const skipped: SkippedItem[] = []
 
   function processDeclaration(decl: Declaration, targets: readonly Mode[]) {

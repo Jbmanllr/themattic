@@ -1,4 +1,4 @@
-import { rgb } from "culori"
+import { toPaintedSrgb } from "@themattic/theme"
 import type { Locator } from "@playwright/test"
 import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
@@ -154,7 +154,7 @@ test("Prisme, Écrin, and Bitmap motifs, inset frames, ornaments, grouped shadow
   await click("Reset --tm-action-image")
 
   if (browserName === "chromium") {
-    const beforeReduced = rgb(await style(group, "backgroundColor"))
+    const beforeReduced = toPaintedSrgb(await style(group, "backgroundColor"))
     expect(
       beforeReduced,
       "Prisme group background must parse as a valid CSS color"
@@ -169,7 +169,7 @@ test("Prisme, Écrin, and Bitmap motifs, inset frames, ornaments, grouped shadow
     })
     await settled()
     expect(await style(group, "backdropFilter")).toBe("none")
-    const afterReduced = rgb(await style(group, "backgroundColor"))
+    const afterReduced = toPaintedSrgb(await style(group, "backgroundColor"))
     expect(
       afterReduced,
       "Prisme group background under reduced transparency must parse as a valid CSS color"

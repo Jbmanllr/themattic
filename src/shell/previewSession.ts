@@ -8,8 +8,7 @@ import {
   useState,
   type SyntheticEvent,
 } from "react"
-import type { Mode, Tokens } from "@themattic/theme"
-import { SPACING_AXIS_KEYS } from "../editor.ts"
+import { SPACING_AXIS_KEYS, type Mode, type Tokens } from "@themattic/theme"
 import { detectDisplayFonts, FONT_TOKEN_KEYS } from "../fontCatalog.ts"
 import {
   parsePreviewToStudioMessage,

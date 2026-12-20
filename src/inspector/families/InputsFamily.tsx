@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { glassScope } from "@themattic/theme"
-import { suffix } from "../../editor"
 import { Segments } from "../../Segments"
 import { COMPONENT_FAMILIES } from "../componentFamilies"
 import { LocalGlassControls, StudioSection, TokenField } from "../StudioField"
@@ -28,7 +27,8 @@ export function InputsFamily({
   const [activeToken, setActiveToken] = useState("")
 
   const fieldPart = inputKind === "Select" ? "select" : "input"
-  const fieldUnit = inputKind === "Select" ? suffix(selectSize) : ""
+  const fieldUnit =
+    inputKind === "Select" && selectSize !== "default" ? "-" + selectSize : ""
   const fieldHeight = "tm-" + fieldPart + "-height" + fieldUnit
   const fieldCorner = "tm-" + fieldPart + "-radius" + fieldUnit
   const fieldPadding = "tm-" + fieldPart + "-padding" + fieldUnit

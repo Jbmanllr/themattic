@@ -17,7 +17,13 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Toggle } from "@/components/ui/toggle"
 import { Picker } from "@/Picker"
 import { PopoverContent, PopoverTitle } from "@/components/ui/popover"
-import { colorKeys, colorPairs, foregroundOf, titleOf } from "@themattic/theme"
+import {
+  backdropSurfaceByToken,
+  colorKeys,
+  colorPairs,
+  foregroundOf,
+  titleOf,
+} from "@themattic/theme"
 
 export type Specimen = {
   name: string
@@ -48,16 +54,11 @@ const pairs = [...quick, ...colorPairs.filter((k) => !quick.includes(k))]
 function paint({ bg, fg }: Pair) {
   return { backgroundColor: "var(--" + bg + ")", color: "var(--" + fg + ")" }
 }
-const SURFACE_BY_TOKEN: Readonly<Record<string, string>> = {
-  background: "page",
-  card: "card",
-  sidebar: "sidebar",
-  popover: "menu",
-  accent: "selected",
-}
 function context({ bg, contextual }: Pair) {
   if (!contextual) return "page"
-  return SURFACE_BY_TOKEN[bg] ?? "custom"
+  return Object.hasOwn(backdropSurfaceByToken, bg)
+    ? backdropSurfaceByToken[bg]
+    : "custom"
 }
 function nameOf({ bg, fg }: Pair) {
   if (

@@ -3,7 +3,7 @@ import { Controller } from "react-hook-form"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 type TextFieldProps = {
   name: string

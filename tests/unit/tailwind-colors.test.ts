@@ -2,8 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { describe, it } from "node:test"
-import { fromCss } from "@themattic/theme"
-import { formatHex, parse } from "culori"
+import { formatPaintedHex, fromCss, parseCssColor } from "@themattic/theme"
 import {
   findTailwindMatch,
   tailwindFamilies,
@@ -33,9 +32,13 @@ describe("Tailwind v4 color palette catalog", () => {
         official.get(swatch.name),
         `Exact Tailwind v4 OKLCH for ${swatch.name}`
       )
-      const parsed = parse(swatch.oklch)
-      assert.ok(parsed, `culori parses ${swatch.name}`)
-      assert.equal(swatch.hex, formatHex(parsed), `hex matches ${swatch.name}`)
+      const parsed = parseCssColor(swatch.oklch)
+      assert.ok(parsed, `parseCssColor parses ${swatch.name}`)
+      assert.equal(
+        swatch.hex,
+        formatPaintedHex(parsed, { alpha: false }),
+        `hex matches ${swatch.name}`
+      )
       assert.ok(fromCss(swatch.oklch), `chroma.fromCss parses ${swatch.name}`)
     }
   })

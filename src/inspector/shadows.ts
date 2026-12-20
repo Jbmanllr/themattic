@@ -1,10 +1,10 @@
 import {
   NO_SHADOW,
-  formatPaintedHex,
   isSafeCssValue,
+  toPaintedSrgb,
   type CssBrowserCheck,
 } from "@themattic/theme"
-import { browserCssCheck } from "../editor.ts"
+import { browserCssCheck } from "../lib/browserCssCheck.ts"
 
 export const layerLimit = 5
 export const off = NO_SHADOW
@@ -50,11 +50,11 @@ export function layer(y = 4, blur = 12, alpha = 12, spread = 0): Layer {
 }
 
 function rgbChannels(color: string): string {
-  const hex = formatPaintedHex(color, { alpha: false, fallback: "#000000" })
-  const r = Number.parseInt(hex.slice(1, 3), 16)
-  const g = Number.parseInt(hex.slice(3, 5), 16)
-  const b = Number.parseInt(hex.slice(5, 7), 16)
-  return `${r} ${g} ${b}`
+  const painted = toPaintedSrgb(color)
+  if (!painted) return "0 0 0"
+  return [painted.r, painted.g, painted.b]
+    .map((v) => Math.round(v * 255))
+    .join(" ")
 }
 
 export function encodeLayers(list: Layer[]) {

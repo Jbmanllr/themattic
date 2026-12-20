@@ -12,7 +12,9 @@ import {
   type Theme,
 } from "@themattic/theme"
 import {
+  IMPORTED_THEME_LABEL,
   createDraftSession,
+  draftThemeLabel,
   type CoalesceKey,
   type DraftStorage,
 } from "../../src/shell/draftSession.ts"
@@ -863,5 +865,17 @@ describe("Studio createDraftSession store", () => {
     assert.equal(h3.session.setMode("dark"), true)
     assert.equal(h3.session.getSnapshot().draft.mode, "dark")
     assert.equal(h3.session.getSnapshot().statusNotice, "")
+  })
+
+  it("draftThemeLabel returns the Preset name or IMPORTED_THEME_LABEL for imported Draft sources", () => {
+    assert.equal(IMPORTED_THEME_LABEL, "Imported")
+    assert.equal(draftThemeLabel({ kind: "preset", name: "Linear" }), "Linear")
+    assert.equal(
+      draftThemeLabel({
+        kind: "imported",
+        theme: { light: { primary: "#2563eb" }, dark: {} },
+      }),
+      IMPORTED_THEME_LABEL
+    )
   })
 })

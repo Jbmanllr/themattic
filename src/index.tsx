@@ -41,15 +41,10 @@ import {
   themeNames as bootThemeNames,
   typefaces as bootTypefaces,
 } from "virtual:themattic-bootstrap"
-import {
-  IMPORTED_THEME_LABEL,
-  browserCssCheck,
-  draftThemeLabel,
-  empty,
-} from "./editor"
 import type { CssImportCommit } from "./inspector/ImportDialog"
 import type { InspectorHelpers } from "./inspector/types"
 import { LegalFooter } from "./LegalFooter"
+import { browserCssCheck } from "./lib/browserCssCheck"
 import { choices } from "./Picker"
 import { formatPreviewUrl, formatStudioUrl } from "./routeCodec"
 import { Segments } from "./Segments"
@@ -62,7 +57,11 @@ import {
   type ColorWorkspaceInput,
 } from "./shell/ColorWorkspaceProvider"
 import { DemoNavigation } from "./shell/DemoNavigation"
-import { createDraftSession } from "./shell/draftSession"
+import {
+  IMPORTED_THEME_LABEL,
+  createDraftSession,
+  draftThemeLabel,
+} from "./shell/draftSession"
 import { usePreviewSession } from "./shell/previewSession"
 import { PreviewStage } from "./shell/PreviewStage"
 import { createStudioCatalogs } from "./shell/studioCatalogs"
@@ -264,7 +263,11 @@ export function Studio() {
   const previewSheet = useMemo(() => {
     if (page === "Colors" && (compareOriginal || !enabled)) {
       return serializeThemeCss(
-        resolveTheme(base, empty(), compareOriginal ? seeds : plans)
+        resolveTheme(
+          base,
+          { light: {}, dark: {} },
+          compareOriginal ? seeds : plans
+        )
       )
     }
     if (page === "Primitives" && enabled) {

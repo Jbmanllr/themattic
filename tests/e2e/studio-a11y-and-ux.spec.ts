@@ -1,4 +1,4 @@
-import { converter, wcagContrast, type Rgb } from "culori"
+import { toPaintedSrgb } from "@themattic/theme"
 import { expect, test } from "../helpers/fixtures.ts"
 import {
   attachErrorListeners,
@@ -7,9 +7,9 @@ import {
   settleFrames,
 } from "../helpers/studio.ts"
 
-const toRgb = converter("rgb")
+type PaintedRgb = NonNullable<ReturnType<typeof toPaintedSrgb>>
 
-function compositeOver(fg: Rgb, bg: Rgb): Rgb {
+function compositeOver(fg: PaintedRgb, bg: PaintedRgb): PaintedRgb {
   const a = fg.alpha ?? 1
   return {
     mode: "rgb",
@@ -20,25 +20,45 @@ function compositeOver(fg: Rgb, bg: Rgb): Rgb {
   }
 }
 
+function linearizeSrgb(channel: number): number {
+  return channel <= 0.04045
+    ? channel / 12.92
+    : ((channel + 0.055) / 1.055) ** 2.4
+}
+
+function relativeLuminance(color: PaintedRgb): number {
+  return (
+    0.2126 * linearizeSrgb(color.r) +
+    0.7152 * linearizeSrgb(color.g) +
+    0.0722 * linearizeSrgb(color.b)
+  )
+}
+
 function contrastOver(
   fgCss: string,
   bgCss: string,
   backdropCss?: string
 ): number {
-  const rawBg = toRgb(bgCss)
-  const rawFg = toRgb(fgCss)
+  const rawBg = toPaintedSrgb(bgCss)
+  const rawFg = toPaintedSrgb(fgCss)
   if (!rawBg || !rawFg) {
     throw new Error(`Could not parse colors: fg=${fgCss}, bg=${bgCss}`)
   }
+  const rawBackdrop = backdropCss ? toPaintedSrgb(backdropCss) : undefined
+  if (backdropCss && !rawBackdrop) {
+    throw new Error(`Could not parse backdrop color: ${backdropCss}`)
+  }
   const baseBg =
-    backdropCss && (rawBg.alpha ?? 1) < 1
-      ? compositeOver(rawBg, toRgb(backdropCss)!)
+    rawBackdrop && (rawBg.alpha ?? 1) < 1
+      ? compositeOver(rawBg, rawBackdrop)
       : { ...rawBg, alpha: 1 }
   const effFg =
     (rawFg.alpha ?? 1) < 1
       ? compositeOver(rawFg, baseBg)
       : { ...rawFg, alpha: 1 }
-  return wcagContrast(effFg, baseBg)
+  const l1 = relativeLuminance(effFg)
+  const l2 = relativeLuminance(baseBg)
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
 }
 
 test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and viewports", () => {

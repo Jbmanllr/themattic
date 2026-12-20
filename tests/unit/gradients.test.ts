@@ -228,6 +228,23 @@ describe("tintStopColor", () => {
     assert.equal(tintStopColor("not-a-color", 50), undefined)
     assert.equal(tintStopColor("#2563eb", Number.NaN), undefined)
   })
+
+  it("clamps wide-gamut stop colors to painted sRGB [0, 255] channels without negative or overflow values", () => {
+    const tinted = tintStopColor("lch(50% 150 240)", 50)
+    assert.ok(tinted)
+    const match =
+      /^rgb\((\d+(?:\.\d+)?) (\d+(?:\.\d+)?) (\d+(?:\.\d+)?) \/ 50%\)$/.exec(
+        tinted
+      )
+    assert.ok(match, `expected clamped rgb(...) string, got ${tinted}`)
+    const channels = [Number(match[1]), Number(match[2]), Number(match[3])]
+    for (const ch of channels) {
+      assert.ok(ch >= 0 && ch <= 255, `channel out of [0, 255]: ${ch}`)
+    }
+    assert.equal(channels[0], 0)
+    assert.equal(channels[2], 255)
+    assert.equal(tintStopColor("lch(50% 150 240)", 100), "lch(50% 150 240)")
+  })
 })
 
 describe("insertMidpointStop", () => {
@@ -279,6 +296,13 @@ describe("insertMidpointStop", () => {
     const omittedPos = insertMidpointStop(mixedUnits, 0)
     assert.equal(omittedPos.stop?.position, "")
     assert.equal(omittedPos.stop?.color, "rgb(128, 0, 128)")
+
+    const wideStops: Stop[] = [
+      { color: "lch(50% 150 240)", position: "0%", end: "" },
+      { color: "#ffffff", position: "100%", end: "" },
+    ]
+    const wideMid = insertMidpointStop(wideStops, 0)
+    assert.equal(wideMid.stop?.color, "rgb(128, 206, 255)")
   })
 })
 

@@ -1,6 +1,6 @@
 // Adapted from tweakcn (Apache-2.0) for a local, interactive Base UI preview.
 
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 export function SectionHeading({
   tagline,

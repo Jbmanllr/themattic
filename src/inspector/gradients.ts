@@ -1,5 +1,4 @@
-import { formatRgb, interpolateWithPremultipliedAlpha, rgb } from "culori"
-import { parseCssColor } from "@themattic/theme"
+import { mixPaintedColors, toPaintedSrgb } from "@themattic/theme"
 
 // Keep CSS values (including var(), color-mix() and omitted stop positions)
 // as authored. Numeric controls are a view over them, never a storage format.
@@ -311,16 +310,8 @@ export function changeGradientKind(
 
 export function tintStopColor(hex: string, alpha: number): string | undefined {
   if (!Number.isFinite(alpha)) return undefined
-  const parsed = parseCssColor(hex)
-  const c = parsed ? rgb(parsed) : undefined
-  if (
-    !c ||
-    !Number.isFinite(c.r) ||
-    !Number.isFinite(c.g) ||
-    !Number.isFinite(c.b)
-  ) {
-    return undefined
-  }
+  const c = toPaintedSrgb(hex)
+  if (!c) return undefined
   const clamped = Math.min(100, Math.max(0, alpha))
   if (clamped === 100) return hex.trim()
   return (
@@ -365,11 +356,8 @@ export function insertMidpointStop(
   const before = prevStop.color
   const after = nextStop.color
   const mid =
-    parseCssColor(before) && parseCssColor(after)
-      ? formatRgb(
-          interpolateWithPremultipliedAlpha([before, after], "rgb")(0.5)
-        )
-      : "color-mix(in srgb, " + before + ", " + after + ")"
+    mixPaintedColors(before, after, 0.5) ??
+    "color-mix(in srgb, " + before + ", " + after + ")"
   const inserted: Stop = { position, color: mid, end: "" }
   return {
     stops: stops.toSpliced(at, 0, inserted),

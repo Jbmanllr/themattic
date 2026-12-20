@@ -33,7 +33,8 @@ import {
   type Draft,
   type Theme,
 } from "@themattic/theme"
-import { browserCssCheck, draftThemeLabel } from "../editor"
+import { browserCssCheck } from "../lib/browserCssCheck"
+import { draftThemeLabel } from "../shell/draftSession"
 import {
   buildImportedBaseTheme,
   parseCssImport,

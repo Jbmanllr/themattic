@@ -17,6 +17,14 @@ const workspacePackageInternalPatterns = [
   },
 ]
 
+const noDirectCuloriPatterns = [
+  {
+    group: ["culori", "culori/*"],
+    message:
+      "Import color helpers from @themattic/theme instead of importing culori directly outside packages/theme.",
+  },
+]
+
 function studioInternalPatterns(modules) {
   return modules.flatMap((name) => [
     `@/${name}`,
@@ -164,7 +172,21 @@ export default defineConfig([
       "no-restricted-imports": [
         "error",
         {
-          patterns: workspacePackageInternalPatterns,
+          patterns: [
+            ...workspacePackageInternalPatterns,
+            ...noDirectCuloriPatterns,
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["tests/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: noDirectCuloriPatterns,
         },
       ],
     },
@@ -179,11 +201,12 @@ export default defineConfig([
             {
               name: "..",
               message:
-                "Demo screens must stay decoupled from Studio shell, inspector, and editor internals.",
+                "Demo screens must stay decoupled from Studio shell and inspector internals.",
             },
           ],
           patterns: [
             ...workspacePackageInternalPatterns,
+            ...noDirectCuloriPatterns,
             {
               group: [
                 "@/shell/*",
@@ -195,12 +218,11 @@ export default defineConfig([
                   "StudioControls",
                   "Segments",
                   "storage",
-                  "editor",
                   "importCss",
                 ]),
               ],
               message:
-                "Demo screens must stay decoupled from Studio shell, inspector, and editor internals.",
+                "Demo screens must stay decoupled from Studio shell and inspector internals.",
             },
           ],
         },
@@ -227,9 +249,5 @@ export default defineConfig([
         },
       ],
     },
-  },
-  {
-    files: ["src/hooks/use-mobile.ts"],
-    rules: { "react-hooks/set-state-in-effect": "off" },
   },
 ])

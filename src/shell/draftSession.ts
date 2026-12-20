@@ -16,6 +16,7 @@ import {
   truncateRecoveryPayload,
   type CssBrowserCheck,
   type Draft,
+  type DraftSource,
   type ImportCssInput,
   type Mode,
   type ResolvedDraft,
@@ -25,6 +26,13 @@ import {
   type Theme,
   type Tokens,
 } from "@themattic/theme"
+
+export const IMPORTED_THEME_LABEL = "Imported"
+
+/** Display name of what a **Draft** starts from: its **Preset**, or the imported **Theme**. */
+export function draftThemeLabel(source: DraftSource): string {
+  return source.kind === "preset" ? source.name : IMPORTED_THEME_LABEL
+}
 
 const MAX_HISTORY_STEPS = 80
 const COALESCE_WINDOW_MS = 650

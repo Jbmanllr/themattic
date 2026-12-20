@@ -12,10 +12,11 @@ import { Toggle } from "@/components/ui/toggle"
 import {
   SCALE_BOUNDS,
   SPACING_GROUPS,
+  spacingAxisKey,
+  type SpacingAxis,
   type SpacingGroup,
   type Tokens,
 } from "@themattic/theme"
-import { spacingAxisKey, type SpacingAxis } from "../editor"
 import { Scale } from "../StudioControls"
 import { useValueEntry } from "./useValueEntry"
 

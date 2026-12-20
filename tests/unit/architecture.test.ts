@@ -569,8 +569,6 @@ const STUDIO_INTERNAL_MODULES = new Set([
   "src/index.tsx",
   "src/storage",
   "src/storage.ts",
-  "src/editor",
-  "src/editor.ts",
   "src/importCss",
   "src/importCss.ts",
   "src/LegalFooter",
@@ -708,7 +706,7 @@ describe("architecture invariants", () => {
       }
     }
 
-    // 5. Demo screens (src/demos/): zero Studio shell/inspector/editor internal imports
+    // 5. Demo screens (src/demos/): zero Studio shell/inspector internal imports
     for (const mod of graphModules.filter((m) =>
       m.relPath.startsWith("src/demos/")
     )) {

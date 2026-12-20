@@ -1,6 +1,6 @@
 // Adapted from tweakcn (Apache-2.0) for a local, interactive Base UI preview.
 import { cardStyle } from "./card-style"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
 import { toast } from "sonner"
 import { MinusIcon, PlusIcon } from "lucide-react"
