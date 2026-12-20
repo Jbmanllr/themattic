@@ -1,9 +1,8 @@
-import { Suspense, useMemo, useState } from "react"
+import { Suspense, useCallback, useMemo, useRef, useState } from "react"
 import {
   bars,
   dots,
   gradientBars,
-  presetToken,
   requirePaintTarget,
   type PaintTarget,
 } from "@themattic/theme"
@@ -11,9 +10,9 @@ import {
   SHARED_SHADOW_KEYS,
   type PaintSelectionSpec,
 } from "./componentFamilies"
-import { MaterialPaint, ShadowEditor } from "./families/shared"
 import { SHARED_PAINT_KEYS, SHARED_PAINT_LABELS } from "./foundationTokens"
 import { SharedGlassControls } from "./GlassControls"
+import { MaterialPaint, ShadowEditor } from "./lazyMaterialEditors"
 import { ChoiceField, StudioSection, TokenField } from "./StudioField"
 import { paintSummary, shadowSummary } from "./summary"
 import type { InspectorHelpers } from "./types"
@@ -22,10 +21,6 @@ const SHARED_PAINT_SELECTION: PaintSelectionSpec = {
   kind: "targets",
   targets: SHARED_PAINT_KEYS,
   defaultTarget: "tm-surface-image",
-}
-
-function showControls(el: HTMLDivElement | null) {
-  el?.scrollIntoView({ block: "start" })
 }
 
 export function MaterialsSection({
@@ -41,10 +36,16 @@ export function MaterialsSection({
   onOpenChange: (next: boolean) => void
   autoScroll: boolean
 }) {
-  const { actual, base, mode, edit, write, reset } = helpers
+  const { actual, mode } = helpers
   const [sharedPaint, setSharedPaint] = useState<PaintTarget>(() =>
     requirePaintTarget("tm-surface-image")
   )
+  const didAutoScrollRef = useRef(false)
+  const scrollOnce = useCallback((el: HTMLDivElement | null) => {
+    if (!el || didAutoScrollRef.current) return
+    didAutoScrollRef.current = true
+    el.scrollIntoView({ block: "start" })
+  }, [])
 
   const elevationSummary = useMemo(() => {
     const sh = shadowSummary(actual, SHARED_SHADOW_KEYS)
@@ -56,8 +57,6 @@ export function MaterialsSection({
     return sh
   }, [actual])
 
-  const presetPaint = presetToken(base, mode, sharedPaint.key)
-
   return (
     <StudioSection
       title="Materials & Elevation"
@@ -66,25 +65,19 @@ export function MaterialsSection({
       badge={elevationSummary.label}
       active={elevationSummary.active}
       optional
-      contentRef={autoScroll ? showControls : undefined}
+      contentRef={autoScroll ? scrollOnce : undefined}
     >
       <div className="studio-subgroup studio-subgroup-first">
         <b className="subgroup-title">Shared shadows</b>
-        {open && (
-          <Suspense
-            fallback={<small className="hint">Loading shadow editor…</small>}
-          >
-            <ShadowEditor
-              key={themeName + "-shared-shadows"}
-              tokens={actual}
-              base={base}
-              mode={mode}
-              edit={edit}
-              reset={reset}
-              allowedTargets={SHARED_SHADOW_KEYS}
-            />
-          </Suspense>
-        )}
+        <Suspense
+          fallback={<small className="hint">Loading shadow editor…</small>}
+        >
+          <ShadowEditor
+            key={themeName + "-shared-shadows"}
+            helpers={helpers}
+            allowedTargets={SHARED_SHADOW_KEYS}
+          />
+        </Suspense>
       </div>
 
       <div className="studio-subgroup">
@@ -121,25 +114,18 @@ export function MaterialsSection({
         <small className="hint">
           Styles the Overview activity bars. Chart series colors live in Colors.
         </small>
-        {open && (
-          <Suspense
-            fallback={<small className="hint">Loading paint editor…</small>}
-          >
-            <MaterialPaint
-              key={themeName + mode + "-shared-paint"}
-              target={sharedPaint}
-              choose={setSharedPaint}
-              mode={mode}
-              write={write}
-              tokens={actual}
-              preset={presetPaint}
-              edit={edit}
-              reset={reset(sharedPaint.key)}
-              selection={SHARED_PAINT_SELECTION}
-              labelOverrides={SHARED_PAINT_LABELS}
-            />
-          </Suspense>
-        )}
+        <Suspense
+          fallback={<small className="hint">Loading paint editor…</small>}
+        >
+          <MaterialPaint
+            key={themeName + mode + "-shared-paint"}
+            helpers={helpers}
+            target={sharedPaint}
+            choose={setSharedPaint}
+            selection={SHARED_PAINT_SELECTION}
+            labelOverrides={SHARED_PAINT_LABELS}
+          />
+        </Suspense>
       </div>
 
       <div className="studio-subgroup">

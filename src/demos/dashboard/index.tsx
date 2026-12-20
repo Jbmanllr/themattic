@@ -18,7 +18,7 @@ import {
   Settings,
   Users,
 } from "lucide-react"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -63,7 +63,90 @@ import { ChartAreaInteractive } from "./chart-area-interactive"
 import { ChartBarMixed } from "../charts/registry/chart-bar-mixed"
 import { ChartPieDonut } from "./chart-pie-donut"
 import { Documents } from "./documents"
-import { CardsTeamMembers } from "../cards/team-members"
+import person1 from "../assets/avatars/person-1.webp"
+import person2 from "../assets/avatars/person-2.webp"
+import person3 from "../assets/avatars/person-3.webp"
+
+const TEAM_ROLES = ["Owner", "Developer", "Billing", "Viewer"] as const
+type TeamRole = (typeof TEAM_ROLES)[number]
+
+const initialTeamMembers: readonly {
+  readonly name: string
+  readonly email: string
+  readonly avatar: string
+  readonly role: TeamRole
+}[] = [
+  {
+    name: "Sofia Davis",
+    email: "m@example.com",
+    avatar: person1,
+    role: "Owner",
+  },
+  {
+    name: "Jackson Lee",
+    email: "p@example.com",
+    avatar: person2,
+    role: "Developer",
+  },
+  {
+    name: "Isabella Nguyen",
+    email: "i@example.com",
+    avatar: person3,
+    role: "Billing",
+  },
+]
+
+function DashboardTeamList() {
+  const [members, setMembers] = useState(initialTeamMembers)
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      {members.map((member) => (
+        <div
+          key={member.email}
+          className="flex items-center justify-between gap-2"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <Avatar className="border">
+              <AvatarImage src={member.avatar} alt={member.name} />
+              <AvatarFallback>{member.name.charAt(0)}</AvatarFallback>
+            </Avatar>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <p className="truncate text-sm leading-none font-medium">
+                {member.name}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">
+                {member.email}
+              </p>
+            </div>
+          </div>
+          <Select
+            value={member.role}
+            onValueChange={(next) => {
+              const role = TEAM_ROLES.find((r) => r === next)
+              if (!role) return
+              setMembers((prev) =>
+                prev.map((person) =>
+                  person.email === member.email ? { ...person, role } : person
+                )
+              )
+            }}
+          >
+            <SelectTrigger size="sm" aria-label={`Role for ${member.name}`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent data-demo align="end" alignItemWithTrigger={false}>
+              {TEAM_ROLES.map((role) => (
+                <SelectItem key={role} value={role}>
+                  {role}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 const sidebarStyles = [
   { value: "inset", label: "Inset" },
@@ -333,7 +416,7 @@ export default function Dashboard() {
             <DialogDescription>Acme Inc. dashboard</DialogDescription>
           </DialogHeader>
           {panel === "team" ? (
-            <CardsTeamMembers />
+            <DashboardTeamList />
           ) : panel === "help" ? (
             <p>
               Choose a date range above Total Visitors. In the document list,

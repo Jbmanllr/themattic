@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
+import { lazy, Suspense, useMemo, useState } from "react"
 import { Copy, Scan } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label"
 import {
   paintTargetByKey,
   paintTargets,
+  presetToken,
   resolvePaint,
   swatch,
   type Mode,
@@ -35,6 +36,7 @@ import {
   targetScope,
 } from "./materialPaintModel"
 import { RawCssDisclosure } from "./RawCssDisclosure"
+import type { InspectorHelpers } from "./types"
 import "./material-paint.css"
 
 const GradientEditor = lazy(() =>
@@ -42,14 +44,9 @@ const GradientEditor = lazy(() =>
 )
 
 type Props = {
+  helpers: InspectorHelpers
   target: PaintTarget
   choose?: (target: PaintTarget) => void
-  mode: Mode
-  write: (changes: Tokens) => void
-  tokens: Tokens
-  preset?: string
-  edit: (key: string, value: string, options?: { silent?: boolean }) => boolean
-  reset: ReactNode
   selection: PaintSelectionSpec
   labelOverrides?: Record<string, string>
 }
@@ -60,7 +57,13 @@ function CopyTargets({
   tokens,
   value,
   write,
-}: Pick<Props, "target" | "mode" | "tokens" | "write"> & { value: string }) {
+}: {
+  target: PaintTarget
+  mode: Mode
+  tokens: Tokens
+  value: string
+  write: InspectorHelpers["write"]
+}) {
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<string[]>([])
   const filter = query.trim().toLowerCase()
@@ -167,19 +170,17 @@ function CopyTargets({
 }
 
 export function MaterialPaint({
+  helpers,
   target,
   choose,
-  mode,
-  write,
-  tokens,
-  preset,
-  edit,
-  reset,
   selection,
   labelOverrides,
 }: Props) {
+  const { actual: tokens, base, mode, edit, write, reset } = helpers
   const { key, family } = target
   const component = target.state ? target.parent : key
+  const preset = presetToken(base, mode, key)
+  const hasPreset = Boolean(preset && preset !== "initial")
   const exactList = useMemo(
     () =>
       selection.kind === "targets"
@@ -343,7 +344,7 @@ export function MaterialPaint({
       </div>
       <div className="line">
         <Label htmlFor={key + "-preset"}>Lighting</Label>
-        {reset}
+        {reset(key)}
         <Picker
           key={key}
           id={key + "-preset"}
@@ -361,7 +362,7 @@ export function MaterialPaint({
             variant="ghost"
             size="xs"
             title={"Follow " + paintTargetByKey.get(target.parent)?.label}
-            onClick={() => commit(preset ? "initial" : "")}
+            onClick={() => commit(hasPreset ? "initial" : "")}
           >
             Inherit
           </Button>

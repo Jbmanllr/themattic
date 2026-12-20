@@ -1,10 +1,10 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
-import {
-  presetToken,
-  requirePaintTarget,
-  type PaintTarget,
-} from "@themattic/theme"
-import type { ComponentFamilySpec } from "../componentFamilies"
+import { Suspense, useMemo, useState, type ReactNode } from "react"
+import { requirePaintTarget, type PaintTarget } from "@themattic/theme"
+import type {
+  ComponentFamilySpec,
+  PaintSelectionSpec,
+} from "../componentFamilies"
+import { MaterialPaint, ShadowEditor } from "../lazyMaterialEditors"
 import {
   ChoiceField,
   StudioSection,
@@ -13,13 +13,6 @@ import {
 } from "../StudioField"
 import { paintSummary, shadowSummary } from "../summary"
 import type { InspectorHelpers } from "../types"
-
-export const MaterialPaint = lazy(() =>
-  import("../MaterialPaint").then((m) => ({ default: m.MaterialPaint }))
-)
-export const ShadowEditor = lazy(() =>
-  import("../ShadowEditor").then((m) => ({ default: m.ShadowEditor }))
-)
 
 export function FamilyMaterialSections({
   helpers,
@@ -40,7 +33,7 @@ export function FamilyMaterialSections({
   paintTitle?: string
   renderGlass?: (paint: PaintTarget) => ReactNode
 }) {
-  const { actual, base, mode, edit, write, reset } = helpers
+  const { actual, mode } = helpers
   const [paintTarget, setPaintTarget] = useState<PaintTarget>(() =>
     requirePaintTarget(spec.paint.defaultTarget)
   )
@@ -60,7 +53,7 @@ export function FamilyMaterialSections({
         title={shadowTitle}
         open={shadowOpen}
         onOpenChange={onShadowOpenChange}
-        defaultOpen={shadowOpen === undefined ? false : undefined}
+        defaultOpen={false}
         optional
         badge={shadows.label}
         active={shadows.active}
@@ -70,11 +63,7 @@ export function FamilyMaterialSections({
         >
           <ShadowEditor
             key={`${themeName}-${spec.id}-shadows`}
-            tokens={actual}
-            base={base}
-            mode={mode}
-            edit={edit}
-            reset={reset}
+            helpers={helpers}
             allowedTargets={spec.shadowKeys}
           />
         </Suspense>
@@ -92,14 +81,9 @@ export function FamilyMaterialSections({
         >
           <MaterialPaint
             key={`${themeName}${mode}-${spec.id}-paint`}
+            helpers={helpers}
             target={paintTarget}
             choose={setPaintTarget}
-            mode={mode}
-            write={write}
-            tokens={actual}
-            preset={presetToken(base, mode, paintTarget.key)}
-            edit={edit}
-            reset={reset(paintTarget.key)}
             selection={spec.paint}
           />
         </Suspense>
@@ -123,13 +107,24 @@ export function InlinePaintDisclosure({
   labelOverride?: string
 }) {
   const target = requirePaintTarget(targetKey)
-  const { actual, base, mode, edit, write, reset } = helpers
+  const { actual, mode } = helpers
   const active = Boolean(
     actual[targetKey] &&
     actual[targetKey] !== "none" &&
     actual[targetKey] !== "initial"
   )
-  const preset = presetToken(base, mode, targetKey)
+  const selection = useMemo<PaintSelectionSpec>(
+    () => ({
+      kind: "targets",
+      targets: [targetKey],
+      defaultTarget: targetKey,
+    }),
+    [targetKey]
+  )
+  const labelOverrides = useMemo(
+    () => (labelOverride ? { [targetKey]: labelOverride } : undefined),
+    [labelOverride, targetKey]
+  )
   return (
     <StudioSubsection
       title={title}
@@ -146,21 +141,10 @@ export function InlinePaintDisclosure({
       >
         <MaterialPaint
           key={themeName + mode + targetKey}
+          helpers={helpers}
           target={target}
-          mode={mode}
-          write={write}
-          tokens={actual}
-          preset={preset}
-          edit={edit}
-          reset={reset(targetKey)}
-          selection={{
-            kind: "targets",
-            targets: [targetKey],
-            defaultTarget: targetKey,
-          }}
-          labelOverrides={
-            labelOverride ? { [targetKey]: labelOverride } : undefined
-          }
+          selection={selection}
+          labelOverrides={labelOverrides}
         />
       </Suspense>
     </StudioSubsection>

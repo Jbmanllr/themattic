@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Scale } from "../shell/ScaleControl"
+import { Scale } from "./ScaleControl"
 import { Picker } from "@/components/Picker"
 import { browserCssCheck } from "../lib/browserCssCheck"
 import { ColorPill } from "./ColorPill"
@@ -410,13 +410,14 @@ export function GradientEditor({
   baseColor,
 }: Preview & { value: string; commit: (value: string) => void }) {
   const [selected, select] = useState(0)
-  const [invalid, setInvalid] = useState(false)
+  const [invalidValue, setInvalidValue] = useState<string | null>(null)
+  const invalid = invalidValue === value
   const list = parseLayers(value)
   const index = Math.min(selected, list.length - 1)
   const layer = list[index]
   const preview = { colors, baseColor }
   function save(next: typeof list, target = index) {
-    setInvalid(false)
+    setInvalidValue(null)
     const css = encodeLayers(next)
     if (css !== value) commit(css)
     select(Math.max(target, 0))
@@ -426,7 +427,7 @@ export function GradientEditor({
     // Check the geometry independently so a typo never blanks a tokenized layer.
     const geometry = stripVarForValidation(next)
     if (!browserCssCheck.supportsProperty("background-image", geometry)) {
-      setInvalid(true)
+      setInvalidValue(value)
       return
     }
     save(list.with(index, next))
@@ -505,7 +506,7 @@ export function GradientEditor({
             value={[String(index)]}
             onValueChange={([next]) => {
               if (next) {
-                setInvalid(false)
+                setInvalidValue(null)
                 select(Number(next))
               }
             }}

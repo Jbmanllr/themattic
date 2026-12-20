@@ -17,7 +17,7 @@ import {
   resolveVarExpr,
 } from "@themattic/theme"
 import { Picker } from "@/components/Picker"
-import { Scale } from "../shell/ScaleControl"
+import { Scale } from "./ScaleControl"
 import { ColorPill } from "./ColorPill"
 import type { InspectorHelpers } from "./types"
 import { useValueEntry } from "./useValueEntry"
@@ -243,7 +243,7 @@ export function StudioSection({
     <Collapsible
       render={<section className="studio-section" />}
       open={open}
-      defaultOpen={defaultOpen}
+      defaultOpen={open === undefined ? defaultOpen : undefined}
       onOpenChange={onOpenChange}
     >
       <CollapsibleTrigger

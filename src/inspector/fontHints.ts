@@ -5,7 +5,7 @@ import {
   parseFontStack,
 } from "../fontCatalog.ts"
 
-export type FontPackageHint = {
+type FontPackageHint = {
   family: string
   pkg: string
   imports: readonly string[]

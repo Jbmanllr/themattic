@@ -14,7 +14,7 @@ import {
 import generatedKeys from "../generated/keys.json" with { type: "json" }
 import { browserCssCheck } from "../lib/browserCssCheck.ts"
 
-export type SkippedItem = {
+type SkippedItem = {
   property: string
   value: string
   mode: Mode | "other"

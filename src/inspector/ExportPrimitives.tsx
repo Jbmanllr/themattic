@@ -7,6 +7,7 @@ import {
 } from "@themattic/theme/export"
 import { Segments } from "../shell/Segments"
 import type { ExportGateState } from "../shell/studioCatalogs"
+import "./export-dialog.css"
 
 const EXPORT_COLOR_FORMAT_LABELS = {
   oklch: "OKLCH",

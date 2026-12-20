@@ -107,20 +107,12 @@
   color: var(--studio-ink-primary);
 }
 
-.sub-trigger .fold-badge {
-  margin-left: auto;
-}
-
 .sub-trailing {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex: none;
-}
-
-.sub-trailing .fold-badge {
-  margin-left: 0;
 }
 
 .chart-dots {

@@ -1,0 +1,99 @@
+.rules-upstream-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--studio-well-bg);
+  border: var(--studio-divider);
+  font-size: 11px;
+  color: var(--studio-ink-secondary);
+}
+
+.coverage-table-wrap {
+  max-height: 220px;
+  overflow: auto;
+  border: var(--studio-divider);
+  border-radius: 7px;
+  background: var(--studio-control-bg);
+}
+
+.source-select {
+  display: flex;
+  gap: 10px;
+}
+
+.source-select button {
+  min-width: 0;
+  max-width: 60%;
+  flex: auto;
+}
+
+.changes {
+  overflow: auto;
+  display: grid;
+  gap: 10px;
+}
+
+.change-section {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.changes b {
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--studio-ink-primary);
+}
+
+.export-panel .changes pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: visible;
+}
+
+.change-del {
+  color: var(--studio-diff-del);
+}
+
+.change-add {
+  color: var(--studio-diff-add);
+}
+
+.change-match {
+  color: var(--studio-code-ink);
+}
+
+.change-replacements {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--studio-code-bg);
+  border: var(--studio-divider);
+  border-radius: 7px;
+}
+
+.change-replace-row {
+  display: grid;
+  grid-template-columns: minmax(0, auto) auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.change-arrow {
+  color: var(--studio-ink-muted);
+}
+
+@media (max-width: 480px) {
+  .source-select {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .source-select button {
+    max-width: 100%;
+    width: 100%;
+  }
+}

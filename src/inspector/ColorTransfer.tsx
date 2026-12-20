@@ -134,18 +134,19 @@ function ColorDiff({
   )
 }
 
-export function ColorTransfer({
-  plan,
-  mode,
-  other,
-  updateOther,
-}: {
+type ColorTransferProps = {
   plan: SurfacePlan
   mode: Mode
   other: SurfacePlan
   updateOther: (plan: SurfacePlan) => void
-}) {
-  const target = otherMode(mode)
+}
+
+function ColorTransferBody({
+  plan,
+  other,
+  target,
+  updateOther,
+}: Omit<ColorTransferProps, "mode"> & { target: Mode }) {
   const [picked, choose] = useState<string[]>([])
   const { items: descriptors, candidate } = useMemo(
     () => planTransfer(plan, other, picked),
@@ -156,7 +157,72 @@ export function ColorTransfer({
     [descriptors]
   )
   return (
-    <Collapsible onOpenChange={() => choose([])}>
+    <div className="cp-settings">
+      <p>
+        {items.length
+          ? "Choose inputs or rules to copy once. Unselected settings stay in place."
+          : "No different inputs or rules to copy."}
+      </p>
+      {items.length > 0 && (
+        <div className="cp-window">
+          {items.map(({ key, label, before, after }) => (
+            <Label key={key} className="cp-transfer">
+              <Checkbox
+                checked={picked.includes(key)}
+                aria-label={"Copy " + label}
+                onCheckedChange={(on) =>
+                  choose((prev) =>
+                    on ? [...prev, key] : prev.filter((k) => k !== key)
+                  )
+                }
+              />
+              <span>
+                {label}
+                {picked.includes(key) && (
+                  <code>
+                    {before} → {after}
+                  </code>
+                )}
+              </span>
+            </Label>
+          ))}
+        </div>
+      )}
+      {candidate &&
+        (candidate.ok ? (
+          <>
+            <ColorDiff before={other} after={candidate.plan} mode={target} />
+            <div className="cp-row">
+              <Button variant="ghost" size="sm" onClick={() => choose([])}>
+                Clear selection
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  updateOther(candidate.plan)
+                  choose([])
+                }}
+              >
+                Apply to {target}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <FieldError>{candidate.error}</FieldError>
+        ))}
+    </div>
+  )
+}
+
+export function ColorTransfer({
+  plan,
+  mode,
+  other,
+  updateOther,
+}: ColorTransferProps) {
+  const target = otherMode(mode)
+  return (
+    <Collapsible>
       <CollapsibleTrigger
         aria-label={"Copy to " + target}
         render={<Button size="sm" variant="ghost" className="cp-seed" />}
@@ -164,64 +230,12 @@ export function ColorTransfer({
         <ChevronRight data-icon="inline-start" /> Copy to {target}
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="cp-settings">
-          <p>
-            {items.length
-              ? "Choose inputs or rules to copy once. Unselected settings stay in place."
-              : "No different inputs or rules to copy."}
-          </p>
-          {items.length > 0 && (
-            <div className="cp-window">
-              {items.map(({ key, label, before, after }) => (
-                <Label key={key} className="cp-transfer">
-                  <Checkbox
-                    checked={picked.includes(key)}
-                    aria-label={"Copy " + label}
-                    onCheckedChange={(on) =>
-                      choose((prev) =>
-                        on ? [...prev, key] : prev.filter((k) => k !== key)
-                      )
-                    }
-                  />
-                  <span>
-                    {label}
-                    {picked.includes(key) && (
-                      <code>
-                        {before} → {after}
-                      </code>
-                    )}
-                  </span>
-                </Label>
-              ))}
-            </div>
-          )}
-          {candidate &&
-            (candidate.ok ? (
-              <>
-                <ColorDiff
-                  before={other}
-                  after={candidate.plan}
-                  mode={target}
-                />
-                <div className="cp-row">
-                  <Button variant="ghost" size="sm" onClick={() => choose([])}>
-                    Clear selection
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      updateOther(candidate.plan)
-                      choose([])
-                    }}
-                  >
-                    Apply to {target}
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <FieldError>{candidate.error}</FieldError>
-            ))}
-        </div>
+        <ColorTransferBody
+          plan={plan}
+          other={other}
+          target={target}
+          updateOther={updateOther}
+        />
       </CollapsibleContent>
     </Collapsible>
   )

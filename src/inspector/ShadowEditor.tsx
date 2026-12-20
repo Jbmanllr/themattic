@@ -1,22 +1,18 @@
-import { useId, useMemo, useState, type ReactNode } from "react"
+import { useId, useMemo, useState } from "react"
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import {
-  presetToken,
-  type Mode,
-  type Theme,
-  type Tokens,
-} from "@themattic/theme"
+import { presetToken, type Mode } from "@themattic/theme"
 import { Picker } from "@/components/Picker"
 import { Segments } from "../shell/Segments"
-import { Scale } from "../shell/ScaleControl"
+import { Scale } from "./ScaleControl"
 import { ColorPill } from "./ColorPill"
 import { SHADOW_TARGET_LABELS } from "./componentFamilies"
 import { RawCssDisclosure } from "./RawCssDisclosure"
+import type { InspectorHelpers } from "./types"
 import { useNumericEntry } from "./useValueEntry"
 import {
   SHADOW_LIMITS,
@@ -309,20 +305,13 @@ function Stack({
 }
 
 export function ShadowEditor({
-  tokens,
-  base,
-  mode,
-  edit,
-  reset,
+  helpers,
   allowedTargets,
 }: {
-  tokens: Tokens
-  base: Theme
-  mode: Mode
-  edit: (k: string, v: string) => void
-  reset: (k: string) => ReactNode
+  helpers: InspectorHelpers
   allowedTargets?: readonly string[]
 }) {
+  const { actual: tokens, base, mode, edit, reset } = helpers
   const keys = useMemo(
     () =>
       allowedTargets?.length

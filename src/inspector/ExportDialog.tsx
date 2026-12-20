@@ -43,7 +43,7 @@ import {
   cssImportOrder,
   installCommands,
 } from "./exportSnippets"
-import "./inspector-dialogs.css"
+import "./export-dialog.css"
 
 const StockClassesTab = lazy(() =>
   import("./StockClassesTab").then((m) => ({ default: m.StockClassesTab }))

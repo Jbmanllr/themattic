@@ -11,7 +11,7 @@ import {
   type SpacingGroup,
   type Tokens,
 } from "@themattic/theme"
-import { Scale } from "../shell/ScaleControl"
+import { Scale } from "./ScaleControl"
 import { StudioSubsection } from "./StudioField"
 import { useValueEntry } from "./useValueEntry"
 import "./sizing.css"

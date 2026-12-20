@@ -14,6 +14,7 @@ import {
   stockUpstream,
 } from "./adapterCoverage"
 import { StudioSubsection } from "./StudioField"
+import "./stock-classes-tab.css"
 
 const {
   entries: coverageEntries,

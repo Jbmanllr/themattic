@@ -69,39 +69,26 @@ export function ColorsSection({
   const isGenerated = colorMode === "generated"
   const contrastAudit = useContrastAudit(contrastTarget)
 
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = { Base: true }
-    const jump = navigation.getState().pendingJump
-    if (jump?.kind === "token") {
-      initial[groupForToken(jump.token)] = true
-    }
-    return initial
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    Base: true,
   })
   const colorsSectionRef = useRef<HTMLDivElement>(null)
 
   const pendingTokenJump = !isGenerated ? pendingTokenJumpRaw : null
+  const pendingJumpGroup = pendingTokenJump
+    ? groupForToken(pendingTokenJump.token)
+    : null
 
-  useEffect(
-    () =>
-      navigation.subscribe(() => {
-        const navState = navigation.getState()
-        if (
-          navState.foundationSection === "colors" &&
-          navState.pendingJump?.kind === "token"
-        ) {
-          const targetGroup = groupForToken(navState.pendingJump.token)
-          setOpenGroups((prev) =>
-            prev[targetGroup] ? prev : { ...prev, [targetGroup]: true }
-          )
-        }
-      }),
-    [navigation]
-  )
+  let currentOpenGroups = openGroups
+  if (pendingJumpGroup && !openGroups[pendingJumpGroup]) {
+    currentOpenGroups = { ...openGroups, [pendingJumpGroup]: true }
+    setOpenGroups(currentOpenGroups)
+  }
 
   useEffect(() => {
     if (!pendingTokenJump) return
     const targetGroup = groupForToken(pendingTokenJump.token)
-    if (!openGroups[targetGroup]) return
+    if (!currentOpenGroups[targetGroup]) return
     const container = colorsSectionRef.current
     if (!container) return
     const input = container.querySelector<HTMLElement>(
@@ -111,7 +98,7 @@ export function ColorsSection({
     input.scrollIntoView({ block: "center" })
     input.focus()
     navigation.completePendingJump(pendingTokenJump.id)
-  }, [pendingTokenJump, openGroups, navigation])
+  }, [pendingTokenJump, currentOpenGroups, navigation])
 
   const contrastFailedCount =
     contrastAudit.colorMode === "generated"
@@ -232,7 +219,7 @@ export function ColorsSection({
             <StudioSubsection
               key={group.title}
               title={group.title}
-              open={Boolean(openGroups[group.title])}
+              open={Boolean(currentOpenGroups[group.title])}
               onOpenChange={(next) =>
                 setOpenGroups((prev) => ({ ...prev, [group.title]: next }))
               }

@@ -49,7 +49,7 @@ import {
   nextImportReadSeq,
 } from "./importSession"
 import { StudioSubsection } from "./StudioField"
-import "./inspector-dialogs.css"
+import "./import-dialog.css"
 
 const MAX_SKIPPED_ROWS = 50
 const DRY_RUN_DEBOUNCE_MS = 150
@@ -173,11 +173,6 @@ export function ImportDialog({
     }, DRY_RUN_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [open, state.input.kind, cssText])
-
-  useEffect(() => {
-    if (!open) dispatch({ type: "reset" })
-    return () => dispatch({ type: "reset" })
-  }, [open])
 
   function handleOpenChange(next: boolean) {
     if (!next) dispatch({ type: "reset" })

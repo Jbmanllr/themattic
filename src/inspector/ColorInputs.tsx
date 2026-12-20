@@ -16,7 +16,7 @@ import {
   isOutOfSrgbGamut,
   type Color,
 } from "@themattic/theme"
-import { Scale } from "../shell/ScaleControl"
+import { Scale } from "./ScaleControl"
 import { ColorPill } from "./ColorPill"
 import { ColorSwatchInput } from "./ColorSwatchInput"
 import { TailwindColorPicker } from "./TailwindColorPicker"
