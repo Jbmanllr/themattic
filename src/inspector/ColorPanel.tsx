@@ -11,18 +11,21 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ContrastChecks } from "../ContrastChecks"
+import { summarizeTransferContrast, useSurfaceMatrix } from "../colorWorkbench"
 import { Picker } from "../Picker"
+import {
+  useColorWorkspace,
+  type ColorSelection,
+} from "../shell/ColorWorkspaceProvider"
 import { Scale } from "../StudioControls"
 import { ColorSwatchInput } from "./ColorSwatchInput"
 import { StudioSubsection } from "./StudioField"
 import { TailwindColorPicker } from "./TailwindColorPicker"
 import { useNumericEntry, useValueEntry } from "./useValueEntry"
 import {
-  auditSurfaceRow,
   countPlanOverrides,
   cssVal,
   derivedZones,
-  diffPlanColors,
   formatOklch,
   formatPaintedHex,
   fromCss,
@@ -30,7 +33,6 @@ import {
   hasPlanOverride,
   isOutOfSrgbGamut,
   labels,
-  matrix,
   originColor,
   origins,
   otherMode,
@@ -47,44 +49,17 @@ import {
   updatePlanRule,
   zones,
   type Color,
-  type GeneratedContrastAudit,
   type Mode,
   type PlanMutationResult,
   type PlanTransferDescriptor,
-  type Role,
   type Row,
   type Rule,
   type RuleKindChoice,
   type Surface,
   type SurfacePlan,
-  type Tokens,
 } from "@themattic/theme"
 import "./color-panel.css"
 
-type PanelProps = {
-  edits: Tokens
-  resolvedTokens: Tokens
-  generatedAudit: GeneratedContrastAudit
-  material: boolean
-  plan: SurfacePlan
-  initial: SurfacePlan
-  other: SurfacePlan
-  updateOther: (plan: SurfacePlan) => void
-  mode: Mode
-  onChange: (plan: SurfacePlan) => void
-  onApplyContrastPlan: (
-    plan: SurfacePlan,
-    focusRole: Role | undefined,
-    summary: string
-  ) => void
-  selection: { zone: Surface; key: Role }
-  select: (zone: Surface, key: Role) => void
-  onJumpSurfaceRole: (zone: Surface, role: Role) => void
-  page: string
-  onCompareSurfaces: () => void
-  surfaceOverridesOpen: boolean
-  onSurfaceOverridesOpenChange: (open: boolean) => void
-}
 type EditColor = (color: Color) => void
 
 function Swatch({ color }: { color: Color }) {
@@ -415,7 +390,10 @@ function SurfaceEditor({
   zone,
   onChange,
   row,
-}: Pick<PanelProps, "plan" | "initial" | "onChange"> & {
+}: {
+  plan: SurfacePlan
+  initial: SurfacePlan
+  onChange: (plan: SurfacePlan) => void
   zone: Surface
   row: Row
 }) {
@@ -460,7 +438,11 @@ function RoleEditor({
   onChange,
   selection,
   row,
-}: Pick<PanelProps, "plan" | "mode" | "selection" | "onChange"> & {
+}: {
+  plan: SurfacePlan
+  mode: Mode
+  selection: ColorSelection
+  onChange: (plan: SurfacePlan) => void
   row: Row
 }) {
   const { zone, key } = selection
@@ -606,13 +588,6 @@ function RoleEditor({
   )
 }
 
-function countContrastIssues(rows: Record<Surface, Row>): number {
-  return zones.reduce((sum, zone) => {
-    const summary = auditSurfaceRow(rows[zone], zone)
-    return sum + summary.failed + summary.unknown
-  }, 0)
-}
-
 function describeRule(rule: Rule | undefined): string {
   if (!rule) return "Inherited"
   if (rule.kind === "fixed") return cssVal(rule.value)
@@ -684,11 +659,7 @@ function ColorDiff({
   mode: Mode
 }) {
   const { changed, beforeIssues, afterIssues } = useMemo(
-    () => ({
-      changed: diffPlanColors(before, after, mode),
-      beforeIssues: countContrastIssues(matrix(before, mode)),
-      afterIssues: countContrastIssues(matrix(after, mode)),
-    }),
+    () => summarizeTransferContrast(before, after, mode),
     [before, after, mode]
   )
   return (
@@ -726,7 +697,17 @@ function ColorDiff({
   )
 }
 
-function Transfer({ plan, mode, other, updateOther }: PanelProps) {
+function Transfer({
+  plan,
+  mode,
+  other,
+  updateOther,
+}: {
+  plan: SurfacePlan
+  mode: Mode
+  other: SurfacePlan
+  updateOther: (plan: SurfacePlan) => void
+}) {
   const target = otherMode(mode)
   const [picked, choose] = useState<string[]>([])
   const { items: descriptors, candidate } = useMemo(
@@ -809,21 +790,29 @@ function Transfer({ plan, mode, other, updateOther }: PanelProps) {
   )
 }
 
-function ColorSettings(props: PanelProps) {
+function ColorSettings() {
   const {
-    plan,
-    initial,
+    plans,
+    seeds,
     mode,
+    otherMode: oppositeMode,
     selection,
-    select,
-    onChange,
-    page,
-    onCompareSurfaces,
+    selectColor,
+    setSurfacePlan,
+    isColorsPage,
+    compareSurfaces,
     surfaceOverridesOpen,
-    onSurfaceOverridesOpenChange,
-  } = props
+    setSurfaceOverridesOpen,
+  } = useColorWorkspace()
+
+  const plan = plans[mode]
+  const initial = seeds[mode]
+  const other = plans[oppositeMode]
+  const onChange = (next: SurfacePlan) => setSurfacePlan(mode, next)
+  const updateOther = (next: SurfacePlan) => setSurfacePlan(oppositeMode, next)
+
   const { zone, key } = selection
-  const rows = useMemo(() => matrix(plan, mode), [plan, mode])
+  const rows = useSurfaceMatrix(plan, mode)
   const row = rows[zone]
   const surfaceOverrideCount = countPlanOverrides(plan, initial)
   return (
@@ -872,29 +861,22 @@ function ColorSettings(props: PanelProps) {
           />
         </div>
       </div>
-      <ContrastChecks
-        kind="generated"
-        audit={props.generatedAudit}
+      <ContrastChecks />
+      <Transfer
         plan={plan}
         mode={mode}
-        edits={props.edits}
-        resolvedTokens={props.resolvedTokens}
-        selectedZone={zone}
-        material={props.material}
-        onSelectSurface={(nextZone) => select(nextZone, key)}
-        onJumpSurfaceRole={props.onJumpSurfaceRole}
-        onApplyPlan={props.onApplyContrastPlan}
+        other={other}
+        updateOther={updateOther}
       />
-      <Transfer {...props} />
-      {page !== "Colors" && (
-        <Button size="sm" variant="outline" onClick={onCompareSurfaces}>
+      {!isColorsPage && (
+        <Button size="sm" variant="outline" onClick={compareSurfaces}>
           Compare surfaces
         </Button>
       )}
       <StudioSubsection
         title="Surface overrides"
         open={surfaceOverridesOpen}
-        onOpenChange={onSurfaceOverridesOpenChange}
+        onOpenChange={setSurfaceOverridesOpen}
         count={surfaceOverrideCount}
       >
         <Collapsible>
@@ -919,7 +901,7 @@ function ColorSettings(props: PanelProps) {
                   className="cp-seed"
                   aria-label={"Edit " + surfaces[z] + " surface"}
                   title={cssVal(rows[z].surface)}
-                  onClick={() => select(z, "surface")}
+                  onClick={() => selectColor(z, "surface")}
                 >
                   <Swatch color={rows[z].surface} />
                   {surfaces[z]}
@@ -944,7 +926,7 @@ function ColorSettings(props: PanelProps) {
                 label: surfaces[value],
                 icon: <Swatch color={rows[value].surface} />,
               }))}
-              onChange={(nextZone) => select(nextZone, key)}
+              onChange={(nextZone) => selectColor(nextZone, key)}
             />
           </div>
           <div className="cp-setting">
@@ -957,14 +939,28 @@ function ColorSettings(props: PanelProps) {
                 label: labels[value],
                 icon: <Swatch color={row[value]} />,
               }))}
-              onChange={(nextRole) => select(zone, nextRole)}
+              onChange={(nextRole) => selectColor(zone, nextRole)}
             />
           </div>
           <Resolved value={row[key]} />
           {key === "surface" ? (
-            <SurfaceEditor {...props} key={zone} row={row} zone={zone} />
+            <SurfaceEditor
+              key={zone}
+              plan={plan}
+              initial={initial}
+              onChange={onChange}
+              row={row}
+              zone={zone}
+            />
           ) : (
-            <RoleEditor {...props} key={zone + key} row={row} />
+            <RoleEditor
+              key={zone + key}
+              plan={plan}
+              mode={mode}
+              onChange={onChange}
+              selection={selection}
+              row={row}
+            />
           )}
         </div>
       </StudioSubsection>
@@ -972,10 +968,11 @@ function ColorSettings(props: PanelProps) {
   )
 }
 
-export function ColorPanel(props: PanelProps) {
+export function ColorPanel() {
+  const { mode } = useColorWorkspace()
   return (
     <div className="color-panel">
-      <ColorSettings key={props.mode} {...props} />
+      <ColorSettings key={mode} />
     </div>
   )
 }

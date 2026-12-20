@@ -528,6 +528,26 @@ export function directHasVarRef(direct: Tokens): boolean {
   return false
 }
 
+export function mergeGeneratedTokens(
+  plan: SurfacePlan,
+  mode: Mode,
+  direct: Tokens,
+  resolvedModeTokens?: Tokens,
+  includeCompiled = true
+): Tokens {
+  if (!includeCompiled) {
+    return {
+      ...(resolvedModeTokens ?? {}),
+      ...direct,
+    }
+  }
+  return {
+    ...(resolvedModeTokens ?? {}),
+    ...compile(plan, mode),
+    ...direct,
+  }
+}
+
 export function createGeneratedResolver(
   plan: SurfacePlan,
   mode: Mode,
@@ -535,15 +555,7 @@ export function createGeneratedResolver(
   resolvedModeTokens?: Tokens,
   needsCompile = directHasVarRef(direct)
 ): VarResolver<Rgb> {
-  if (!needsCompile) {
-    return createResolver({
-      ...(resolvedModeTokens ?? {}),
-      ...direct,
-    })
-  }
-  return createResolver({
-    ...(resolvedModeTokens ?? {}),
-    ...compile(plan, mode),
-    ...direct,
-  })
+  return createResolver(
+    mergeGeneratedTokens(plan, mode, direct, resolvedModeTokens, needsCompile)
+  )
 }

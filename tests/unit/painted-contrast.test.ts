@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
-  auditTokensMode,
   formatExportColor,
   themeCatalogSchema,
   type Tokens,
 } from "@themattic/theme"
+import { auditContrast } from "@themattic/theme/contrast"
 import themesJson from "../../src/generated/themes.json" with { type: "json" }
 
 const themes = themeCatalogSchema.parse(themesJson)
@@ -51,8 +51,16 @@ describe("Tokens-mode contrast across built-in Presets (painted vs gamut-mapped)
         for (const [key, value] of Object.entries(tokens)) {
           mapped[key] = formatExportColor(value, "hex").value
         }
-        const painted = auditTokensMode(tokens, mode).pairs
-        const exported = auditTokensMode(mapped, mode).pairs
+        const painted = auditContrast({
+          colorMode: "tokens",
+          mode,
+          resolvedTokens: tokens,
+        }).pairs
+        const exported = auditContrast({
+          colorMode: "tokens",
+          mode,
+          resolvedTokens: mapped,
+        }).pairs
         pairCount += painted.length
         assert.deepEqual(
           painted.map((p) => p.id),
@@ -94,10 +102,11 @@ describe("Tokens-mode contrast across built-in Presets (painted vs gamut-mapped)
       "Maia",
       "Sera",
     ]) {
-      const pair = auditTokensMode(
-        modeTokens(name, "light"),
-        "light"
-      ).pairs.find((p) => p.id === "tokens:destructive-alert")
+      const pair = auditContrast({
+        colorMode: "tokens",
+        mode: "light",
+        resolvedTokens: modeTokens(name, "light"),
+      }).pairs.find((p) => p.id === "tokens:destructive-alert")
       assert.ok(pair && pair.score !== null, name)
       assert.equal(pair.fgHex, "#e91923", name)
       assert.equal(pair.bgHex, "#ffffff", name)

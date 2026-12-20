@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { describe, it } from "node:test"
+import * as contrastEntry from "../src/contrast/index.ts"
 import * as themeEntry from "../src/index.ts"
 import {
   DEFAULT_SURFACE_PLAN_KEY,
@@ -35,6 +38,40 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       }
     }
     assert.deepEqual([...colorKeys].sort(), [...expectedPaletteUnion].sort())
+  })
+
+  it("keeps contrast auditing and fixing isolated behind @themattic/theme/contrast with sideEffects: false", () => {
+    const pkg = JSON.parse(
+      readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8")
+    ) as {
+      sideEffects?: unknown
+      exports?: Record<string, string>
+    }
+    assert.equal(pkg.sideEffects, false)
+    assert.equal(pkg.exports?.["./contrast"], "./src/contrast/index.ts")
+
+    assert.deepEqual(Object.keys(contrastEntry).sort(), [
+      "auditContrast",
+      "solveContrastFix",
+    ])
+
+    for (const contrastSymbol of [
+      "auditContrast",
+      "solveContrastFix",
+      "auditTokensMode",
+      "auditGeneratedMode",
+      "auditSurfaceRow",
+      "solveTokensPairFix",
+      "solveTokensFixAll",
+      "solveGeneratedPairFix",
+      "solveGeneratedFixAll",
+    ]) {
+      assert.equal(
+        contrastSymbol in themeEntry,
+        false,
+        `Contrast symbol "${contrastSymbol}" must not be exported from @themattic/theme root`
+      )
+    }
   })
 
   it("keeps low-level SurfacePlan and colorTheme internals privatized off the default barrel", () => {
