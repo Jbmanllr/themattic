@@ -1,3 +1,4 @@
+import { colorKeys } from "@themattic/theme"
 import { expect, test, type FrameLocator, type Page } from "@playwright/test"
 import { pick } from "../helpers/pickers.ts"
 import {
@@ -71,7 +72,7 @@ test("Nested select menus, keyboard navigation, backdrop pickers, typography, an
       await text.click()
       const tokenList = frame.getByRole("listbox")
       await tokenList.waitFor()
-      expect(await tokenList.getByRole("option").count()).toBe(30)
+      expect(await tokenList.getByRole("option").count()).toBe(colorKeys.length)
       await page.keyboard.press("Escape")
       await tokenList.waitFor({ state: "hidden" })
       expect(await text.isVisible()).toBe(true)
