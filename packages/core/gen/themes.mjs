@@ -114,6 +114,34 @@ function validateMatrixEntry(name, entry) {
 }
 
 /**
+ * Validate a `measures.json` entry before emitting `--tm-focus-width` and
+ * `--tm-focus-opacity`.
+ *
+ * @param {string} name
+ * @param {unknown} rawMeasure
+ * @returns {{ focus: number, alpha: number }}
+ */
+function validateMeasure(name, rawMeasure) {
+  if (!isPlainObject(rawMeasure)) {
+    throw new Error(
+      `Invalid measures.json entry for "${name}": expected an object`
+    )
+  }
+  const record = /** @type {Record<string, unknown>} */ (rawMeasure)
+  if (typeof record.focus !== "number" || !Number.isFinite(record.focus)) {
+    throw new Error(
+      `Invalid measures.json entry for "${name}.focus": expected a finite number`
+    )
+  }
+  if (typeof record.alpha !== "number" || !Number.isFinite(record.alpha)) {
+    throw new Error(
+      `Invalid measures.json entry for "${name}.alpha": expected a finite number`
+    )
+  }
+  return { focus: record.focus, alpha: record.alpha }
+}
+
+/**
  * @param {string} name
  * @param {string} stage
  * @param {unknown} theme
@@ -225,6 +253,9 @@ export function runThemes({
   if (!isPlainObject(matrix)) {
     throw new Error("Invalid chromium-theme-matrix.json: expected an object")
   }
+  if (!isPlainObject(measures)) {
+    throw new Error("Invalid measures.json: expected an object")
+  }
 
   const neutral = palettes.Neutral
   /** @type {Record<string, { light: Record<string, string>, dark: Record<string, string> }>} */
@@ -238,20 +269,32 @@ export function runThemes({
       join(refRoot, "tokens-css/tokens", name.toLowerCase() + ".css"),
       "utf8"
     )
-    const [light, dark] = src
-      .split(".dark {")
-      .map((block) =>
-        Object.fromEntries(
-          [...block.matchAll(/^ {2}--([\w-]+): (.*?);$/gm)].map(([, k, v]) => [
-            k,
-            v,
-          ])
-        )
+    const blocks = src.split(".dark {")
+    if (blocks.length !== 2) {
+      throw new Error(
+        `Invalid reference token sheet for "${name}": expected exactly one ".dark {" block (found ${blocks.length - 1})`
       )
+    }
+    const [light, dark] = blocks.map((block) =>
+      Object.fromEntries(
+        [...block.matchAll(/^ {2}--([\w-]+): (.*?);$/gm)].map(([, k, v]) => [
+          k,
+          v,
+        ])
+      )
+    )
     const a = m.button[2],
       f = m.input,
       sel = m.select[1],
-      measure = Object.hasOwn(measures, name) ? measures[name] : measures.Nova
+      hasOwnMeasure = Object.hasOwn(measures, name),
+      measure = validateMeasure(
+        hasOwnMeasure ? name : `${name} (fallback Nova)`,
+        hasOwnMeasure
+          ? measures[name]
+          : Object.hasOwn(measures, "Nova")
+            ? measures.Nova
+            : undefined
+      )
     /** @type {Record<string, string>} */
     const shared = {}
     const spacing = parseFloat(light.spacing) * 16
@@ -301,8 +344,20 @@ export function runThemes({
     add("toggle-radius", m.toggle[1][2], a[2])
     add("tab-radius", light["radius-tab"], "initial")
     add("card-radius", m.card[1][2])
-    add("card-steps", String(parseFloat(m.card[1][10]) / spacing))
-    add("card-steps-sm", String(parseFloat(m.card[0][10]) / spacing))
+    const cardSteps = parseFloat(m.card[1][10]) / spacing
+    if (!Number.isFinite(cardSteps)) {
+      throw new Error(
+        `Invalid card-steps measurement for "${name}": ${JSON.stringify(m.card[1][10])}`
+      )
+    }
+    const cardStepsSm = parseFloat(m.card[0][10]) / spacing
+    if (!Number.isFinite(cardStepsSm)) {
+      throw new Error(
+        `Invalid card-steps-sm measurement for "${name}": ${JSON.stringify(m.card[0][10])}`
+      )
+    }
+    add("card-steps", String(cardSteps))
+    add("card-steps-sm", String(cardStepsSm))
     add("focus-width", measure.focus + "px")
     add("focus-opacity", measure.alpha + "%")
     for (const [i, suffix] of ["-xs", "-sm", "", "-lg"].entries()) {

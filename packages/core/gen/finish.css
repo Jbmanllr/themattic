@@ -106,20 +106,6 @@
       background-image: none;
     }
   }
-  @media (forced-colors: active) {
-    :is(
-      .tm-card,
-      .tm-dialog,
-      .tm-menu,
-      .tm-action,
-      .tm-select,
-      .tm-field,
-      .tm-switch,
-      [data-slot]
-    ) {
-      background-image: none;
-    }
-  }
   :where([data-slot="card"]) {
     position: relative;
     --_tm-panel-radius: var(
@@ -489,6 +475,18 @@
     );
   }
   @media (forced-colors: active) {
+    :is(
+      .tm-card,
+      .tm-dialog,
+      .tm-menu,
+      .tm-action,
+      .tm-select,
+      .tm-field,
+      .tm-switch,
+      [data-slot]
+    ) {
+      background-image: none;
+    }
     .tm-menu {
       --_tm-glass: Canvas;
     }

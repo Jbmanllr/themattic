@@ -1,6 +1,5 @@
-import { converter } from "culori"
 import { z } from "zod"
-import { clamp, createVarResolver, parseCssColor } from "./color.ts"
+import { clamp, createVarResolver, parseCssColor, toLch } from "./color.ts"
 import { rejectOwnProto } from "./protoGuard.ts"
 import {
   compiledSurfaceFillKeys,
@@ -137,8 +136,6 @@ function offset([l, c, h, a]: Color, [dl, dc, dh, da]: Color): Color {
     round(clampChannel(a + da)),
   ]
 }
-
-const toLch = converter("lch")
 
 export function fromCss(s: string): Color | undefined {
   const parsed = parseCssColor(s)

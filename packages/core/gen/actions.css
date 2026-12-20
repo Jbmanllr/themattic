@@ -1,5 +1,6 @@
 @layer components {
   .tm-toggle {
+    --_tm-type: var(--tm-toggle-size, var(--tm-action-size, var(--text-sm)));
     --_tm-leading: var(
       --tm-toggle-leading,
       var(--tm-toggle-base-leading, var(--tm-action-leading, 20px))
@@ -57,13 +58,6 @@
     --_tm-outline-border: var(--border);
     --_tm-outline-fill: var(--background);
     --_tm-outline-hover: var(--muted);
-  }
-  :where(.dark) .tm-outline {
-    --_tm-outline-border: var(--input);
-    --_tm-outline-fill: color-mix(in oklab, var(--input) 30%, transparent);
-    --_tm-outline-hover: color-mix(in oklab, var(--input) 50%, transparent);
-  }
-  .tm-outline {
     --_tm-outline-tint: color-mix(
       in oklab,
       var(--input) var(--tm-outline-tint),
@@ -74,5 +68,10 @@
       var(--input) var(--tm-outline-active),
       transparent
     );
+  }
+  :where(.dark) .tm-outline {
+    --_tm-outline-border: var(--input);
+    --_tm-outline-fill: color-mix(in oklab, var(--input) 30%, transparent);
+    --_tm-outline-hover: color-mix(in oklab, var(--input) 50%, transparent);
   }
 }

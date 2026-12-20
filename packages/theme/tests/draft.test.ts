@@ -18,7 +18,6 @@ import {
   isTokenModeOwned,
   isTokenResettable,
   mergeImportedEdits,
-  normalizeTokenChanges,
   parseProjectFile,
   resolveDraft,
   resolvePreset,
@@ -33,6 +32,7 @@ import {
   type SurfacePlan,
   type Theme,
 } from "../src/index.ts"
+import { normalizeTokenChanges } from "../src/draft.ts"
 import { exportProjectFile } from "../src/export.ts"
 
 const samplePreset: Theme = {

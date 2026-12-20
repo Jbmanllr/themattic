@@ -20,7 +20,7 @@ import {
 } from "@themattic/theme"
 import {
   exportProjectFile,
-  exportThemeFiles,
+  exportThemeCss,
   formatExportColor,
 } from "@themattic/theme/export"
 import { palettes } from "@themattic/theme/palettes"
@@ -582,12 +582,10 @@ describe("themeResolution", () => {
         resolvePreset(themeCatalog[name], catalogProfiles[name]),
         `${name}: resolvePreset must match pristine resolveDraft`
       )
-      const exportedSheet = exportThemeFiles({
+      const exportedSheet = exportThemeCss({
         theme: resolved.theme,
-        plans: null,
         format: "oklch",
-        surface: "page",
-      }).themeCss.content
+      }).content
       const exportedTokens = parseDeclarations(
         exportedSheet,
         `${name} exported`
@@ -631,12 +629,10 @@ describe("themeResolution", () => {
         source: reimportedBase,
       })
       const reexported = parseDeclarations(
-        exportThemeFiles({
+        exportThemeCss({
           theme: reimportedResolved.theme,
-          plans: null,
           format: "oklch",
-          surface: "page",
-        }).themeCss.content,
+        }).content,
         `${name} reimported`
       )
       assert.deepEqual(

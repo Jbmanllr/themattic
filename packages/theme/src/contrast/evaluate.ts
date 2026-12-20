@@ -1,4 +1,4 @@
-import { wcagContrast, type Rgb } from "culori"
+import { wcagContrast, type Rgb } from "culori/fn"
 import { clamp, formatPaintedHex, OPAQUE_ALPHA } from "../color.ts"
 import { labels, type Role, type Surface } from "../surfaceSpec.ts"
 import type {

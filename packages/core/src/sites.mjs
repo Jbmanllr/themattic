@@ -69,17 +69,15 @@ function objectProps(node) {
 }
 
 /**
- * Match literal class-list defaults only. Ignore dynamic expressions, late cn
- * arguments after the first non-literal, and caller props.
+ * Parse a TSX source file with `@babel/parser` in strict module mode.
  *
  * @param {string} filename
  * @param {string} text
- * @returns {SiteLocation[]}
+ * @returns {AstNode}
  */
-export function sites(filename, text) {
-  let ast
+export function parseTsxSource(filename, text) {
   try {
-    ast = parse(text, {
+    return parse(text, {
       sourceType: "module",
       plugins: ["typescript", "jsx"],
       errorRecovery: false,
@@ -89,7 +87,68 @@ export function sites(filename, text) {
       cause: error,
     })
   }
+}
 
+/**
+ * Walk a Babel TSX AST (or subtree), tracking the nearest enclosing
+ * `FunctionDeclaration` or `VariableDeclarator` identifier owner.
+ *
+ * @param {AstNode | null | undefined} ast
+ * @param {(node: AstNode, owner: string) => void} visitor
+ */
+export function walkTsxOwners(ast, visitor) {
+  /**
+   * @param {AstNode | null | undefined} node
+   * @param {string} [owner]
+   */
+  function visit(node, owner = "module") {
+    if (!node || typeof node !== "object") return
+
+    let nextOwner = owner
+    if (
+      (node.type === "FunctionDeclaration" ||
+        node.type === "VariableDeclarator") &&
+      node.id?.type === "Identifier"
+    ) {
+      nextOwner = node.id.name
+    }
+
+    visitor(node, nextOwner)
+
+    for (const [key, value] of Object.entries(node)) {
+      if (
+        key === "loc" ||
+        key === "start" ||
+        key === "end" ||
+        key === "extra" ||
+        key === "leadingComments" ||
+        key === "trailingComments" ||
+        key === "innerComments"
+      ) {
+        continue
+      }
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (item && typeof item.type === "string") visit(item, nextOwner)
+        }
+      } else if (value && typeof value.type === "string") {
+        visit(value, nextOwner)
+      }
+    }
+  }
+
+  visit(ast?.program ?? ast)
+}
+
+/**
+ * Match literal class-list defaults from a pre-parsed TSX AST. Ignore dynamic
+ * expressions, late `cn` arguments after the first non-literal, and caller props.
+ *
+ * @param {AstNode} ast
+ * @param {string} text
+ * @returns {SiteLocation[]}
+ */
+export function sitesFromAst(ast, text) {
   /** @type {SiteLocation[]} */
   const result = []
 
@@ -113,22 +172,7 @@ export function sites(filename, text) {
     return true
   }
 
-  /**
-   * @param {AstNode | null | undefined} node
-   * @param {string} [owner]
-   */
-  function visit(node, owner = "module") {
-    if (!node || typeof node !== "object") return
-
-    let nextOwner = owner
-    if (
-      (node.type === "FunctionDeclaration" ||
-        node.type === "VariableDeclarator") &&
-      node.id?.type === "Identifier"
-    ) {
-      nextOwner = node.id.name
-    }
-
+  walkTsxOwners(ast, (node, nextOwner) => {
     if (
       node.type === "JSXAttribute" &&
       node.name?.type === "JSXIdentifier" &&
@@ -163,31 +207,21 @@ export function sites(filename, text) {
         }
       }
     }
+  })
 
-    for (const [key, value] of Object.entries(node)) {
-      if (
-        key === "loc" ||
-        key === "start" ||
-        key === "end" ||
-        key === "extra" ||
-        key === "leadingComments" ||
-        key === "trailingComments" ||
-        key === "innerComments"
-      ) {
-        continue
-      }
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          if (item && typeof item.type === "string") visit(item, nextOwner)
-        }
-      } else if (value && typeof value.type === "string") {
-        visit(value, nextOwner)
-      }
-    }
-  }
-
-  visit(ast.program)
   return result
+}
+
+/**
+ * Match literal class-list defaults only. Ignore dynamic expressions, late cn
+ * arguments after the first non-literal, and caller props.
+ *
+ * @param {string} filename
+ * @param {string} text
+ * @returns {SiteLocation[]}
+ */
+export function sites(filename, text) {
+  return sitesFromAst(parseTsxSource(filename, text), text)
 }
 
 const JSX_UNSAFE_ATTR_RE =

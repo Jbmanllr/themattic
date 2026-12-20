@@ -9,13 +9,12 @@ import {
   resolveVarExpr,
   sameColor,
   seedPlans,
-  toExportedSrgb,
   toPaintedSrgb,
-  toPaintedSrgbWithGamut,
   zones,
   type Color,
   type Tokens,
 } from "../src/index.ts"
+import { toExportedSrgb, toPaintedSrgbWithGamut } from "../src/color.ts"
 import { auditContrast } from "../src/contrast/index.ts"
 import { formatExportColor } from "../src/export.ts"
 
@@ -26,6 +25,33 @@ describe("@themattic/theme canonical color primitives", () => {
     assert.ok(parseCssColor("oklch(0.6 0.15 250 / 0.5)"))
     assert.ok(parseCssColor("lch(50% 40 240)"))
     assert.ok(parseCssColor("rebeccapurple"))
+
+    for (const cssColor4 of [
+      "rgb(37 99 235 / 0.8)",
+      "rgba(37, 99, 235, 0.8)",
+      "hsl(221 83% 53%)",
+      "hsla(221, 83%, 53%, 0.5)",
+      "hwb(120 10% 20%)",
+      "lab(50 20 -30)",
+      "oklab(0.6 0.1 -0.1)",
+      "color(srgb 0.2 0.4 0.8 / 0.9)",
+      "color(srgb-linear 0.2 0.4 0.8)",
+      "color(display-p3 0.2 0.4 0.9)",
+      "color(xyz-d50 0.2 0.3 0.4)",
+      "color(xyz-d65 0.2 0.3 0.4)",
+      "color(xyz 0.2 0.3 0.4)",
+    ]) {
+      const parsed = parseCssColor(cssColor4)
+      assert.ok(parsed, `expected CSS Color 4 input to parse: ${cssColor4}`)
+      assert.ok(
+        toPaintedSrgb(parsed),
+        `expected CSS Color 4 input to convert to sRGB: ${cssColor4}`
+      )
+      assert.ok(
+        formatOklch(parsed),
+        `expected CSS Color 4 input to format as OKLCH: ${cssColor4}`
+      )
+    }
 
     const transparent = parseCssColor("transparent")
     assert.ok(transparent)

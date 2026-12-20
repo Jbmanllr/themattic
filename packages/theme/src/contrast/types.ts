@@ -125,9 +125,6 @@ export type GeneratedContrastColorChange = ContrastColorChangeBase & {
   role: Role
 }
 
-export type ContrastColorChange =
-  TokensContrastColorChange | GeneratedContrastColorChange
-
 export type ContrastAffectedPair = {
   pairId: string
   label: string

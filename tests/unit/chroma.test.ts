@@ -3,8 +3,8 @@ import { describe, it } from "node:test"
 import * as engine from "@themattic/theme"
 import { auditContrast, solveContrastFix } from "@themattic/theme/contrast"
 import {
+  exportDtcgFiles,
   exportProjectFile,
-  exportThemeFiles,
   formatExportColor,
 } from "@themattic/theme/export"
 import { z } from "zod"
@@ -49,12 +49,7 @@ function roundTripPlan(
 }
 
 function exportDtcgMode(plan: engine.SurfacePlan, mode: engine.Mode) {
-  const dtcg = exportThemeFiles({
-    theme: { light: {}, dark: {} },
-    plans: { light: plan, dark: plan },
-    format: "oklch",
-    surface: "page",
-  }).dtcg
+  const dtcg = exportDtcgFiles({ light: plan, dark: plan })
   assert.ok(dtcg)
   return dtcg[mode]
 }
@@ -627,12 +622,7 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     assert.equal(names.length, 23)
     for (const name of names) {
       const plans = seedPlans(themes[name], profiles[name])
-      const { dtcg } = exportThemeFiles({
-        theme: themes[name],
-        plans,
-        format: "oklch",
-        surface: "page",
-      })
+      const dtcg = exportDtcgFiles(plans)
       if (!dtcg) {
         assert.fail(`${name} dtcg`)
       }

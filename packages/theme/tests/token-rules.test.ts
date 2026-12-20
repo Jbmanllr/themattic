@@ -4,11 +4,8 @@ import {
   NO_SHADOW,
   SCALE_BOUNDS,
   STANDARD_NON_TM_KEYS,
-  canHoldColorValue,
   colorKeys,
-  isAxis,
   isColorToken,
-  isLiteralCssColor,
   isSafeCssValue,
   isTokenModeOwned,
   isZoneToken,
@@ -16,10 +13,15 @@ import {
   roleToKebab,
   validateTheme,
   validateTokenValue,
-  zoneTokenKeys,
   zones,
   type CssBrowserCheck,
 } from "../src/index.ts"
+import {
+  canHoldColorValue,
+  isAxis,
+  isLiteralCssColor,
+  zoneTokenKeys,
+} from "../src/tokenRules.ts"
 
 describe("@themattic/theme pure token classification and allowlists", () => {
   it("classifies color tokens, width-edge tokens, expanded color tokens, and mode-specific tokens accurately", () => {

@@ -13,7 +13,7 @@ import {
 } from "../src/index.ts"
 import {
   exportProjectFile,
-  exportThemeFiles,
+  exportShadcnCss,
   formatExportColor,
 } from "../src/export.ts"
 
@@ -254,12 +254,12 @@ describe("@themattic/theme colorTheme", () => {
   it("flatten strips --tm-* tokens and maps selected surface into standard shadcn variables", () => {
     const plans = seedPlans(sampleBase)
     const resolved = resolveTheme(sampleBase, { light: {}, dark: {} }, plans)
-    const { content } = exportThemeFiles({
+    const { content } = exportShadcnCss({
       theme: resolved,
       plans,
       format: "oklch",
       surface: "card",
-    }).shadcnCss
+    })
     const [lightBlock = "", darkBlock = ""] = content.split(".dark {")
     const flat = {
       light: Object.fromEntries(

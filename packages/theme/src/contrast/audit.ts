@@ -1,4 +1,4 @@
-import type { Rgb } from "culori"
+import type { Rgb } from "culori/fn"
 import { toPaintedSrgb, type VarResolver } from "../color.ts"
 import { directTokens } from "../colorTheme.ts"
 import { compute, matrix, type Row, type SurfacePlan } from "../surfacePlan.ts"

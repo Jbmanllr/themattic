@@ -24,7 +24,6 @@ import {
   hasActiveGlass,
   hasActiveMaterial,
   isSafeCssValue,
-  isValidTokenKey,
   isZoneToken,
   paintTargets,
   presetToken,
@@ -46,6 +45,7 @@ import {
   type Theme,
 } from "../src/index.ts"
 import { palettes } from "../src/palettes.ts"
+import { isValidTokenKey } from "../src/tokenRules.ts"
 import zoneDefaultsJson from "../src/zone-defaults.json" with { type: "json" }
 
 describe("@themattic/theme seams, subpaths, and pure helpers", () => {
@@ -120,6 +120,14 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       "diffRecipe",
       "GLASS_SUFFIXES",
       "surfaceByToken",
+      "normalizeTokenChanges",
+      "toExportedSrgb",
+      "toPaintedSrgbWithGamut",
+      "canHoldColorValue",
+      "isAxis",
+      "isLiteralCssColor",
+      "isValidTokenKey",
+      "zoneTokenKeys",
     ]) {
       assert.equal(
         internal in themeEntry,

@@ -1,14 +1,26 @@
 import {
-  converter,
   formatHex,
   formatHex8,
   formatRgb,
+  modeHsl,
+  modeHwb,
+  modeLab,
+  modeLch,
+  modeLrgb,
+  modeOklab,
+  modeOklch,
+  modeP3,
+  modeRgb,
+  modeXyz50,
+  modeXyz65,
   parse,
   toGamut,
+  useMode,
   type Color as CuloriColor,
+  type Lch,
   type Oklch,
   type Rgb,
-} from "culori"
+} from "culori/fn"
 import type { Color, Tokens } from "./types.ts"
 
 export type ColorInput = string | CuloriColor | Readonly<Color>
@@ -20,11 +32,26 @@ export type ColorInput = string | CuloriColor | Readonly<Color>
  */
 const bareHexPattern = /^[0-9a-f]{3,8}$/i
 
-const toRgb = converter("rgb")
-const toOklchConverter = converter("oklch")
+// Register standard CSS Color 4 spaces (plus linear sRGB for WCAG luminance)
+// while omitting non-CSS spaces (cubehelix, din99o, yiq, okhsl, etc.).
+const toRgb = useMode(modeRgb)
+const toOklchConverter = useMode(modeOklch)
+const toLchConverter = useMode(modeLch)
+useMode(modeHsl)
+useMode(modeHwb)
+useMode(modeLab)
+useMode(modeOklab)
+useMode(modeP3)
+useMode(modeLrgb)
+useMode(modeXyz50)
+useMode(modeXyz65)
 
 export function toOklch(color: CuloriColor): Oklch {
   return color.mode === "oklch" ? color : toOklchConverter(color)
+}
+
+export function toLch(color: CuloriColor): Lch {
+  return color.mode === "lch" ? color : toLchConverter(color)
 }
 
 const mapToSrgb = toGamut("rgb", "oklch")

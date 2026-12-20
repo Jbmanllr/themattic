@@ -1,4 +1,10 @@
-import { formatHex, formatHex8, formatHsl, formatRgb, type Rgb } from "culori"
+import {
+  formatHex,
+  formatHex8,
+  formatHsl,
+  formatRgb,
+  type Rgb,
+} from "culori/fn"
 import {
   formatOklch,
   formatPaintedHex,
@@ -362,26 +368,4 @@ export function exportDtcgFiles(
         dark: buildDtcgFile("dark", plans.dark),
       }
     : null
-}
-
-export function exportThemeFiles({
-  theme,
-  plans = null,
-  format,
-  surface = "page",
-}: {
-  readonly theme: Theme
-  readonly plans?: SurfacePlans | null
-  readonly format: ExportColorFormat
-  readonly surface?: Surface
-}): {
-  readonly themeCss: ExportedCssFile<"theme.css">
-  readonly shadcnCss: ExportedCssFile<"shadcn.css">
-  readonly dtcg: Record<Mode, ExportedDtcgFile> | null
-} {
-  return {
-    themeCss: exportThemeCss({ theme, format }),
-    shadcnCss: exportShadcnCss({ theme, plans, format, surface }),
-    dtcg: exportDtcgFiles(plans),
-  }
 }

@@ -410,6 +410,114 @@ describe("Theme generation contracts (themes.mjs)", () => {
     )
   })
 
+  it("fails closed on malformed measures.json, invalid .dark blocks, and non-finite card-steps divisions", () => {
+    const validTokenCss = [
+      ":root {",
+      "  --spacing: 0.25rem;",
+      "  --background: #ffffff;",
+      "}",
+      ".dark {",
+      "  --background: #09090b;",
+      "}",
+      "",
+    ].join("\n")
+
+    /**
+     * @param {object} opts
+     * @param {unknown} [opts.matrix]
+     * @param {unknown} [opts.measures]
+     * @param {string} [opts.tokenCss]
+     */
+    const runIsolatedThemes = ({
+      matrix = { Sample: validEntry },
+      measures = { Sample: { focus: 3, alpha: 50 } },
+      tokenCss = validTokenCss,
+    }) =>
+      withTempDir((dir) => {
+        mkdirSync(join(dir, "reference/editor/src/theme"), { recursive: true })
+        mkdirSync(join(dir, "reference/tokens-css/tokens"), { recursive: true })
+        writeFileSync(
+          join(dir, "reference/chromium-theme-matrix.json"),
+          JSON.stringify(matrix)
+        )
+        writeFileSync(
+          join(dir, "reference/editor/src/theme/measures.json"),
+          JSON.stringify(measures)
+        )
+        writeFileSync(
+          join(dir, "reference/tokens-css/tokens/sample.css"),
+          tokenCss
+        )
+        runThemes({ coreRoot: dir, check: true })
+      })
+
+    // Non-object measures.json
+    assert.throws(
+      () => runIsolatedThemes({ measures: [] }),
+      /Invalid measures\.json: expected an object/
+    )
+
+    // Missing named measure and missing Nova fallback
+    assert.throws(
+      () => runIsolatedThemes({ measures: {} }),
+      /Invalid measures\.json entry for "Sample \(fallback Nova\)": expected an object/
+    )
+
+    // Non-finite focus or alpha
+    assert.throws(
+      () =>
+        runIsolatedThemes({ measures: { Sample: { focus: "3", alpha: 50 } } }),
+      /Invalid measures\.json entry for "Sample\.focus": expected a finite number/
+    )
+    assert.throws(
+      () =>
+        runIsolatedThemes({ measures: { Sample: { focus: 3, alpha: null } } }),
+      /Invalid measures\.json entry for "Sample\.alpha": expected a finite number/
+    )
+
+    // Missing or duplicate .dark { blocks
+    assert.throws(
+      () =>
+        runIsolatedThemes({ tokenCss: ":root {\n  --spacing: 0.25rem;\n}\n" }),
+      /expected exactly one "\.dark \{" block \(found 0\)/
+    )
+    assert.throws(
+      () =>
+        runIsolatedThemes({
+          tokenCss: `${validTokenCss}.dark {\n  --foreground: #fff;\n}\n`,
+        }),
+      /expected exactly one "\.dark \{" block \(found 2\)/
+    )
+
+    // Non-finite card-steps / card-steps-sm division
+    const badCardTuple = [...validTuple]
+    badCardTuple[10] = "auto"
+    assert.throws(
+      () =>
+        runIsolatedThemes({
+          matrix: {
+            Sample: {
+              ...validEntry,
+              card: [validTuple, badCardTuple],
+            },
+          },
+        }),
+      /Invalid card-steps measurement for "Sample"/
+    )
+    assert.throws(
+      () =>
+        runIsolatedThemes({
+          matrix: {
+            Sample: {
+              ...validEntry,
+              card: [badCardTuple, validTuple],
+            },
+          },
+        }),
+      /Invalid card-steps-sm measurement for "Sample"/
+    )
+  })
+
   it("enforces themeSchema, token key safety, CSS value safety, and zero NFD filename collisions", () => {
     const cleanThemes = {
       Sample: {
@@ -884,10 +992,20 @@ describe("Zones parity with @themattic/theme in emitted core.css", () => {
       "Expected :root --tm-* defaults in gen/base.css"
     )
 
-    // `tm-control-base-height` is base.css's default fallback when
-    // `tm-control-height` is unset; every other :root --tm-* default must stay
-    // in parity with `@themattic/theme` foundation.json.
-    const BASE_ONLY_ROOT_DEFAULTS = new Set(["tm-control-base-height"])
+    // `tm-control-base-height` and `tm-slider-thumb-{width,height}` are
+    // base.css-only fallback defaults; every other :root --tm-* default must
+    // stay in parity with `@themattic/theme` foundation.json.
+    const BASE_ONLY_ROOT_DEFAULTS = new Set([
+      "tm-control-base-height",
+      "tm-slider-thumb-width",
+      "tm-slider-thumb-height",
+    ])
+    const surfacesCss = readFileSync(join(coreRoot, "gen/surfaces.css"), "utf8")
+    assert.equal(
+      /:root\s*\{/.test(surfacesCss),
+      false,
+      "gen/surfaces.css must not declare :root defaults; keep all :root --tm-* defaults in gen/base.css"
+    )
     const foundationMap = /** @type {Record<string, string>} */ (foundation)
     let matched = 0
     for (const [key, cssVal] of baseRootDefaults) {

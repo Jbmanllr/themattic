@@ -1,4 +1,4 @@
-import type { Rgb } from "culori"
+import type { Rgb } from "culori/fn"
 import {
   clamp,
   createVarResolver,

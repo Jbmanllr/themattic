@@ -58,6 +58,7 @@
   --color-foreground: var(--_tm-zone-text, var(--foreground));
   --color-background: var(--background);
 }
+@custom-variant dark (&:is(.dark *));
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -69,10 +70,6 @@
   html {
     @apply font-sans;
     font-size: var(--tm-scale, 100%);
-  }
-}
-@layer base {
-  html {
     color-scheme: light;
     -webkit-font-smoothing: antialiased;
   }
@@ -86,9 +83,7 @@
   [role="menuitem"] {
     cursor: pointer;
   }
-}
-@custom-variant dark (&:is(.dark *));
-@layer base {
+
   :root {
     --_tm-control-unit: calc(
       var(--tm-spacing-y, var(--spacing)) * var(--tm-control-scale, 1)
@@ -106,15 +101,39 @@
     );
     --tm-focus-width: 3px;
     --tm-focus-opacity: 50%;
+    --tm-switch-width: 32px;
+    --tm-switch-width-sm: 24px;
+    --tm-switch-height: 18.4px;
+    --tm-switch-height-sm: 14px;
+    --tm-thumb: 16px;
+    --tm-thumb-sm: 12px;
+    --tm-slider-thumb-width: calc(var(--spacing) * 3);
+    --tm-slider-thumb-height: calc(var(--spacing) * 3);
+  }
+
+  :where(
+    h1,
+    h2,
+    h3,
+    h4,
+    [data-slot="card-title"],
+    [data-slot="dialog-title"],
+    [data-slot="alert-dialog-title"],
+    [data-slot="sheet-title"]
+  ) {
+    font-family: var(--tm-heading-font, inherit);
+    font-weight: var(--tm-heading-weight, inherit);
+    letter-spacing: var(--tm-heading-tracking, inherit);
+    text-transform: var(--tm-heading-case, inherit);
+  }
+  :where(h1) {
+    font-size: var(--tm-heading-size, inherit);
   }
 }
 @layer components {
   .tm-action {
     --_tm-type: var(--tm-button-size, var(--tm-action-size, var(--text-sm)));
     --_tm-leading: var(--tm-button-leading, var(--tm-action-leading, 20px));
-  }
-  .tm-toggle {
-    --_tm-type: var(--tm-toggle-size, var(--tm-action-size, var(--text-sm)));
   }
   .tm-field {
     --_tm-fill: var(--_tm-frost-field, var(--_tm-field-base));
@@ -212,6 +231,15 @@
     );
     --_tm-select-edge: var(--tm-select-border, var(--_tm-edges));
     --_tm-select-focus: var(--tm-select-border, var(--_tm-field-focus));
+    --_tm-stroke: var(--_tm-hover-edge, var(--_tm-select-edge));
+    --_tm-ring-stroke: var(
+      --_tm-hover-edge,
+      var(--tm-select-border, var(--_tm-border))
+    );
+    --_tm-depth: var(
+      --tm-select-shadow,
+      var(--tm-field-shadow, var(--tm-control-shadow, 0 0 #0000))
+    );
   }
   :where(.dark) .tm-select {
     --_tm-select-hover: var(
@@ -305,18 +333,6 @@
       transparent
     );
   }
-}
-@layer base {
-  :root {
-    --tm-switch-width: 32px;
-    --tm-switch-width-sm: 24px;
-    --tm-switch-height: 18.4px;
-    --tm-switch-height-sm: 14px;
-    --tm-thumb: 16px;
-    --tm-thumb-sm: 12px;
-  }
-}
-@layer components {
   /* Geometry is constant. The same utility owns the resting and hovered
      border, so a local border utility can replace either state. */
   @media (hover: hover) {
@@ -353,14 +369,10 @@
     outline: var(--tm-control-outline-width, 0px) solid var(--_tm-outline-color);
     outline-offset: var(--_tm-offset);
   }
-}
-@layer components {
   /* Group outlines belong to the wrapper. */
   .tm-control-focus[data-slot="input-group-control"]:focus-visible {
     outline-width: 0;
   }
-}
-@layer components {
   /* Only a persistent selection borrows these colors. Ordinary controls
      continue to use their nearest surface. Local utilities still win. */
   .tm-secondary[aria-pressed="true"] {
@@ -397,17 +409,6 @@
       var(--tm-control-shadow, var(--tm-action-outline-shadow, 0 0 #0000))
     );
   }
-  .tm-select {
-    --_tm-stroke: var(--_tm-hover-edge, var(--_tm-select-edge));
-    --_tm-ring-stroke: var(
-      --_tm-hover-edge,
-      var(--tm-select-border, var(--_tm-border))
-    );
-    --_tm-depth: var(
-      --tm-select-shadow,
-      var(--tm-field-shadow, var(--tm-control-shadow, 0 0 #0000))
-    );
-  }
   .tm-raised {
     --_tm-raised-border: var(--_tm-stroke);
     --_tm-raised-shadow: var(--_tm-press-depth, var(--_tm-depth));
@@ -436,29 +437,6 @@
       transition: box-shadow 0.15s ease;
     }
   }
-}
-
-@layer base {
-  :where(
-    h1,
-    h2,
-    h3,
-    h4,
-    [data-slot="card-title"],
-    [data-slot="dialog-title"],
-    [data-slot="alert-dialog-title"],
-    [data-slot="sheet-title"]
-  ) {
-    font-family: var(--tm-heading-font, inherit);
-    font-weight: var(--tm-heading-weight, inherit);
-    letter-spacing: var(--tm-heading-tracking, inherit);
-    text-transform: var(--tm-heading-case, inherit);
-  }
-  :where(h1) {
-    font-size: var(--tm-heading-size, inherit);
-  }
-}
-@layer components {
   :where(.tm-action, .tm-toggle, [data-slot="tabs-trigger"]) {
     font-family: var(--tm-action-font, inherit);
   }
@@ -478,25 +456,14 @@
       --tm-control-easing,
       var(--default-transition-timing-function)
     );
-  }
-  @media (prefers-reduced-motion: reduce) {
-    :is(
-      .tm-action,
-      .tm-select,
-      .tm-field,
-      .tm-toggle,
-      [data-slot="switch"],
-      [data-slot="switch-thumb"],
-      [data-slot="tabs-trigger"],
-      [data-slot="input-otp-slot"],
-      [data-slot="checkbox"]
-    ) {
+    @media (prefers-reduced-motion: reduce) {
       --tw-duration: 0ms;
     }
   }
 }
 @layer components {
   .tm-toggle {
+    --_tm-type: var(--tm-toggle-size, var(--tm-action-size, var(--text-sm)));
     --_tm-leading: var(
       --tm-toggle-leading,
       var(--tm-toggle-base-leading, var(--tm-action-leading, 20px))
@@ -554,13 +521,6 @@
     --_tm-outline-border: var(--border);
     --_tm-outline-fill: var(--background);
     --_tm-outline-hover: var(--muted);
-  }
-  :where(.dark) .tm-outline {
-    --_tm-outline-border: var(--input);
-    --_tm-outline-fill: color-mix(in oklab, var(--input) 30%, transparent);
-    --_tm-outline-hover: color-mix(in oklab, var(--input) 50%, transparent);
-  }
-  .tm-outline {
     --_tm-outline-tint: color-mix(
       in oklab,
       var(--input) var(--tm-outline-tint),
@@ -572,11 +532,10 @@
       transparent
     );
   }
-}
-@layer base {
-  :root {
-    --tm-slider-thumb-width: calc(var(--spacing) * 3);
-    --tm-slider-thumb-height: calc(var(--spacing) * 3);
+  :where(.dark) .tm-outline {
+    --_tm-outline-border: var(--input);
+    --_tm-outline-fill: color-mix(in oklab, var(--input) 30%, transparent);
+    --_tm-outline-hover: color-mix(in oklab, var(--input) 50%, transparent);
   }
 }
 /* Vertical tab metrics belong to the closest list. A nested horizontal list
@@ -733,20 +692,6 @@
       --_tm-frost-field: initial;
     }
     body {
-      background-image: none;
-    }
-  }
-  @media (forced-colors: active) {
-    :is(
-      .tm-card,
-      .tm-dialog,
-      .tm-menu,
-      .tm-action,
-      .tm-select,
-      .tm-field,
-      .tm-switch,
-      [data-slot]
-    ) {
       background-image: none;
     }
   }
@@ -1119,6 +1064,18 @@
     );
   }
   @media (forced-colors: active) {
+    :is(
+      .tm-card,
+      .tm-dialog,
+      .tm-menu,
+      .tm-action,
+      .tm-select,
+      .tm-field,
+      .tm-switch,
+      [data-slot]
+    ) {
+      background-image: none;
+    }
     .tm-menu {
       --_tm-glass: Canvas;
     }

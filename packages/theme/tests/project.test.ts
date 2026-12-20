@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   isSafeCssValue,
-  isValidTokenKey,
   parseProjectFile,
   parseStoredDraft,
   profilesSchema,
@@ -15,6 +14,7 @@ import {
   type CssBrowserCheck,
   type Draft,
 } from "../src/index.ts"
+import { isValidTokenKey } from "../src/tokenRules.ts"
 import {
   consumerTheme,
   exportProjectFile,
