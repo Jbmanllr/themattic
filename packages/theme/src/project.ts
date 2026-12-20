@@ -1,14 +1,13 @@
 import { z } from "zod"
 import { planSchema } from "./chroma.ts"
-import type { Mode, Theme, Tokens } from "./types.ts"
+import { modes, type Theme, type Tokens } from "./types.ts"
 
-export const PROJECT_FORMAT = "themattic.project"
-export const DRAFT_SCHEMA_VERSION = 1
-export const PROJECT_SCHEMA_VERSION = 1
+const PROJECT_FORMAT = "themattic.project"
+const DRAFT_SCHEMA_VERSION = 1
+const PROJECT_SCHEMA_VERSION = 1
+export const DEFAULT_RECIPE_ID = "default"
 
 const MAX_RECOVERY_PAYLOAD_BYTES = 256 * 1024
-
-const modes = ["light", "dark"] as const satisfies readonly Mode[]
 
 const tokensSchema = z.record(z.string(), z.string())
 
@@ -63,19 +62,13 @@ const projectFileSchema = z.strictObject({
 })
 type ProjectFile = z.infer<typeof projectFileSchema>
 
-const FORBIDDEN_TOKEN_KEYS = new Set(["__proto__", "constructor", "prototype"])
+const FORBIDDEN_TOKEN_KEYS = new Set(["constructor", "prototype"])
 
-/**
- * Valid public CSS custom-property name (stripped of leading `--`).
- * Rejects Core-internal `_tm-*` (contains `_`), Studio-only `studio-*` keys,
- * and Object prototype keys (`__proto__`, `constructor`, `prototype`).
- */
 export function isValidTokenKey(key: string): boolean {
   return (
     !FORBIDDEN_TOKEN_KEYS.has(key) &&
     /^[a-z0-9-]+$/.test(key) &&
-    !key.startsWith("studio-") &&
-    !key.startsWith("_tm-")
+    !key.startsWith("studio-")
   )
 }
 
@@ -295,6 +288,47 @@ function inspectRawDraftProtoKeys(rawJson: unknown): RawDraftProtoReport {
   return { kind: "checked", tokenProtoCount, hasRecipeProto }
 }
 
+function parseDraftEnvelope(
+  text: string,
+  schema: typeof projectFileSchema | typeof storedDraftEnvelopeSchema,
+  errors: { json: string; schema: string }
+):
+  | {
+      ok: true
+      draft: Draft
+      protoReport: Extract<RawDraftProtoReport, { kind: "checked" }>
+    }
+  | { ok: false; error: string } {
+  let rawJson: unknown
+  try {
+    rawJson = JSON.parse(text)
+  } catch {
+    return { ok: false, error: errors.json }
+  }
+  const parsed = schema.safeParse(rawJson)
+  if (!parsed.success) return { ok: false, error: errors.schema }
+  const protoReport = inspectRawDraftProtoKeys(rawJson)
+  if (protoReport.kind === "schema-invalid") {
+    return { ok: false, error: errors.schema }
+  }
+  return { ok: true, draft: parsed.data.draft, protoReport }
+}
+
+function createDraftThemePairs(draft: Draft): {
+  edits: Theme
+  source: DraftSource
+  pairs: [from: Theme, to: Theme][]
+} {
+  const edits: Theme = { light: {}, dark: {} }
+  const pairs: [from: Theme, to: Theme][] = [[draft.edits, edits]]
+  if (draft.source.kind === "imported") {
+    const theme: Theme = { light: {}, dark: {} }
+    pairs.push([draft.source.theme, theme])
+    return { edits, source: { kind: "imported", theme }, pairs }
+  }
+  return { edits, source: draft.source, pairs }
+}
+
 export type ParseProjectResult =
   { ok: true; draft: Draft } | { ok: false; error: string }
 
@@ -305,30 +339,13 @@ export function parseProjectFile(
   const { knownPalettes } = options
   const validate = options.validateToken ?? defaultValidateToken
 
-  let rawJson: unknown
-  try {
-    rawJson = JSON.parse(text)
-  } catch {
-    return { ok: false, error: "Invalid JSON syntax in project file." }
-  }
+  const envelope = parseDraftEnvelope(text, projectFileSchema, {
+    json: "Invalid JSON syntax in project file.",
+    schema: "Invalid Themattic project format, schema, or unsupported version.",
+  })
+  if (!envelope.ok) return envelope
 
-  const parsed = projectFileSchema.safeParse(rawJson)
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error:
-        "Invalid Themattic project format, schema, or unsupported version.",
-    }
-  }
-
-  const protoReport = inspectRawDraftProtoKeys(rawJson)
-  if (protoReport.kind === "schema-invalid") {
-    return {
-      ok: false,
-      error:
-        "Invalid Themattic project format, schema, or unsupported version.",
-    }
-  }
+  const { draft, protoReport } = envelope
   if (protoReport.hasRecipeProto) {
     return {
       ok: false,
@@ -342,7 +359,6 @@ export function parseProjectFile(
     }
   }
 
-  const { draft } = parsed.data
   const { source } = draft
   if (source.kind === "imported") {
     if (!hasAnyToken(source.theme)) {
@@ -367,7 +383,7 @@ export function parseProjectFile(
 
   if (draft.recipes) {
     for (const key of Object.keys(draft.recipes)) {
-      if (key !== "default" && !knownPalettes.has(key)) {
+      if (key !== DEFAULT_RECIPE_ID && !knownPalettes.has(key)) {
         return {
           ok: false,
           error: `Unknown color recipe palette “${key}”.`,
@@ -376,16 +392,11 @@ export function parseProjectFile(
     }
   }
 
-  const normalizedEdits: Theme = { light: {}, dark: {} }
-  const themePairs: [from: Theme, to: Theme][] = [
-    [draft.edits, normalizedEdits],
-  ]
-  let normalizedSource = source
-  if (source.kind === "imported") {
-    const theme: Theme = { light: {}, dark: {} }
-    themePairs.push([source.theme, theme])
-    normalizedSource = { kind: "imported", theme }
-  }
+  const {
+    edits: normalizedEdits,
+    source: normalizedSource,
+    pairs: themePairs,
+  } = createDraftThemePairs(draft)
 
   for (const [sourceTheme, targetTheme] of themePairs) {
     for (const m of modes) {
@@ -435,30 +446,13 @@ export function parseStoredDraft(
   const { knownPalettes } = options
   const validate = options.validateToken ?? defaultValidateToken
 
-  let rawJson: unknown
-  try {
-    rawJson = JSON.parse(raw)
-  } catch {
-    return { kind: "corrupt", reason: "Malformed JSON in saved draft." }
-  }
+  const envelope = parseDraftEnvelope(raw, storedDraftEnvelopeSchema, {
+    json: "Malformed JSON in saved draft.",
+    schema: "Incompatible or corrupt saved draft version.",
+  })
+  if (!envelope.ok) return { kind: "corrupt", reason: envelope.error }
 
-  const parsed = storedDraftEnvelopeSchema.safeParse(rawJson)
-  if (!parsed.success) {
-    return {
-      kind: "corrupt",
-      reason: "Incompatible or corrupt saved draft version.",
-    }
-  }
-
-  const protoReport = inspectRawDraftProtoKeys(rawJson)
-  if (protoReport.kind === "schema-invalid") {
-    return {
-      kind: "corrupt",
-      reason: "Incompatible or corrupt saved draft version.",
-    }
-  }
-
-  const { draft } = parsed.data
+  const { draft, protoReport } = envelope
   const { source } = draft
   if (source.kind === "preset" && !options.knownThemes.has(source.name)) {
     return {
@@ -478,7 +472,7 @@ export function parseStoredDraft(
   if (nextRecipes) {
     const filtered: Record<string, DraftRecipe> = {}
     for (const [key, recipe] of Object.entries(nextRecipes)) {
-      if (key === "default" || knownPalettes.has(key)) {
+      if (key === DEFAULT_RECIPE_ID || knownPalettes.has(key)) {
         filtered[key] = recipe
       } else {
         resetUnknownPalette = true
@@ -491,14 +485,11 @@ export function parseStoredDraft(
     { length: protoReport.tokenProtoCount },
     () => "__proto__"
   )
-  const sanitizedEdits: Theme = { light: {}, dark: {} }
-  const themePairs: [from: Theme, to: Theme][] = [[draft.edits, sanitizedEdits]]
-  let sanitizedSource = source
-  if (source.kind === "imported") {
-    const theme: Theme = { light: {}, dark: {} }
-    themePairs.push([source.theme, theme])
-    sanitizedSource = { kind: "imported", theme }
-  }
+  const {
+    edits: sanitizedEdits,
+    source: sanitizedSource,
+    pairs: themePairs,
+  } = createDraftThemePairs(draft)
 
   for (const [sourceTheme, targetTheme] of themePairs) {
     for (const m of modes) {
@@ -525,13 +516,13 @@ export function parseStoredDraft(
   }
 
   const nextDraft: Draft = {
-    ...draft,
     source: sanitizedSource,
     palette: nextPalette,
+    mode: draft.mode,
     edits: sanitizedEdits,
+    ...(draft.links ? { links: draft.links } : {}),
     ...(nextRecipes ? { recipes: nextRecipes } : {}),
   }
-  if (!nextRecipes) delete nextDraft.recipes
 
   if (prunedTokens.length > 0 || resetUnknownPalette) {
     return {

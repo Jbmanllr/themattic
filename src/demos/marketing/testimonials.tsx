@@ -17,7 +17,6 @@ export function Testimonials() {
   return (
     <section id="acme-testimonials" className="scroll-mt-14 py-12 @4xl:py-20">
       <div className="mx-auto flex max-w-7xl flex-col gap-12 px-5 @4xl:gap-16 @4xl:px-8">
-        {/* Section heading, logo, and testimonial quote */}
         <div className="flex flex-col">
           <div className="flex items-center gap-1.5 pb-3 text-muted-foreground">
             <MessageSquareQuoteIcon className="size-6" />
@@ -43,7 +42,6 @@ export function Testimonials() {
           </span>
         </div>
 
-        {/* Testimonial cards */}
         <div className="grid grid-cols-2 gap-3 @4xl:grid-cols-4 @4xl:gap-6">
           {testimonials.map((testimonial) => (
             <div

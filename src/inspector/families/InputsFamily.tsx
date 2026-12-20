@@ -1,21 +1,13 @@
-import { Suspense, useMemo, useState } from "react"
-import {
-  glassScope,
-  presetToken,
-  requirePaintTarget,
-  type PaintTarget,
-} from "@themattic/theme"
-import { Segments } from "../../Segments"
+import { useState } from "react"
+import { glassScope } from "@themattic/theme"
 import { suffix } from "../../editor"
+import { Segments } from "../../Segments"
 import { COMPONENT_FAMILIES } from "../componentFamilies"
 import { LocalGlassControls, StudioSection, TokenField } from "../StudioField"
-import { paintSummary, shadowSummary } from "../summary"
 import type { InspectorHelpers } from "../types"
-import { MaterialPaint, ShadowEditor } from "./shared"
+import { FamilyMaterialSections } from "./shared"
 
 const spec = COMPONENT_FAMILIES.inputs
-const paintFamilies =
-  spec.paint.kind === "families" ? spec.paint.families : undefined
 
 export function InputsFamily({
   helpers,
@@ -32,19 +24,8 @@ export function InputsFamily({
   selectSize: "sm" | "default"
   setSelectSize: (next: "sm" | "default") => void
 }) {
-  const { actual, base, mode, edit, write, reset, activeToken } = helpers
-  const [inputPaint, setInputPaint] = useState<PaintTarget>(() =>
-    requirePaintTarget(spec.paint.defaultTarget)
-  )
-
-  const shadows = useMemo(
-    () => shadowSummary(actual, spec.shadowKeys),
-    [actual]
-  )
-  const paint = useMemo(
-    () => paintSummary(actual, spec.paintSummaryKeys, spec.glassPrefixes),
-    [actual]
-  )
+  const { actual } = helpers
+  const [activeToken, setActiveToken] = useState("")
 
   const fieldPart = inputKind === "Select" ? "select" : "input"
   const fieldUnit = inputKind === "Select" ? suffix(selectSize) : ""
@@ -78,36 +59,31 @@ export function InputsFamily({
     actual["tm-select-base-padding-end"] ||
     "calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 2)"
 
-  const inputLocalGlass = glassScope(inputPaint)
-
   return (
-    <div className="inspector-sections">
+    <>
       <StudioSection title="Size & Geometry" defaultOpen>
         <Segments
           label="Field component"
-          items={["Input", "Select"]}
+          items={["Input", "Select"] as const}
           value={inputKind}
           onChange={(next) => {
-            if (next === "Input" || next === "Select") {
-              setInputKind(next)
-              setSelectSize("default")
-            }
+            setInputKind(next)
+            setSelectSize("default")
           }}
         />
         {inputKind === "Select" && (
           <Segments
             label="Select size"
-            items={["sm", "default"]}
+            items={["sm", "default"] as const}
             value={selectSize}
-            onChange={(next) => {
-              if (next === "sm" || next === "default") setSelectSize(next)
-            }}
+            onChange={setSelectSize}
           />
         )}
         <TokenField
           helpers={helpers}
           label="Height"
           token={fieldHeight}
+          onActivate={setActiveToken}
           fallback={
             actual["tm-control-height" + fieldUnit] ??
             (fieldUnit
@@ -120,6 +96,7 @@ export function InputsFamily({
           helpers={helpers}
           label="Radius"
           token={fieldCorner}
+          onActivate={setActiveToken}
           fallback={fieldCornerFallback}
           kind="length"
           limit={32}
@@ -128,6 +105,7 @@ export function InputsFamily({
           helpers={helpers}
           label={inputKind === "Select" ? "Left padding" : "Padding"}
           token={fieldPadding}
+          onActivate={setActiveToken}
           fallback={fieldPadFallback}
           kind="length"
           limit={40}
@@ -137,6 +115,7 @@ export function InputsFamily({
             helpers={helpers}
             label="Right padding"
             token={selectEndPadding}
+            onActivate={setActiveToken}
             fallback={selectEndPadFallback}
             kind="length"
             limit={40}
@@ -146,6 +125,7 @@ export function InputsFamily({
             helpers={helpers}
             label="Addon gap"
             token="tm-input-gap"
+            onActivate={setActiveToken}
             fallback="calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * 1.5)"
             kind="length"
             limit={24}
@@ -170,66 +150,28 @@ export function InputsFamily({
         </code>
       </StudioSection>
 
-      <StudioSection
-        title="Shadows"
-        defaultOpen={false}
-        optional
-        badge={shadows.label}
-        active={shadows.active}
-      >
-        <Suspense
-          fallback={<small className="hint">Loading shadow editor…</small>}
-        >
-          <ShadowEditor
-            key={themeName + "-input-shadows"}
-            tokens={actual}
-            base={base}
-            mode={mode}
-            edit={edit}
-            reset={reset}
-            allowedTargets={spec.shadowKeys}
-          />
-        </Suspense>
-      </StudioSection>
-
-      <StudioSection
-        title="Material & Glass"
-        defaultOpen={false}
-        optional
-        badge={paint.label}
-        active={paint.active}
-      >
-        <Suspense
-          fallback={<small className="hint">Loading paint editor…</small>}
-        >
-          <MaterialPaint
-            key={themeName + mode + "-input-paint"}
-            target={inputPaint}
-            choose={setInputPaint}
-            mode={mode}
-            write={write}
-            tokens={actual}
-            preset={presetToken(base, mode, inputPaint.key)}
-            edit={edit}
-            reset={reset(inputPaint.key)}
-            allowedFamilies={paintFamilies}
-          />
-        </Suspense>
-        {inputLocalGlass ? (
-          <LocalGlassControls
-            helpers={helpers}
-            label={inputPaint.label}
-            prefix={inputLocalGlass.prefix}
-            base={inputLocalGlass.base}
-            frostValue={inputLocalGlass.frost}
-          />
-        ) : (
-          <small className="hint">
-            Select Input, Textarea, Input group, or Select above to adjust local
-            glass, or edit Control glass in Foundations.
-          </small>
-        )}
-      </StudioSection>
-    </div>
+      <FamilyMaterialSections
+        helpers={helpers}
+        themeName={themeName}
+        spec={spec}
+        renderGlass={(inputPaint) => {
+          const inputLocalGlass = glassScope(inputPaint)
+          return inputLocalGlass ? (
+            <LocalGlassControls
+              helpers={helpers}
+              label={inputPaint.label}
+              prefix={inputLocalGlass.prefix}
+              base={inputLocalGlass.base}
+              frostValue={inputLocalGlass.frost}
+            />
+          ) : (
+            <small className="hint">
+              Select Input, Textarea, Input group, or Select above to adjust
+              local glass, or edit Control glass in Foundations.
+            </small>
+          )
+        }}
+      />
+    </>
   )
 }

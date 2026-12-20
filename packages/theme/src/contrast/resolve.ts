@@ -6,6 +6,7 @@ import {
   type Rgb,
 } from "culori"
 import {
+  clamp,
   createVarResolver,
   mapToSrgb,
   parseCssColor,
@@ -13,13 +14,14 @@ import {
 } from "../color.ts"
 import {
   compile,
+  rgb as lchToRgb,
   roles,
   zoneKey,
-  type Color,
   type Plan,
   type Role,
   type Surface,
 } from "../chroma.ts"
+import { colorPairs, foregroundOf, titleOf } from "../model.ts"
 import type { Mode, Tokens } from "../types.ts"
 import type {
   ContrastAffectedPair,
@@ -28,16 +30,15 @@ import type {
   ContrastStatus,
 } from "./types.ts"
 
-const toRgb = converter("rgb")
+export { clamp, lchToRgb }
 
-export const clamp = (x: number, lo = 0, hi = 1) =>
-  Math.min(hi, Math.max(lo, x))
+const toRgb = converter("rgb")
 
 const toByte = (x: number) => Math.round(clamp(x) * 255)
 
-export const quantizeChannel = (x: number) => toByte(x) / 255
+const quantizeChannel = (x: number) => toByte(x) / 255
 
-export function quantizeRgb(color: Rgb): Rgb {
+function quantizeRgb(color: Rgb): Rgb {
   return {
     mode: "rgb",
     r: quantizeChannel(color.r),
@@ -56,7 +57,7 @@ export function quantizeRgb(color: Rgb): Rgb {
  * color Chromium and WebKit each round differently and paint up to 2 channel
  * steps apart from each other.
  */
-export function quantizedOver(front: Rgb, back: Rgb): Rgb {
+function quantizedOver(front: Rgb, back: Rgb): Rgb {
   const af = toByte(front.alpha ?? 1)
   const backWeight = toByte(back.alpha ?? 1) * (255 - af)
   // Alpha out, in units of 1/255²: integer math leaves no rounding ties.
@@ -78,23 +79,6 @@ export function rgbToHex(color: Rgb): string {
   return (q.alpha ?? 1) >= 1 - 1e-6 ? formatHex(q) : formatHex8(q)
 }
 
-export function lchToRgb(color: Color): Rgb {
-  const converted = toRgb({
-    mode: "lch",
-    l: color[0],
-    c: color[1],
-    h: color[2],
-    alpha: color[3],
-  })
-  return {
-    mode: "rgb",
-    r: clamp(converted.r),
-    g: clamp(converted.g),
-    b: clamp(converted.b),
-    alpha: clamp(color[3]),
-  }
-}
-
 export function scaleAlpha(color: Rgb, factor: number): Rgb {
   return {
     ...color,
@@ -102,29 +86,12 @@ export function scaleAlpha(color: Rgb, factor: number): Rgb {
   }
 }
 
-const unresolvableKeywords = new Set([
-  "initial",
-  "inherit",
-  "unset",
-  "revert",
-  "currentcolor",
-  "none",
-])
-
 function parseColorLeaf(
   expr: string,
   outOfSrgb: "clip" | "map"
 ): Rgb | undefined {
   const trimmed = expr.trim()
   if (!trimmed) return undefined
-  const lower = trimmed.toLowerCase()
-  if (unresolvableKeywords.has(lower)) return undefined
-  if (lower === "transparent") {
-    return { mode: "rgb", r: 0, g: 0, b: 0, alpha: 0 }
-  }
-  if (/(?:color-mix|light-dark|var|calc|gradient)\s*\(/i.test(trimmed)) {
-    return undefined
-  }
   const parsed = parseCssColor(trimmed)
   if (!parsed) return undefined
   const rawRgb = toRgb(parsed)
@@ -207,6 +174,16 @@ export function compositeBackdrop(
   return acc
 }
 
+function computeOpaqueContrast(
+  fg: Rgb,
+  bg: Rgb
+): { score: number; renderedFg: Rgb; opaqueBg: Rgb } | undefined {
+  const opaqueBg = quantizeRgb(bg)
+  if ((opaqueBg.alpha ?? 1) < 1 - 1e-6) return undefined
+  const renderedFg = quantizedOver(fg, opaqueBg)
+  return { score: wcagContrast(renderedFg, opaqueBg), renderedFg, opaqueBg }
+}
+
 export function evaluateColors(
   fg: Rgb | undefined,
   bg: Rgb | undefined,
@@ -227,23 +204,21 @@ export function evaluateColors(
       note: "Unresolvable color expression or missing token.",
     }
   }
-  const opaqueBg = quantizeRgb(bg)
-  if ((opaqueBg.alpha ?? 1) < 1 - 1e-6) {
+  const computed = computeOpaqueContrast(fg, bg)
+  if (!computed) {
     return {
       score: null,
       status: "unknown",
       fgHex: rgbToHex(fg),
-      bgHex: rgbToHex(opaqueBg),
+      bgHex: rgbToHex(quantizeRgb(bg)),
       note: "Background is translucent over an unknown backdrop.",
     }
   }
-  const renderedFg = quantizedOver(fg, opaqueBg)
-  const score = wcagContrast(renderedFg, opaqueBg)
   return {
-    score,
-    status: score >= target ? "pass" : "fail",
-    fgHex: rgbToHex(renderedFg),
-    bgHex: rgbToHex(opaqueBg),
+    score: computed.score,
+    status: computed.score >= target ? "pass" : "fail",
+    fgHex: rgbToHex(computed.renderedFg),
+    bgHex: rgbToHex(computed.opaqueBg),
   }
 }
 
@@ -254,13 +229,11 @@ export function passesContrastNumeric(
   margin: number
 ): boolean {
   if (!fg || !bg) return false
-  const opaqueBg = quantizeRgb(bg)
-  if ((opaqueBg.alpha ?? 1) < 1 - 1e-6) return false
-  const renderedFg = quantizedOver(fg, opaqueBg)
-  return wcagContrast(renderedFg, opaqueBg) >= target - margin
+  const computed = computeOpaqueContrast(fg, bg)
+  return computed !== undefined && computed.score >= target - margin
 }
 
-export function isActiveToken(tokens: Tokens, key: string): boolean {
+function isActiveToken(tokens: Tokens, key: string): boolean {
   const v = tokens[key]?.trim()
   return Boolean(v && v.toLowerCase() !== "initial")
 }
@@ -306,13 +279,13 @@ export function diffAffectedPairs(
   return affected
 }
 
-export type HoverSpec = {
+type HoverSpec = {
   bgToken: string
   label: string
   fgCandidates: readonly string[]
 }
 
-export const hoverOverrideSpecs: readonly HoverSpec[] = [
+const hoverOverrideSpecs: readonly HoverSpec[] = [
   {
     bgToken: "tm-action-primary-hover",
     label: "Primary hover",
@@ -368,7 +341,7 @@ export const hoverOverrideSpecs: readonly HoverSpec[] = [
   },
 ]
 
-export const uiBorderPairs: readonly {
+const uiBorderPairs: readonly {
   id: string
   fgToken: string
   bgToken: string
@@ -409,6 +382,111 @@ export const uiBorderPairs: readonly {
   },
 ]
 
+export type TokensPairSpec = {
+  id: string
+  label: string
+  category: ContrastCategory
+  target: number
+  fgToken: string
+  bgToken: string
+  editToken: string
+  priority: number
+  bgStack: readonly string[]
+  fgAlphaScale?: number
+  topBgAlphaScale?: number
+}
+
+export function buildTokensPairSpecs(
+  tokens: Tokens,
+  mode: Mode
+): TokensPairSpec[] {
+  const specs: TokensPairSpec[] = []
+
+  for (const surfaceKey of colorPairs) {
+    const fgKey = foregroundOf(surfaceKey)
+    const bgStack =
+      surfaceKey === "background"
+        ? ["background"]
+        : surfaceKey === "sidebar-primary" || surfaceKey === "sidebar-accent"
+          ? [surfaceKey, "sidebar", "background"]
+          : [surfaceKey, "background"]
+    specs.push({
+      id: `tokens:${fgKey}`,
+      label: `${titleOf(fgKey)} on ${titleOf(surfaceKey).toLowerCase()}`,
+      category: "text",
+      target: 4.5,
+      fgToken: fgKey,
+      bgToken: surfaceKey,
+      editToken: fgKey,
+      priority: 2,
+      bgStack,
+    })
+  }
+
+  const tintAlpha = mode === "dark" ? 0.2 : 0.1
+  specs.push({
+    id: "tokens:destructive-tint",
+    label:
+      mode === "dark"
+        ? "Destructive on 20% destructive tint"
+        : "Destructive on 10% destructive tint",
+    category: "text",
+    target: 4.5,
+    fgToken: "destructive",
+    bgToken: "destructive",
+    editToken: "destructive",
+    priority: 0,
+    bgStack: ["destructive", "background"],
+    topBgAlphaScale: tintAlpha,
+  })
+  specs.push({
+    id: "tokens:destructive-alert",
+    label: "Destructive (90%) on card",
+    category: "text",
+    target: 4.5,
+    fgToken: "destructive",
+    bgToken: "card",
+    editToken: "destructive",
+    priority: 1,
+    bgStack: ["card", "background"],
+    fgAlphaScale: 0.9,
+  })
+
+  for (const spec of hoverOverrideSpecs) {
+    if (!isActiveToken(tokens, spec.bgToken)) continue
+    const fgToken =
+      spec.fgCandidates.find((k) => isActiveToken(tokens, k)) ??
+      spec.fgCandidates[spec.fgCandidates.length - 1]
+    specs.push({
+      id: `tokens:${spec.bgToken}`,
+      label: `${titleOf(fgToken)} on ${spec.label.toLowerCase()}`,
+      category: "text",
+      target: 4.5,
+      fgToken,
+      bgToken: spec.bgToken,
+      editToken: spec.bgToken,
+      priority: 3,
+      bgStack: [spec.bgToken, "background"],
+    })
+  }
+
+  for (const spec of uiBorderPairs) {
+    specs.push({
+      id: spec.id,
+      label: spec.label,
+      category: "ui",
+      target: 3,
+      fgToken: spec.fgToken,
+      bgToken: spec.bgToken,
+      editToken: spec.fgToken,
+      priority: 2,
+      bgStack: spec.backdrop ? [spec.bgToken, spec.backdrop] : ["background"],
+    })
+  }
+
+  return specs
+}
+
 export const generatedPairSpecs: readonly [
   Role,
   Role,
@@ -427,7 +505,7 @@ export const generatedPairSpecs: readonly [
   ["ring", "surface", 3, "ui"],
 ]
 
-export const directRolePriorities: Partial<Record<Role, readonly string[]>> = {
+const directRolePriorities: Partial<Record<Role, readonly string[]>> = {
   primary: ["tm-button-primary"],
   onPrimary: ["tm-button-foreground"],
   actionHover: ["tm-button-primary-hover", "tm-action-primary-hover"],
@@ -445,6 +523,18 @@ export type ZoneDirectState = {
   overrideRgb: Partial<Record<Role, Rgb | undefined>>
 }
 
+export function findDirectOverrideKey(
+  zone: Surface,
+  role: Role,
+  direct: Tokens
+): string | undefined {
+  for (const key of directRolePriorities[role] ?? []) {
+    if (isActiveToken(direct, key)) return key
+  }
+  const zk = zoneKey(zone, role)
+  return isActiveToken(direct, zk) ? zk : undefined
+}
+
 export function resolveZoneDirectState(
   zone: Surface,
   direct: Tokens,
@@ -455,10 +545,7 @@ export function resolveZoneDirectState(
   const overrideRgb: Partial<Record<Role, Rgb | undefined>> = {}
 
   for (const role of roles) {
-    const overrideKey = [
-      ...(directRolePriorities[role] ?? []),
-      zoneKey(zone, role),
-    ].find((k) => isActiveToken(direct, k))
+    const overrideKey = findDirectOverrideKey(zone, role, direct)
     if (overrideKey) {
       locked.add(role)
       const parsed = resolve.expr(direct[overrideKey])
@@ -495,8 +582,8 @@ export function createGeneratedResolver(
     })
   }
   return createResolver({
-    ...compile(plan, mode),
     ...(resolvedModeTokens ?? {}),
+    ...compile(plan, mode),
     ...direct,
   })
 }

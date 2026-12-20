@@ -1,9 +1,13 @@
 import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
+  attachErrorListeners,
+  disablePreviewTransitions,
   importFileViaDialog,
   openFoundations,
   previewFrame,
+  primaryPreviewButton,
+  readExportedCss,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -62,9 +66,7 @@ test("Global scale, control scale, axis inheritance, local overrides, consumer s
 
   const disableTransitions = async () => {
     await frame.locator(sample("default")).waitFor()
-    await page
-      .frames()[1]!
-      .addStyleTag({ content: "*{transition:none!important}" })
+    await disablePreviewTransitions(page)
   }
 
   await page.goto("/primitives")
@@ -138,7 +140,7 @@ test("Global scale, control scale, axis inheritance, local overrides, consumer s
   await edit("tm-control-scale", "120%")
   await bounds(sample("default"), "height", 42)
   await searchToken("tm-control-height-sm")
-  await edit("tm-control-height-sm", "33px")
+  await edit("tm-control-height-sm", "31px")
   await closeSearch()
   await click("Components")
   await click("Buttons")
@@ -147,23 +149,16 @@ test("Global scale, control scale, axis inheritance, local overrides, consumer s
   await openScale()
   await edit("tm-control-scale", "110")
   await bounds(sample("sm"), "height", 42)
-  await bounds('[aria-label="Role sm"]', "height", 33)
+  await bounds('[aria-label="Role sm"]', "height", 31)
   await click("Components")
   await click("Reset --tm-button-height-sm")
-  await bounds(sample("sm"), "height", 33)
+  await bounds(sample("sm"), "height", 31)
   await searchToken("tm-control-height-sm")
   await click("Reset --tm-control-height-sm")
   await closeSearch()
   await bounds(sample("sm"), "height", 24 * 1.25 * 1.1)
 
-  const exported = async () => {
-    await click("Export")
-    const text =
-      (await page.getByRole("dialog").locator("pre").textContent()) ?? ""
-    await click("Close")
-    await page.getByRole("dialog").waitFor({ state: "hidden" })
-    return text
-  }
+  const exported = () => readExportedCss(page)
 
   const loadCss = async (text: string) => {
     await importFileViaDialog(page, {
@@ -180,6 +175,7 @@ test("Global scale, control scale, axis inheritance, local overrides, consumer s
 
   const consumerContext = await browser.newContext({ baseURL })
   const consumer = await consumerContext.newPage()
+  const consumerErrors = attachErrorListeners(consumer)
   try {
     const linear = await exported()
     for (const suffix of ["", "?dark"]) {
@@ -187,11 +183,12 @@ test("Global scale, control scale, axis inheritance, local overrides, consumer s
       await consumer.addStyleTag({
         content: "*{transition:none!important}" + linear,
       })
-      const actual = await consumer
-        .locator("[data-test=primary]")
-        .evaluate((el) => parseFloat(getComputedStyle(el).height))
+      const actual = await primaryPreviewButton(consumer).evaluate((el) =>
+        parseFloat(getComputedStyle(el).height)
+      )
       expect(Math.abs(actual - 38.5), `consumer ${actual}`).toBeLessThan(0.05)
     }
+    consumerErrors.assertNoErrors()
   } finally {
     await consumerContext.close()
   }
@@ -226,9 +223,7 @@ test("Global scale, control scale, axis inheritance, local overrides, consumer s
   await pick(page, "Examples", "Local overrides")
   const main = "main"
   await frame.locator(main).waitFor()
-  await page
-    .frames()[1]!
-    .addStyleTag({ content: "*{transition:none!important}" })
+  await disablePreviewTransitions(page)
   const card = "[data-slot=card]"
   const header = "[data-slot=card-header]"
   await bounds(header, "paddingLeft", 28)
@@ -256,9 +251,7 @@ test("Global scale, control scale, axis inheritance, local overrides, consumer s
   const css = await exported()
   await page.reload()
   await frame.locator(main).waitFor()
-  await page
-    .frames()[1]!
-    .addStyleTag({ content: "*{transition:none!important}" })
+  await disablePreviewTransitions(page)
   await bounds(main, "columnGap", 20)
   await bounds('[data-case="0"]', "height", 48)
   await openScale()

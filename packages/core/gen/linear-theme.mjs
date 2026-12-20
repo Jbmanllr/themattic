@@ -1,6 +1,7 @@
 // CSS pixels sampled from Linear's Projects, Preferences and Create issue.
 // Keep the original LCH values (including wide-gamut colors). 3.5px is the
 // existing Linear spacing unit. Use ratios so axis and scale edits still work.
+import { NO_SHADOW } from "./css-helpers.mjs"
 import { control, px, py, gx } from "./spacing.mjs"
 const length = (unit, n) => "calc(" + unit + " * " + n + " / 3.5)"
 const h = (n) => length(control, n),
@@ -37,7 +38,6 @@ export const linearCurve = {
 export function linearTheme({ light, dark }) {
   delete light["tm-control-height"]
   delete light["tm-input-tracking"]
-  delete dark["tm-switch-off-opacity"]
   Object.assign(light, {
     "tm-control-base-height": h(28),
     "tm-control-height-sm": h(24),
@@ -56,7 +56,7 @@ export function linearTheme({ light, dark }) {
     "tm-button-press": "none",
     "tm-control-edge": "0.5px",
     "tm-layer-content": '""',
-    "tm-layer-base-shadow": "0 0 #0000",
+    "tm-layer-base-shadow": NO_SHADOW,
     "tm-layer-base-border": "transparent",
     "tm-control-easing": "ease",
     "tm-sidebar-radius": "var(--radius)",
@@ -72,13 +72,13 @@ export function linearTheme({ light, dark }) {
     "tm-toggle-radius": "9999px",
     "tm-toggle-edge": "0.5px",
     "tm-toggle-shadow": "var(--tm-control-shadow)",
-    "tm-toggle-active-shadow": "0 0 #0000",
+    "tm-toggle-active-shadow": NO_SHADOW,
     "tm-input-radius": "var(--radius)",
     "tm-input-weight": "400",
     "tm-input-padding-y": y(6),
     "tm-field-leading": "normal",
     "tm-field-padding": x(12),
-    "tm-field-shadow": "0 0 #0000",
+    "tm-field-shadow": NO_SHADOW,
     "tm-select-base-padding": x(10),
     "tm-select-base-padding-sm": x(8),
     "tm-select-base-padding-end": x(8),
@@ -134,7 +134,7 @@ export function linearTheme({ light, dark }) {
     "tm-tab-height": "100%",
     "tm-tab-padding": x(10),
     "tm-tab-leading": "normal",
-    "tm-tab-shadow": "0 0 #0000",
+    "tm-tab-shadow": NO_SHADOW,
   })
   for (const [t, d] of [
     [light, false],

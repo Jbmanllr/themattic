@@ -19,13 +19,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Changes } from "../Changes"
-import { ColorFiles } from "../ColorFiles"
+import {
+  serializeProjectFile,
+  type Draft,
+  type Mode,
+  type Plans,
+  type Surface,
+  type Theme,
+  type Tokens,
+} from "@themattic/theme"
 import {
   formatConsumerThemeCss,
   type ExportColorFormat,
 } from "../exportColorFormat"
 import { useClipboardCopy } from "../lib/clipboard"
+import { Changes } from "./Changes"
+import { ColorFiles } from "./ColorFiles"
 import { DownloadLink, ExportColorFormatRow } from "./ExportPrimitives"
 import { StudioSubsection } from "./StudioField"
 import {
@@ -34,7 +43,6 @@ import {
   cssImportOrder,
   installCommands,
 } from "./exportSnippets"
-import type { Mode, Plans, Surface, Theme, Tokens } from "@themattic/theme"
 import "./inspector-dialogs.css"
 
 const {
@@ -46,7 +54,7 @@ const {
 } = adapterCoverageStats
 
 const tabs = ["CSS", "Files", "Install", "Stock classes"] as const
-export type ExportTab = (typeof tabs)[number]
+type ExportTab = (typeof tabs)[number]
 
 function CopyableBlock({
   title,
@@ -98,32 +106,31 @@ function CopyableBlock({
 export function ExportDialog({
   open,
   onOpenChange,
-  panel,
-  onPanelChange,
+  draft,
   theme,
   activeTokens,
   plans,
   selectedZone,
-  projectJson,
   hasColorOverrides,
   mode,
   onWarn,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  panel: ExportTab
-  onPanelChange: (panel: ExportTab) => void
+  draft: Draft
   theme: Theme
   activeTokens: Tokens
   plans: Plans | null
   selectedZone: Surface
-  projectJson: string
   hasColorOverrides: boolean
   mode: Mode
   onWarn: (message: string) => void
 }) {
+  const [panel, setPanel] = useState<ExportTab>("CSS")
   const [colorFormat, setColorFormat] = useState<ExportColorFormat>("oklch")
   const { copied: copiedCss, copy: copyCss } = useClipboardCopy()
+
+  const projectJson = useMemo(() => serializeProjectFile(draft), [draft])
 
   const formattedCss = useMemo(
     () => formatConsumerThemeCss(theme, colorFormat),
@@ -149,14 +156,8 @@ export function ExportDialog({
         <Tabs
           value={panel}
           onValueChange={(next) => {
-            if (
-              next === "CSS" ||
-              next === "Files" ||
-              next === "Install" ||
-              next === "Stock classes"
-            ) {
-              onPanelChange(next)
-            }
+            const matched = tabs.find((tab) => tab === next)
+            if (matched) setPanel(matched)
           }}
           className="export-tabs"
         >

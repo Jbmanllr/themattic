@@ -26,7 +26,10 @@ import {
 } from "@/components/ui/input-group"
 import { Slider } from "@/components/ui/slider"
 import { mediaUrl } from "@/lib/media"
+import { INTERACTIVE_ITEM_HOVER } from "../interactiveItem"
 import "./music.css"
+
+const MOBILE_QUEUE_BREAKPOINT = 1070
 const tracks = [
   ["On Repeat", "Mischa Day", "Electronic"],
   ["Still Water", "Yuki Shima", "Ambient"],
@@ -64,9 +67,13 @@ export default function Music() {
   const [volume, adjust] = useState(0.7)
   const [muted, mute] = useState(false)
   const [liked, save] = useState([1, 4, 9])
-  const [queue, setQueue] = useState(() => window.innerWidth > 1070)
+  const [queue, setQueue] = useState(
+    () => window.innerWidth > MOBILE_QUEUE_BREAKPOINT
+  )
   useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 1071px)")
+    const desktop = window.matchMedia(
+      `(min-width: ${MOBILE_QUEUE_BREAKPOINT + 1}px)`
+    )
     const update = () => setQueue(desktop.matches)
     desktop.addEventListener("change", update)
     return () => desktop.removeEventListener("change", update)
@@ -97,7 +104,7 @@ export default function Music() {
     fail(false)
     a.volume = volume
     a.play().catch((e) => {
-      if (e.name !== "AbortError") fail(true)
+      if (!(e instanceof DOMException && e.name === "AbortError")) fail(true)
     })
   }
   function skip(step: number) {
@@ -116,7 +123,7 @@ export default function Music() {
   const home = () => {
     pick("For you")
     search("")
-    if (window.innerWidth <= 1070) setQueue(false)
+    if (window.innerWidth <= MOBILE_QUEUE_BREAKPOINT) setQueue(false)
   }
   const icon = (id: number, className?: string) =>
     current === id && playing ? (
@@ -132,7 +139,7 @@ export default function Music() {
           key={t.id}
           render={<button type="button" />}
           onClick={() => play(t.id)}
-          className="flex-nowrap text-left hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]"
+          className={`flex-nowrap text-left ${INTERACTIVE_ITEM_HOVER}`}
         >
           {art(t.id)}
           <span>
@@ -173,7 +180,7 @@ export default function Music() {
             onChange={(e) => {
               search(e.target.value)
               pick("For you")
-              if (window.innerWidth <= 1070) setQueue(false)
+              if (window.innerWidth <= MOBILE_QUEUE_BREAKPOINT) setQueue(false)
             }}
           />
         </InputGroup>
@@ -200,7 +207,7 @@ export default function Music() {
             variant="ghost"
             size="icon"
             onClick={() => {
-              if (window.innerWidth <= 1070) setQueue(false)
+              if (window.innerWidth <= MOBILE_QUEUE_BREAKPOINT) setQueue(false)
               pick("Liked")
               search("")
             }}

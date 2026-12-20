@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises"
+import { sameColor } from "@themattic/theme"
 import type { FrameLocator, Locator, Page } from "@playwright/test"
 import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
@@ -6,6 +7,7 @@ import {
   importFileViaDialog,
   importInvalidFileViaDialog,
   previewFrame,
+  primaryPreviewButton,
   readStoredDraft,
   settleFrames,
 } from "../helpers/studio.ts"
@@ -247,6 +249,12 @@ test("Generated color workbench: 7 surfaces, 105 tokens, hover simulation, compa
   const css = await file("shadcn.css")
   expect(css).not.toContain("--tm-")
   expect(css).toContain(".dark")
+  const darkBlock = css.split(".dark {")[1] ?? ""
+  const darkSecondary = darkBlock.match(/--secondary:\s*([^;]+);/)?.[1]?.trim()
+  expect(
+    darkSecondary && sameColor(darkSecondary, "#cc4a1f"),
+    `Expected flattened Dialog dark --secondary to match #cc4a1f (got ${darkSecondary})`
+  ).toBe(true)
   await click("Close")
   await page.getByRole("dialog").waitFor({ state: "hidden" })
 
@@ -282,12 +290,12 @@ test("Generated color workbench: 7 surfaces, 105 tokens, hover simulation, compa
   }
 
   await click("Overview")
-  await f.locator("[data-test=primary]").waitFor()
+  await primaryPreviewButton(f).waitFor()
   await settleFrames(page)
   expect(
-    await f
-      .locator("[data-test=primary]")
-      .evaluate((e) => getComputedStyle(e).backgroundColor)
+    await primaryPreviewButton(f).evaluate(
+      (e) => getComputedStyle(e).backgroundColor
+    )
   ).toBe(ref[0]![2])
 
   await page

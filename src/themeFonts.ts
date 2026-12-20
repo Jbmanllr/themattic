@@ -1,17 +1,8 @@
 import {
-  detectDisplayFonts,
   displayFontById,
   displayFontIds,
-  isDisplayFontId,
   type DisplayFontId,
 } from "./fontCatalog.ts"
-
-export {
-  detectDisplayFonts,
-  displayFontIds,
-  isDisplayFontId,
-  type DisplayFontId,
-}
 
 const loaders: Record<DisplayFontId, () => Promise<unknown>> = {
   "space-grotesk": () => import("./fonts/space-grotesk.css"),

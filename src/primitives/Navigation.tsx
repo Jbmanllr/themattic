@@ -142,7 +142,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { Sample, type Specimen } from "./Sample"
+import type { Specimen } from "./Backdrops"
+import { Sample } from "./Sample"
 
 const projects = ["Atlas", "Meridian", "Orbit"]
 

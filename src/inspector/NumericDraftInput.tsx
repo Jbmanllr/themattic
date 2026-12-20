@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input"
 
 const DECIMAL_RE = /^[-+]?(?:\d+[.,]?\d*|[.,]\d+)$/
 
-export function parseNumericDraft(
+function parseNumericDraft(
   text: string,
   min: number,
   max: number
@@ -120,10 +120,8 @@ export function useNumericDraft({
 }
 
 export function NumericDraftInput({
-  id,
   className,
   ariaLabel,
-  title,
   value,
   min,
   max,
@@ -134,10 +132,8 @@ export function NumericDraftInput({
   escapeAction,
   onChange,
 }: UseNumericDraftOptions & {
-  id?: string
   className?: string
   ariaLabel: string
-  title?: string
 }) {
   const { inputProps } = useNumericDraft({
     value,
@@ -150,13 +146,5 @@ export function NumericDraftInput({
     escapeAction,
     onChange,
   })
-  return (
-    <Input
-      id={id}
-      className={className}
-      aria-label={ariaLabel}
-      title={title}
-      {...inputProps}
-    />
-  )
+  return <Input className={className} aria-label={ariaLabel} {...inputProps} />
 }

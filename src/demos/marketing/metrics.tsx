@@ -20,7 +20,6 @@ export function Metrics() {
   return (
     <section id="acme-metrics" className="scroll-mt-14 py-12 @4xl:py-20">
       <div className="mx-auto grid w-full max-w-7xl gap-9 px-5 @4xl:grid-cols-2 @4xl:px-8">
-        {/* Left column: section heading and metrics */}
         <div className="flex flex-col gap-12 self-center @4xl:gap-16">
           <SectionHeading
             align="left"
@@ -57,7 +56,6 @@ export function Metrics() {
           </div>
         </div>
 
-        {/* Right column: image */}
         <div className="relative aspect-square overflow-hidden rounded-xl bg-muted">
           <img
             src={photo}

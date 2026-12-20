@@ -4,8 +4,6 @@ import { describe, it } from "node:test"
 import {
   auditGeneratedMode,
   auditTokensMode,
-  quantizedOver,
-  resolveTokenColor,
   seedPlans,
   solveGeneratedFixAll,
   solveGeneratedPairFix,
@@ -48,7 +46,7 @@ function countPowCalls<T>(run: () => T): {
 // or the solver does less work. Either way the count is re-measured: a
 // legitimate change re-pins them with a `Quality-change:` trailer.
 const TOKENS_FIX_ALL_POW_CALLS = 135_820
-const GENERATED_FIX_ALL_POW_CALLS = 153_512
+const GENERATED_FIX_ALL_POW_CALLS = 152_154
 
 const baseLightTokens: Tokens = {
   background: "#ffffff",
@@ -111,41 +109,78 @@ const baseDarkTokens: Tokens = {
 }
 
 describe("@themattic/theme unified contrast resolution & 8-bit sRGB compositing", () => {
-  it("resolves var(--x) alias chains, handles cycles safely, and marks color-mix() as unresolvable", () => {
-    const tokens: Tokens = {
-      a: "var(--b)",
-      b: "#2563eb",
-      c: "var(--d)",
-      d: "var(--c)",
-      mix: "color-mix(in oklab, var(--b) 40%, transparent)",
-      fb: "var(--missing, #111111)",
-    }
-    const a = resolveTokenColor(tokens, "a")
-    assert.ok(a)
-    assert.equal(Math.round(a.r * 255), 0x25)
-    assert.equal(Math.round(a.g * 255), 0x63)
-    assert.equal(Math.round(a.b * 255), 0xeb)
+  it("resolves var(--x) alias chains, handles cycles without cache poisoning, and marks color-mix() as unknown", () => {
+    const audit = auditTokensMode(
+      {
+        ...baseLightTokens,
+        primary: "var(--brand-alias)",
+        "brand-alias": "#2563eb",
+        "primary-foreground": "var(--missing, #ffffff)",
+        "muted-foreground": "var(--cyc-a)",
+        "cyc-a": "var(--cyc-b)",
+        "cyc-b": "var(--cyc-a)",
+        "secondary-foreground":
+          "color-mix(in oklab, var(--brand-alias) 40%, transparent)",
+        // Mutually cyclic fallbacks: buildTokensPairSpecs resolves foreground
+        // before card-foreground; the shared resolver cache must not poison either.
+        card: "var(--foreground, #222222)",
+        foreground: "var(--card, #111111)",
+        "card-foreground": "#ffffff",
+      },
+      "light"
+    )
+    const primary = audit.pairs.find(
+      (p) => p.id === "tokens:primary-foreground"
+    )
+    assert.equal(primary?.bgHex, "#2563eb")
+    assert.equal(primary?.fgHex, "#ffffff")
+    assert.equal(primary?.status, "pass")
 
-    assert.equal(resolveTokenColor(tokens, "c"), undefined)
-    assert.equal(resolveTokenColor(tokens, "mix"), undefined)
+    const cyc = audit.pairs.find((p) => p.id === "tokens:muted-foreground")
+    assert.equal(cyc?.status, "unknown")
 
-    const fb = resolveTokenColor(tokens, "fb")
-    assert.ok(fb)
-    assert.equal(Math.round(fb.r * 255), 0x11)
+    const mix = audit.pairs.find((p) => p.id === "tokens:secondary-foreground")
+    assert.equal(mix?.status, "unknown")
+
+    const fgPair = audit.pairs.find((p) => p.id === "tokens:foreground")
+    const cardPair = audit.pairs.find((p) => p.id === "tokens:card-foreground")
+    assert.equal(fgPair?.fgHex, "#222222")
+    assert.equal(cardPair?.bgHex, "#111111")
+
+    // Asymmetric cycle: primary -> secondary (no fallback) -> primary must not
+    // poison the cache by recording secondary as undefined while resolving primary.
+    const asymmetricAudit = auditTokensMode(
+      {
+        ...baseLightTokens,
+        primary: "var(--secondary, #111111)",
+        secondary: "var(--primary)",
+        "primary-foreground": "#ffffff",
+        "secondary-foreground": "#ffffff",
+      },
+      "light"
+    )
+    const asymPrimary = asymmetricAudit.pairs.find(
+      (p) => p.id === "tokens:primary-foreground"
+    )
+    const asymSecondary = asymmetricAudit.pairs.find(
+      (p) => p.id === "tokens:secondary-foreground"
+    )
+    assert.equal(asymPrimary?.bgHex, "#111111")
+    assert.equal(asymSecondary?.bgHex, "#111111")
   })
 
-  it("performs 8-bit quantized sRGB source-over compositing", () => {
-    const blended = quantizedOver(
-      { mode: "rgb", r: 0, g: 0, b: 0, alpha: 0.5 },
-      { mode: "rgb", r: 1, g: 1, b: 1, alpha: 1 }
+  it("performs 8-bit quantized sRGB source-over compositing in token audits", () => {
+    const audit = auditTokensMode(
+      { ...baseLightTokens, foreground: "rgb(0 0 0 / 0.5)" },
+      "light"
     )
+    const fgPair = audit.pairs.find((p) => p.id === "tokens:foreground")
+    assert.ok(fgPair && fgPair.score !== null)
     // 50% is 128/255 in 8 bits, so white keeps 127/255 of itself:
-    // Math.round((255 * 127) / 255) = 127. Chromium and WebKit both paint
-    // rgb(0 0 0 / 0.5) over white as #7f7f7f.
-    assert.equal(blended.r, 127 / 255)
-    assert.equal(blended.g, 127 / 255)
-    assert.equal(blended.b, 127 / 255)
-    assert.equal(blended.alpha, 1)
+    // Chromium and WebKit both paint rgb(0 0 0 / 0.5) over white as #7f7f7f.
+    assert.equal(fgPair.fgHex, "#7f7f7f")
+    assert.ok(Math.abs(fgPair.score - 4.00411) < 0.001)
+    assert.equal(fgPair.status, "fail")
   })
 })
 
@@ -191,19 +226,55 @@ describe("@themattic/theme unified Tokens-mode contrast audit & solver", () => {
   })
 
   it("evaluates Base Nova destructive 10% light / 20% dark tinted fill and 90% card alert pairs accurately", () => {
-    // Low-contrast destructive red on light background
-    const weakLight: Tokens = {
-      ...baseLightTokens,
-      destructive: "#f87171",
-    }
-    const audit = auditTokensMode(weakLight, "light")
-    const tinted = audit.pairs.find((p) => p.id === "tokens:destructive-tint")
-    const alert = audit.pairs.find((p) => p.id === "tokens:destructive-alert")
-    assert.ok(tinted && alert)
-    assert.equal(tinted.status, "fail")
-    assert.equal(alert.status, "fail")
-    assert.equal(tinted.target, 4.5)
-    assert.equal(alert.target, 4.5)
+    // Light mode: 10% destructive (#b91c1c) over #ffffff -> #f8e8e8; passes at 4.5:1
+    const lightAudit = auditTokensMode(
+      { ...baseLightTokens, destructive: "#b91c1c" },
+      "light"
+    )
+    const lightTinted = lightAudit.pairs.find(
+      (p) => p.id === "tokens:destructive-tint"
+    )
+    const lightAlert = lightAudit.pairs.find(
+      (p) => p.id === "tokens:destructive-alert"
+    )
+    assert.ok(lightTinted && lightAlert)
+    assert.equal(lightTinted.bgHex, "#f8e8e8")
+    assert.equal(lightTinted.status, "pass")
+    assert.equal(lightTinted.target, 4.5)
+    assert.equal(lightAlert.status, "pass")
+    assert.equal(lightAlert.target, 4.5)
+
+    // Light low-contrast destructive fails both tinted and alert pairs
+    const weakLightAudit = auditTokensMode(
+      { ...baseLightTokens, destructive: "#f87171" },
+      "light"
+    )
+    assert.equal(
+      weakLightAudit.pairs.find((p) => p.id === "tokens:destructive-tint")
+        ?.status,
+      "fail"
+    )
+    assert.equal(
+      weakLightAudit.pairs.find((p) => p.id === "tokens:destructive-alert")
+        ?.status,
+      "fail"
+    )
+
+    // Dark mode: 20% destructive (#f87171) over #09090b -> #391e1f
+    const darkAudit = auditTokensMode(
+      { ...baseDarkTokens, destructive: "#f87171" },
+      "dark"
+    )
+    const darkTinted = darkAudit.pairs.find(
+      (p) => p.id === "tokens:destructive-tint"
+    )
+    const darkAlert = darkAudit.pairs.find(
+      (p) => p.id === "tokens:destructive-alert"
+    )
+    assert.ok(darkTinted && darkAlert)
+    assert.equal(darkTinted.bgHex, "#391e1f")
+    assert.equal(darkTinted.status, "pass")
+    assert.equal(darkAlert.status, "pass")
   })
 
   it("computes minimum-delta OKLCH lightness Fix and Fix all previews with co-affected pairs without mutating input", () => {
@@ -301,39 +372,19 @@ describe("@themattic/theme unified Tokens-mode contrast audit & solver", () => {
       "tokens:destructive-alert",
     ]) {
       const fix = solveTokensPairFix(aliasedDestructive, "dark", pairId)
-      if (fix.ok) {
-        const after = auditTokensMode(
-          { ...aliasedDestructive, ...fix.edits },
-          "dark"
-        )
-        for (const p of before.pairs) {
-          if (p.status === "pass") {
-            assert.equal(
-              after.pairs.find((ap) => ap.id === p.id)?.status,
-              "pass",
-              `${pairId} regressed ${p.id}`
-            )
-          }
-        }
-      }
+      assert.equal(
+        fix.ok,
+        false,
+        `${pairId} must refuse edits that regress aliased destructive-foreground pairs`
+      )
     }
 
     const batch = solveTokensFixAll(aliasedDestructive, "dark")
-    if (batch.ok) {
-      const after = auditTokensMode(
-        { ...aliasedDestructive, ...batch.edits },
-        "dark"
-      )
-      for (const p of before.pairs) {
-        if (p.status === "pass") {
-          assert.equal(
-            after.pairs.find((ap) => ap.id === p.id)?.status,
-            "pass",
-            `Fix all regressed ${p.id}`
-          )
-        }
-      }
-    }
+    assert.equal(
+      batch.ok,
+      false,
+      "Fix all must refuse destructive fallback edits when every candidate regresses aliased pairs"
+    )
   })
 })
 
@@ -367,7 +418,6 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
 
   it("solves single-pair Fix and batch Fix all for a failing surface in Generated mode without mutating the Plan", () => {
     const plans = seedPlans(theme)
-    // Make primary-foreground fail on page by making accent bright yellow-ish while onPrimary stays white or vice versa
     const brokenPlan = {
       ...plans.light,
       overrides: {
@@ -520,6 +570,21 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       "Must refuse an edit that would regress an aliased passing pair"
     )
 
+    // Fallback-aliased token (`var(--missing, var(--foreground))`) triggers the same guard
+    const fallbackAliasFix = solveTokensPairFix(
+      {
+        ...aliased,
+        "card-foreground": "var(--missing, var(--foreground))",
+      },
+      "light",
+      "tokens:foreground"
+    )
+    assert.equal(
+      fallbackAliasFix.ok,
+      false,
+      "Must refuse an edit that would regress a fallback-aliased passing pair"
+    )
+
     // Generated Fix all across all 7 surfaces
     const plans = seedPlans(theme)
     const brokenOverrides = { ...plans.light.overrides }
@@ -607,32 +672,30 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       {},
       "generated:page:onPrimary:primary"
     )
-    if (pairRes.ok) {
-      const after = auditGeneratedMode(pairRes.nextPlan, "light", {})
-      assert.equal(
-        after.surfaces.page.pairs.find(
-          (p) => p.id === "generated:page:onPrimary:primary"
-        )?.status,
-        "pass"
-      )
-      assert.equal(
-        after.surfaces.page.pairs.find(
-          (p) => p.id === "generated:page:ring:surface"
-        )?.status,
-        "pass"
-      )
-    }
+    assert.equal(pairRes.ok, true)
+    const afterPair = auditGeneratedMode(pairRes.nextPlan, "light", {})
+    assert.equal(
+      afterPair.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:onPrimary:primary"
+      )?.status,
+      "pass"
+    )
+    assert.equal(
+      afterPair.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:ring:surface"
+      )?.status,
+      "pass"
+    )
 
     const allRes = solveGeneratedFixAll(plan, "light", {}, "page")
-    if (allRes.ok) {
-      const after = auditGeneratedMode(allRes.nextPlan, "light", {})
-      assert.equal(
-        after.surfaces.page.pairs.find(
-          (p) => p.id === "generated:page:ring:surface"
-        )?.status,
-        "pass"
-      )
-    }
+    assert.equal(allRes.ok, true)
+    const afterAll = auditGeneratedMode(allRes.nextPlan, "light", {})
+    assert.equal(
+      afterAll.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:ring:surface"
+      )?.status,
+      "pass"
+    )
   })
 
   it("protects passing pairs that depend on an edited role via plan overrides", () => {
@@ -670,32 +733,22 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       {},
       "generated:page:fieldEdge:surface"
     )
-    if (single.ok) {
-      const after = auditGeneratedMode(single.nextPlan, "dark", {})
-      assert.equal(
-        after.surfaces.page.pairs.find(
-          (p) => p.id === "generated:page:fieldEdge:surface"
-        )?.status,
-        "pass"
-      )
-      assert.equal(
-        after.surfaces.page.pairs.find(
-          (p) => p.id === "generated:page:onPrimary:actionHover"
-        )?.status,
-        "pass"
-      )
-    }
+    assert.equal(single.ok, false)
 
     const batch = solveGeneratedFixAll(plan, "dark", {}, "page")
-    if (batch.ok) {
-      const after = auditGeneratedMode(batch.nextPlan, "dark", {})
-      assert.equal(
-        after.surfaces.page.pairs.find(
-          (p) => p.id === "generated:page:onPrimary:actionHover"
-        )?.status,
-        "pass"
+    assert.equal(batch.ok, true)
+    assert.ok(
+      batch.unsolved.some(
+        (u) => u.pairId === "generated:page:fieldEdge:surface"
       )
-    }
+    )
+    const after = auditGeneratedMode(batch.nextPlan, "dark", {})
+    assert.equal(
+      after.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:onPrimary:actionHover"
+      )?.status,
+      "pass"
+    )
   })
 
   it("protects passing pairs referenced via same-zone and cross-zone direct var() edits", () => {
@@ -737,34 +790,31 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       crossEdits,
       "generated:page:muted:surface"
     )
-    if (crossSingle.ok) {
-      const after = auditGeneratedMode(
-        crossSingle.nextPlan,
-        "light",
-        crossEdits
-      )
-      assert.equal(
-        after.surfaces.card.pairs.find(
-          (p) => p.id === "generated:card:text:surface"
-        )?.status,
-        "pass"
-      )
-    }
+    assert.equal(crossSingle.ok, false)
+
     const crossBatch = solveGeneratedFixAll(
       crossPlan,
       "light",
       crossEdits,
       "page"
     )
-    if (crossBatch.ok) {
-      const after = auditGeneratedMode(crossBatch.nextPlan, "light", crossEdits)
-      assert.equal(
-        after.surfaces.card.pairs.find(
-          (p) => p.id === "generated:card:text:surface"
-        )?.status,
-        "pass"
+    assert.equal(crossBatch.ok, true)
+    assert.ok(
+      crossBatch.unsolved.some(
+        (u) => u.pairId === "generated:page:muted:surface"
       )
-    }
+    )
+    const crossAfter = auditGeneratedMode(
+      crossBatch.nextPlan,
+      "light",
+      crossEdits
+    )
+    assert.equal(
+      crossAfter.surfaces.card.pairs.find(
+        (p) => p.id === "generated:card:text:surface"
+      )?.status,
+      "pass"
+    )
 
     // Same-zone: tm-field-fill references var(--tm-zone-page-muted)
     const samePlan: Plan = {
@@ -805,24 +855,80 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       sameEdits,
       "generated:page:muted:surface"
     )
-    if (sameSingle.ok) {
-      const after = auditGeneratedMode(sameSingle.nextPlan, "light", sameEdits)
-      assert.equal(
-        after.surfaces.page.pairs.find(
-          (p) => p.id === "generated:page:text:field"
-        )?.status,
-        "pass"
-      )
-    }
+    assert.equal(sameSingle.ok, false)
+
     const sameBatch = solveGeneratedFixAll(samePlan, "light", sameEdits, "page")
-    if (sameBatch.ok) {
-      const after = auditGeneratedMode(sameBatch.nextPlan, "light", sameEdits)
-      assert.equal(
-        after.surfaces.page.pairs.find(
-          (p) => p.id === "generated:page:text:field"
-        )?.status,
-        "pass"
+    assert.equal(sameBatch.ok, true)
+    assert.ok(
+      sameBatch.unsolved.some(
+        (u) => u.pairId === "generated:page:muted:surface"
       )
+    )
+    const sameAfter = auditGeneratedMode(sameBatch.nextPlan, "light", sameEdits)
+    assert.equal(
+      sameAfter.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:text:field"
+      )?.status,
+      "pass"
+    )
+  })
+
+  it("enforces cross-zone var() guards even when Studio passes full resolvedModeTokens", () => {
+    const theme: Theme = {
+      light: { ...baseLightTokens },
+      dark: { ...baseDarkTokens },
     }
+    const plans = seedPlans(theme)
+    const crossPlan: Plan = {
+      ...plans.light,
+      card: [-80, 0, 0, 0],
+      overrides: {
+        ...plans.light.overrides,
+        "page/text": { kind: "fixed", value: [65, 0, 0, 1] },
+      },
+    }
+    const crossEdits: Tokens = {
+      "tm-zone-card-text": "var(--foreground)",
+    }
+    // Simulate Studio's `actual`, which already contains every compiled key
+    // from the pre-fix plan (including `--foreground` and `--tm-zone-page-text`).
+    const fullActual: Tokens = {
+      ...baseLightTokens,
+      ...crossEdits,
+      foreground: "lch(65% 0 0)",
+      "tm-zone-page-text": "lch(65% 0 0)",
+      "tm-zone-card-surface": "lch(20% 0 0)",
+    }
+    const before = auditGeneratedMode(
+      crossPlan,
+      "light",
+      crossEdits,
+      fullActual
+    )
+    assert.equal(
+      before.surfaces.page.pairs.find(
+        (p) => p.fgRole === "text" && p.bgRole === "surface"
+      )?.status,
+      "fail"
+    )
+    assert.equal(
+      before.surfaces.card.pairs.find(
+        (p) => p.fgRole === "text" && p.bgRole === "surface"
+      )?.status,
+      "pass"
+    )
+
+    const single = solveGeneratedPairFix(
+      crossPlan,
+      "light",
+      crossEdits,
+      "generated:page:text:surface",
+      fullActual
+    )
+    assert.equal(
+      single.ok,
+      false,
+      "Must refuse an edit that would regress card text aliased via var(--foreground) even when full resolvedModeTokens is supplied"
+    )
   })
 })

@@ -1,5 +1,6 @@
 import {
   expect,
+  type Frame,
   type FrameLocator,
   type Locator,
   type Page,
@@ -194,7 +195,7 @@ export async function importCssPasteViaDialog(
   { merge = false }: { merge?: boolean } = {}
 ) {
   const dialog = await openImportDialog(page)
-  await dialog.locator("textarea.import-textarea").fill(cssText)
+  await dialog.getByRole("textbox", { name: "Paste CSS" }).fill(cssText)
   if (merge) {
     const toggle = dialog.getByRole("switch", {
       name: "Merge into current theme",
@@ -213,20 +214,62 @@ export async function importCssPasteViaDialog(
   await settleFrames(page)
 }
 
+export async function readExportedCss(page: Page): Promise<string> {
+  await page.getByRole("button", { name: "Export", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const text = (await dialog.locator("pre").textContent()) ?? ""
+  await page.getByRole("button", { name: "Close", exact: true }).click()
+  await dialog.waitFor({ state: "hidden" })
+  return text
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
 export function previewFrame(page: Page): FrameLocator {
-  return page.frameLocator("iframe")
+  return page.frameLocator('iframe[title="Live preview"]')
+}
+
+export function primaryPreviewButton(scope: Page | FrameLocator): Locator {
+  return scope.getByRole("button", { name: "Invite", exact: true })
+}
+
+export async function getPreviewFrame(page: Page): Promise<Frame> {
+  const handle = await page
+    .locator('iframe[title="Live preview"]')
+    .elementHandle()
+  expect(handle, 'Expected iframe[title="Live preview"]').not.toBeNull()
+  const frame = await handle!.contentFrame()
+  expect(frame, "Expected Live preview contentFrame").not.toBeNull()
+  return frame!
+}
+
+export async function disablePreviewTransitions(page: Page): Promise<void> {
+  const frame = await getPreviewFrame(page)
+  await frame.addStyleTag({ content: "* { transition: none !important }" })
+}
+
+export async function waitForDemoScreen(page: Page, id: string): Promise<void> {
+  const slug = id.toLowerCase()
+  const frame = previewFrame(page)
+  await page.waitForURL(new RegExp(`/${escapeRegExp(slug)}$`))
+  await page.locator(`iframe[src$="?${slug}"]`).waitFor()
+  await frame.locator(".demo-surface").filter({ hasText: /\S/ }).waitFor()
+  await frame
+    .getByText("Loading…", { exact: true })
+    .waitFor({ state: "hidden" })
 }
 
 export function sectionTrigger(page: Page, title: string): Locator {
-  return page.locator("aside .fold").filter({
-    has: page.locator(".fold-title", {
-      hasText: new RegExp(`^${escapeRegExp(title)}$`),
-    }),
-  })
+  return page
+    .getByRole("complementary", { name: "Theme inspector" })
+    .locator(".fold")
+    .filter({
+      has: page.locator(".fold-title", {
+        hasText: new RegExp(`^${escapeRegExp(title)}$`),
+      }),
+    })
 }
 
 export async function openSection(page: Page, title: string): Promise<void> {
@@ -250,12 +293,19 @@ export async function openComponent(
   title?: string
 ): Promise<void> {
   await page.getByRole("button", { name: "Components", exact: true }).click()
-  await page.locator(".component-pill").filter({ hasText: family }).click()
+  await page
+    .getByRole("group", { name: "Component family" })
+    .getByRole("button", {
+      name: new RegExp(`^${escapeRegExp(family)}(?:\\s+Modified)?$`),
+    })
+    .click()
   if (title) await openSection(page, title)
 }
 
 export async function openRawCss(page: Page, scope?: Locator): Promise<void> {
-  const trigger = (scope ?? page).locator(".raw-css-trigger").first()
+  const trigger = (scope ?? page)
+    .getByRole("button", { name: /^Advanced · Raw CSS/ })
+    .first()
   if ((await trigger.getAttribute("aria-expanded")) !== "true") {
     await trigger.click()
   }

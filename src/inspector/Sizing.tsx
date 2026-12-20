@@ -9,15 +9,20 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Toggle } from "@/components/ui/toggle"
-import { Scale } from "./StudioControls"
 import type { Tokens } from "@themattic/theme"
+import {
+  SCALE_BOUNDS,
+  SPACING_GROUPS,
+  spacingAxisKey,
+  type SpacingAxis,
+  type SpacingGroup,
+} from "../editor"
+import { Scale } from "../StudioControls"
 
-const groups = ["spacing", "padding", "gap"] as const
-type Group = (typeof groups)[number]
-type Axis = "x" | "y"
-export type Links = Partial<Record<Group, boolean>>
-const keyOf = (group: Group, axis: Axis) => "tm-" + group + "-" + axis
+export type Links = Partial<Record<SpacingGroup, boolean>>
+
 const round = (n: number) => Number(n.toFixed(7))
+
 type FieldProps = {
   id: string
   label: string
@@ -30,6 +35,7 @@ type FieldProps = {
   onSlide: (n: number) => void
   onCommit: (value: string) => void
 }
+
 function Metric({
   id,
   label,
@@ -88,6 +94,7 @@ type Settings = {
   reset: (k: string) => ReactNode
   write: (changes: Tokens) => void
 }
+
 export function Percent({
   control = false,
   tokens,
@@ -95,6 +102,7 @@ export function Percent({
   write,
 }: Omit<Settings, "pixels"> & { control?: boolean }) {
   const id = control ? "tm-control-scale" : "tm-scale"
+  const bounds = control ? SCALE_BOUNDS.control : SCALE_BOUNDS.page
   const value = control
     ? round(Number(tokens[id] ?? 1) * 100)
     : parseFloat(tokens[id] ?? "100%")
@@ -116,14 +124,20 @@ export function Percent({
       label={control ? "Control scale" : "Scale"}
       value={value}
       display={value + "%"}
-      min={control ? 50 : 80}
-      max={control ? 150 : 125}
+      min={bounds.min}
+      max={bounds.max}
       step={1}
       reset={reset(id)}
       onSlide={(n) => commit(String(n))}
       onCommit={commit}
     />
   )
+}
+
+const GROUP_TITLES: Record<SpacingGroup, string> = {
+  spacing: "Spacing",
+  padding: "Padding",
+  gap: "Gap",
 }
 
 export function Spacing({
@@ -135,20 +149,20 @@ export function Spacing({
   link,
 }: Settings & {
   links: Links
-  link: (key: Group, value: boolean) => void
+  link: (key: SpacingGroup, value: boolean) => void
 }) {
   const rem = pixels["1rem"] || 16
   const spacing = pixels["var(--spacing)"] ?? rem / 4
-  const effective = (group: Group, axis: Axis) => {
-    const key = keyOf(group, axis)
+  const effective = (group: SpacingGroup, axis: SpacingAxis) => {
+    const key = spacingAxisKey(group, axis)
     return (
       pixels["var(--" + key + ")"] ??
       pixels["var(--tm-spacing-" + axis + ")"] ??
       spacing
     )
   }
-  const active = groups.filter(
-    (g) => tokens[keyOf(g, "x")] || tokens[keyOf(g, "y")]
+  const active = SPACING_GROUPS.filter(
+    (g) => tokens[spacingAxisKey(g, "x")] || tokens[spacingAxisKey(g, "y")]
   ).length
   const row = (
     id: string,
@@ -199,25 +213,20 @@ export function Spacing({
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          {groups.map((group) => {
-            const title =
-              group === "spacing"
-                ? "Spacing"
-                : group === "gap"
-                  ? "Gap"
-                  : "Padding"
+          {SPACING_GROUPS.map((group) => {
+            const title = GROUP_TITLES[group]
             const linked = links[group] ?? true
             // A linked drag must stay within the intersection of both rails.
             const delta = linked
               ? (effective(group, "y") - effective(group, "x")) / rem
               : 0
-            function commit(axis: Axis, v: string) {
-              const key = keyOf(group, axis)
+            function commit(axis: SpacingAxis, v: string) {
+              const key = spacingAxisKey(group, axis)
               if (!v || !linked || !/^\d*\.?\d+(px|rem)$/.test(v)) {
                 write({ [key]: v })
                 return
               }
-              const other = axis === "x" ? "y" : "x"
+              const other: SpacingAxis = axis === "x" ? "y" : "x"
               const factor = v.endsWith("rem") ? rem : 1
               const suffix = v.endsWith("rem") ? "rem" : "px"
               const offset =
@@ -226,7 +235,7 @@ export function Spacing({
               const number = Math.max(parseFloat(v), floor, floor - offset)
               write({
                 [key]: round(number) + suffix,
-                [keyOf(group, other)]: round(number + offset) + suffix,
+                [spacingAxisKey(group, other)]: round(number + offset) + suffix,
               })
             }
             return (
@@ -245,14 +254,14 @@ export function Spacing({
                   {linked ? <Link2 /> : <Unlink2 />}
                 </Toggle>
                 {row(
-                  keyOf(group, "x"),
+                  spacingAxisKey(group, "x"),
                   title + " X",
                   effective(group, "x"),
                   (v) => commit("x", v),
                   delta
                 )}
                 {row(
-                  keyOf(group, "y"),
+                  spacingAxisKey(group, "y"),
                   title + " Y",
                   effective(group, "y"),
                   (v) => commit("y", v),

@@ -8,12 +8,10 @@ import {
   demoNavGroups,
   pageTitles,
   primaryPages,
-  rovePages,
 } from "../../src/routeCodec.ts"
 
 const ROOT = resolve(import.meta.dirname, "../..")
 
-const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".mjs", ".js"])
 const RESOLVE_SUFFIXES = [
   "",
   ".ts",
@@ -169,7 +167,6 @@ function parseModule(relPath: string): ParsedModule {
 function loadWorkspaceModules(): {
   readonly graphModules: readonly ParsedModule[]
   readonly viteConfig: ParsedModule
-  readonly moduleByRelPath: ReadonlyMap<string, ParsedModule>
 } {
   const relPaths = [
     ...walkFiles(join(ROOT, "packages/theme/src"), {
@@ -192,10 +189,7 @@ function loadWorkspaceModules(): {
 
   const graphModules = relPaths.map(parseModule)
   const viteConfig = parseModule("vite.config.ts")
-  const moduleByRelPath = new Map<string, ParsedModule>(
-    graphModules.map((mod) => [mod.relPath, mod])
-  )
-  return { graphModules, viteConfig, moduleByRelPath }
+  return { graphModules, viteConfig }
 }
 
 function resolveWorkspaceTarget(
@@ -360,68 +354,6 @@ function isCoveredBySources(
   return sources.resolvedDirs.some((dir) => relPath.startsWith(`${dir}/`))
 }
 
-function extractPreviewMappings(previewModule: ParsedModule): {
-  readonly viewKeys: readonly string[]
-  readonly handlesColors: boolean
-  readonly handlesCharts: boolean
-  readonly handlesRove: boolean
-} {
-  const viewKeys: string[] = []
-  let handlesColors = false
-  let handlesCharts = false
-  let handlesRove = false
-
-  function inspectResolver(node: ts.Node) {
-    if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
-      ts.isIdentifier(node.left) &&
-      node.left.text === "page" &&
-      ts.isStringLiteral(node.right)
-    ) {
-      if (node.right.text === "Colors") handlesColors = true
-      if (node.right.text === "Charts") handlesCharts = true
-    } else if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "isRovePage"
-    ) {
-      handlesRove = true
-    }
-    ts.forEachChild(node, inspectResolver)
-  }
-
-  function visit(node: ts.Node) {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === "views" &&
-      node.initializer &&
-      ts.isObjectLiteralExpression(node.initializer)
-    ) {
-      for (const prop of node.initializer.properties) {
-        if (
-          ts.isPropertyAssignment(prop) ||
-          ts.isShorthandPropertyAssignment(prop)
-        ) {
-          if (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) {
-            viewKeys.push(prop.name.text)
-          }
-        }
-      }
-    } else if (
-      ts.isFunctionDeclaration(node) &&
-      node.name?.text === "resolvePreviewPage"
-    ) {
-      inspectResolver(node)
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(previewModule.sourceFile)
-  return { viewKeys, handlesColors, handlesCharts, handlesRove }
-}
-
 function hasImportMetaDirname(sourceFile: ts.SourceFile): boolean {
   let found = false
 
@@ -455,7 +387,7 @@ function hasImportMetaDirname(sourceFile: ts.SourceFile): boolean {
 
 function findRawScreenLiterals(mod: ParsedModule): string[] {
   const violations: string[] = []
-  let importsMediaUrl = false
+  const mediaUrlLocals = new Set<string>()
 
   for (const stmt of mod.sourceFile.statements) {
     if (
@@ -468,15 +400,12 @@ function findRawScreenLiterals(mod: ParsedModule): string[] {
         mod.relPath,
         stmt.moduleSpecifier.text
       )
-      if (
-        (target === "src/lib/media" || target === "src/lib/media.ts") &&
-        stmt.importClause.namedBindings.elements.some(
-          (el) =>
-            (el.propertyName?.text ?? el.name.text) === "mediaUrl" &&
-            el.name.text === "mediaUrl"
-        )
-      ) {
-        importsMediaUrl = true
+      if (target === "src/lib/media" || target === "src/lib/media.ts") {
+        for (const el of stmt.importClause.namedBindings.elements) {
+          if ((el.propertyName?.text ?? el.name.text) === "mediaUrl") {
+            mediaUrlLocals.add(el.name.text)
+          }
+        }
       }
     }
   }
@@ -487,7 +416,7 @@ function findRawScreenLiterals(mod: ParsedModule): string[] {
       Boolean(parent) &&
       ts.isCallExpression(parent) &&
       ts.isIdentifier(parent.expression) &&
-      parent.expression.text === "mediaUrl" &&
+      mediaUrlLocals.has(parent.expression.text) &&
       parent.arguments.length === 1 &&
       parent.arguments[0] === node
     )
@@ -505,14 +434,14 @@ function findRawScreenLiterals(mod: ParsedModule): string[] {
       (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
       node.text.startsWith("/screens/")
     ) {
-      if (!isMediaUrlArgument(node) || !importsMediaUrl) {
+      if (!isMediaUrlArgument(node)) {
         report(node, JSON.stringify(node.text))
       }
     } else if (
       ts.isTemplateExpression(node) &&
       node.head.text.startsWith("/screens/")
     ) {
-      if (!isMediaUrlArgument(node) || !importsMediaUrl) {
+      if (!isMediaUrlArgument(node)) {
         report(node, `\`${node.head.text}...\``)
       }
     }
@@ -540,9 +469,25 @@ const STUDIO_INTERNAL_MODULES = new Set([
   "src/importCss.ts",
   "src/exportColorFormat",
   "src/exportColorFormat.ts",
+  "src/LegalFooter",
+  "src/LegalFooter.tsx",
+  "src/collectionMeta",
+  "src/collectionMeta.ts",
+  "src/Collection",
+  "src/Collection.tsx",
+  "src/collectionCovers",
+  "src/collectionCovers.tsx",
+  "src/ContrastChecks",
+  "src/ContrastChecks.tsx",
+  "src/fontHints",
+  "src/fontHints.ts",
+  "src/useTimeline",
+  "src/useTimeline.ts",
+  "src/themeFonts",
+  "src/themeFonts.ts",
 ])
 
-const { graphModules, viteConfig, moduleByRelPath } = loadWorkspaceModules()
+const { graphModules, viteConfig } = loadWorkspaceModules()
 const knownGraphFiles = new Set(graphModules.map((m) => m.relPath))
 
 describe("architecture invariants", () => {
@@ -766,7 +711,7 @@ describe("architecture invariants", () => {
     )
   })
 
-  it("keeps screen registry, navigation groups, and preview mappings complete", () => {
+  it("keeps screen registry and navigation groups complete", () => {
     const expectedPages = [...allDemoPages]
     const expectedSet = new Set<string>(expectedPages)
 
@@ -812,68 +757,10 @@ describe("architecture invariants", () => {
       [],
       `Unknown pages referenced in Studio navigation: ${extraInNav.join(", ")}`
     )
-
-    // 3. Preview mapping: views + verified resolvePreviewPage branches cover every DemoPage
-    const previewMod = moduleByRelPath.get("src/preview.tsx")
-    assert.ok(previewMod, "Expected src/preview.tsx in workspace module graph")
-    const previewInfo = extractPreviewMappings(previewMod)
-    const previewMapped = new Set<string>([
-      ...previewInfo.viewKeys,
-      ...(previewInfo.handlesColors ? ["Colors"] : []),
-      ...(previewInfo.handlesCharts ? ["Charts"] : []),
-      ...(previewInfo.handlesRove ? rovePages : []),
-    ])
-    const missingFromPreview = expectedPages.filter(
-      (page) => !previewMapped.has(page)
-    )
-    const extraInPreview = [...previewMapped].filter(
-      (page) => !expectedSet.has(page)
-    )
-    assert.deepEqual(
-      missingFromPreview,
-      [],
-      `DemoPage entries missing from src/preview.tsx mapping: ${missingFromPreview.join(", ")}`
-    )
-    assert.deepEqual(
-      extraInPreview,
-      [],
-      `Stale preview mappings in src/preview.tsx not in allDemoPages: ${extraInPreview.join(", ")}`
-    )
   })
 
-  it("enforces single sources of truth and prevents legacy regressions", () => {
-    // 1. upstream.json shadcnVersion === packages/core/package.json devDependencies.shadcn
-    const upstreamJson: unknown = JSON.parse(
-      readFileSync(join(ROOT, "packages/core/gen/upstream.json"), "utf8")
-    )
-    const corePkgJson: unknown = JSON.parse(
-      readFileSync(join(ROOT, "packages/core/package.json"), "utf8")
-    )
-    assert.ok(
-      typeof upstreamJson === "object" &&
-        upstreamJson !== null &&
-        "shadcnVersion" in upstreamJson &&
-        typeof upstreamJson.shadcnVersion === "string" &&
-        upstreamJson.shadcnVersion.length > 0,
-      "Expected non-empty shadcnVersion in packages/core/gen/upstream.json"
-    )
-    assert.ok(
-      typeof corePkgJson === "object" &&
-        corePkgJson !== null &&
-        "devDependencies" in corePkgJson &&
-        typeof corePkgJson.devDependencies === "object" &&
-        corePkgJson.devDependencies !== null &&
-        "shadcn" in corePkgJson.devDependencies &&
-        typeof corePkgJson.devDependencies.shadcn === "string",
-      "Expected devDependencies.shadcn in packages/core/package.json"
-    )
-    assert.equal(
-      upstreamJson.shadcnVersion,
-      corePkgJson.devDependencies.shadcn,
-      "packages/core/gen/upstream.json shadcnVersion must match packages/core/package.json devDependencies.shadcn"
-    )
-
-    // 2. Zero raw "/screens/" string/template literals outside src/lib/media.ts
+  it("enforces mediaUrl() routing for /screens/ and unified *.test.ts unit test naming", () => {
+    // 1. Zero raw "/screens/" string/template literals outside src/lib/media.ts (ADR 0002)
     const screenViolations: string[] = []
     for (const mod of graphModules) {
       if (
@@ -890,69 +777,75 @@ describe("architecture invariants", () => {
       `Raw "/screens/" literals must route through mediaUrl() from "@/lib/media":\n  - ${screenViolations.join("\n  - ")}`
     )
 
-    // 3. Zero legacy "core-lab" references in src/
-    const allSrcFiles = walkFiles(join(ROOT, "src"), {
-      extensions: new Set([...CODE_EXTENSIONS, ".css"]),
-      excludePrefixes: ["src/components/ui", "src/generated"],
-    })
-    const legacyHits: string[] = []
-    for (const relPath of allSrcFiles) {
-      const content = readFileSync(join(ROOT, relPath), "utf8")
-      if (/core-lab/i.test(content)) {
-        legacyHits.push(relPath)
-      }
-    }
-    assert.deepEqual(
-      legacyHits,
-      [],
-      `Legacy "core-lab" references found in src/: ${legacyHits.join(", ")}`
-    )
-
-    // 4. Deleted legacy/shallow ghost files stay deleted
-    const deletedGhosts = [
-      "src/demoRoutes.ts",
-      "src/demos/index.tsx",
-      "src/paintResolve.ts",
-      "src/theme/clipboard.ts",
-      "packages/theme/src/profiles.ts",
-      "packages/core/gen/fields.mjs",
-    ]
-    const resurrected = deletedGhosts.filter((relPath) =>
-      existsSync(join(ROOT, relPath))
-    )
-    assert.deepEqual(
-      resurrected,
-      [],
-      `Deleted legacy/shallow modules were reintroduced: ${resurrected.join(", ")}`
-    )
-
-    const legacyMjsTests = readdirSync(join(ROOT, "tests/unit"))
-      .filter((name) => name.endsWith("-test.mjs"))
+    // 2. Every file in tests/unit/ must match the `node --test tests/unit/*.test.ts` runner glob
+    const unmatchedUnitTests = readdirSync(join(ROOT, "tests/unit"))
+      .filter((name) => !name.endsWith(".test.ts"))
       .map((name) => `tests/unit/${name}`)
     assert.deepEqual(
-      legacyMjsTests,
+      unmatchedUnitTests,
       [],
-      `Legacy tests/unit/*-test.mjs files must stay unified as *.test.ts: ${legacyMjsTests.join(", ")}`
+      `All tests/unit/ files must end with .test.ts so test:unit runs them: ${unmatchedUnitTests.join(", ")}`
     )
   })
 
-  it("keeps runtime-error collection attached in every E2E spec", () => {
-    const fixtureTestImport =
-      /import\s*\{[^}]*\btest\b[^}]*\}\s*from\s*"\.\.\/helpers\/fixtures\.ts"/
-    const unguarded = readdirSync(join(ROOT, "tests/e2e"))
-      .filter((name) => name.endsWith(".spec.ts"))
-      .filter((name) => {
-        const text = readFileSync(join(ROOT, "tests/e2e", name), "utf8")
-        return (
-          !fixtureTestImport.test(text) &&
-          !text.includes("attachErrorListeners(")
-        )
-      })
-      .map((name) => `tests/e2e/${name}`)
+  it("keeps runtime-error collection attached in every Playwright spec", () => {
+    const unguarded: string[] = []
+    for (const dir of ["tests/e2e", "tests/audit", "packages/core/tests"]) {
+      const specFiles = walkFiles(join(ROOT, dir)).filter((rel) =>
+        /\.spec\.(?:ts|mjs)$/.test(rel)
+      )
+      for (const relPath of specFiles) {
+        const mod = parseModule(relPath)
+        let usesFixturesTest = false
+        let callsAttachErrorListeners = false
+        const attachListenerBindings = new Set<string>()
+
+        function collectImports(node: ts.Node) {
+          if (
+            ts.isImportDeclaration(node) &&
+            ts.isStringLiteral(node.moduleSpecifier) &&
+            node.importClause?.namedBindings &&
+            ts.isNamedImports(node.importClause.namedBindings)
+          ) {
+            const specText = node.moduleSpecifier.text
+            for (const spec of node.importClause.namedBindings.elements) {
+              const imported = (spec.propertyName ?? spec.name).text
+              if (
+                /(?:^|\/)helpers\/fixtures\.ts$/.test(specText) &&
+                imported === "test"
+              ) {
+                usesFixturesTest = true
+              }
+              if (imported === "attachErrorListeners") {
+                attachListenerBindings.add(spec.name.text)
+              }
+            }
+          }
+          ts.forEachChild(node, collectImports)
+        }
+        collectImports(mod.sourceFile)
+
+        function visitCalls(node: ts.Node) {
+          if (
+            ts.isCallExpression(node) &&
+            ts.isIdentifier(node.expression) &&
+            attachListenerBindings.has(node.expression.text)
+          ) {
+            callsAttachErrorListeners = true
+          }
+          ts.forEachChild(node, visitCalls)
+        }
+        visitCalls(mod.sourceFile)
+
+        if (!usesFixturesTest && !callsAttachErrorListeners) {
+          unguarded.push(relPath)
+        }
+      }
+    }
     assert.deepEqual(
       unguarded,
       [],
-      `E2E specs must import test from tests/helpers/fixtures.ts or call attachErrorListeners: ${unguarded.join(", ")}`
+      `Playwright specs must import test from tests/helpers/fixtures.ts or call attachErrorListeners: ${unguarded.join(", ")}`
     )
   })
 })

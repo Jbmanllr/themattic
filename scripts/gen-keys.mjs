@@ -1,90 +1,53 @@
 import {
-  arc,
-  bars,
-  dots,
-  frost,
-  glass,
+  finishValues,
   glassScope,
-  gradientBars,
   paintTargets,
+  studioOnlyTokens,
 } from "@themattic/theme"
 import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
-import { isDirectRun, writeOrCheckOutputs } from "../packages/core/gen/io.mjs"
+import { writeOrCheckOutputs } from "../packages/core/gen/io.mjs"
 
-const defaultRepoRoot = resolve(import.meta.dirname, "..")
+const repoRoot = resolve(import.meta.dirname, "..")
 
-/**
- * Generate (or `--check`) Studio's `src/generated/keys.json` token catalog.
- *
- * @param {object} [options]
- * @param {string} [options.repoRoot]
- * @param {boolean} [options.check]
- */
-export function runGenKeys({ repoRoot = defaultRepoRoot, check = false } = {}) {
-  const rulesPath = join(repoRoot, "packages/core/rules.json")
-  const coreCssPath = join(repoRoot, "packages/core/core.css")
-  const overviewCssPath = join(repoRoot, "src/overview.css")
-  const motifsCssPath = join(repoRoot, "src/motifs.css")
-  const outPath = join(repoRoot, "src/generated/keys.json")
+const { values: flags } = parseArgs({
+  options: { check: { type: "boolean", default: false } },
+})
 
-  const finishValues = [
-    dots,
-    arc,
-    glass,
-    bars,
-    gradientBars,
-    ...Object.values(frost),
-  ].join("\n")
+const glassFrostValues = paintTargets
+  .map((target) => glassScope(target)?.frost ?? "")
+  .join("\n")
 
-  const glassFrostValues = paintTargets
-    .map((target) => glassScope(target)?.frost ?? "")
-    .join("\n")
+const corpus = [
+  readFileSync(join(repoRoot, "packages/core/rules.json"), "utf8"),
+  readFileSync(join(repoRoot, "packages/core/core.css"), "utf8"),
+  finishValues.join("\n"),
+  glassFrostValues,
+].join("\n")
 
-  const corpus = [
-    readFileSync(rulesPath, "utf8"),
-    readFileSync(coreCssPath, "utf8"),
-    finishValues,
-    glassFrostValues,
-    readFileSync(overviewCssPath, "utf8"),
-    readFileSync(motifsCssPath, "utf8"),
-  ].join("\n")
+const keys = [
+  ...new Set([
+    ...(corpus.match(/--tm-[\w-]+/g) ?? []).map((key) => key.slice(2)),
+    ...studioOnlyTokens,
+  ]),
+]
+  .filter((key) => !key.startsWith("tm-zone-"))
+  .sort()
 
-  const keys = [...new Set(corpus.match(/--tm-[\w-]+/g) ?? [])]
-    .filter((key) => !key.startsWith("--tm-zone-"))
-    .map((key) => key.slice(2))
-    .sort()
-
-  const output = JSON.stringify(keys)
-  const io = writeOrCheckOutputs([[outPath, output]], {
-    check,
+const io = writeOrCheckOutputs(
+  [[join(repoRoot, "src/generated/keys.json"), JSON.stringify(keys)]],
+  {
+    check: flags.check,
     label: "Studio key catalog",
-  })
-
-  return {
-    ...io,
-    keyCount: keys.length,
   }
-}
+)
 
-function main() {
-  const { values: flags } = parseArgs({
-    options: { check: { type: "boolean", default: false } },
-  })
-  const result = runGenKeys({ check: flags.check })
-  if (!result.ok) {
-    console.error(result.report)
-    process.exitCode = 1
-    return
-  }
+if (!io.ok) {
+  console.error(io.report)
+  process.exitCode = 1
+} else {
   console.log(
-    flags.check
-      ? `${result.keyCount} keys (check passed)`
-      : `${result.keyCount} keys`
+    flags.check ? `${keys.length} keys (check passed)` : `${keys.length} keys`
   )
-}
-
-if (isDirectRun(import.meta.url)) {
-  main()
 }

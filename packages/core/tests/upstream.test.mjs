@@ -9,11 +9,10 @@ import {
 } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { sha256Lf } from "../gen/hash.mjs"
 import {
   createShadcnAdapter,
   createUpstreamSession,
-  normalizeStockContent,
-  sha256Lf,
   withRetry,
 } from "../gen/upstream-fetch.mjs"
 import { runStockUpdate } from "../gen/stock-update.mjs"
@@ -100,23 +99,37 @@ function makeFakeAdapter({
 }
 
 describe("upstream materialization seam", () => {
-  it("fetches registry index once per session and normalizes rsc:false output deterministically", async () => {
-    const adapter = makeFakeAdapter()
-    const session = createUpstreamSession({
-      adapter,
-      upstreamConfig: {
-        repo: "shadcn-ui/ui",
-        style: "base-nova",
-        config: {
-          rsc: false,
-          tsx: true,
-          iconLibrary: "lucide",
-          rtl: false,
-          menuColor: "default",
-          menuAccent: "subtle",
-          tailwindPrefix: "",
+  it("fetches registry index once per session, normalizes CRLF to LF, and strips use client only when rsc is false", async () => {
+    const adapter = makeFakeAdapter({
+      filesByRtl: {
+        false: {
+          "button.tsx":
+            '"use client"\r\n\r\nexport const Button = () => null\r\n',
+          "card.tsx": "export const Card = () => null\r\n",
+        },
+        true: {
+          "button.tsx":
+            'export const Button = () => <div className="ps-2" />\r\n',
+          "card.tsx": "export const Card = () => null\r\n",
         },
       },
+    })
+    const makeConfig = (rsc) => ({
+      repo: "shadcn-ui/ui",
+      style: "base-nova",
+      config: {
+        rsc,
+        tsx: true,
+        iconLibrary: "lucide",
+        rtl: false,
+        menuColor: "default",
+        menuAccent: "subtle",
+        tailwindPrefix: "",
+      },
+    })
+    const session = createUpstreamSession({
+      adapter,
+      upstreamConfig: makeConfig(false),
       sleep: async () => {},
     })
 
@@ -142,41 +155,23 @@ describe("upstream materialization seam", () => {
     assert.match(rtl.files.get("button.tsx"), /ps-2/)
     assert.equal(adapter.counts.resolveCalls, 1)
     assert.equal(adapter.counts.addCalls, 2)
-  })
 
-  it("retries transient upstream errors 3x with exponential backoff", async () => {
-    const delays = []
-    let attempts = 0
-    const value = await withRetry(
-      async () => {
-        attempts++
-        if (attempts < 3) throw new Error("transient network error")
-        return "ok"
-      },
-      {
-        maxAttempts: 3,
-        baseDelayMs: 100,
-        sleep: async (ms) => {
-          delays.push(ms)
+    const rscSession = createUpstreamSession({
+      adapter: makeFakeAdapter({
+        filesByRtl: {
+          false: {
+            "button.tsx": '"use client"\r\n\r\nexport const A = 1\r\n',
+          },
         },
-      }
-    )
-    assert.equal(value, "ok")
-    assert.equal(attempts, 3)
-    assert.deepEqual(delays, [100, 200])
-  })
-
-  it("strips leading use client only when rsc is false and normalizes CRLF to LF", () => {
-    assert.equal(
-      normalizeStockContent('"use client"\r\n\r\nexport const A = 1\r\n', {
-        rsc: false,
       }),
-      "export const A = 1\n"
-    )
+      upstreamConfig: makeConfig(true),
+      sleep: async () => {},
+    })
+    const rscMaterialized = await rscSession.materialize(["button"], {
+      rtl: false,
+    })
     assert.equal(
-      normalizeStockContent('"use client"\r\n\r\nexport const A = 1\r\n', {
-        rsc: true,
-      }),
+      rscMaterialized.files.get("button.tsx"),
       '"use client"\n\nexport const A = 1\n'
     )
   })
@@ -315,25 +310,24 @@ describe("upstream materialization seam", () => {
     assert.equal(transientAttempts, 3)
     assert.deepEqual(delays, [25, 50])
 
-    // Custom shouldRetry predicate is honored
-    let customAttempts = 0
-    await assert.rejects(
-      () =>
-        withRetry(
-          async () => {
-            customAttempts++
-            throw new Error("stop-now")
-          },
-          {
-            maxAttempts: 3,
-            baseDelayMs: 10,
-            sleep: async () => {},
-            shouldRetry: () => false,
-          }
-        ),
-      /stop-now/
+    // Plain network errors are retried with exponential backoff
+    let netAttempts = 0
+    const netDelays = []
+    const netOk = await withRetry(
+      async () => {
+        netAttempts++
+        if (netAttempts < 3) throw new Error("transient network error")
+        return "ok"
+      },
+      {
+        maxAttempts: 3,
+        baseDelayMs: 100,
+        sleep: async (ms) => netDelays.push(ms),
+      }
     )
-    assert.equal(customAttempts, 1)
+    assert.equal(netOk, "ok")
+    assert.equal(netAttempts, 3)
+    assert.deepEqual(netDelays, [100, 200])
 
     // Explicit AbortError is NOT retried (1 attempt, 0 sleeps)
     let abortAttempts = 0
@@ -740,41 +734,6 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
     assert.equal(mutated, false)
   })
 
-  it("groups multi-line formatMismatchDiff blocks into a single Tier A entry instead of bogus unknown entries", () => {
-    const drift = classifyDrift({
-      trackedComponents: {
-        "button.tsx": sha256Lf("button-old"),
-      },
-      ignored: {},
-      upstreamUiNames: ["button"],
-      canonicalDigests: {
-        "button.tsx": sha256Lf("button-new"),
-      },
-      canonicalSyncErrors: [
-        "button.tsx (buttonVariants/variant/default): missing required token(s): hover:bg-primary/80",
-        "  found tokens: hover:bg-rose-900",
-      ],
-      rtlSyncErrors: [
-        "button.tsx (buttonVariants/size/default): missing required token(s): h-8\n  found tokens: h-9",
-      ],
-      includeIgnored: false,
-    })
-
-    assert.equal(drift.tierA.length, 2)
-    assert.equal(
-      drift.tierA.some((e) => e.file === "unknown"),
-      false,
-      `Must not emit unknown file entries: ${JSON.stringify(drift.tierA)}`
-    )
-    assert.equal(drift.tierA[0].file, "button.tsx")
-    assert.equal(drift.tierA[0].mode, "canonical")
-    assert.match(drift.tierA[0].detail, /hover:bg-primary\/80/)
-    assert.match(drift.tierA[0].detail, /found tokens: hover:bg-rose-900/)
-    assert.equal(drift.tierA[1].file, "button.tsx")
-    assert.equal(drift.tierA[1].mode, "rtl")
-    assert.match(drift.tierA[1].detail, /found tokens: h-9/)
-  })
-
   it("aborts runUpstreamWatch when dist/cli.mjs is missing or exits with UsageError (2) / crash, and parses 2-line exit-1 stderr", async () => {
     const tempCore = mkdtempSync(join(tmpdir(), "tm-watch-cli-"))
     try {
@@ -887,10 +846,16 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
         sleep: async () => {},
       })
       assert.equal(res.drift.tierA.length, 2) // 1 canonical + 1 rtl
+      assert.deepEqual(
+        res.drift.tierA.map((e) => e.mode),
+        ["canonical", "rtl"]
+      )
       assert.ok(res.drift.tierA.every((e) => e.file === "button.tsx"))
       assert.ok(
-        res.drift.tierA.every((e) =>
-          e.detail.includes("found tokens: hover:bg-rose-900")
+        res.drift.tierA.every(
+          (e) =>
+            e.detail.includes("hover:bg-primary/80") &&
+            e.detail.includes("found tokens: hover:bg-rose-900")
         )
       )
     } finally {
@@ -936,28 +901,6 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
   })
 
   it("parses sites.mjs 'is not valid TSX:' syntax errors with the real filename instead of unknown", async () => {
-    const drift = classifyDrift({
-      trackedComponents: {
-        "dialog.tsx": sha256Lf("dialog-old"),
-      },
-      ignored: {},
-      upstreamUiNames: ["dialog"],
-      canonicalDigests: {
-        "dialog.tsx": sha256Lf("dialog-broken"),
-      },
-      canonicalSyncErrors: [
-        "dialog.tsx is not valid TSX: Unexpected token (1:14)",
-      ],
-      rtlSyncErrors: [],
-      includeIgnored: false,
-    })
-
-    assert.equal(drift.tierA.length, 1)
-    assert.equal(drift.tierA[0].file, "dialog.tsx")
-    assert.match(drift.tierA[0].detail, /is not valid TSX: Unexpected token/)
-    assert.deepEqual(drift.tierB, [])
-
-    // Also verify end-to-end through runUpstreamWatch CLI stderr parsing
     const tempCore = mkdtempSync(join(tmpdir(), "tm-watch-tsx-"))
     try {
       mkdirSync(join(tempCore, "gen"), { recursive: true })
@@ -1012,6 +955,11 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
       })
       assert.equal(res.drift.tierA.length, 2)
       assert.ok(res.drift.tierA.every((e) => e.file === "dialog.tsx"))
+      assert.ok(
+        res.drift.tierA.every((e) =>
+          /is not valid TSX: Unexpected token/.test(e.detail)
+        )
+      )
       assert.deepEqual(res.drift.tierB, [])
     } finally {
       rmSync(tempCore, { recursive: true, force: true })
@@ -1112,7 +1060,7 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
       })
       await assert.rejects(
         () => client.findOpenDriftIssue(),
-        new RegExp(`\\(${status}\\)`)
+        new RegExp(`HTTP ${status}`)
       )
       assert.equal(calls, 1, `GitHub API ${status} must not be retried`)
       assert.deepEqual(noRetryDelays, [])

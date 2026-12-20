@@ -2,19 +2,13 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   allDemoPages,
-  chartCategories,
-  demoNavGroups,
   formatPreviewUrl,
-  formatStudioPath,
   formatStudioUrl,
   isChartCategory,
   isRovePage,
-  pageTitles,
   parsePreviewSearch,
   parseStudioLocation,
   parseStudioTarget,
-  primaryPages,
-  rovePages,
   studioDocumentTitle,
 } from "../../src/routeCodec.ts"
 
@@ -203,11 +197,11 @@ describe("Studio routeCodec", () => {
   })
 
   it("encodes studio paths, parses/formats preview queries, and produces document titles", () => {
-    assert.equal(formatStudioPath("Overview"), "/")
-    assert.equal(formatStudioPath("Themes"), "/themes")
-    assert.equal(formatStudioPath("Charts/radar"), "/charts/radar")
-    assert.equal(formatStudioPath("Rental/maris"), "/rental/maris")
-    assert.equal(formatStudioPath("FAQ"), "/faq")
+    assert.equal(formatStudioUrl("Overview"), "/")
+    assert.equal(formatStudioUrl("Themes"), "/themes")
+    assert.equal(formatStudioUrl("Charts/radar"), "/charts/radar")
+    assert.equal(formatStudioUrl("Rental/maris"), "/rental/maris")
+    assert.equal(formatStudioUrl("FAQ"), "/faq")
 
     assert.equal(formatPreviewUrl("Overview"), "/preview.html?overview")
     assert.equal(formatPreviewUrl("Charts/area"), "/preview.html?charts/area")
@@ -258,7 +252,7 @@ describe("Studio routeCodec", () => {
 
   it("round-trips every demo page and rejects malformed slugs", () => {
     for (const page of allDemoPages) {
-      const path = formatStudioPath(page)
+      const path = formatStudioUrl(page)
       const parsed = parseStudioLocation({
         pathname: path,
         search: "",
@@ -309,34 +303,10 @@ describe("Studio routeCodec", () => {
     })
     assert.equal(extraNonDetail.canonicalUrl, "/primitives")
     assert.equal(extraNonDetail.needsReplace, true)
-  })
 
-  it("keeps demoNavGroups, pageTitles, isRovePage, and isChartCategory complete against DemoPage", () => {
-    const groupedPages = demoNavGroups.flatMap((group) => group.pages)
-    const combined = [...primaryPages, ...groupedPages]
-    assert.equal(
-      new Set(combined).size,
-      combined.length,
-      "primaryPages and demoNavGroups must not contain duplicate DemoPages"
-    )
-    assert.deepEqual(
-      [...combined].sort(),
-      [...allDemoPages].sort(),
-      "primaryPages + demoNavGroups must partition allDemoPages completely"
-    )
-
-    for (const page of allDemoPages) {
-      assert.ok(pageTitles[page].length > 0, `missing title for ${page}`)
-    }
-    for (const page of rovePages) {
-      assert.equal(isRovePage(page), true)
-    }
+    assert.equal(isRovePage("Rental"), true)
     assert.equal(isRovePage("Overview"), false)
-    assert.equal(isRovePage("Unknown"), false)
-
-    for (const category of chartCategories) {
-      assert.equal(isChartCategory(category), true)
-    }
+    assert.equal(isChartCategory("area"), true)
     assert.equal(isChartCategory("unknown"), false)
     assert.equal(isChartCategory(undefined), false)
   })

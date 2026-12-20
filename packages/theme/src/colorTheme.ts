@@ -11,7 +11,7 @@ import {
   type Surface,
   type Plan,
 } from "./chroma.ts"
-import type { Mode, Theme, Tokens } from "./types.ts"
+import { modes, type Mode, type Theme, type Tokens } from "./types.ts"
 import { colorKeys } from "./model.ts"
 
 const { zoneDefaults, zoneRoles } = defaults
@@ -39,7 +39,6 @@ export function shouldStripZoneDefault(key: string, tokens: Tokens): boolean {
   }
   return true
 }
-const modes = ["light", "dark"] as const
 export const profilesSchema = z.record(
   z.string(),
   z.union([z.literal("palette"), toneCurve])

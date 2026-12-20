@@ -35,6 +35,26 @@ function runCli(args, options = {}) {
   })
 }
 
+function stageIsolatedCore(root, name, rules) {
+  const pkgDir = join(root, name)
+  mkdirSync(join(pkgDir, "dist"), { recursive: true })
+  copyFileSync(cliPath, join(pkgDir, "dist/cli.mjs"))
+  copyFileSync(join(coreRoot, "package.json"), join(pkgDir, "package.json"))
+  if (rules !== undefined) {
+    writeFileSync(join(pkgDir, "rules.json"), JSON.stringify(rules, null, 2))
+  }
+  const isolatedCli = join(pkgDir, "dist/cli.mjs")
+  return {
+    pkgDir,
+    isolatedCli,
+    run: (args) =>
+      spawnSync(process.execPath, [isolatedCli, ...args], {
+        encoding: "utf8",
+        cwd: root,
+      }),
+  }
+}
+
 function makeTempWorkspace(prefix = "tm-cli-") {
   const root = mkdtempSync(join(tmpdir(), prefix))
   const src = join(root, "stock")
@@ -389,23 +409,11 @@ describe("themattic CLI", () => {
 
       // Stage a completely isolated copy of the package (dist/cli.mjs + package.json
       // + custom rules.json) with zero node_modules and zero typescript installed.
-      const isolatedPkg = join(ws.root, "isolated-core")
-      mkdirSync(join(isolatedPkg, "dist"), { recursive: true })
-      copyFileSync(cliPath, join(isolatedPkg, "dist/cli.mjs"))
-      copyFileSync(
-        join(coreRoot, "package.json"),
-        join(isolatedPkg, "package.json")
+      const { run: runIsolated } = stageIsolatedCore(
+        ws.root,
+        "isolated-core",
+        rules
       )
-      writeFileSync(
-        join(isolatedPkg, "rules.json"),
-        JSON.stringify(rules, null, 2)
-      )
-      const isolatedCli = join(isolatedPkg, "dist/cli.mjs")
-      const runIsolated = (args) =>
-        spawnSync(process.execPath, [isolatedCli, ...args], {
-          encoding: "utf8",
-          cwd: ws.root,
-        })
 
       const stockButton = readFileSync(join(stockDir, "button.tsx"), "utf8")
       const legacyButton = stockButton.replace(
@@ -707,14 +715,10 @@ describe("themattic CLI", () => {
     try {
       copyFileSync(join(stockDir, "button.tsx"), join(ws.src, "button.tsx"))
 
-      const isolatedPkg = join(ws.root, "isolated-bad-rules")
-      mkdirSync(join(isolatedPkg, "dist"), { recursive: true })
-      copyFileSync(cliPath, join(isolatedPkg, "dist/cli.mjs"))
-      copyFileSync(
-        join(coreRoot, "package.json"),
-        join(isolatedPkg, "package.json")
+      const { pkgDir: isolatedPkg, isolatedCli } = stageIsolatedCore(
+        ws.root,
+        "isolated-bad-rules"
       )
-      const isolatedCli = join(isolatedPkg, "dist/cli.mjs")
 
       const invalidDocs = [
         { schemaVersion: 1, files: [] },
@@ -863,16 +867,10 @@ describe("themattic CLI", () => {
       ]
       delete tabRules[1].alternatives[0].replace["dark:data-active:bg-input/30"]
 
-      const isolatedPkg = join(ws.root, "isolated-dup-warn")
-      mkdirSync(join(isolatedPkg, "dist"), { recursive: true })
-      copyFileSync(cliPath, join(isolatedPkg, "dist/cli.mjs"))
-      copyFileSync(
-        join(coreRoot, "package.json"),
-        join(isolatedPkg, "package.json")
-      )
-      writeFileSync(
-        join(isolatedPkg, "rules.json"),
-        JSON.stringify(rules, null, 2)
+      const { run: runIsolated } = stageIsolatedCore(
+        ws.root,
+        "isolated-dup-warn",
+        rules
       )
 
       const stockTabs = readFileSync(join(stockDir, "tabs.tsx"), "utf8")
@@ -881,18 +879,7 @@ describe("themattic CLI", () => {
         .replace("dark:data-active:bg-input/30", "dark:data-active:bg-input/40")
       writeFileSync(join(ws.src, "tabs.tsx"), legacyTabs)
 
-      const res = spawnSync(
-        process.execPath,
-        [
-          join(isolatedPkg, "dist/cli.mjs"),
-          "sync",
-          "--from",
-          ws.src,
-          "--out",
-          ws.out,
-        ],
-        { encoding: "utf8", cwd: ws.root }
-      )
+      const res = runIsolated(["sync", "--from", ws.src, "--out", ws.out])
       assert.equal(res.status, 0, res.stderr)
       assert.match(res.stderr, /First TabsTrigger rule legacy token/)
       assert.match(res.stderr, /Second TabsTrigger rule legacy token/)

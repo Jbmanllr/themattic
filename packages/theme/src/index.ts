@@ -1,7 +1,14 @@
 import foundation from "./foundation.json" with { type: "json" }
 import zoneDefaultsData from "./zone-defaults.json" with { type: "json" }
 
-export type { Mode, Theme, Tokens } from "./types.ts"
+export {
+  modes,
+  NO_SHADOW,
+  otherMode,
+  type Mode,
+  type Theme,
+  type Tokens,
+} from "./types.ts"
 export { defaultPalette } from "./defaultPalette.ts"
 export {
   glassScope,
@@ -12,7 +19,15 @@ export {
   swatch,
   type PaintTarget,
 } from "./paintTargets.ts"
-export { arc, bars, dots, frost, glass, gradientBars } from "./finishes.ts"
+export {
+  arc,
+  bars,
+  dots,
+  finishValues,
+  frost,
+  glass,
+  gradientBars,
+} from "./finishes.ts"
 export {
   colorKeys,
   colorPairs,
@@ -23,42 +38,31 @@ export {
   type ControlSize,
 } from "./model.ts"
 export {
-  bareHexPattern,
-  createVarResolver,
+  EXPORT_COLOR_FORMATS,
+  formatExportColor,
   formatHexSafe,
-  formatOklch,
-  isOutOfSrgbGamut,
-  mapToSrgb,
   parseCssColor,
   resolveVarExpr,
   sameColor,
-  splitVarCall,
-  tryFormatOklch,
-  type ParsedVarCall,
-  type VarResolver,
-  type VarResolverOptions,
+  type ExportColorFormat,
 } from "./color.ts"
 export {
   clipped,
   compile,
   compute,
   cssVal,
-  custom,
   difference,
-  dtcg,
   fromCss,
   getRule,
   hex,
   labels,
   matrix,
-  offset,
   oklch,
   origins,
   parent,
   planSchema,
-  rgb,
+  roleToKebab,
   roles,
-  seed,
   setRule,
   sources,
   surfaces,
@@ -73,7 +77,6 @@ export {
 } from "./chroma.ts"
 export {
   backdropRules,
-  directTokens,
   flatten,
   profilesSchema,
   resolveTheme,
@@ -82,9 +85,7 @@ export {
   type Plans,
 } from "./colorTheme.ts"
 export {
-  DRAFT_SCHEMA_VERSION,
-  PROJECT_FORMAT,
-  PROJECT_SCHEMA_VERSION,
+  DEFAULT_RECIPE_ID,
   consumerTheme,
   countDraftEdits,
   isSafeCssValue,
@@ -102,17 +103,11 @@ export {
   type Draft,
   type DraftRecipe,
   type DraftSource,
-  type DraftValidationOptions,
-  type ParseProjectResult,
-  type ParseStoredDraftResult,
-  type TokenValidator,
 } from "./project.ts"
 export {
   auditGeneratedMode,
   auditSurfaceRow,
   auditTokensMode,
-  quantizedOver,
-  resolveTokenColor,
   solveGeneratedFixAll,
   solveGeneratedPairFix,
   solveTokensFixAll,

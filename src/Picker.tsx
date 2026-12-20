@@ -8,13 +8,17 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-export function choices(values: string[]) {
+export type Choice<T extends string = string> = {
+  value: T
+  label: string
+  icon?: ReactNode
+}
+
+export function choices<T extends string>(values: readonly T[]): Choice<T>[] {
   return values.map((value) => ({ value, label: value }))
 }
 
-type Choice = { value: string; label: string; icon?: ReactNode }
-
-export function Picker({
+export function Picker<T extends string = string>({
   id,
   label,
   value,
@@ -28,9 +32,9 @@ export function Picker({
 }: {
   id?: string
   label: string
-  value: string | null
-  items: Choice[]
-  onChange: (value: string) => void
+  value: T | null
+  items: readonly Choice<T>[]
+  onChange: (value: T) => void
   className?: string
   children?: ReactNode
   placeholder?: string
@@ -42,7 +46,9 @@ export function Picker({
       items={items}
       value={value}
       onValueChange={(next) => {
-        if (next !== null) onChange(next)
+        if (next === null) return
+        const matched = items.find((item) => item.value === next)
+        if (matched) onChange(matched.value)
       }}
     >
       <SelectTrigger

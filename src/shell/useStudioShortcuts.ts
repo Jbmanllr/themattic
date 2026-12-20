@@ -15,7 +15,7 @@ const POPUP_SELECTOR =
   '[role="menu"],' +
   '[role="listbox"]'
 
-export function hasOpenPopup(doc: Document | null | undefined): boolean {
+function hasOpenPopup(doc: Document | null | undefined): boolean {
   if (!doc) return false
   for (const el of doc.querySelectorAll(POPUP_SELECTOR)) {
     if (el.closest('[data-closed], [hidden], [aria-hidden="true"]')) continue
@@ -24,7 +24,7 @@ export function hasOpenPopup(doc: Document | null | undefined): boolean {
   return false
 }
 
-export function isEditableTarget(target: EventTarget | null): boolean {
+function isEditableTarget(target: EventTarget | null): boolean {
   if (
     target === null ||
     typeof target !== "object" ||
@@ -47,7 +47,6 @@ export function isEditableTarget(target: EventTarget | null): boolean {
  */
 export function useStudioShortcuts({
   frame,
-  host,
   loadTick,
   hasModalOpen,
   inspecting,
@@ -65,7 +64,6 @@ export function useStudioShortcuts({
   onAnnounce,
 }: {
   frame: RefObject<HTMLIFrameElement | null>
-  host: HTMLElement | null
   loadTick: number
   hasModalOpen: boolean
   inspecting: boolean
@@ -90,8 +88,8 @@ export function useStudioShortcuts({
     if (e.defaultPrevented) return
 
     if (e.key === "Escape") {
+      // Dismissal order: popup -> inspect -> search -> drawer -> fullscreen
       const child = frame.current?.contentWindow
-      // Level 1: Open popup, menu, select, or dialog (Studio or preview iframe)
       if (
         popupWasOpen ||
         hasModalOpen ||
@@ -100,28 +98,24 @@ export function useStudioShortcuts({
       ) {
         return
       }
-      // Level 2: Element inspect mode
       if (inspecting) {
         e.preventDefault()
         onExitInspect()
         onAnnounce("Exited element inspect mode.")
         return
       }
-      // Level 3: Inline token search
       if (searchOpen) {
         e.preventDefault()
         onCloseSearch()
         onAnnounce("Closed token search.")
         return
       }
-      // Level 4: Mobile/tablet inspector drawer
       if (window.innerWidth <= BREAKPOINT_DRAWER && !hidden && !browsing) {
         e.preventDefault()
         onCloseDrawer()
         onAnnounce("Closed inspector.")
         return
       }
-      // Level 5: Fullscreen preview
       if (expanded) {
         e.preventDefault()
         onExitFullscreen()
@@ -182,5 +176,5 @@ export function useStudioShortcuts({
       child?.removeEventListener("keydown", onCaptureKeyDown, true)
       child?.removeEventListener("keydown", onKeyDown)
     }
-  }, [frame, host, loadTick])
+  }, [frame, loadTick])
 }

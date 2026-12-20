@@ -105,7 +105,8 @@ export function actionTheme(name, light, dark) {
       "0 1px 3px 0 rgb(0 0 0 / 10%), 0 1px 2px -1px rgb(0 0 0 / 10%)"
     )
     set("switch-off-opacity", "90%")
-  } else if (name !== "Sera") set("switch-off-opacity", "80%", dark)
+  } else if (name !== "Sera" && name !== "Linear")
+    set("switch-off-opacity", "80%", dark)
 
   if (["Rhea", "Luma", "Sera"].includes(name)) {
     set("outline-base", "transparent", dark)

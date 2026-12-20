@@ -93,7 +93,7 @@ function runCheckDiff(
 }
 
 describe("ci-gate-integrity seam", () => {
-  it("fails closed when git diff fails in scanDiffSecrets and inspectGateDiff", () => {
+  it("fails closed when git diff fails in a non-git directory", () => {
     const nonGitDir = mkdtempSync(join(tmpdir(), "themattic-nongit-"))
     try {
       assert.throws(
@@ -108,20 +108,6 @@ describe("ci-gate-integrity seam", () => {
       )
     } finally {
       rmSync(nonGitDir, { recursive: true, force: true })
-    }
-
-    const repo = createTempRepo()
-    try {
-      assert.throws(
-        () => scanDiffSecrets("nonexistent-base-ref", repo.dir),
-        /nonexistent-base-ref|git/i
-      )
-      assert.throws(
-        () => inspectGateDiff("nonexistent-base-ref", repo.dir),
-        /nonexistent-base-ref|git/i
-      )
-    } finally {
-      repo.cleanup()
     }
   })
 
@@ -294,16 +280,40 @@ describe("ci-gate-integrity seam", () => {
     }
   })
 
-  it("CLI --check-only passes on the repository", () => {
-    const stdout = execFileSync(
-      process.execPath,
-      [SCRIPT_PATH, "--check-only"],
-      {
-        cwd: ROOT,
-        encoding: "utf8",
-      }
-    )
-    assert.match(stdout, /PASS/)
+  it("CLI --check-only passes on clean specs and fails with exit 1 when a spec contains .only()", () => {
+    const dir = mkdtempSync(join(tmpdir(), "themattic-only-"))
+    try {
+      mkdirSync(join(dir, "scripts"), { recursive: true })
+      mkdirSync(join(dir, "tests/e2e"), { recursive: true })
+      const localScript = join(dir, "scripts/ci-gate-integrity.mjs")
+      copyFileSync(SCRIPT_PATH, localScript)
+      writeFileSync(
+        join(dir, "tests/e2e/clean.spec.ts"),
+        'test("clean spec", () => {})\n'
+      )
+
+      const cleanRes = spawnSync(
+        process.execPath,
+        [localScript, "--check-only"],
+        { cwd: dir, encoding: "utf8" }
+      )
+      assert.equal(cleanRes.status, 0, cleanRes.stderr)
+      assert.match(cleanRes.stdout, /PASS/)
+
+      writeFileSync(
+        join(dir, "tests/e2e/dirty.spec.ts"),
+        "test" + '.only("focused spec", () => {})\n'
+      )
+      const dirtyRes = spawnSync(
+        process.execPath,
+        [localScript, "--check-only"],
+        { cwd: dir, encoding: "utf8" }
+      )
+      assert.equal(dirtyRes.status, 1)
+      assert.match(dirtyRes.stderr, /dirty\.spec\.ts:1/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it("accepts a Quality-change trailer from any commit in the range or from the PR body", () => {

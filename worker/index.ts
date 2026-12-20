@@ -1,4 +1,4 @@
-export interface AssetFetcher {
+interface AssetFetcher {
   fetch(input: Request | string): Promise<Response>
 }
 

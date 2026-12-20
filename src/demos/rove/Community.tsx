@@ -25,9 +25,9 @@ import {
 } from "@/components/ui/input-group"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Picker, choices } from "../../Picker"
-import { mediaUrl } from "@/lib/media"
 import {
   navigateRove,
+  photo,
   portraits,
   toggle,
   type Rove,
@@ -283,7 +283,7 @@ function Board({ s }: { s: Rove }) {
                 <strong>From the journal</strong>
                 <RoveLink page="Post" slug="west">
                   <img
-                    src={mediaUrl("/screens/rove/36.webp")}
+                    src={photo(36)}
                     className="mb-2 aspect-video w-full rounded-lg object-cover"
                     alt=""
                   />

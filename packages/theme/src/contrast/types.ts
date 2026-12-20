@@ -105,33 +105,28 @@ export type ContrastUnsolvedItem = {
   reason: string
 }
 
-export type TokensFixPreview =
-  | {
+type FixPreviewBase<TChange, TPayload extends Record<string, unknown>> =
+  | ({
       ok: true
-      changes: TokensContrastColorChange[]
+      changes: TChange[]
       affectedPairs: ContrastAffectedPair[]
       unsolved: ContrastUnsolvedItem[]
-      edits: Tokens
-    }
+    } & TPayload)
   | {
       ok: false
       reason: string
       unsolved: ContrastUnsolvedItem[]
     }
 
-export type GeneratedFixPreview =
-  | {
-      ok: true
-      changes: GeneratedContrastColorChange[]
-      affectedPairs: ContrastAffectedPair[]
-      unsolved: ContrastUnsolvedItem[]
-      nextPlan: Plan
-    }
-  | {
-      ok: false
-      reason: string
-      unsolved: ContrastUnsolvedItem[]
-    }
+export type TokensFixPreview = FixPreviewBase<
+  TokensContrastColorChange,
+  { edits: Tokens }
+>
+
+export type GeneratedFixPreview = FixPreviewBase<
+  GeneratedContrastColorChange,
+  { nextPlan: Plan }
+>
 
 export type DtcgSummary = {
   data: string

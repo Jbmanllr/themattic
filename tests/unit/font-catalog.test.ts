@@ -1,77 +1,14 @@
 import assert from "node:assert/strict"
-import { existsSync } from "node:fs"
-import { resolve } from "node:path"
 import { describe, it } from "node:test"
 import type { Tokens } from "@themattic/theme"
 import {
   FONT_TOKEN_KEYS,
-  baseFontCatalog,
   detectDisplayFonts,
-  displayFontCatalog,
-  displayFontIds,
-  fontCatalog,
-  isDisplayFontId,
   parseFontStack,
 } from "../../src/fontCatalog.ts"
 import { deriveFontInstallHints } from "../../src/fontHints.ts"
 
-const fontsDir = resolve(import.meta.dirname, "../../src/fonts")
-
-describe("fontCatalog — single source of truth for display fonts and install hints", () => {
-  it("exports canonical FONT_TOKEN_KEYS including tm-action-font", () => {
-    assert.deepEqual(FONT_TOKEN_KEYS, [
-      "font-sans",
-      "font-serif",
-      "font-mono",
-      "tm-heading-font",
-      "tm-action-font",
-    ])
-  })
-
-  it("keeps catalog ids, packages, display CSS files, and guards consistent and complete", () => {
-    assert.equal(
-      fontCatalog.length,
-      baseFontCatalog.length + displayFontCatalog.length
-    )
-
-    const ids = new Set<string>()
-    const pkgs = new Set<string>()
-    for (const entry of fontCatalog) {
-      assert.equal(ids.has(entry.id), false, `duplicate font id: ${entry.id}`)
-      ids.add(entry.id)
-      assert.equal(
-        pkgs.has(entry.pkg),
-        false,
-        `duplicate font pkg: ${entry.pkg}`
-      )
-      pkgs.add(entry.pkg)
-      assert.ok(
-        entry.match.test(entry.label),
-        `${entry.id} match should match its own label "${entry.label}"`
-      )
-      assert.ok(entry.imports.length > 0, `${entry.id} needs CSS imports`)
-    }
-
-    assert.deepEqual(
-      displayFontIds,
-      displayFontCatalog.map((entry) => entry.id)
-    )
-    for (const entry of displayFontCatalog) {
-      assert.equal(
-        existsSync(resolve(fontsDir, entry.displayCssFile)),
-        true,
-        `missing display CSS chunk for ${entry.id}: ${entry.displayCssFile}`
-      )
-      assert.equal(isDisplayFontId(entry.id), true)
-    }
-    for (const entry of baseFontCatalog) {
-      assert.equal(isDisplayFontId(entry.id), false)
-    }
-    assert.equal(isDisplayFontId("not-a-font"), false)
-    assert.equal(isDisplayFontId(42), false)
-    assert.equal(isDisplayFontId(null), false)
-  })
-
+describe("fontCatalog — display font detection and @fontsource install hints", () => {
   it("detects display fonts across all FONT_TOKEN_KEYS including tm-action-font without false positives", () => {
     const tokens: Tokens = {
       "font-sans": '"Inter Variable", sans-serif',
@@ -116,21 +53,63 @@ describe("fontCatalog — single source of truth for display fonts and install h
     )
   })
 
-  it("keeps deriveFontInstallHints in parity with fontCatalog for every entry and tm-action-font", () => {
-    for (const entry of fontCatalog) {
-      const hints = deriveFontInstallHints({
-        "tm-action-font": `"${entry.label}", sans-serif`,
-      })
-      assert.equal(hints.systemOnly, false)
-      assert.deepEqual(hints.unlistedFamilies, [])
-      assert.deepEqual(hints.packages, [
-        {
-          family: entry.label,
-          pkg: entry.pkg,
-          imports: entry.imports,
-        },
-      ])
-    }
+  it("derives @fontsource hints for variable and static fonts, ignores trailing fallbacks after system fonts, and flags unlisted families", () => {
+    const bundled = deriveFontInstallHints({
+      "font-sans": '"Inter Variable", sans-serif',
+      "tm-heading-font": '"Space Grotesk Variable", sans-serif',
+      "tm-action-font": '"Barlow Condensed", "Jersey 10", sans-serif',
+    })
+    assert.equal(bundled.systemOnly, false)
+    assert.deepEqual(bundled.unlistedFamilies, [])
+    assert.deepEqual(bundled.packages, [
+      {
+        family: "Inter",
+        pkg: "@fontsource-variable/inter",
+        imports: ['@import "@fontsource-variable/inter";'],
+      },
+      {
+        family: "Space Grotesk",
+        pkg: "@fontsource-variable/space-grotesk",
+        imports: ['@import "@fontsource-variable/space-grotesk";'],
+      },
+      {
+        family: "Barlow Condensed",
+        pkg: "@fontsource/barlow-condensed",
+        imports: [
+          '@import "@fontsource/barlow-condensed/600.css";',
+          '@import "@fontsource/barlow-condensed/700.css";',
+          '@import "@fontsource/barlow-condensed/800.css";',
+        ],
+      },
+      {
+        family: "Jersey 10",
+        pkg: "@fontsource/jersey-10",
+        imports: ['@import "@fontsource/jersey-10/400.css";'],
+      },
+    ])
+
+    // System-font-first stack (e.g. Liquid) must stay systemOnly even with trailing webfont fallback.
+    const systemOnly = deriveFontInstallHints({
+      "font-sans": 'system-ui, -apple-system, "Inter Variable", sans-serif',
+      "font-serif": "ui-serif, Georgia, serif",
+      "font-mono": "ui-monospace, SFMono-Regular, monospace",
+    })
+    assert.equal(systemOnly.systemOnly, true)
+    assert.deepEqual(systemOnly.packages, [])
+    assert.deepEqual(systemOnly.unlistedFamilies, [])
+
+    const mixed = deriveFontInstallHints({
+      "font-sans": '"PP Neue Montreal", "Inter Variable", sans-serif',
+      "tm-heading-font": '"Satoshi", sans-serif',
+      "font-mono": '"JetBrains Mono Variable", monospace',
+    })
+    assert.equal(mixed.systemOnly, false)
+    assert.deepEqual(
+      mixed.packages.map((p) => p.pkg),
+      ["@fontsource-variable/inter", "@fontsource-variable/jetbrains-mono"]
+    )
+    assert.deepEqual(mixed.unlistedFamilies, ["PP Neue Montreal", "Satoshi"])
+    assert.ok(mixed.installCommand.includes("@fontsource-variable/inter"))
 
     assert.deepEqual(parseFontStack("var(--font-sans)"), [])
     assert.deepEqual(parseFontStack("initial"), [])

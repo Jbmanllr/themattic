@@ -38,11 +38,11 @@ export function ComponentsTab({
   cardsShadowOpen: boolean
   setCardsShadowOpen: (open: boolean) => void
 }) {
-  const { edits, mode } = helpers
+  const { edits, mode, source } = helpers
 
   const overrideDots = useMemo(
-    () => familyOverrideMap(edits, mode),
-    [edits, mode]
+    () => familyOverrideMap(edits, mode, source.dark),
+    [edits, mode, source.dark]
   )
 
   const renderFamily = () => {
@@ -107,7 +107,7 @@ export function ComponentsTab({
   }
 
   return (
-    <div className="components-tab">
+    <div>
       <div className="component-picker-bar">
         <ToggleGroup
           aria-label="Component family"

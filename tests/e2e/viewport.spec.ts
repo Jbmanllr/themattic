@@ -1,3 +1,4 @@
+import { allDemoPages, pageTitles, primaryPages } from "../../src/routeCodec.ts"
 import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import { previewFrame, settleFrames } from "../helpers/studio.ts"
@@ -17,41 +18,8 @@ test("Preview viewport presets, custom dimensions, all 31 preview pages, and res
   const preview = page.locator("iframe")
   const settings = () => click("Preview size")
 
-  async function check(width?: number, height?: number, fit = true) {
-    await settleFrames(page)
-    await expect
-      .poll(async () => {
-        return preview.evaluate((el) => {
-          const iframe = el as HTMLIFrameElement
-          const win = iframe.contentWindow!
-          const rect = iframe.getBoundingClientRect()
-          const box = iframe.closest(".preview-area")!.getBoundingClientRect()
-          const nav = document.querySelector("nav")!
-          return {
-            w: win.innerWidth,
-            h: win.innerHeight,
-            available: box.width,
-            rendered: rect.width,
-            inset: Math.min(
-              rect.left - box.left,
-              rect.top - box.top,
-              box.right - rect.right,
-              box.bottom - rect.bottom
-            ),
-            desktop: win.matchMedia("(min-width: 64rem)").matches,
-            overflow: Math.max(
-              document.documentElement.scrollWidth - innerWidth,
-              document.documentElement.scrollHeight - innerHeight,
-              nav.scrollWidth - nav.clientWidth
-            ),
-          }
-        })
-      })
-      .toMatchObject({
-        w: width ?? expect.any(Number),
-      })
-
-    const size = await preview.evaluate((el) => {
+  async function measureViewport() {
+    return preview.evaluate((el) => {
       const iframe = el as HTMLIFrameElement
       const win = iframe.contentWindow!
       const rect = iframe.getBoundingClientRect()
@@ -76,6 +44,18 @@ test("Preview viewport presets, custom dimensions, all 31 preview pages, and res
         ),
       }
     })
+  }
+
+  async function check(width?: number, height?: number, fit = true) {
+    await settleFrames(page)
+    await expect
+      .poll(async () => {
+        const s = await measureViewport()
+        return s.w === (width ?? s.available)
+      })
+      .toBe(true)
+
+    const size = await measureViewport()
     expect(size.w).toBe(width ?? size.available)
     if (height) expect(size.h).toBe(height)
     expect(size.desktop).toBe(size.w >= 1024)
@@ -162,44 +142,28 @@ test("Preview viewport presets, custom dimensions, all 31 preview pages, and res
   await check()
 
   await preset("sm")
-  const primaryTabs = new Set(["Primitives", "Colors", "Charts"])
-  for (const name of [
-    "Motifs & segmented",
-    "Primitives",
-    "Colors",
-    "Local overrides",
-    "Charts",
-    "Cards",
-    "Typography",
-    "Dashboard",
-    "Application",
-    "Mail",
-    "Marketing",
-    "Issue tracker",
-    "AI agent",
-    "Dispatch map",
-    "Studio finances",
-    "Music",
-    "Video",
-    "Shop catalog",
-    "Product detail",
-    "Help & FAQ",
-    "Rental map",
-    "Rental details",
-    "My trips",
-    "Blog",
-    "Category",
-    "Blog post",
-    "User settings",
-    "Notifications",
-    "Discussion board",
-    "Thread",
-  ]) {
+  const primaryTabs = new Set(
+    primaryPages
+      .filter((pageName) => pageName !== "Overview")
+      .map((pageName) => pageTitles[pageName])
+  )
+  const previewPages = allDemoPages
+    .filter((pageName) => pageName !== "Overview")
+    .map((pageName) => ({
+      slug: pageName.toLowerCase(),
+      name: pageTitles[pageName],
+    }))
+  const previewNav = page.getByRole("navigation", {
+    name: "Preview navigation",
+  })
+  for (const { slug, name } of previewPages) {
     if (primaryTabs.has(name)) {
-      await click(name)
+      await previewNav.getByRole("button", { name, exact: true }).click()
     } else {
       await pick(page, "Examples", name)
     }
+    await page.waitForURL(new RegExp(`/${slug}$`))
+    await page.locator(`iframe[src$="?${slug}"]`).waitFor()
     await frame.locator("#root").filter({ hasText: /\S/ }).waitFor()
     await frame
       .locator("#root")

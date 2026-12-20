@@ -6,24 +6,26 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Scale } from "./StudioControls"
-import { Picker } from "./Picker"
+import { Scale } from "../StudioControls"
+import { Picker } from "../Picker"
+import { cssSupportsProperty, safe } from "../editor"
+import { ColorSwatchInput } from "./ColorSwatchInput"
 import { TailwindColorPicker } from "./TailwindColorPicker"
-import { safe } from "./editor"
 import {
   angleDegrees,
   buildStopRail,
   changeGradientKind,
   encodeLayers,
   insertMidpointStop,
-  isGradientKind,
   layerCss,
   makeGradient,
   parseLayers,
   positionUnit,
+  round,
   stripVarForValidation,
   tintStopColor,
   type Gradient,
+  type Kind,
   type Stop,
 } from "./gradients"
 import {
@@ -40,7 +42,6 @@ const types = {
   conic: "Conic",
   raw: "CSS",
 }
-const round = (n: number) => Number(n.toFixed(3))
 type Preview = { colors: Record<string, string>; baseColor?: string }
 
 function Value({
@@ -95,11 +96,11 @@ function Geometry({
 }) {
   const degrees = angleDegrees(g)
   const unit = positionUnit(g)
-  const kinds = ["linear", "radial", "conic"].filter(
+  const kinds = (["linear", "radial", "conic"] as const).filter(
     (kind) => unit || (kind === "conic") === (g.kind === "conic")
   )
-  function changeKind(kind: string) {
-    if (!isGradientKind(kind) || kind === g.kind) return
+  function changeKind(kind: Kind) {
+    if (kind === g.kind) return
     edit(changeGradientKind(g, kind))
   }
   return (
@@ -172,7 +173,7 @@ function Geometry({
       )}
       {g.kind === "radial" && (
         <div className="grad-row">
-          <Picker
+          <Picker<"ellipse" | "circle">
             label="Gradient shape"
             value={
               g.shape ||
@@ -182,10 +183,7 @@ function Geometry({
               { label: "Ellipse", value: "ellipse" },
               { label: "Circle", value: "circle" },
             ]}
-            onChange={(shape) => {
-              if (shape === "circle" || shape === "ellipse")
-                edit({ ...g, shape, size: "" })
-            }}
+            onChange={(shape) => edit({ ...g, shape, size: "" })}
           />
           <Value
             label="Gradient size"
@@ -279,7 +277,6 @@ function Stops({
       {unit && coords.length === stops.length ? (
         <Rail.Root
           data-slot="slider"
-          className="grad-stops"
           min={min}
           max={max}
           step={max <= 10 ? 0.01 : 0.1}
@@ -336,22 +333,27 @@ function Stops({
         </small>
       )}
       <div className="grad-row grad-color">
-        <Input
-          aria-label="Stop color picker"
-          type="color"
+        <ColorSwatchInput
+          ariaLabel="Stop color picker"
           value={formatHexSafe(pickerColor, "#ffffff")}
-          onChange={(e) => tint(e.target.value, opacity || 100)}
+          transparent={Boolean(pickerColor && (pickerColor.alpha ?? 1) === 0)}
+          onChange={(hex) => tint(hex, opacity || 100)}
         />
         <TailwindColorPicker
           label="Stop color"
-          value={pickerColor ? formatHexSafe(pickerColor, s.color) : s.color}
+          value={
+            pickerColor && (pickerColor.alpha ?? 1) >= 0.999
+              ? formatHexSafe(pickerColor, "")
+              : undefined
+          }
           onSelect={(swatch) => tint(swatch.hex, opacity || 100)}
         />
         <Value
           label="Stop color"
           value={s.color}
           change={(color) => {
-            if (safe(color) && CSS.supports("color", color)) patch({ color })
+            if (safe(color) && cssSupportsProperty("color", color))
+              patch({ color })
           }}
         />
         <Value
@@ -425,7 +427,7 @@ export function GradientEditor({
     // A single var() defers CSS grammar checks until computed-value time.
     // Check the geometry independently so a typo never blanks a tokenized layer.
     const geometry = stripVarForValidation(next)
-    if (!CSS.supports("background-image", geometry)) {
+    if (!cssSupportsProperty("background-image", geometry)) {
       setInvalid(true)
       return
     }
@@ -532,7 +534,7 @@ export function GradientEditor({
           </ToggleGroup>
           {layer.kind === "raw" ? (
             <small className="hint">
-              Edit this layer in CSS image. Other layers stay editable.
+              Edit this layer in Advanced · Raw CSS. Other layers stay editable.
             </small>
           ) : (
             <div className="grad-details" key={index}>

@@ -12,21 +12,29 @@ import { Label } from "@/components/ui/label"
 import { Picker } from "../Picker"
 import { Scale } from "../StudioControls"
 import {
-  dots,
+  formatHexSafe,
   frost,
   glass,
   parseCssColor,
   presetToken,
   resolveVarExpr,
 } from "@themattic/theme"
-import { hex } from "../editor"
+import { ColorSwatchInput } from "./ColorSwatchInput"
 import type { InspectorHelpers } from "./types"
 
 const TailwindColorPicker = lazy(() =>
-  import("../TailwindColorPicker").then((m) => ({
+  import("./TailwindColorPicker").then((m) => ({
     default: m.TailwindColorPicker,
   }))
 )
+
+function syncUnfocusedInput(display: string) {
+  return (input: HTMLInputElement | null) => {
+    if (input && input !== document.activeElement && input.value !== display) {
+      input.value = display
+    }
+  }
+}
 
 export function TokenField({
   helpers,
@@ -35,6 +43,7 @@ export function TokenField({
   fallback = "",
   kind = "length",
   limit = 64,
+  onActivate,
 }: {
   helpers: InspectorHelpers
   label: string
@@ -42,8 +51,9 @@ export function TokenField({
   fallback?: string
   kind?: "color" | "length" | "text"
   limit?: number
+  onActivate?: (token: string) => void
 }) {
-  const { actual, source, mode, pixels, edit, reset, indicate } = helpers
+  const { actual, source, mode, pixels, edit, reset } = helpers
   const raw = actual[token] || fallback
   const shared = actual[token] === undefined
   const unit = token.endsWith("-opacity") ? "%" : "px"
@@ -74,19 +84,47 @@ export function TokenField({
     ...(Object.hasOwn(source.dark, token) ? [mode + " mode"] : []),
   ].join(" · ")
 
+  const activateProps = onActivate
+    ? {
+        onFocusCapture: () => onActivate(token),
+        onPointerDownCapture: () => onActivate(token),
+      }
+    : undefined
+
+  const textInputProps = {
+    type: "text" as const,
+    id: token,
+    defaultValue: display,
+    ref: syncUnfocusedInput(display),
+    placeholder: shared && resolved ? resolved : fallback || "inherit",
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) => {
+      e.currentTarget.value = actual[token] || ""
+      e.currentTarget.select()
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") e.currentTarget.blur()
+      if (e.key === "Escape") {
+        e.preventDefault()
+        e.stopPropagation()
+        e.currentTarget.value = actual[token] || ""
+        e.currentTarget.blur()
+      }
+    },
+    onBlur: (e: React.FocusEvent<HTMLInputElement>) => {
+      const value = e.target.value.trim()
+      e.target.value = display
+      if (value !== (actual[token] || "")) edit(token, value)
+    },
+  }
+
   if (kind === "color") {
     const resolvedColor =
       resolveVarExpr(raw, actual, { initialStack: [token] }) ?? raw
-    const swatchHex = hex(resolvedColor)
+    const swatchHex = formatHexSafe(resolvedColor)
     const parsedColor = parseCssColor(resolvedColor)
     const isTransparent = Boolean(parsedColor && (parsedColor.alpha ?? 1) === 0)
     return (
-      <div
-        className="line color-line"
-        title={info}
-        onFocusCapture={() => indicate(token)}
-        onPointerDownCapture={() => indicate(token)}
-      >
+      <div className="line color-line" title={info} {...activateProps}>
         <Label htmlFor={token}>
           <span className="line-label-text">{label}</span>
           {linked && raw && (
@@ -96,45 +134,16 @@ export function TokenField({
           )}
         </Label>
         <div className="color-pill">
-          <span
-            className={cn(
-              "color-swatch-wrap",
-              isTransparent && "is-transparent"
-            )}
-          >
-            <Input
-              type="color"
-              className="color-swatch-input"
-              aria-label={label + " picker"}
-              value={swatchHex}
-              onChange={(e) => edit(token, e.target.value)}
-            />
-          </span>
+          <ColorSwatchInput
+            ariaLabel={label + " picker"}
+            value={swatchHex}
+            transparent={isTransparent}
+            onChange={(hex) => edit(token, hex)}
+          />
           <Input
-            type="text"
-            className={cn("color-text-input", shared && "inherited")}
-            id={token}
             key={JSON.stringify([token, raw, mode])}
-            defaultValue={display}
-            placeholder={shared && resolved ? resolved : fallback || "inherit"}
-            onFocus={(e) => {
-              e.currentTarget.value = actual[token] || ""
-              e.currentTarget.select()
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.currentTarget.blur()
-              if (e.key === "Escape") {
-                e.preventDefault()
-                e.stopPropagation()
-                e.currentTarget.value = actual[token] || ""
-                e.currentTarget.blur()
-              }
-            }}
-            onBlur={(e) => {
-              const value = e.target.value.trim()
-              e.target.value = display
-              if (value !== (actual[token] || "")) edit(token, value)
-            }}
+            className="color-text-input"
+            {...textInputProps}
           />
           <Suspense fallback={null}>
             <TailwindColorPicker
@@ -154,8 +163,7 @@ export function TokenField({
       className={slider ? "line measured" : "line"}
       title={info}
       data-length={measure ? raw : undefined}
-      onFocusCapture={() => indicate(token)}
-      onPointerDownCapture={() => indicate(token)}
+      {...activateProps}
     >
       <Label htmlFor={token}>
         {label}
@@ -181,38 +189,9 @@ export function TokenField({
         />
       )}
       <Input
-        type="text"
-        className={cn(shared && "inherited", slider && "number")}
-        id={token}
         key={JSON.stringify([token, raw, mode])}
-        defaultValue={display}
-        ref={(input) => {
-          if (
-            input &&
-            input !== document.activeElement &&
-            input.value !== display
-          )
-            input.value = display
-        }}
-        placeholder={shared && resolved ? resolved : fallback || "inherit"}
-        onFocus={(e) => {
-          e.currentTarget.value = actual[token] || ""
-          e.currentTarget.select()
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur()
-          if (e.key === "Escape") {
-            e.preventDefault()
-            e.stopPropagation()
-            e.currentTarget.value = actual[token] || ""
-            e.currentTarget.blur()
-          }
-        }}
-        onBlur={(e) => {
-          const value = e.target.value.trim()
-          e.target.value = display
-          if (value !== (actual[token] || "")) edit(token, value)
-        }}
+        className={slider ? "number" : undefined}
+        {...textInputProps}
       />
     </div>
   )
@@ -231,7 +210,7 @@ export function ChoiceField({
   options: Record<string, string>
   fallback?: string
 }) {
-  const { actual, base, mode, edit, write, reset, indicate } = helpers
+  const { actual, base, mode, edit, reset } = helpers
   const value = actual[token] ?? fallback
   const preset = presetToken(base, mode, token)
   const items = Object.entries(options).map(([optLabel, optValue]) => ({
@@ -240,11 +219,7 @@ export function ChoiceField({
   }))
   const selected = items.find((item) => item.value === value)
   return (
-    <div
-      className="line"
-      title={"--" + token}
-      onFocusCapture={() => indicate(token)}
-    >
+    <div className="line" title={"--" + token}>
       <Label htmlFor={token}>{label}</Label>
       {reset(token)}
       <Picker
@@ -255,14 +230,6 @@ export function ChoiceField({
         placeholder="Custom"
         items={items}
         onChange={(v) => {
-          if (
-            token === "tm-page-image" &&
-            v === dots &&
-            !actual["tm-page-period"]
-          ) {
-            write({ [token]: v, "tm-page-period": "4px" })
-            return
-          }
           const matchesDefault =
             (v === "initial" && (!preset || preset === "initial")) ||
             (preset ? v === preset : v === fallback)
@@ -334,47 +301,70 @@ export function LocalGlassControls({
   )
 }
 
+const SHARED_GLASS_CONFIG = {
+  surface: {
+    glassLabel: "Panel glass",
+    blurLabel: "Panel blur",
+    tintLabel: "Panel tint",
+    blurLimit: 40,
+    frostValue: frost.surface,
+    isFrosted: (filter: string | undefined) =>
+      Boolean(filter?.includes("var(--tm-surface-blur")),
+  },
+  control: {
+    glassLabel: "Control glass",
+    blurLabel: "Control blur",
+    tintLabel: "Control tint",
+    blurLimit: 40,
+    frostValue: frost.control,
+    isFrosted: (filter: string | undefined) =>
+      Boolean(filter?.includes("var(--tm-control-blur")),
+  },
+  finish: {
+    glassLabel: "Backdrop",
+    blurLabel: "Blur",
+    tintLabel: "Tint opacity",
+    blurLimit: 32,
+    frostValue: glass,
+    isFrosted: (filter: string | undefined) =>
+      Boolean(filter && filter !== "none"),
+  },
+} as const
+
 export function SharedGlassControls({
   helpers,
   part,
 }: {
   helpers: InspectorHelpers
-  part: "surface" | "control" | "finish"
+  part: keyof typeof SHARED_GLASS_CONFIG
 }) {
   const { actual } = helpers
   const prefix = "tm-" + part + "-"
-  const title =
-    part === "surface" ? "Panel" : part === "control" ? "Control" : "Backdrop"
-  const filter = actual[prefix + "filter"]
-  const frostValue = part === "finish" ? glass : frost[part]
-  const frosted =
-    part === "finish"
-      ? Boolean(filter && filter !== "none")
-      : Boolean(filter?.includes("var(--" + prefix + "blur"))
+  const config = SHARED_GLASS_CONFIG[part]
   return (
     <div className="material-filter">
       <ChoiceField
         helpers={helpers}
-        label={part === "finish" ? "Backdrop" : title + " glass"}
+        label={config.glassLabel}
         token={prefix + "filter"}
         options={{
           Off: "none",
-          Frosted: frostValue,
+          Frosted: config.frostValue,
         }}
       />
-      {frosted && (
+      {config.isFrosted(actual[prefix + "filter"]) && (
         <TokenField
           helpers={helpers}
-          label={part === "finish" ? "Blur" : title + " blur"}
+          label={config.blurLabel}
           token={prefix + "blur"}
           fallback="13px"
           kind="length"
-          limit={part === "finish" ? 32 : 40}
+          limit={config.blurLimit}
         />
       )}
       <TokenField
         helpers={helpers}
-        label={part === "finish" ? "Tint opacity" : title + " tint"}
+        label={config.tintLabel}
         token={prefix + "opacity"}
         fallback="100%"
         kind="length"
@@ -457,27 +447,23 @@ export function StudioSubsection({
   title,
   open,
   onOpenChange,
-  defaultOpen = false,
   count = 0,
   trailing,
-  className,
   children,
 }: {
   title: string
   open?: boolean
   onOpenChange?: (next: boolean) => void
-  defaultOpen?: boolean
   count?: number
   trailing?: ReactNode
-  className?: string
   children: ReactNode
 }) {
   return (
     <Collapsible
       open={open}
-      defaultOpen={open === undefined ? defaultOpen : undefined}
+      defaultOpen={open === undefined ? false : undefined}
       onOpenChange={onOpenChange}
-      className={cn("sub-disclosure", className)}
+      className="sub-disclosure"
     >
       <CollapsibleTrigger
         render={<Button variant="ghost" size="sm" className="sub-trigger" />}

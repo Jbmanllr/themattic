@@ -4,18 +4,20 @@ import {
   auditGeneratedMode,
   auditSurfaceRow,
   auditTokensMode,
-  formatHexSafe,
-  mapToSrgb,
+  formatExportColor,
   matrix,
-  parseCssColor,
-  seed,
+  seedPlans,
   solveTokensPairFix,
   type Tokens,
 } from "../src/index.ts"
 
 describe("@themattic/theme contrast audit measures the color the browser paints", () => {
   it("clamps an out-of-sRGB generated color per channel, as Chromium and WebKit paint it", () => {
-    const row = matrix(seed({ background: "#ffffff" }, "light"), "light").page
+    const plan = seedPlans({
+      light: { background: "#ffffff" },
+      dark: { background: "#09090b" },
+    }).light
+    const row = matrix(plan, "light").page
     // lch(50% 150 240) is outside sRGB. Both engines paint it #009cff; OKLCH
     // gamut mapping, which the exports use, would give #00615f.
     const audit = auditSurfaceRow(
@@ -43,9 +45,7 @@ describe("@themattic/theme Tokens-mode contrast measures the token color the bro
   }
 
   function inGamutHex(css: string) {
-    const parsed = parseCssColor(css)
-    assert.ok(parsed, css)
-    return formatHexSafe(mapToSrgb(parsed))
+    return formatExportColor(css, "hex").value
   }
 
   it("fails white text on an out-of-sRGB primary that only passes once gamut-mapped", () => {
@@ -60,7 +60,10 @@ describe("@themattic/theme Tokens-mode contrast measures the token color the bro
   })
 
   it("measures a direct override in Generated mode the same way", () => {
-    const plan = seed({ background: "#ffffff", primary: "#1d4ed8" }, "light")
+    const plan = seedPlans({
+      light: { background: "#ffffff", primary: "#1d4ed8" },
+      dark: { background: "#09090b", primary: "#60a5fa" },
+    }).light
     const pair = auditGeneratedMode(plan, "light", {
       "tm-button-primary": vivid,
     }).surfaces.page.pairs.find(

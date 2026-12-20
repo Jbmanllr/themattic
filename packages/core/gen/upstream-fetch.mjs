@@ -17,9 +17,57 @@ import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { sha256Lf } from "./hash.mjs"
 
-export { sha256Lf }
+export const COMMIT_SHA_RE = /^[0-9a-f]{40}$/
+export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const GITHUB_TIMEOUT_MS = 15_000
 
-export function normalizeStockContent(content, { rsc = false } = {}) {
+/**
+ * @param {string} url
+ * @param {object} [options]
+ * @param {typeof fetch} [options.fetchImpl]
+ * @param {string} [options.token]
+ * @param {string} [options.userAgent]
+ * @param {RequestInit} [options.init]
+ * @param {string} [options.errorLabel]
+ */
+export async function githubFetchJson(
+  url,
+  {
+    fetchImpl = fetch,
+    token,
+    userAgent = "themattic-core-upstream-sync",
+    init = {},
+    errorLabel = url,
+  } = {}
+) {
+  const extraHeaders = /** @type {Record<string, string> | undefined} */ (
+    init.headers
+  )
+  /** @type {Record<string, string>} */
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": userAgent,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(extraHeaders ?? {}),
+  }
+  const res = await fetchImpl(url, {
+    ...init,
+    headers,
+    signal: init.signal ?? AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+  })
+  if (!res.ok) {
+    const text = typeof res.text === "function" ? await res.text() : ""
+    /** @type {Error & { status?: number }} */
+    const error = new Error(
+      `GitHub API ${errorLabel} failed (HTTP ${res.status})${text ? `: ${text}` : ""}`
+    )
+    error.status = res.status
+    throw error
+  }
+  return res.json()
+}
+
+function normalizeStockContent(content, { rsc = false } = {}) {
   let normalized = content.replace(/\r\n/g, "\n")
   if (!rsc) {
     // Work around @shadcn/registry@0.2.2 stateful /g regex in transform-rsc
@@ -28,8 +76,6 @@ export function normalizeStockContent(content, { rsc = false } = {}) {
   }
   return normalized
 }
-
-const FETCH_TIMEOUT_MS = 15_000
 
 const NON_RETRYABLE_ERROR_CODES = new Set([
   "NOT_FOUND",
@@ -44,7 +90,7 @@ const NON_RETRYABLE_ERROR_CODES = new Set([
   "VALIDATION_ERROR",
 ])
 
-export function isRetryableError(error) {
+function isRetryableError(error) {
   if (!error || typeof error !== "object") return true
   if (error.retryable === false) return false
   if (
@@ -86,7 +132,6 @@ export function isRetryableError(error) {
  * @param {number} [options.maxAttempts]
  * @param {number} [options.baseDelayMs]
  * @param {(ms: number) => Promise<void>} [options.sleep]
- * @param {(error: unknown, attempt: number) => boolean} [options.shouldRetry]
  * @returns {Promise<T>}
  */
 export async function withRetry(
@@ -95,7 +140,6 @@ export async function withRetry(
     maxAttempts = 3,
     baseDelayMs = 1000,
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    shouldRetry = isRetryableError,
   } = {}
 ) {
   let lastError
@@ -104,7 +148,7 @@ export async function withRetry(
       return await fn(attempt)
     } catch (error) {
       lastError = error
-      if (attempt >= maxAttempts || !shouldRetry(error, attempt)) {
+      if (attempt >= maxAttempts || !isRetryableError(error)) {
         throw error
       }
       const delay = baseDelayMs * 2 ** (attempt - 1)
@@ -195,31 +239,21 @@ export function createShadcnAdapter({
       }
     },
     async getLatestCommit() {
-      const headers = {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "themattic-core-upstream-sync",
-      }
-      if (process.env.GITHUB_TOKEN) {
-        headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
-      }
-      const res = await fetchImpl(
-        `https://api.github.com/repos/${repo}/commits/main`,
-        { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
-      )
-      if (!res.ok) {
-        /** @type {Error & { status?: number }} */
-        const error = new Error(
-          `GitHub API failed fetching ${repo} HEAD: HTTP ${res.status}`
+      const data = /** @type {any} */ (
+        await githubFetchJson(
+          `https://api.github.com/repos/${repo}/commits/main`,
+          {
+            fetchImpl,
+            token: process.env.GITHUB_TOKEN,
+            errorLabel: `GET /repos/${repo}/commits/main`,
+          }
         )
-        error.status = res.status
-        throw error
-      }
-      const data = /** @type {any} */ (await res.json())
+      )
       const sha = String(data.sha ?? "")
       const rawDate = String(
         data.commit?.committer?.date ?? data.commit?.author?.date ?? ""
       )
-      if (!/^[0-9a-f]{40}$/.test(sha)) {
+      if (!COMMIT_SHA_RE.test(sha)) {
         /** @type {Error & { retryable?: boolean }} */
         const error = new Error(`Invalid commit SHA from GitHub API: ${sha}`)
         error.retryable = false

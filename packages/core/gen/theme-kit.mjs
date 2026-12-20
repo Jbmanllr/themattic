@@ -1,25 +1,16 @@
+import { NO_SHADOW as flat, unit as grid } from "./css-helpers.mjs"
 import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
 // Pure structural boilerplate shared across authored theme presets.
 // Unique aesthetic/physics formulas (shadows, reflections, gradients, textures)
 // belong strictly inside each individual preset module.
 
-/**
- * Square-grid length multiple (`calc(var(--spacing)*n)`).
- *
- * @param {number} n
- */
-export const grid = (n) => times("var(--spacing)", n)
+export { flat, grid }
 
 /**
- * Symmetric block/inline padding pair using axis padding variables.
- *
  * @param {number} n
  */
 export const inset = (n) => times(py, n) + " " + times(px, n)
-
-/** Zero-elevation shadow literal. */
-export const flat = "0 0 #0000"
 
 /**
  * Outline-based control focus ring defaults leaving a gap around filled controls.
@@ -107,14 +98,9 @@ export const shared = {
   "tm-slider-border": "var(--primary)",
   "tm-slider-track-fill": "var(--input)",
   "tm-slider-interaction-opacity": "100%",
-  "tm-focus-opacity": "100%",
+  ...outlineFocus,
   "tm-focus-width": "2px",
-  "tm-control-ring-width": "0px",
-  "tm-control-outline-width": "var(--tm-focus-width)",
   "tm-attachment-focus-width": "var(--tm-focus-width)",
-  "tm-button-focus-offset": "2px",
-  "tm-input-focus-offset": "2px",
-  "tm-select-focus-offset": "2px",
 }
 
 /**

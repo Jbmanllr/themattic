@@ -23,10 +23,10 @@ export type InspectorHelpers = {
   edits: Theme
   mode: Mode
   pixels: Record<string, number>
-  activeToken: string
-  indicate: (token: string) => void
-  edit: (key: string, value: string) => void
-  write: (changes: Record<string, string>) => void
+  edit: (key: string, value: string, options?: { silent?: boolean }) => boolean
+  write: (
+    changes: Record<string, string>,
+    options?: { silent?: boolean }
+  ) => boolean
   reset: (key: string) => ReactNode
-  targetMode: (key: string) => Mode
 }

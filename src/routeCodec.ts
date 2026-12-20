@@ -4,11 +4,11 @@ export const primaryPages = [
   "Charts",
   "Colors",
 ] as const
-export type PrimaryDemoPage = (typeof primaryPages)[number]
+type PrimaryDemoPage = (typeof primaryPages)[number]
 
-export const coreCheckPages = ["Motifs", "Overrides"] as const
+const coreCheckPages = ["Motifs", "Overrides"] as const
 
-export const rovePages = [
+const rovePages = [
   "Rentals",
   "Rental",
   "Trips",
@@ -22,7 +22,7 @@ export const rovePages = [
 ] as const
 export type RovePage = (typeof rovePages)[number]
 
-export const examplePages = [
+const examplePages = [
   "Issues",
   "Agent",
   "Mail",
@@ -79,13 +79,7 @@ export const chartCategories = [
 ] as const
 export type ChartCategory = (typeof chartCategories)[number]
 
-export const slugPages = [
-  "Rental",
-  "Category",
-  "Post",
-  "Thread",
-  "Settings",
-] as const
+const slugPages = ["Rental", "Category", "Post", "Thread", "Settings"] as const
 
 export type StudioPanel = "surfaces" | "materials"
 
@@ -155,10 +149,6 @@ const overviewTarget: StudioTarget = {
   route: "Overview",
 }
 
-export function isDemoPage(value: string): value is DemoPage {
-  return pageByLower.has(value.toLowerCase())
-}
-
 export function isRovePage(value: string): value is RovePage {
   return rovePageSet.has(value)
 }
@@ -169,7 +159,7 @@ export function isChartCategory(
   return typeof value === "string" && chartCategorySet.has(value)
 }
 
-export function parsePanelParam(search: string): StudioPanel | null {
+function parsePanelParam(search: string): StudioPanel | null {
   const raw = new URLSearchParams(search).get("panel")?.toLowerCase()
   if (raw === "surfaces" || raw === "materials") return raw
   return null
@@ -219,7 +209,7 @@ export function parseStudioTarget(raw: string): StudioTarget | null {
  * Formats a StudioTarget or route string (e.g. "Overview", "Themes",
  * "Charts/area", "Rental/villa-sol") as a canonical lowercase clean path.
  */
-export function formatStudioPath(targetOrRoute: StudioTarget | string): string {
+function formatStudioPath(targetOrRoute: StudioTarget | string): string {
   const target =
     typeof targetOrRoute === "string"
       ? (parseStudioTarget(targetOrRoute) ?? overviewTarget)

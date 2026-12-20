@@ -3,6 +3,7 @@ import { expect, test } from "../helpers/fixtures.ts"
 import {
   attachErrorListeners,
   previewFrame,
+  primaryPreviewButton,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -60,14 +61,22 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
       await settleFrames(page)
     }
 
-    for (const [choice, expectedResolved] of [
-      ["Light", "light"],
-      ["Dark", "dark"],
-      ["Match preview", "dark"],
+    // Enter "Match preview" from "Light" (forcing light -> dark), then toggle
+    // preview mode to "light" without re-clicking "Match preview" (proving live
+    // dark -> light tracking), before selecting "Dark" over a light preview
+    // (proving "Dark" overrides light rather than inheriting prior state).
+    for (const [choice, previewMode, expectedResolved, clickChoice] of [
+      ["Light", "dark", "light", true],
+      ["Match preview", "dark", "dark", true],
+      ["Match preview", "light", "light", false],
+      ["Dark", "light", "dark", true],
     ] as const) {
-      await selectStudioTheme(choice)
+      await page.getByRole("button", { name: previewMode, exact: true }).click()
+      await settleFrames(page)
+      if (clickChoice) await selectStudioTheme(choice)
       expect(
-        await page.evaluate(() => document.documentElement.dataset.studioTheme)
+        await page.evaluate(() => document.documentElement.dataset.studioTheme),
+        `${choice} with ${previewMode} preview`
       ).toBe(expectedResolved)
 
       const resolved = await page.evaluate(() => {
@@ -219,7 +228,7 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
 
     // Ctrl+K opens token search and focuses the search box; shortcuts suppressed while editing input
     await page.keyboard.press("Control+k")
-    const searchInput = page.locator('[data-studio-search="true"]')
+    const searchInput = page.getByRole("textbox", { name: "Find a token" })
     await searchInput.waitFor()
     await expect(searchInput).toBeFocused()
     await searchInput.fill("radius")
@@ -327,7 +336,7 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
     const importDialog = page.getByRole("dialog")
     await importDialog.waitFor()
     await importDialog
-      .locator("textarea.import-textarea")
+      .getByRole("textbox", { name: "Paste CSS" })
       .fill(":root { --primary: ")
     await expect(importDialog.getByRole("alert")).toBeVisible()
     await page.keyboard.press("Escape")
@@ -463,9 +472,9 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
         contrast: "more",
       })
       await settleFrames(touchPage)
-      const reducedDur = await previewFrame(touchPage)
-        .locator("[data-test=primary]")
-        .evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration))
+      const reducedDur = await primaryPreviewButton(
+        previewFrame(touchPage)
+      ).evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration))
       expect(reducedDur).toBe(0)
 
       const moreContrast = await touchPage.evaluate(() => {

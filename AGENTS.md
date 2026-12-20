@@ -41,7 +41,7 @@ See `docs/testing.md` for the full four-tier verification pyramid (T0–T4), CI 
 Never hand-edit generated files. Edit their sources and run `pnpm gen` (or `pnpm --filter @themattic/core run build` for Core-only outputs):
 
 - Core outputs: `packages/core/core.css`, `packages/core/rules.json`, `packages/core/themes/*.css` (sources: `packages/core/gen/`, `packages/core/stock/`, `packages/core/reference/`, `@themattic/theme`). Running `@themattic/core`'s standalone build writes strictly inside `packages/core/` and never reads or writes Studio's `src/`.
-- Studio manifests: `src/generated/{themes,collection,profiles,keys}.json` (produced via `themes.mjs --meta-out src/generated` and `scripts/gen-keys.mjs`, which inspects exported `@themattic/theme` runtime values alongside serialized `rules.json`, `core.css`, and `src/{overview,motifs}.css`—never raw cross-package source scraping).
+- Studio manifests: `src/generated/{themes,collection,profiles,keys}.json` (produced via `themes.mjs --meta-out src/generated` and `scripts/gen-keys.mjs`, which inspects exported `@themattic/theme` runtime values alongside serialized `rules.json` and `core.css`—never raw cross-package source scraping).
 - Synced adapters: `src/components/ui/*.tsx` (generated from `packages/core/stock/*.tsx` via `themattic sync`).
 - Adapter counts are derived directly from `@themattic/core/rules.json` (no separate coverage manifest).
 - Build artifacts and scratch directories (`.cloudflare/`, `dist/`, `*.tgz`, `fixture/`, `.tmp/`, `test-results/`, `playwright-report/`) must remain gitignored.

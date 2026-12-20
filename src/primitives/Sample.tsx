@@ -1,7 +1,5 @@
-import { SampleFrame, type Specimen } from "./Backdrops"
+import { SampleFrame } from "./Backdrops"
 import { useLayoutEffect, useRef, type ReactNode } from "react"
-
-export type { Specimen }
 
 export function Sample({
   label,

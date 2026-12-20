@@ -1,14 +1,113 @@
-import { lazy, Suspense } from "react"
-import { presetToken, requirePaintTarget } from "@themattic/theme"
-import { ChoiceField, StudioSubsection, TokenField } from "../StudioField"
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
+import {
+  presetToken,
+  requirePaintTarget,
+  type PaintTarget,
+} from "@themattic/theme"
+import type { ComponentFamilySpec } from "../componentFamilies"
+import {
+  ChoiceField,
+  StudioSection,
+  StudioSubsection,
+  TokenField,
+} from "../StudioField"
+import { paintSummary, shadowSummary } from "../summary"
 import type { InspectorHelpers } from "../types"
 
 export const MaterialPaint = lazy(() =>
-  import("../../MaterialPaint").then((m) => ({ default: m.MaterialPaint }))
+  import("../MaterialPaint").then((m) => ({ default: m.MaterialPaint }))
 )
 export const ShadowEditor = lazy(() =>
-  import("../../ShadowEditor").then((m) => ({ default: m.ShadowEditor }))
+  import("../ShadowEditor").then((m) => ({ default: m.ShadowEditor }))
 )
+
+export function FamilyMaterialSections({
+  helpers,
+  themeName,
+  spec,
+  shadowTitle = "Shadows",
+  shadowOpen,
+  onShadowOpenChange,
+  paintTitle = "Material & Glass",
+  renderGlass,
+}: {
+  helpers: InspectorHelpers
+  themeName: string
+  spec: ComponentFamilySpec
+  shadowTitle?: string
+  shadowOpen?: boolean
+  onShadowOpenChange?: (open: boolean) => void
+  paintTitle?: string
+  renderGlass?: (paint: PaintTarget) => ReactNode
+}) {
+  const { actual, base, mode, edit, write, reset } = helpers
+  const [paintTarget, setPaintTarget] = useState<PaintTarget>(() =>
+    requirePaintTarget(spec.paint.defaultTarget)
+  )
+
+  const shadows = useMemo(
+    () => shadowSummary(actual, spec.shadowKeys),
+    [actual, spec.shadowKeys]
+  )
+  const paint = useMemo(
+    () => paintSummary(actual, spec.paintSummaryKeys, spec.glassPrefixes),
+    [actual, spec.paintSummaryKeys, spec.glassPrefixes]
+  )
+
+  return (
+    <>
+      <StudioSection
+        title={shadowTitle}
+        open={shadowOpen}
+        onOpenChange={onShadowOpenChange}
+        defaultOpen={shadowOpen === undefined ? false : undefined}
+        optional
+        badge={shadows.label}
+        active={shadows.active}
+      >
+        <Suspense
+          fallback={<small className="hint">Loading shadow editor…</small>}
+        >
+          <ShadowEditor
+            key={`${themeName}-${spec.id}-shadows`}
+            tokens={actual}
+            base={base}
+            mode={mode}
+            edit={edit}
+            reset={reset}
+            allowedTargets={spec.shadowKeys}
+          />
+        </Suspense>
+      </StudioSection>
+
+      <StudioSection
+        title={paintTitle}
+        defaultOpen={false}
+        optional
+        badge={paint.label}
+        active={paint.active}
+      >
+        <Suspense
+          fallback={<small className="hint">Loading paint editor…</small>}
+        >
+          <MaterialPaint
+            key={`${themeName}${mode}-${spec.id}-paint`}
+            target={paintTarget}
+            choose={setPaintTarget}
+            mode={mode}
+            write={write}
+            tokens={actual}
+            preset={presetToken(base, mode, paintTarget.key)}
+            edit={edit}
+            reset={reset(paintTarget.key)}
+            selection={spec.paint}
+          />
+        </Suspense>
+        {renderGlass?.(paintTarget)}
+      </StudioSection>
+    </>
+  )
+}
 
 export function InlinePaintDisclosure({
   helpers,
@@ -44,14 +143,17 @@ export function InlinePaintDisclosure({
         <MaterialPaint
           key={themeName + mode + targetKey}
           target={target}
-          choose={() => {}}
           mode={mode}
           write={write}
           tokens={actual}
           preset={preset}
           edit={edit}
           reset={reset(targetKey)}
-          allowedTargets={[targetKey]}
+          selection={{
+            kind: "targets",
+            targets: [targetKey],
+            defaultTarget: targetKey,
+          }}
           labelOverrides={
             labelOverride ? { [targetKey]: labelOverride } : undefined
           }

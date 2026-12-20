@@ -5,6 +5,7 @@ import {
   Smartphone,
   Tablet,
   TabletSmartphone,
+  type LucideIcon,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -24,15 +25,46 @@ export type StageSize = {
   actualSize?: boolean
 }
 
-const allPresets = [
-  { label: "Auto", width: undefined, Icon: Monitor },
-  { label: "base", width: 390, Icon: Smartphone },
+export type ViewportPreset = {
+  readonly label: string
+  readonly width: number | undefined
+  readonly Icon: LucideIcon
+  readonly quickLabel?: string
+  readonly QuickIcon?: LucideIcon
+}
+
+export const VIEWPORT_PRESETS: readonly ViewportPreset[] = [
+  { label: "Auto", width: undefined, Icon: Monitor, quickLabel: "Auto" },
+  { label: "base", width: 390, Icon: Smartphone, quickLabel: "Mobile" },
   { label: "sm", width: 640, Icon: TabletSmartphone },
-  { label: "md", width: 768, Icon: Tablet },
+  { label: "md", width: 768, Icon: Tablet, quickLabel: "Tablet" },
   { label: "lg", width: 1024, Icon: Laptop },
-  { label: "xl", width: 1280, Icon: Monitor },
+  {
+    label: "xl",
+    width: 1280,
+    Icon: Monitor,
+    quickLabel: "Desktop",
+    QuickIcon: Laptop,
+  },
   { label: "2xl", width: 1536, Icon: Monitor },
-] as const
+]
+
+export function matchViewportPreset(
+  size: StageSize,
+  presets: readonly ViewportPreset[]
+): ViewportPreset | undefined {
+  return size.height ? undefined : presets.find((p) => p.width === size.width)
+}
+
+export function applyViewportPreset(
+  preset: ViewportPreset,
+  size: StageSize
+): StageSize {
+  return {
+    width: preset.width,
+    actualSize: preset.width ? size.actualSize : false,
+  }
+}
 
 export function ScreenSettingsPopover({
   open,
@@ -51,9 +83,7 @@ export function ScreenSettingsPopover({
   height: number
   scale: number
 }) {
-  const fullPreset = size.height
-    ? undefined
-    : allPresets.find((p) => p.width === size.width)
+  const fullPreset = matchViewportPreset(size, VIEWPORT_PRESETS)
 
   function select(next: StageSize) {
     change(next)
@@ -73,7 +103,7 @@ export function ScreenSettingsPopover({
           />
         }
       >
-        <span className="screen-width">{width} px</span>
+        <span>{width} px</span>
         {scale < 1 && (
           <span className="screen-zoom">{Math.round(scale * 100)}%</span>
         )}
@@ -92,16 +122,11 @@ export function ScreenSettingsPopover({
           size="sm"
           value={fullPreset ? [fullPreset.label] : []}
           onValueChange={([next]) => {
-            const choice = allPresets.find((p) => p.label === next)
-            if (choice) {
-              select({
-                width: choice.width,
-                actualSize: choice.width ? size.actualSize : false,
-              })
-            }
+            const choice = VIEWPORT_PRESETS.find((p) => p.label === next)
+            if (choice) select(applyViewportPreset(choice, size))
           }}
         >
-          {allPresets.map(({ label, width: presetW, Icon }) => (
+          {VIEWPORT_PRESETS.map(({ label, width: presetW, Icon }) => (
             <ToggleGroupItem
               key={label}
               value={label}

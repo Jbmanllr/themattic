@@ -1,6 +1,6 @@
 import type { ComponentPropsWithoutRef } from "react"
 import type { RovePage } from "@/routeCodec"
-import { isEmbeddedPreview, isPlainLeftClick } from "../demoNav"
+import { isEmbeddedPreview, isPlainLeftClick } from "@/lib/navigation"
 import { href, navigateRove } from "./model"
 
 export function RoveLink({

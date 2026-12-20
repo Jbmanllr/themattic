@@ -105,9 +105,21 @@ test("Nested select menus, keyboard navigation, backdrop pickers, typography, an
       if (width <= 820) await click(page, "Toggle inspector")
       await openSection(page, "Typography")
       await pick(page, "Font sans", "JetBrains Mono Variable")
+      expect(await combo(page, "Font sans").innerText()).toBe(
+        "JetBrains Mono Variable"
+      )
+      await expect
+        .poll(() =>
+          frame
+            .locator("body")
+            .evaluate((el) => getComputedStyle(el).fontFamily)
+        )
+        .toContain("JetBrains Mono")
       await openSection(page, "Colors")
       await pick(page, "Palette", "Bubblegum")
+      expect(await combo(page, "Palette").innerText()).toBe("Bubblegum")
       await pick(page, "Palette", "From theme")
+      expect(await combo(page, "Palette").innerText()).toBe("From theme")
       if (width <= 820) await click(page, "Close inspector")
 
       await click(page, "Export")
@@ -115,6 +127,7 @@ test("Nested select menus, keyboard navigation, backdrop pickers, typography, an
         .getByRole("tab", { name: "Stock classes", exact: true })
         .click()
       await pick(page, "Source component", "input-group.tsx")
+      const initialChanges = await page.locator(".changes").innerText()
       await combo(page, "Class list").click()
       const list = page.getByRole("listbox")
       const item = list.getByRole("option", {
@@ -127,6 +140,15 @@ test("Nested select menus, keyboard navigation, backdrop pickers, typography, an
         "Class paths should fit"
       ).toBe(true)
       await item.click()
+      await list.waitFor({ state: "hidden" })
+      await expect(combo(page, "Class list")).toHaveText(
+        "inputGroupAddonVariants/align/inline-start",
+        { useInnerText: true }
+      )
+      await expect(page.locator(".changes")).toContainText("--tm-input-padding")
+      expect(await page.locator(".changes").innerText()).not.toBe(
+        initialChanges
+      )
       await click(page, "Close")
       await page.getByRole("dialog").waitFor({ state: "hidden" })
       expect(

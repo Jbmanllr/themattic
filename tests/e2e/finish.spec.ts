@@ -1,3 +1,4 @@
+import { rgb } from "culori"
 import type { Locator } from "@playwright/test"
 import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
@@ -153,13 +154,30 @@ test("Prisme, Écrin, and Bitmap motifs, inset frames, ornaments, grouped shadow
   await click("Reset --tm-action-image")
 
   if (browserName === "chromium") {
+    const beforeReduced = rgb(await style(group, "backgroundColor"))
+    expect(
+      beforeReduced,
+      "Prisme group background must parse as a valid CSS color"
+    ).toBeDefined()
+    expect(
+      beforeReduced!.alpha ?? 1,
+      "Prisme group background must be translucent before reduced transparency"
+    ).toBeLessThan(1)
     const session = await page.context().newCDPSession(page)
     await session.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
     })
     await settled()
     expect(await style(group, "backdropFilter")).toBe("none")
-    expect(await style(group, "backgroundColor")).not.toMatch(/rgba/)
+    const afterReduced = rgb(await style(group, "backgroundColor"))
+    expect(
+      afterReduced,
+      "Prisme group background under reduced transparency must parse as a valid CSS color"
+    ).toBeDefined()
+    expect(
+      afterReduced!.alpha ?? 1,
+      "prefers-reduced-transparency must make Prisme group background opaque"
+    ).toBe(1)
     await session.send("Emulation.setEmulatedMedia", { features: [] })
     await page.emulateMedia({ forcedColors: "active" })
     await settled()

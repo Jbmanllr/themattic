@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dialog"
 import { Progress } from "@/components/ui/progress"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { INTERACTIVE_ITEM_HOVER } from "../interactiveItem"
 import "./dispatch.css"
 
 const paths = [
@@ -302,7 +303,7 @@ export default function Dispatch() {
                   select(t.id)
                   setZoom(1)
                 }}
-                className="dispatch-item flex-nowrap text-left hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))] aria-[current=true]:bg-muted"
+                className={`dispatch-item flex-nowrap text-left ${INTERACTIVE_ITEM_HOVER} aria-[current=true]:bg-muted`}
               >
                 <span>
                   <b>{t.driver}</b>

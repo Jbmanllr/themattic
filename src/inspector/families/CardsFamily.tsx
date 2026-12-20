@@ -1,5 +1,5 @@
-import { Suspense, useMemo } from "react"
-import { arc, presetToken, requirePaintTarget } from "@themattic/theme"
+import { useMemo } from "react"
+import { arc, requirePaintTarget } from "@themattic/theme"
 import { COMPONENT_FAMILIES, requireGlassScope } from "../componentFamilies"
 import {
   ChoiceField,
@@ -7,20 +7,18 @@ import {
   StudioSection,
   TokenField,
 } from "../StudioField"
-import { ornamentsSummary, paintSummary, shadowSummary } from "../summary"
+import { ornamentsSummary } from "../summary"
 import type { InspectorHelpers } from "../types"
 import {
+  FamilyMaterialSections,
   FrameStyleControls,
   InlinePaintDisclosure,
-  MaterialPaint,
-  ShadowEditor,
 } from "./shared"
 
 const spec = COMPONENT_FAMILIES.cards
-const paintTargets =
-  spec.paint.kind === "targets" ? spec.paint.targets : undefined
-const cardTarget = requirePaintTarget(spec.paint.defaultTarget)
-const cardGlass = requireGlassScope(cardTarget)
+const cardGlass = requireGlassScope(
+  requirePaintTarget(spec.paint.defaultTarget)
+)
 
 export function CardsFamily({
   helpers,
@@ -33,24 +31,14 @@ export function CardsFamily({
   cardsShadowOpen: boolean
   setCardsShadowOpen: (open: boolean) => void
 }) {
-  const { actual, base, mode, edit, write, reset } = helpers
-
-  const shadows = useMemo(
-    () => shadowSummary(actual, spec.shadowKeys),
-    [actual]
-  )
-  const paint = useMemo(
-    () => paintSummary(actual, spec.paintSummaryKeys, spec.glassPrefixes),
-    [actual]
-  )
+  const { actual } = helpers
   const ornaments = useMemo(() => ornamentsSummary(actual, "card"), [actual])
 
   const cardFrameEnabled =
-    (actual["tm-card-frame"] ?? actual["tm-finish-frame"]) === "block" ||
-    (actual["tm-dialog-frame"] ?? actual["tm-finish-frame"]) === "block"
+    (actual["tm-card-frame"] ?? actual["tm-finish-frame"]) === "block"
 
   return (
-    <div className="inspector-sections">
+    <>
       <StudioSection title="Layout & Border" defaultOpen>
         <TokenField
           helpers={helpers}
@@ -99,60 +87,23 @@ export function CardsFamily({
         />
       </StudioSection>
 
-      <StudioSection
-        title="Shadow"
-        open={cardsShadowOpen}
-        onOpenChange={setCardsShadowOpen}
-        optional
-        badge={shadows.label}
-        active={shadows.active}
-      >
-        <Suspense
-          fallback={<small className="hint">Loading shadow editor…</small>}
-        >
-          <ShadowEditor
-            key={themeName + "-card-shadow"}
-            tokens={actual}
-            base={base}
-            mode={mode}
-            edit={edit}
-            reset={reset}
-            allowedTargets={spec.shadowKeys}
+      <FamilyMaterialSections
+        helpers={helpers}
+        themeName={themeName}
+        spec={spec}
+        shadowTitle="Shadow"
+        shadowOpen={cardsShadowOpen}
+        onShadowOpenChange={setCardsShadowOpen}
+        renderGlass={() => (
+          <LocalGlassControls
+            helpers={helpers}
+            label="Card"
+            prefix={cardGlass.prefix}
+            base={cardGlass.base}
+            frostValue={cardGlass.frost}
           />
-        </Suspense>
-      </StudioSection>
-
-      <StudioSection
-        title="Material & Glass"
-        defaultOpen={false}
-        optional
-        badge={paint.label}
-        active={paint.active}
-      >
-        <Suspense
-          fallback={<small className="hint">Loading paint editor…</small>}
-        >
-          <MaterialPaint
-            key={themeName + mode + "-card-paint"}
-            target={cardTarget}
-            choose={() => {}}
-            mode={mode}
-            write={write}
-            tokens={actual}
-            preset={presetToken(base, mode, cardTarget.key)}
-            edit={edit}
-            reset={reset(cardTarget.key)}
-            allowedTargets={paintTargets}
-          />
-        </Suspense>
-        <LocalGlassControls
-          helpers={helpers}
-          label="Card"
-          prefix={cardGlass.prefix}
-          base={cardGlass.base}
-          frostValue={cardGlass.frost}
-        />
-      </StudioSection>
+        )}
+      />
 
       <StudioSection
         title="Frames & Ornaments"
@@ -251,6 +202,6 @@ export function CardsFamily({
             )}
         </div>
       </StudioSection>
-    </div>
+    </>
   )
 }

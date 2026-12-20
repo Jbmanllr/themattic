@@ -56,6 +56,7 @@ import miles from "../assets/avatars/person-2.webp"
 import noa from "../assets/avatars/person-3.webp"
 import eli from "../assets/avatars/person-4.webp"
 import ava from "../assets/avatars/person-5.webp"
+import { INTERACTIVE_ITEM_HOVER } from "../interactiveItem"
 import "./issues.css"
 
 const people = [
@@ -573,7 +574,7 @@ export default function Issues() {
                       <Item
                         key={item.id}
                         render={<button type="button" />}
-                        className="iq-row flex-nowrap border-0 text-left whitespace-nowrap hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))] focus-visible:ring-inset"
+                        className={`iq-row flex-nowrap border-0 text-left whitespace-nowrap ${INTERACTIVE_ITEM_HOVER} focus-visible:ring-inset`}
                         onClick={() => open(item)}
                         aria-label={"NTH-" + item.id + " " + item.title}
                       >

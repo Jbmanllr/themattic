@@ -1,6 +1,9 @@
 import {
   converter,
   formatHex,
+  formatHex8,
+  formatHsl,
+  formatRgb,
   parse,
   toGamut,
   type Color as CuloriColor,
@@ -13,22 +16,16 @@ import type { Tokens } from "./types.ts"
  * `"deadbeef"`). `culori.parse` accepts these as hex colors even though they
  * are never valid CSS color literals (and collide with CSS font weights).
  */
-export const bareHexPattern = /^[0-9a-f]{3,8}$/i
+const bareHexPattern = /^[0-9a-f]{3,8}$/i
 
 const toRgb = converter("rgb")
 const toOklch = converter("oklch")
 
-/**
- * Perceptual OKLCH-to-sRGB gamut mapper.
- */
 export const mapToSrgb = toGamut("rgb", "oklch")
 
-const clampUnit = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
+export const clamp = (x: number, lo = 0, hi = 1): number =>
+  Math.min(hi, Math.max(lo, x))
 
-/**
- * Return `true` when an sRGB color lies outside the `[0, 1]` displayable gamut
- * beyond floating-point tolerance (`1e-5`).
- */
 export function isOutOfSrgbGamut(rgb: Rgb): boolean {
   return (
     rgb.r < -1e-5 ||
@@ -40,14 +37,15 @@ export function isOutOfSrgbGamut(rgb: Rgb): boolean {
   )
 }
 
-/**
- * Parse a standalone CSS color string via culori while rejecting bare hex
- * strings (like `"500"` or `"fff"`), empty strings, and non-color expressions.
- */
 export function parseCssColor(raw: string): CuloriColor | undefined {
   const trimmed = raw.trim()
   if (!trimmed || bareHexPattern.test(trimmed)) return undefined
-  return parse(trimmed)
+  // culori@4.0.2 throws a TypeError on CSS functions with dimension units (e.g. calc(1px), blur(10px)).
+  try {
+    return parse(trimmed)
+  } catch {
+    return undefined
+  }
 }
 
 function formatOklchChannels(
@@ -56,12 +54,12 @@ function formatOklchChannels(
   hRaw: number | undefined,
   alphaRaw: number | undefined
 ): string {
-  const l = +clampUnit(lRaw).toFixed(4)
+  const l = +clamp(lRaw).toFixed(4)
   const c = +Math.max(0, cRaw).toFixed(4)
   const finiteH = hRaw !== undefined && Number.isFinite(hRaw) ? hRaw : 0
   const wrappedH = +(((finiteH % 360) + 360) % 360).toFixed(2)
   const h = c < 1e-5 || wrappedH >= 360 ? 0 : wrappedH
-  const a = clampUnit(
+  const a = clamp(
     alphaRaw !== undefined && Number.isFinite(alphaRaw) ? alphaRaw : 1
   )
   return a < 1 - 1e-6
@@ -74,7 +72,7 @@ function formatOklchChannels(
  * returning `undefined` when OKLCH lightness or chroma is non-finite
  * (for example CSS Color 4 `none` channels such as `oklch(none 0.1 200)`).
  */
-export function tryFormatOklch(color: CuloriColor): string | undefined {
+function tryFormatOklch(color: CuloriColor): string | undefined {
   const ok = color.mode === "oklch" ? color : toOklch(color)
   if (!ok || !Number.isFinite(ok.l) || !Number.isFinite(ok.c)) {
     return undefined
@@ -97,11 +95,6 @@ export function formatOklch(color: CuloriColor): string {
   )
 }
 
-/**
- * Safely convert a CSS color string or parsed culori color to a 6-digit
- * `#rrggbb` hex string, returning `fallback` when the input is missing,
- * bare-hex, unparseable, or contains non-finite RGB channels.
- */
 export function formatHexSafe(
   rawOrColor: string | CuloriColor | undefined,
   fallback = "#808080"
@@ -120,6 +113,67 @@ export function formatHexSafe(
     return fallback
   }
   return formatHex(rgb) ?? fallback
+}
+
+export const EXPORT_COLOR_FORMATS = ["oklch", "hex", "hsl", "rgb"] as const
+export type ExportColorFormat = (typeof EXPORT_COLOR_FORMATS)[number]
+
+export function formatExportColor(
+  raw: string,
+  format: ExportColorFormat
+): { value: string; gamutMapped: boolean } {
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.toLowerCase() === "transparent") {
+    return { value: raw, gamutMapped: false }
+  }
+
+  const parsed = parseCssColor(trimmed)
+  if (!parsed) return { value: raw, gamutMapped: false }
+
+  const alpha = clamp(parsed.alpha ?? 1)
+
+  if (format === "oklch") {
+    const formatted = tryFormatOklch(parsed)
+    return formatted
+      ? { value: formatted, gamutMapped: false }
+      : { value: raw, gamutMapped: false }
+  }
+
+  const rawRgb = toRgb(parsed)
+  if (
+    !rawRgb ||
+    !Number.isFinite(rawRgb.r) ||
+    !Number.isFinite(rawRgb.g) ||
+    !Number.isFinite(rawRgb.b)
+  ) {
+    return { value: raw, gamutMapped: false }
+  }
+
+  const outOfGamut = isOutOfSrgbGamut(rawRgb)
+  const mappedRgb = outOfGamut ? mapToSrgb(parsed) : rawRgb
+  const safeRgb: Rgb = {
+    mode: "rgb",
+    r: clamp(mappedRgb.r),
+    g: clamp(mappedRgb.g),
+    b: clamp(mappedRgb.b),
+    ...(alpha < 1 - 1e-6 ? { alpha } : {}),
+  }
+
+  switch (format) {
+    case "hex":
+      return {
+        value: alpha < 1 - 1e-6 ? formatHex8(safeRgb) : formatHex(safeRgb),
+        gamutMapped: outOfGamut,
+      }
+    case "hsl":
+      return { value: formatHsl(safeRgb), gamutMapped: outOfGamut }
+    case "rgb":
+      return { value: formatRgb(safeRgb), gamutMapped: outOfGamut }
+    default: {
+      const _exhaustive: never = format
+      return _exhaustive
+    }
+  }
 }
 
 /**
@@ -165,7 +219,7 @@ export function sameColor(
   return dh <= 0.1
 }
 
-export type ParsedVarCall = {
+type ParsedVarCall = {
   name: string
   fallback?: string
 }
@@ -174,7 +228,7 @@ export type ParsedVarCall = {
  * Parse a standalone CSS `var(--name)` or `var(--name, fallback)` call,
  * preserving balanced nested parentheses in the fallback expression.
  */
-export function splitVarCall(expr: string): ParsedVarCall | undefined {
+function splitVarCall(expr: string): ParsedVarCall | undefined {
   const trimmed = expr.trim()
   if (!/^var\(/i.test(trimmed) || !trimmed.endsWith(")")) return undefined
   const inner = trimmed.slice(4, -1).trim()
@@ -204,8 +258,6 @@ export function splitVarCall(expr: string): ParsedVarCall | undefined {
 export type VarResolverOptions<T> = {
   /** Parse a non-`var()` leaf expression into `T`, or `undefined` if invalid. */
   parseLeaf: (expr: string) => T | undefined
-  /** Resolve CSS `var(--x, fallback)` fallbacks when `--x` is unresolved (default `true`). */
-  allowFallback?: boolean
   /**
    * Optional interceptor invoked before reading `tokens[key]`.
    * Return `{ hit: true, value }` to short-circuit resolution (e.g. an edit-aware slot).
@@ -237,7 +289,7 @@ export function createVarResolver<T>(
   tokens: Tokens,
   options: VarResolverOptions<T>
 ): VarResolver<T> {
-  const { parseLeaf, allowFallback = true, override, onAlias } = options
+  const { parseLeaf, override, onAlias } = options
   const cache = new Map<string, T | undefined>()
 
   function resolveExprInternal(
@@ -252,7 +304,7 @@ export function createVarResolver<T>(
     if (varCall) {
       const target = resolveKeyInternal(varCall.name, stack, cacheable)
       if (target.value !== undefined) return target
-      if (allowFallback && varCall.fallback !== undefined) {
+      if (varCall.fallback !== undefined) {
         const fb = resolveExprInternal(varCall.fallback, stack, cacheable)
         return {
           value: fb.value,
@@ -369,7 +421,6 @@ export function resolveVarExpr<T>(
   }
   return createVarResolver<string>(tokens, {
     parseLeaf: (raw) => raw,
-    allowFallback: options?.allowFallback,
     override: options?.override,
     onAlias: options?.onAlias,
   }).expr(expr, options?.initialStack)

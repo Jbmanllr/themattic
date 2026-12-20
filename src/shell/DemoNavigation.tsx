@@ -48,7 +48,7 @@ import {
   primaryPages,
   type DemoPage,
   type SecondaryDemoPage,
-} from "./routeCodec"
+} from "../routeCodec"
 
 const pageIcons: Record<SecondaryDemoPage, LucideIcon> = {
   Issues: CircleDot,

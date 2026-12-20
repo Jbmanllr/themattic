@@ -48,13 +48,16 @@ const pairs = [...quick, ...colorPairs.filter((k) => !quick.includes(k))]
 function paint({ bg, fg }: Pair) {
   return { backgroundColor: "var(--" + bg + ")", color: "var(--" + fg + ")" }
 }
+const SURFACE_BY_TOKEN: Readonly<Record<string, string>> = {
+  background: "page",
+  card: "card",
+  sidebar: "sidebar",
+  popover: "menu",
+  accent: "selected",
+}
 function context({ bg, contextual }: Pair) {
   if (!contextual) return "page"
-  if (bg === "background") return "page"
-  if (bg === "card" || bg === "sidebar") return bg
-  if (bg === "popover") return "menu"
-  if (bg === "accent") return "selected"
-  return "custom"
+  return SURFACE_BY_TOKEN[bg] ?? "custom"
 }
 function nameOf({ bg, fg }: Pair) {
   if (
@@ -417,7 +420,6 @@ export function SpecimenRow({ name, content, note }: Specimen) {
         <div
           className="primitive-examples"
           style={paint(colors)}
-          data-surface-context={surface === "card" ? "card" : undefined}
           data-tm-surface={surface}
           data-tm-backdrop={surface === "custom" ? colors.bg : undefined}
         >
@@ -447,9 +449,6 @@ export function SampleFrame({
       data-custom-pair={nameOf(colors) === "Custom" || undefined}
       data-own-colors={isSet || undefined}
       style={isSet ? paint(colors) : undefined}
-      data-surface-context={
-        isSet ? (surface === "card" ? "card" : "page") : undefined
-      }
       data-tm-surface={surface}
       data-tm-backdrop={surface === "custom" ? colors.bg : undefined}
     >

@@ -2,14 +2,7 @@ import rules from "@themattic/core/rules.json" with { type: "json" }
 import type { Tokens } from "@themattic/theme"
 import { deriveFontInstallHints, type FontInstallHints } from "../fontHints.ts"
 
-export type RulesCoverageSource = {
-  readonly files: Record<string, readonly unknown[]>
-  readonly upstream: {
-    readonly components: Record<string, unknown>
-  }
-}
-
-export type CoverageEntry = {
+type CoverageEntry = {
   readonly file: string
   readonly count: number
 }
@@ -22,63 +15,37 @@ export type AdapterCoverageStats = {
   readonly totalClassLists: number
 }
 
-export function computeAdapterCoverageStats(
-  source: RulesCoverageSource = rules
-): AdapterCoverageStats {
-  const entries = Object.entries(source.files)
-    .map(([file, list]) => ({ file, count: list.length }))
-    .sort((a, b) => a.file.localeCompare(b.file))
-  const totalStockFiles = Object.keys(source.upstream.components).length
-  const adaptedFileCount = entries.length
-  const passThroughCount = Math.max(0, totalStockFiles - adaptedFileCount)
-  const totalClassLists = entries.reduce((sum, entry) => sum + entry.count, 0)
-  return {
-    entries,
-    totalStockFiles,
-    adaptedFileCount,
-    passThroughCount,
-    totalClassLists,
-  }
+const coverageEntries: readonly CoverageEntry[] = Object.entries(rules.files)
+  .map(([file, list]) => ({ file, count: list.length }))
+  .sort((a, b) => a.file.localeCompare(b.file))
+
+const totalStockFiles = Object.keys(rules.upstream.components).length
+const adaptedFileCount = coverageEntries.length
+
+export const adapterCoverageStats: AdapterCoverageStats = {
+  entries: coverageEntries,
+  totalStockFiles,
+  adaptedFileCount,
+  passThroughCount: Math.max(0, totalStockFiles - adaptedFileCount),
+  totalClassLists: coverageEntries.reduce((sum, entry) => sum + entry.count, 0),
 }
 
-export const adapterCoverageStats: AdapterCoverageStats =
-  computeAdapterCoverageStats(rules)
+export const installCommands = [
+  "pnpm add -D @themattic/core",
+  "pnpm exec themattic sync --from stock --out src/components/ui",
+  "pnpm exec themattic sync --check",
+].join("\n")
 
-export type InstallSnippetOptions = {
-  readonly stockDir?: string
-  readonly uiOutDir?: string
-  readonly themeCssPath?: string
-}
+export const cssImportOrder = [
+  '@import "tailwindcss";',
+  '@source not "../stock";',
+  '@import "tw-animate-css";',
+  '@import "shadcn/tailwind.css";',
+  '@import "@themattic/core";',
+  '@import "./theme.css";',
+].join("\n")
 
-export function buildCoreInstallCommands({
-  stockDir = "stock",
-  uiOutDir = "src/components/ui",
-}: Pick<InstallSnippetOptions, "stockDir" | "uiOutDir"> = {}): string {
-  return [
-    "pnpm add -D @themattic/core",
-    `pnpm exec themattic sync --from ${stockDir} --out ${uiOutDir}`,
-    "pnpm exec themattic sync --check",
-  ].join("\n")
-}
-
-export function buildCssImportOrder({
-  stockDir = "../stock",
-  themeCssPath = "./theme.css",
-}: Pick<InstallSnippetOptions, "stockDir" | "themeCssPath"> = {}): string {
-  return [
-    '@import "tailwindcss";',
-    `@source not "${stockDir}";`,
-    '@import "tw-animate-css";',
-    '@import "shadcn/tailwind.css";',
-    '@import "@themattic/core";',
-    `@import "${themeCssPath}";`,
-  ].join("\n")
-}
-
-export const installCommands = buildCoreInstallCommands()
-export const cssImportOrder = buildCssImportOrder()
-
-export function formatFontInstallSnippet(hints: FontInstallHints): string {
+function formatFontInstallSnippet(hints: FontInstallHints): string {
   if (hints.systemOnly) {
     return "/* Active theme uses system fonts only — no @fontsource packages needed. */"
   }
@@ -97,7 +64,7 @@ export function formatFontInstallSnippet(hints: FontInstallHints): string {
   return parts.join("\n\n")
 }
 
-export function formatFontInstallNote(hints: FontInstallHints): string {
+function formatFontInstallNote(hints: FontInstallHints): string {
   if (hints.systemOnly) {
     return "This theme uses system fonts only — no external font package is required."
   }

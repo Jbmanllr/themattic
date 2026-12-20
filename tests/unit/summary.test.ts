@@ -1,14 +1,19 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import type { Theme } from "@themattic/theme"
 import { COMPONENT_FAMILIES } from "../../src/inspector/componentFamilies.ts"
-import { familyOverrideMap, paintSummary } from "../../src/inspector/summary.ts"
+import {
+  familyOverrideMap,
+  ornamentsSummary,
+  paintSummary,
+  shadowSummary,
+} from "../../src/inspector/summary.ts"
 
 describe("inspector summary", () => {
   it("paintSummary resolves var() references instead of counting unresolved or none aliases as 1 layer", () => {
     const cardKeys = COMPONENT_FAMILIES.cards.paintSummaryKeys
     const cardGlass = COMPONENT_FAMILIES.cards.glassPrefixes
 
-    // Explicit var(--tm-surface-image) resolving to "none" must report Auto/inactive.
     assert.deepEqual(
       paintSummary(
         {
@@ -21,7 +26,6 @@ describe("inspector summary", () => {
       { label: "Auto", active: false }
     )
 
-    // Explicit var(--tm-surface-image) when --tm-surface-image is unset must also report Auto/inactive.
     assert.deepEqual(
       paintSummary(
         {
@@ -33,7 +37,6 @@ describe("inspector summary", () => {
       { label: "Auto", active: false }
     )
 
-    // Explicit var(--tm-surface-image) resolving to a 2-layer gradient counts the resolved layers.
     assert.deepEqual(
       paintSummary(
         {
@@ -47,7 +50,6 @@ describe("inspector summary", () => {
       { label: "2 layers", active: true }
     )
 
-    // Explicit "none" on child overrides an active parent gradient.
     assert.deepEqual(
       paintSummary(
         {
@@ -60,7 +62,6 @@ describe("inspector summary", () => {
       { label: "Auto", active: false }
     )
 
-    // Unset child inherits parent gradient via resolvePaint.
     assert.deepEqual(
       paintSummary(
         {
@@ -71,15 +72,89 @@ describe("inspector summary", () => {
       ),
       { label: "1 layer", active: true }
     )
+
+    assert.deepEqual(
+      paintSummary(
+        {
+          "tm-card-image": "linear-gradient(180deg, #fff, #000)",
+          "tm-card-opacity": "75%",
+        },
+        cardKeys,
+        cardGlass
+      ),
+      { label: "Glass + Paint", active: true }
+    )
   })
 
-  it("familyOverrideMap forwards darkOwned to activeEditedKeys", () => {
-    const edits = {
-      light: { "tm-button-radius": "6px" },
-      dark: {},
+  it("summarizes shadows and ornaments accurately", () => {
+    assert.deepEqual(shadowSummary({}, COMPONENT_FAMILIES.buttons.shadowKeys), {
+      label: "Auto",
+      active: false,
+    })
+    assert.deepEqual(
+      shadowSummary(
+        { "tm-card-shadow": "0px 2px 8px 0px rgb(0 0 0 / 20%)" },
+        COMPONENT_FAMILIES.cards.shadowKeys
+      ),
+      { label: "1 layer", active: true }
+    )
+    assert.deepEqual(
+      shadowSummary(
+        { "tm-card-shadow": "inset 0 0 3px #f07" },
+        COMPONENT_FAMILIES.cards.shadowKeys
+      ),
+      { label: "Custom", active: true }
+    )
+    assert.deepEqual(
+      ornamentsSummary(
+        { "tm-card-frame": "block", "tm-card-rule": "3px 0 0" },
+        "card"
+      ),
+      { label: "2 active", active: true }
+    )
+  })
+
+  it("familyOverrideMap tracks geometry, shadow, glass, and darkOwned overrides per mode", () => {
+    const empty: Theme = { light: {}, dark: {} }
+    assert.deepEqual(familyOverrideMap(empty, "light"), {
+      buttons: false,
+      inputs: false,
+      cards: false,
+      menus: false,
+      segmented: false,
+      switches: false,
+    })
+
+    const edits: Theme = {
+      light: {
+        "tm-button-radius-sm": "6px",
+        "tm-select-blur": "8px",
+        "tm-finish-opacity": "80%",
+      },
+      dark: {
+        "tm-dialog-shadow": "0px 4px 12px 0px rgb(0 0 0 / 25%)",
+      },
     }
-    const sourceDark = { "tm-button-radius": "10px" }
-    assert.equal(familyOverrideMap(edits, "light", sourceDark).buttons, true)
+
+    assert.deepEqual(familyOverrideMap(edits, "light"), {
+      buttons: true,
+      inputs: true,
+      cards: false,
+      menus: false,
+      segmented: true,
+      switches: false,
+    })
+    assert.deepEqual(familyOverrideMap(edits, "dark"), {
+      buttons: true,
+      inputs: false,
+      cards: false,
+      menus: true,
+      segmented: false,
+      switches: false,
+    })
+
+    const sourceDark = { "tm-button-radius-sm": "10px" }
     assert.equal(familyOverrideMap(edits, "dark", sourceDark).buttons, false)
+    assert.equal(familyOverrideMap(edits, "light", sourceDark).buttons, true)
   })
 })

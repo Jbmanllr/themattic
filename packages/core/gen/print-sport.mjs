@@ -1,5 +1,5 @@
 import { control, gx, gy, px, py, times } from "./spacing.mjs"
-import { flat, grid } from "./theme-kit.mjs"
+import { flat, grid, outlineFocus } from "./theme-kit.mjs"
 
 const Blockprint = {
   style: "Neo-brutalism",
@@ -112,13 +112,9 @@ const Blockprint = {
     "tm-toggle-border": "var(--border)",
     "tm-toggle-edge": "2px",
     "tm-link-decoration": "underline",
-    "tm-focus-opacity": "100%",
+    ...outlineFocus,
     "tm-focus-width": "3px",
-    "tm-control-ring-width": "0px",
-    "tm-control-outline-width": "var(--tm-focus-width)",
     "tm-button-focus-offset": "3px",
-    "tm-input-focus-offset": "2px",
-    "tm-select-focus-offset": "2px",
     "tm-overlay-blur": "0px",
 
     spacing: "0.25rem",
@@ -322,13 +318,9 @@ const Velocity = {
     "tm-tabs-fill": "transparent",
     "tm-tab-radius": "calc(var(--radius) * 0.5)",
     "tm-tab-active-border": "transparent",
-    "tm-focus-opacity": "100%",
+    ...outlineFocus,
     "tm-focus-width": "2px",
-    "tm-control-ring-width": "0px",
-    "tm-control-outline-width": "var(--tm-focus-width)",
     "tm-button-focus-offset": "3px",
-    "tm-input-focus-offset": "2px",
-    "tm-select-focus-offset": "2px",
     "tm-overlay-blur": "0px",
 
     spacing: "0.25rem",

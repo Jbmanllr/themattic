@@ -1,7 +1,11 @@
 import { cn } from "cn"
 import { chromium, expect, test, type Locator } from "@playwright/test"
 import { pick } from "../helpers/pickers.ts"
-import { attachErrorListeners, previewFrame } from "../helpers/studio.ts"
+import {
+  attachErrorListeners,
+  disablePreviewTransitions,
+  previewFrame,
+} from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1440, height: 950 },
@@ -82,9 +86,7 @@ test("Linear preset metrics, transitions, cn local overrides, hover/focus, and s
       if (extra === "border-0") expect(layer[1]).toBe("0px")
     }
 
-    await page
-      .frames()[1]!
-      .addStyleTag({ content: "* { transition:none!important }" })
+    await disablePreviewTransitions(page)
 
     for (const mode of ["light", "dark"] as const) {
       await click(mode)

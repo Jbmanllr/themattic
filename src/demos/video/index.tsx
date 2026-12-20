@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/input-group"
 import { Input } from "@/components/ui/input"
 import { mediaUrl } from "@/lib/media"
+import { INTERACTIVE_ITEM_HOVER } from "../interactiveItem"
 import "./video.css"
 const films = [
   [
@@ -107,7 +108,10 @@ export default function Video() {
       [f.title, f.author].join(" ").toLowerCase().includes(query.toLowerCase())
   )
   function choose(f: Film) {
-    if (film.id === f.id) player.current?.play().catch(() => fail(true))
+    if (film.id === f.id)
+      player.current?.play().catch((e) => {
+        if (!(e instanceof DOMException && e.name === "AbortError")) fail(true)
+      })
     watch(f)
     fail(false)
     more(false)
@@ -125,7 +129,7 @@ export default function Video() {
           key={f.id}
           render={<button type="button" />}
           onClick={() => choose(f)}
-          className="text-left hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))]"
+          className={`text-left ${INTERACTIVE_ITEM_HOVER}`}
         >
           <span className="sc-thumb">
             <img alt="" src={f.poster} />

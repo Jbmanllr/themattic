@@ -361,13 +361,6 @@
   }
 }
 @layer components {
-  .tm-action,
-  .tm-select {
-    --tw-ease: var(
-      --tm-control-easing,
-      var(--default-transition-timing-function)
-    );
-  }
   /* Only a persistent selection borrows these colors. Ordinary controls
      continue to use their nearest surface. Local utilities still win. */
   .tm-secondary[aria-pressed="true"] {

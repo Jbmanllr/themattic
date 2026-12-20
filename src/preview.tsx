@@ -10,7 +10,7 @@ import {
   isEmbeddedPreview,
   navigateDemoRoute,
   syncDemoRoute,
-} from "./demos/demoNav"
+} from "./lib/navigation"
 import { createRoot } from "react-dom/client"
 import { lazy, Suspense, type ComponentType } from "react"
 import { Toaster } from "sonner"
@@ -25,20 +25,17 @@ const Primitives = lazy(() =>
 const Rove = lazy(() => import("./demos/rove"))
 const Charts = lazy(() => import("./demos/charts"))
 
-function shopPage(name: "Catalog" | "Product" | "FAQ") {
+function withNavigation(
+  load: () => Promise<
+    ComponentType<{
+      onNavigate: (screen: "Catalog" | "Product" | "FAQ") => void
+    }>
+  >
+) {
   return lazy(async () => {
-    const Page =
-      name === "FAQ"
-        ? (await import("./demos/help")).default
-        : (await import("./demos/shop"))[name]
+    const Page = await load()
     return {
-      default: () => (
-        <Page
-          onNavigate={(screen: "Catalog" | "Product" | "FAQ") =>
-            navigateDemoRoute(screen)
-          }
-        />
-      ),
+      default: () => <Page onNavigate={navigateDemoRoute} />,
     }
   })
 }
@@ -64,11 +61,11 @@ const views: Record<StandardPreviewPage, ComponentType> = {
   Agent: lazy(() => import("./demos/agent")),
   Music: lazy(() => import("./demos/music")),
   Video: lazy(() => import("./demos/video")),
-  Catalog: shopPage("Catalog"),
-  Product: shopPage("Product"),
+  Catalog: withNavigation(() => import("./demos/shop").then((m) => m.Catalog)),
+  Product: withNavigation(() => import("./demos/shop").then((m) => m.Product)),
   Operations: lazy(() => import("./demos/operations")),
   Reports: lazy(() => import("./demos/reports")),
-  FAQ: shopPage("FAQ"),
+  FAQ: withNavigation(() => import("./demos/help").then((m) => m.default)),
   Cards: lazy(() => import("./demos/cards")),
   Typography: lazy(() => import("./demos/typography/typography-demo")),
   Dashboard: lazy(() => import("./demos/dashboard")),

@@ -3,7 +3,7 @@ import { parseCssColor } from "@themattic/theme"
 
 // Keep CSS values (including var(), color-mix() and omitted stop positions)
 // as authored. Numeric controls are a view over them, never a storage format.
-const round = (n: number) => Number(n.toFixed(3))
+export const round = (n: number) => Number(n.toFixed(3))
 export type Stop = { color: string; position: string; end: string }
 type Center = { x: string; y: string }
 type Geometry =
@@ -187,7 +187,7 @@ const extent: Record<string, number> = {
   grad: 400,
   rad: 2 * Math.PI,
 }
-export function positionExtent(unit: string): number | undefined {
+function positionExtent(unit: string): number | undefined {
   return Object.hasOwn(extent, unit) ? extent[unit] : undefined
 }
 
@@ -239,7 +239,7 @@ export function positionUnit({
 
 // Distribute omitted stops between the preceding stop's *end* and the
 // following start. Keep offsets outside the rail (common for large glows).
-export function stopPositions(gradient: { stops: readonly Stop[] }): number[] {
+function stopPositions(gradient: { stops: readonly Stop[] }): number[] {
   const unit = positionUnit(gradient)
   if (!unit) return []
   const { stops } = gradient
@@ -260,10 +260,6 @@ export function stopPositions(gradient: { stops: readonly Stop[] }): number[] {
     previous = stop.end ? Math.max(fixed, parseFloat(stop.end)) : fixed
   }
   return positions
-}
-
-export function isGradientKind(value: string): value is Kind {
-  return value === "linear" || value === "radial" || value === "conic"
 }
 
 export function changeGradientKind(

@@ -1,52 +1,12 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import type { Theme } from "@themattic/theme"
 import {
-  formatColorValue,
   formatConsumerThemeCss,
   formatThemeColors,
 } from "../../src/exportColorFormat.ts"
-import { deriveFontInstallHints } from "../../src/fontHints.ts"
-import type { Theme } from "@themattic/theme"
 
-describe("exportColorFormat — OKLCH / HEX / HSL / RGB + perceptual sRGB gamut mapping", () => {
-  it("converts standalone parseable colors across OKLCH, HEX, HSL, and RGB while preserving alpha", () => {
-    const sample = "oklch(0.6 0.15 250 / 0.5)"
-
-    const ok = formatColorValue(sample, "oklch")
-    assert.equal(ok.gamutMapped, false)
-    assert.match(ok.value, /^oklch\(.+\/\s*0\.5\)$/)
-
-    const hex = formatColorValue(sample, "hex")
-    assert.match(hex.value, /^#[0-9a-f]{8}$/i)
-
-    const hsl = formatColorValue(sample, "hsl")
-    assert.match(hsl.value, /^hsla?\(/i)
-    assert.ok(hsl.value.includes("0.5"))
-
-    const rgb = formatColorValue(sample, "rgb")
-    assert.match(rgb.value, /^rgba?\(/i)
-    assert.ok(rgb.value.includes("0.5"))
-  })
-
-  it("gamut-maps wide-gamut colors perceptually to sRGB and flags gamutMapped only for sRGB targets", () => {
-    const wide = "oklch(0.7 0.35 150)"
-
-    const ok = formatColorValue(wide, "oklch")
-    assert.equal(ok.gamutMapped, false)
-
-    const hex = formatColorValue(wide, "hex")
-    assert.equal(hex.gamutMapped, true)
-    assert.match(hex.value, /^#[0-9a-f]{6}$/i)
-
-    const rgb = formatColorValue(wide, "rgb")
-    assert.equal(rgb.gamutMapped, true)
-    assert.match(rgb.value, /^rgb\(/i)
-
-    const inGamut = formatColorValue("#2563eb", "hex")
-    assert.equal(inGamut.gamutMapped, false)
-    assert.equal(inGamut.value, "#2563eb")
-  })
-
+describe("exportColorFormat — theme-level color formatting & consumer CSS filtering", () => {
   it("leaves var(...), transparent, initial, color-mix(...), shadows, gradients, and non-color tokens untouched, and strips internal/studio keys", () => {
     const theme: Theme = {
       light: {
@@ -128,6 +88,8 @@ describe("exportColorFormat — OKLCH / HEX / HSL / RGB + perceptual sRGB gamut 
         "tm-heading-weight": "1000",
         "tm-card-steps": "4",
         primary: "#510",
+        secondary: "510",
+        accent: "deadbeef",
       },
       dark: {},
     }
@@ -138,17 +100,11 @@ describe("exportColorFormat — OKLCH / HEX / HSL / RGB + perceptual sRGB gamut 
       assert.equal(formatted.theme.light["tm-sidebar-weight"], "400")
       assert.equal(formatted.theme.light["tm-heading-weight"], "1000")
       assert.equal(formatted.theme.light["tm-card-steps"], "4")
-      assert.notEqual(formatted.theme.light.primary, "510")
+      assert.equal(formatted.theme.light.secondary, "510")
+      assert.equal(formatted.theme.light.accent, "deadbeef")
+      assert.notEqual(formatted.theme.light.primary, "#510")
     }
-  })
-
-  it("leaves CSS Color 4 none channels untouched instead of coercing them to 0", () => {
-    for (const raw of ["oklch(none 0.1 200)", "oklch(0.5 none 200)"]) {
-      assert.deepEqual(formatColorValue(raw, "oklch"), {
-        value: raw,
-        gamutMapped: false,
-      })
-    }
+    assert.equal(formatThemeColors(theme, "hex").theme.light.primary, "#551100")
   })
 
   it("never converts non-color tokens whose values match CSS color names while still formatting recognized and custom color tokens", () => {
@@ -221,51 +177,5 @@ describe("exportColorFormat — OKLCH / HEX / HSL / RGB + perceptual sRGB gamut 
     assert.ok(consumerHex.includes("--font-serif: Crimson;"))
     assert.ok(consumerHex.includes("--tm-heading-font: Snow;"))
     assert.ok(consumerHex.includes("--brand: #dc143c;"))
-  })
-})
-
-describe("deriveFontInstallHints — active theme @fontsource* guidance", () => {
-  it("derives exact @fontsource packages for bundled themes (e.g. Velocity / Glass / Linear)", () => {
-    const hints = deriveFontInstallHints({
-      "font-sans": '"Inter Variable", sans-serif',
-      "font-mono": '"JetBrains Mono Variable", monospace',
-      "tm-heading-font": '"Barlow Condensed", sans-serif',
-    })
-    assert.equal(hints.systemOnly, false)
-    assert.deepEqual(
-      hints.packages.map((p) => p.pkg),
-      [
-        "@fontsource-variable/inter",
-        "@fontsource-variable/jetbrains-mono",
-        "@fontsource/barlow-condensed",
-      ]
-    )
-    assert.equal(hints.unlistedFamilies.length, 0)
-    assert.ok(hints.installCommand.includes("@fontsource-variable/inter"))
-    assert.ok(hints.cssImports.includes("@fontsource/barlow-condensed/600.css"))
-  })
-
-  it("recognizes system-font-only themes (e.g. Liquid) with zero packages needed even with trailing fallback", () => {
-    const hints = deriveFontInstallHints({
-      "font-sans": 'system-ui, -apple-system, "Inter Variable", sans-serif',
-      "font-serif": "ui-serif, Georgia, serif",
-      "font-mono": "ui-monospace, SFMono-Regular, monospace",
-    })
-    assert.equal(hints.systemOnly, true)
-    assert.equal(hints.packages.length, 0)
-    assert.equal(hints.unlistedFamilies.length, 0)
-  })
-
-  it("flags commercial, custom, or unlisted font families clearly", () => {
-    const hints = deriveFontInstallHints({
-      "font-sans": '"PP Neue Montreal", "Inter Variable", sans-serif',
-      "tm-heading-font": '"Satoshi", sans-serif',
-    })
-    assert.equal(hints.systemOnly, false)
-    assert.deepEqual(
-      hints.packages.map((p) => p.pkg),
-      ["@fontsource-variable/inter"]
-    )
-    assert.deepEqual(hints.unlistedFamilies, ["PP Neue Montreal", "Satoshi"])
   })
 })

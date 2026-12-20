@@ -2,12 +2,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import {
-  MAX_ALTERNATIVES_PER_SITE,
-  attachTransitions,
-  transitions,
-  validateTransitions,
-} from "../gen/transitions.mjs"
+import { attachTransitions, transitions } from "../gen/transitions.mjs"
 import { applyFileRules } from "../src/tokens.mjs"
 
 const coreRoot = resolve(import.meta.dirname, "..")
@@ -15,9 +10,14 @@ const pkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
 const rulesDoc = JSON.parse(readFileSync(join(coreRoot, "rules.json"), "utf8"))
 
 describe("Core transitions registry invariants", () => {
-  it("validates the active transitions registry against package.json version", () => {
-    assert.doesNotThrow(() => validateTransitions(transitions, pkg.version))
-    assert.equal(MAX_ALTERNATIVES_PER_SITE, 2)
+  it("attaches and validates the active transitions registry against rules.json and package.json version", () => {
+    assert.doesNotThrow(() =>
+      attachTransitions(
+        structuredClone(rulesDoc.files),
+        transitions,
+        pkg.version
+      )
+    )
   })
 
   it("rejects more than 2 alternatives per site key", () => {
@@ -31,7 +31,8 @@ describe("Core transitions registry invariants", () => {
       },
     }
     assert.throws(
-      () => validateTransitions(tooMany, "0.1.3"),
+      () =>
+        attachTransitions(structuredClone(rulesDoc.files), tooMany, "0.1.3"),
       /max allowed is 2/
     )
   })
@@ -50,7 +51,8 @@ describe("Core transitions registry invariants", () => {
       },
     }
     assert.throws(
-      () => validateTransitions(tooWide, "0.1.1"),
+      () =>
+        attachTransitions(structuredClone(rulesDoc.files), tooWide, "0.1.1"),
       /exceeds one 0\.x minor window/
     )
   })
@@ -69,7 +71,8 @@ describe("Core transitions registry invariants", () => {
       },
     }
     assert.throws(
-      () => validateTransitions(expired, "0.2.0"),
+      () =>
+        attachTransitions(structuredClone(rulesDoc.files), expired, "0.2.0"),
       /Expired transition/
     )
   })
@@ -88,7 +91,8 @@ describe("Core transitions registry invariants", () => {
       },
     }
     assert.throws(
-      () => validateTransitions(imperative, "0.1.1"),
+      () =>
+        attachTransitions(structuredClone(rulesDoc.files), imperative, "0.1.1"),
       /Disallowed key/
     )
   })
@@ -167,7 +171,8 @@ describe("Core transitions registry invariants", () => {
     for (const targetMatch of badValues) {
       assert.throws(
         () =>
-          validateTransitions(
+          attachTransitions(
+            structuredClone(rulesDoc.files),
             {
               "tabs.tsx": {
                 "TabsTrigger/cn": [
@@ -189,7 +194,8 @@ describe("Core transitions registry invariants", () => {
     }
 
     assert.doesNotThrow(() =>
-      validateTransitions(
+      attachTransitions(
+        structuredClone(rulesDoc.files),
         {
           "tabs.tsx": {
             "TabsTrigger/cn": [

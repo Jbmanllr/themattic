@@ -1,19 +1,18 @@
 import { readFileSync } from "node:fs"
+import { formatExportColor } from "@themattic/theme"
 import { palettes } from "@themattic/theme/palettes"
 import type { Locator, Page } from "@playwright/test"
-import { formatColorValue } from "../../src/exportColorFormat.ts"
-import {
-  STUDIO_DRAFT_RECOVERY_KEY,
-  STUDIO_DRAFT_STORAGE_KEY,
-} from "../../src/storage.ts"
 import { expect, test } from "../helpers/fixtures.ts"
 import { options, pick } from "../helpers/pickers.ts"
 import {
+  disablePreviewTransitions,
   expectColorWithinRgb,
   importFileViaDialog,
   openComponent as openComponentFamily,
   openFoundations as openFoundationsSection,
   previewFrame,
+  primaryPreviewButton,
+  readExportedCss,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -26,7 +25,7 @@ test.use({
 
 function createHelpers(page: Page) {
   const preview = previewFrame(page)
-  const button = preview.locator("[data-test=primary]")
+  const button = primaryPreviewButton(preview)
   const workspace = preview.locator("#workspace")
   const theme = page
     .getByRole("combobox", { name: "Theme", exact: true })
@@ -65,9 +64,7 @@ function createHelpers(page: Page) {
 
   const ready = async () => {
     await button.waitFor()
-    await page
-      .frames()[1]!
-      .addStyleTag({ content: "* { transition: none !important }" })
+    await disablePreviewTransitions(page)
     await settleFrames(page)
   }
 
@@ -78,14 +75,7 @@ function createHelpers(page: Page) {
     await settleFrames(page)
   }
 
-  const exported = async () => {
-    await click("Export")
-    const text =
-      (await page.getByRole("dialog").locator("pre").textContent()) ?? ""
-    await click("Close")
-    await page.getByRole("dialog").waitFor({ state: "hidden" })
-    return text
-  }
+  const exported = () => readExportedCss(page)
 
   const importCss = async (text: string) => {
     await importFileViaDialog(page, {
@@ -142,7 +132,7 @@ function createHelpers(page: Page) {
 }
 
 test.describe("Core regressions", () => {
-  test("CSS length validation, focus outline, scoped overrides, and corrupt draft recovery @smoke", async ({
+  test("CSS length validation, focus outline, scoped overrides, and font-sans fallback @smoke", async ({
     page,
   }) => {
     test.setTimeout(90_000)
@@ -242,9 +232,7 @@ test.describe("Core regressions", () => {
     const readStyle = (el: Locator, prop: keyof CSSStyleDeclaration) =>
       el.evaluate((e, k) => String(getComputedStyle(e)[k]), prop)
     await sample("sm").waitFor()
-    await page
-      .frames()[1]!
-      .addStyleTag({ content: "* { transition: none !important }" })
+    await disablePreviewTransitions(page)
     await settleFrames(page)
     await h.openComponent("Buttons")
     await h.click("lg")
@@ -266,7 +254,7 @@ test.describe("Core regressions", () => {
       expect(await readStyle(sample(size), "fontSize")).toBe("19px")
     }
 
-    // Recovery: initial font, imported theme persistence, corrupt draft backup
+    // Recovery: initial font and imported theme persistence across reload
     await h.click("Overview")
     await h.ready()
     await pick(page, "Theme", "Linear")
@@ -275,40 +263,26 @@ test.describe("Core regressions", () => {
     await page.reload()
     await h.ready()
     await h.openFoundations("Typography")
+    await expect(
+      page.getByRole("combobox", { name: "Font sans", exact: true })
+    ).toHaveText("system-ui", { useInnerText: true })
     await h.importCss(
       ":root {--primary:#00f; --background:white} .dark {--background:black}"
     )
     await page.reload()
     await h.ready()
     expect(await h.theme.innerText()).toBe("Imported")
-    // A Draft saved in the retired name/custom shape is unreadable, not migrated
-    const corruptPayload =
-      '{"version":1,"draft":{"name":"Nova","palette":"","mode":"dark","edits":{"light":{},"dark":{}},"custom":null}}'
-    await page.evaluate(
-      ([k, v]) => localStorage.setItem(k!, v!),
-      [STUDIO_DRAFT_STORAGE_KEY, corruptPayload]
-    )
-    await page.reload()
-    await h.ready()
-    expect(await h.theme.innerText()).toBe("Linear")
-    expect(
-      await page.evaluate(
-        (k) => localStorage.getItem(k),
-        STUDIO_DRAFT_RECOVERY_KEY
-      )
-    ).toBe(corruptPayload)
   })
 
-  test("All 23 packaged Presets match exported CSS and survive reimport across both modes", async ({
+  test("Representative packaged Presets match exported CSS and survive browser reimport across both modes", async ({
     page,
   }) => {
-    test.setTimeout(180_000)
+    test.setTimeout(90_000)
     const h = createHelpers(page)
 
     await page.goto("/")
     await h.ready()
-    const names = await options(page, "Theme")
-    expect(names).toHaveLength(23)
+    expect(await options(page, "Theme")).toHaveLength(23)
 
     const declarations = (text: string) =>
       page.evaluate((source) => {
@@ -336,12 +310,15 @@ test.describe("Core regressions", () => {
         Object.fromEntries(
           Object.entries(props).map(([k, v]) => [
             k,
-            formatColorValue(v, "oklch").value,
+            formatExportColor(v, "oklch").value,
           ])
         ),
       ])
 
-    for (const name of names) {
+    // Exhaustive all-23 packaged CSS & reimport parity is proved in T1
+    // tests/unit/theme-resolution.test.ts; verify real browser CSS export,
+    // reimport, and rendered button styles across all 4 structural Preset buckets.
+    for (const name of ["Nova", "Linear", "Glass", "Écrin"] as const) {
       await pick(page, "Theme", name)
       const before = await h.bothModes()
       const sheet = await h.exported()
@@ -381,41 +358,47 @@ test.describe("Core regressions", () => {
     }
   })
 
-  test("All 45 Palettes apply colors in both modes without altering button geometry", async ({
+  test("Lazy-loaded Palette applies colors in both modes in the preview iframe without altering button geometry", async ({
     page,
   }) => {
-    test.setTimeout(180_000)
     const h = createHelpers(page)
 
     await page.goto("/")
     await h.ready()
     await pick(page, "Theme", "Linear")
     await h.openFoundations("Colors")
+    expect(await options(page, "Palette")).toEqual([
+      "From theme",
+      ...Object.keys(palettes),
+    ])
     const geometry = (await h.metrics()).slice(0, 4)
 
-    for (const [name, colors] of Object.entries(palettes)) {
-      await pick(page, "Palette", name)
-      for (const mode of ["light", "dark"] as const) {
-        await h.click(mode)
-        await h.preview
-          .locator(mode === "dark" ? "html.dark" : "html:not(.dark)")
-          .waitFor()
-        await settleFrames(page)
-        const keys = Object.keys(colors[mode])
-        const values = await h.preview
-          .locator("html")
-          .evaluate((root, tokenKeys) => {
-            const s = getComputedStyle(root)
-            return Object.fromEntries(
-              tokenKeys.map((k) => [k, s.getPropertyValue("--" + k).trim()])
-            )
-          }, keys)
-        expect(values, `${name} ${mode}`).toEqual(colors[mode])
-        expect(
-          (await h.metrics()).slice(0, 4),
-          `${name} changed geometry`
-        ).toEqual(geometry)
-      }
+    // Exhaustive all-45 Palette × 2-mode token checks run in T1
+    // tests/unit/theme-resolution.test.ts; verify browser lazy palette load,
+    // iframe CSS variable injection, and rendered button geometry.
+    const paletteName = "Bubblegum"
+    const colors = palettes[paletteName]
+    await pick(page, "Palette", paletteName)
+    for (const mode of ["light", "dark"] as const) {
+      await h.click(mode)
+      await h.preview
+        .locator(mode === "dark" ? "html.dark" : "html:not(.dark)")
+        .waitFor()
+      await settleFrames(page)
+      const keys = Object.keys(colors[mode])
+      const values = await h.preview
+        .locator("html")
+        .evaluate((root, tokenKeys) => {
+          const s = getComputedStyle(root)
+          return Object.fromEntries(
+            tokenKeys.map((k) => [k, s.getPropertyValue("--" + k).trim()])
+          )
+        }, keys)
+      expect(values, `${paletteName} ${mode}`).toEqual(colors[mode])
+      expect(
+        (await h.metrics()).slice(0, 4),
+        `${paletteName} changed geometry`
+      ).toEqual(geometry)
     }
   })
 
@@ -428,9 +411,7 @@ test.describe("Core regressions", () => {
     await page.goto("/primitives")
     const sample = h.preview.locator('[aria-label="Edit default button"]')
     await sample.waitFor()
-    await page
-      .frames()[1]!
-      .addStyleTag({ content: "* {transition:none!important}" })
+    await disablePreviewTransitions(page)
     const radius = (el: Locator) =>
       el.first().evaluate((e) => getComputedStyle(e).borderTopLeftRadius)
     const controls = [

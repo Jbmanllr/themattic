@@ -12,9 +12,8 @@ import {
 import {
   applyFileRules,
   isPlainObject,
-  isReplaceMap,
-  isStringArray,
   parseSemver,
+  validateRuleFields,
 } from "./tokens.mjs"
 
 const BANNER =
@@ -41,28 +40,19 @@ Exit codes:
 
 class UsageError extends Error {}
 
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
 function readPackageVersion() {
   const pkgPath = new URL("../package.json", import.meta.url)
   const pkg = JSON.parse(readFileSync(pkgPath, "utf8"))
   return String(pkg.version ?? "0.0.0")
 }
 
-function validateRuleFields(obj, label) {
-  if (obj.match !== undefined && !isStringArray(obj.match)) {
-    throw new UsageError(`Malformed rules.json: invalid match in ${label}`)
-  }
-  if (obj.remove !== undefined && !isStringArray(obj.remove)) {
-    throw new UsageError(`Malformed rules.json: invalid remove in ${label}`)
-  }
-  if (obj.replace !== undefined && !isReplaceMap(obj.replace)) {
-    throw new UsageError(`Malformed rules.json: invalid replace in ${label}`)
-  }
-  if (obj.add !== undefined && !isStringArray(obj.add)) {
-    throw new UsageError(`Malformed rules.json: invalid add in ${label}`)
-  }
-}
-
 function validateRulesDoc(parsed) {
+  const ruleError = (detail) =>
+    new UsageError(`Malformed rules.json: ${detail}`)
   if (
     !isPlainObject(parsed) ||
     parsed.schemaVersion !== 1 ||
@@ -75,9 +65,7 @@ function validateRulesDoc(parsed) {
 
   for (const [file, ruleList] of Object.entries(parsed.files)) {
     if (!Array.isArray(ruleList)) {
-      throw new UsageError(
-        `Malformed rules.json: files["${file}"] must be an array`
-      )
+      throw ruleError(`files["${file}"] must be an array`)
     }
     for (let i = 0; i < ruleList.length; i++) {
       const rule = ruleList[i]
@@ -87,36 +75,28 @@ function validateRulesDoc(parsed) {
         typeof rule.key !== "string" ||
         rule.key.length === 0
       ) {
-        throw new UsageError(
-          `Malformed rules.json: ${label} must be an object with a non-empty string key`
+        throw ruleError(
+          `${label} must be an object with a non-empty string key`
         )
       }
-      validateRuleFields(rule, label)
+      validateRuleFields(rule, label, ruleError)
       if (rule.alternatives !== undefined) {
         if (!Array.isArray(rule.alternatives)) {
-          throw new UsageError(
-            `Malformed rules.json: alternatives in ${label} must be an array`
-          )
+          throw ruleError(`alternatives in ${label} must be an array`)
         }
         for (let j = 0; j < rule.alternatives.length; j++) {
           const alt = rule.alternatives[j]
           const altLabel = `${label}.alternatives[${j}]`
           if (!isPlainObject(alt)) {
-            throw new UsageError(
-              `Malformed rules.json: ${altLabel} must be an object`
-            )
+            throw ruleError(`${altLabel} must be an object`)
           }
           if (!parseSemver(alt.deprecatedIn) || !parseSemver(alt.removeIn)) {
-            throw new UsageError(
-              `Malformed rules.json: invalid semver lifecycle in ${altLabel}`
-            )
+            throw ruleError(`invalid semver lifecycle in ${altLabel}`)
           }
           if (typeof alt.note !== "string") {
-            throw new UsageError(
-              `Malformed rules.json: invalid note in ${altLabel}`
-            )
+            throw ruleError(`invalid note in ${altLabel}`)
           }
-          validateRuleFields(alt, altLabel)
+          validateRuleFields(alt, altLabel, ruleError)
         }
       }
     }
@@ -129,8 +109,9 @@ function loadRulesOnce() {
   try {
     parsed = JSON.parse(readFileSync(rulesPath, "utf8"))
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error)
-    throw new UsageError(`Failed to load rules.json: ${msg}`, { cause: error })
+    throw new UsageError(`Failed to load rules.json: ${errorMessage(error)}`, {
+      cause: error,
+    })
   }
   validateRulesDoc(parsed)
   return parsed
@@ -145,10 +126,10 @@ function safeLstat(targetPath, label) {
         ? error.code
         : undefined
     if (code === "ENOTDIR" || code === "ELOOP") {
-      const msg = error instanceof Error ? error.message : String(error)
-      throw new UsageError(`Invalid ${label} path: ${targetPath} (${msg})`, {
-        cause: error,
-      })
+      throw new UsageError(
+        `Invalid ${label} path: ${targetPath} (${errorMessage(error)})`,
+        { cause: error }
+      )
     }
     throw error
   }
@@ -175,10 +156,10 @@ function main() {
       },
     })
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error)
-    throw new UsageError(`${msg}\nRun "themattic --help" for usage.`, {
-      cause: error,
-    })
+    throw new UsageError(
+      `${errorMessage(error)}\nRun "themattic --help" for usage.`,
+      { cause: error }
+    )
   }
 
   const { positionals, values } = parsed
@@ -208,9 +189,8 @@ function main() {
   try {
     source = realpathSync(fromPath)
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error)
     throw new UsageError(
-      `Source directory does not exist: ${values.from} (${msg})`,
+      `Source directory does not exist: ${values.from} (${errorMessage(error)})`,
       { cause: error }
     )
   }
@@ -268,8 +248,7 @@ function main() {
       try {
         result = applyFileRules(name, src, plan)
       } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error)
-        errors.push(msg)
+        errors.push(errorMessage(error))
         continue
       }
       if (result.errors.length > 0) {
@@ -277,7 +256,7 @@ function main() {
         continue
       }
       for (const w of result.warnings) {
-        const dedupeKey = `${w.file}\0${w.key}\0${w.ruleIndex ?? ""}\0${w.deprecatedIn}`
+        const dedupeKey = `${w.file}\0${w.key}\0${w.ruleIndex}\0${w.deprecatedIn}`
         if (!warningMap.has(dedupeKey)) warningMap.set(dedupeKey, w)
       }
       text = result.text
@@ -289,18 +268,13 @@ function main() {
 
     const info = safeLstat(dest, "output file")
     if (info) {
-      if (info.isSymbolicLink()) {
+      if (info.isSymbolicLink() || (info.isFile() && info.nlink > 1)) {
         throw new UsageError(
           `Unsafe output path (symlink or hardlink): ${dest}`
         )
       }
       if (!info.isFile()) {
         throw new UsageError(`Output entry is not a regular file: ${dest}`)
-      }
-      if (info.nlink > 1) {
-        throw new UsageError(
-          `Unsafe output path (symlink or hardlink): ${dest}`
-        )
       }
       const prev = readFileSync(dest, "utf8")
       if (prev === text) continue
@@ -321,7 +295,6 @@ function main() {
     pending.push([dest, text])
   }
 
-  // Detect stale banner-marked orphan files in --out whose Stock component was removed.
   const orphans = []
   if (outStat) {
     for (const name of readdirSync(out)
@@ -329,7 +302,7 @@ function main() {
       .sort()) {
       if (sourceSet.has(name)) continue
       const dest = join(out, name)
-      const info = lstatSync(dest, { throwIfNoEntry: false })
+      const info = safeLstat(dest, "output file")
       if (!info || !info.isFile() || info.nlink > 1) continue
       const existing = readFileSync(dest, "utf8")
       if (existing.startsWith(BANNER)) orphans.push(dest)
@@ -371,9 +344,8 @@ function main() {
     try {
       mkdirSync(out, { recursive: true })
     } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
       throw new UsageError(
-        `Failed to create output directory ${values.out}: ${msg}`,
+        `Failed to create output directory ${values.out}: ${errorMessage(error)}`,
         { cause: error }
       )
     }
@@ -398,7 +370,6 @@ function main() {
 try {
   process.exitCode = main()
 } catch (error) {
-  const message = error instanceof Error ? error.message : String(error)
-  process.stderr.write(message + "\n")
+  process.stderr.write(errorMessage(error) + "\n")
   process.exitCode = error instanceof UsageError ? 2 : 1
 }

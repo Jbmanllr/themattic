@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
-import { attachErrorListeners } from "../helpers/studio.ts"
+import { getPreviewFrame, previewFrame } from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1500, height: 1110 },
@@ -14,15 +14,13 @@ test("Motif artwork label contrast clears >= 4.5:1 across all 216 pixel-sampled 
   page,
 }, testInfo) => {
   test.setTimeout(120_000)
-  const collector = attachErrorListeners(page)
-  const frame = page.frameLocator("iframe")
+  const frame = previewFrame(page)
 
   await page.goto("/motifs")
   const sample = frame.locator(".motifs")
   await sample.waitFor()
-  const previewFrame = page.frames()[1]
-  expect(previewFrame).toBeDefined()
-  await previewFrame!.addStyleTag({
+  const preview = await getPreviewFrame(page)
+  await preview.addStyleTag({
     content:
       ".motif-art button { -webkit-text-fill-color: transparent; transition: none; }",
   })
@@ -123,5 +121,4 @@ test("Motif artwork label contrast clears >= 4.5:1 across all 216 pixel-sampled 
     body: summary.join("\n"),
     contentType: "text/plain",
   })
-  collector.assertNoErrors()
 })

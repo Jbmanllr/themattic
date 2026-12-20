@@ -26,15 +26,6 @@ export const derivedZones = zones.filter((z) => z !== "page")
 
 export type RuleKindChoice = "auto" | Rule["kind"]
 
-export function isRuleKindChoice(value: string): value is RuleKindChoice {
-  return (
-    value === "auto" ||
-    value === "fixed" ||
-    value === "relative" ||
-    value === "token"
-  )
-}
-
 export function originColor(plan: Plan, row: Row, origin: Origin): Color {
   return origin === "base" || origin === "accent" ? plan[origin] : row[origin]
 }
@@ -145,7 +136,7 @@ export function diffColorPlans(
   }
 }
 
-export function describeRule(rule: Rule | undefined): string {
+function describeRule(rule: Rule | undefined): string {
   if (!rule) return "Inherited"
   if (rule.kind === "fixed") return cssVal(rule.value)
   return (

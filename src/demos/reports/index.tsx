@@ -28,6 +28,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Picker, choices } from "../../Picker"
+import { INTERACTIVE_ITEM_HOVER } from "../interactiveItem"
 import "./reports.css"
 
 const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
@@ -221,7 +222,7 @@ export default function Reports() {
           <Item
             key={i.id}
             render={<button type="button" />}
-            className="folio-line rounded-none border-0 text-left hover:bg-[color:var(--tm-item-hover,var(--tm-action-neutral-hover,var(--muted)))] focus-visible:ring-inset"
+            className={`folio-line rounded-none border-0 text-left ${INTERACTIVE_ITEM_HOVER} focus-visible:ring-inset`}
             onClick={() => open(i)}
           >
             <span className="hidden font-mono text-muted-foreground sm:block">

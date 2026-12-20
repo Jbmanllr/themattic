@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Picker, choices } from "../Picker"
 import { Segments } from "../Segments"
-import { Percent, Spacing, type Links } from "../Sizing"
 import { loadAllDisplayFonts } from "../themeFonts"
 import {
   bars,
@@ -27,8 +26,13 @@ import {
   type Tokens,
   type TokensContrastAudit,
 } from "@themattic/theme"
+import type { SpacingGroup } from "../editor"
 import { ContrastChecks } from "../ContrastChecks"
-import { SHARED_SHADOW_KEYS } from "./componentFamilies"
+import {
+  SHARED_SHADOW_KEYS,
+  type PaintSelectionSpec,
+} from "./componentFamilies"
+import { MaterialPaint, ShadowEditor } from "./families/shared"
 import {
   CHART_DOT_KEYS,
   DEFAULT_MONO_STACK,
@@ -41,6 +45,7 @@ import {
   groupForToken,
   tokenGroups,
 } from "./foundationTokens"
+import { Percent, Spacing, type Links } from "./Sizing"
 import {
   ChoiceField,
   SharedGlassControls,
@@ -52,14 +57,14 @@ import { paintSummary, shadowSummary } from "./summary"
 import type { FoundationSection, InspectorHelpers } from "./types"
 
 const ColorPanel = lazy(() =>
-  import("../ColorPanel").then((m) => ({ default: m.ColorPanel }))
+  import("./ColorPanel").then((m) => ({ default: m.ColorPanel }))
 )
-const MaterialPaint = lazy(() =>
-  import("../MaterialPaint").then((m) => ({ default: m.MaterialPaint }))
-)
-const ShadowEditor = lazy(() =>
-  import("../ShadowEditor").then((m) => ({ default: m.ShadowEditor }))
-)
+
+const SHARED_PAINT_SELECTION: PaintSelectionSpec = {
+  kind: "targets",
+  targets: SHARED_PAINT_KEYS,
+  defaultTarget: "tm-surface-image",
+}
 
 export type FoundationsColorSystem = {
   palette: string
@@ -123,12 +128,11 @@ export function FoundationsTab({
   themeName: string
   colorSystem: FoundationsColorSystem
   links: Links
-  onLinkChange: (group: "spacing" | "padding" | "gap", value: boolean) => void
+  onLinkChange: (group: SpacingGroup, value: boolean) => void
   typefaces: readonly string[]
   autoScrollMaterials: boolean
 }) {
-  const { actual, base, edits, mode, pixels, edit, write, reset, indicate } =
-    helpers
+  const { actual, base, edits, mode, pixels, edit, write, reset } = helpers
   const {
     palette,
     paletteNames,
@@ -195,13 +199,6 @@ export function FoundationsTab({
       })
     },
     [cancelPendingJump]
-  )
-
-  const jumpToToken = useCallback(
-    (token: string) => {
-      scheduleTokenJump(token)
-    },
-    [scheduleTokenJump]
   )
 
   useEffect(() => {
@@ -314,7 +311,7 @@ export function FoundationsTab({
   const presetPaint = presetToken(base, mode, sharedPaint.key)
 
   return (
-    <div className="inspector-sections">
+    <div>
       <StudioSection
         title="Colors"
         open={section === "colors"}
@@ -340,7 +337,7 @@ export function FoundationsTab({
         <div className="color-mode-switch">
           <Segments
             label="Color system"
-            items={["Tokens", "Generated"]}
+            items={["Tokens", "Generated"] as const}
             value={enabled ? "Generated" : "Tokens"}
             onChange={(next) => onToggleContextual(next === "Generated")}
           />
@@ -421,7 +418,7 @@ export function FoundationsTab({
                 tokens={actual}
                 mode={mode}
                 material={hasMaterial}
-                onJumpToken={jumpToToken}
+                onJumpToken={scheduleTokenJump}
                 onApplyTokenEdits={onApplyContrastTokens}
               />
             )}
@@ -499,12 +496,7 @@ export function FoundationsTab({
               from these defaults unless overridden.
             </small>
           </div>
-          <div
-            onFocusCapture={() => indicate("tm-control-scale")}
-            onPointerDownCapture={() => indicate("tm-control-scale")}
-          >
-            <Percent control {...sizing} />
-          </div>
+          <Percent control {...sizing} />
           <TokenField
             helpers={helpers}
             label="Base height"
@@ -733,7 +725,7 @@ export function FoundationsTab({
                 preset={presetPaint}
                 edit={edit}
                 reset={reset(sharedPaint.key)}
-                allowedTargets={SHARED_PAINT_KEYS}
+                selection={SHARED_PAINT_SELECTION}
                 labelOverrides={SHARED_PAINT_LABELS}
               />
             </Suspense>

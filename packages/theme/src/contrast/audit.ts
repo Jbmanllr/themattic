@@ -16,22 +16,20 @@ import {
   type Surface,
 } from "../chroma.ts"
 import { directTokens } from "../colorTheme.ts"
-import { colorPairs, foregroundOf, titleOf } from "../model.ts"
 import type { Mode, Tokens } from "../types.ts"
 import {
-  clamp,
+  buildTokensPairSpecs,
   compositeBackdrop,
   createGeneratedResolver,
   createResolver,
+  directHasVarRef,
   evaluateColors,
   generatedPairSpecs,
-  hoverOverrideSpecs,
-  isActiveToken,
   lchToRgb,
   resolveZoneDirectState,
   rgbToHex,
+  scaleAlpha,
   summarizePairs,
-  uiBorderPairs,
   type ZoneDirectState,
 } from "./resolve.ts"
 import type {
@@ -43,135 +41,42 @@ import type {
   TokensContrastPairResult,
 } from "./types.ts"
 
-/**
- * Unified WCAG contrast audit for Tokens mode:
- * - 11 standard shadcn foreground/background pairs @ 4.5:1
- * - 2 Base Nova destructive pairs (10% light / 20% dark tint + 90% on card) @ 4.5:1
- * - Active tm-action-*-hover and tm-button-*-hover override pairs @ 4.5:1
- * - 5 UI border/focus pairs @ 3:1
- */
 export function auditTokensMode(
   tokens: Tokens,
   mode: Mode
 ): TokensContrastAudit {
   const resolve = createResolver(tokens)
-  const bgPage = resolve.key("background")
-  const bgSidebar = compositeBackdrop([resolve.key("sidebar"), bgPage])
-  const pairs: TokensContrastPairResult[] = []
-
-  // 1. 11 standard shadcn foreground/background pairs @ 4.5:1
-  for (const surfaceKey of colorPairs) {
-    const fgKey = foregroundOf(surfaceKey)
-    const fg = resolve.key(fgKey)
-    const bg =
-      surfaceKey === "background"
-        ? bgPage
-        : surfaceKey === "sidebar-primary" || surfaceKey === "sidebar-accent"
-          ? compositeBackdrop([resolve.key(surfaceKey), bgSidebar])
-          : compositeBackdrop([resolve.key(surfaceKey), bgPage])
-    const evaluated = evaluateColors(fg, bg, 4.5)
-    pairs.push({
-      kind: "tokens",
-      id: `tokens:${fgKey}`,
-      label: `${titleOf(fgKey)} on ${titleOf(surfaceKey).toLowerCase()}`,
-      category: "text",
-      target: 4.5,
-      fgToken: fgKey,
-      bgToken: surfaceKey,
-      jump: { kind: "token", token: fgKey },
-      ...evaluated,
-    })
-  }
-
-  // 2. Two Base Nova destructive pairs @ 4.5:1
-  const destructiveColor = resolve.key("destructive")
-  const tintAlpha = mode === "dark" ? 0.2 : 0.1
-  const tintedDestructiveBg =
-    destructiveColor && bgPage
-      ? compositeBackdrop([
-          {
-            ...destructiveColor,
-            alpha: clamp((destructiveColor.alpha ?? 1) * tintAlpha),
-          },
-          bgPage,
-        ])
-      : undefined
-  pairs.push({
-    kind: "tokens",
-    id: "tokens:destructive-tint",
-    label:
-      mode === "dark"
-        ? "Destructive on 20% destructive tint"
-        : "Destructive on 10% destructive tint",
-    category: "text",
-    target: 4.5,
-    fgToken: "destructive",
-    bgToken: "destructive",
-    jump: { kind: "token", token: "destructive" },
-    ...evaluateColors(destructiveColor, tintedDestructiveBg, 4.5),
-  })
-
-  const cardBg = compositeBackdrop([resolve.key("card"), bgPage])
-  const destructiveAlertFg = destructiveColor
-    ? {
-        ...destructiveColor,
-        alpha: clamp((destructiveColor.alpha ?? 1) * 0.9),
-      }
-    : undefined
-  pairs.push({
-    kind: "tokens",
-    id: "tokens:destructive-alert",
-    label: "Destructive (90%) on card",
-    category: "text",
-    target: 4.5,
-    fgToken: "destructive",
-    bgToken: "card",
-    jump: { kind: "token", token: "destructive" },
-    ...evaluateColors(destructiveAlertFg, cardBg, 4.5),
-  })
-
-  // 3. Active hover-override pairs @ 4.5:1
-  for (const spec of hoverOverrideSpecs) {
-    if (!isActiveToken(tokens, spec.bgToken)) continue
-    const fgToken =
-      spec.fgCandidates.find((k) => isActiveToken(tokens, k)) ??
-      spec.fgCandidates[spec.fgCandidates.length - 1]
-    const fg = resolve.key(fgToken)
-    const hoverBg = compositeBackdrop([resolve.key(spec.bgToken), bgPage])
-    pairs.push({
-      kind: "tokens",
-      id: `tokens:${spec.bgToken}`,
-      label: `${titleOf(fgToken)} on ${spec.label.toLowerCase()}`,
-      category: "text",
-      target: 4.5,
-      fgToken,
-      bgToken: spec.bgToken,
-      jump: { kind: "token", token: spec.bgToken },
-      ...evaluateColors(fg, hoverBg, 4.5),
-    })
-  }
-
-  // 4. Five UI border/focus pairs @ 3:1
-  for (const spec of uiBorderPairs) {
-    const fg = resolve.key(spec.fgToken)
-    const bg = spec.backdrop
-      ? compositeBackdrop([resolve.key(spec.bgToken), bgPage])
-      : bgPage
-    pairs.push({
+  const pairs: TokensContrastPairResult[] = buildTokensPairSpecs(
+    tokens,
+    mode
+  ).map((spec) => {
+    const rawFg = resolve.key(spec.fgToken)
+    const fg =
+      rawFg && spec.fgAlphaScale !== undefined
+        ? scaleAlpha(rawFg, spec.fgAlphaScale)
+        : rawFg
+    const bg = compositeBackdrop(
+      spec.bgStack.map((token, idx) => {
+        const layer = resolve.key(token)
+        return layer && idx === 0 && spec.topBgAlphaScale !== undefined
+          ? scaleAlpha(layer, spec.topBgAlphaScale)
+          : layer
+      })
+    )
+    return {
       kind: "tokens",
       id: spec.id,
       label: spec.label,
-      category: "ui",
-      target: 3,
+      category: spec.category,
+      target: spec.target,
       fgToken: spec.fgToken,
       bgToken: spec.bgToken,
-      jump: { kind: "token", token: spec.fgToken },
-      ...evaluateColors(fg, bg, 3),
-    })
-  }
+      jump: { kind: "token", token: spec.editToken },
+      ...evaluateColors(fg, bg, spec.target),
+    }
+  })
 
-  const counts = summarizePairs(pairs)
-  return { mode, pairs, ...counts }
+  return { mode, pairs, ...summarizePairs(pairs) }
 }
 
 function evaluateSurfaceRow(
@@ -266,23 +171,29 @@ export function auditSingleSurface(
   return evaluateSurfaceRow(row, zone, zoneState)
 }
 
-/**
- * Unified WCAG contrast audit for Generated mode across all 7 Surfaces × 10 pairs
- * (70 pairs total: 7 text @ 4.5:1, 3 UI @ 3:1), honoring direct CSS overrides.
- */
-export function auditGeneratedMode(
+export type GeneratedAuditContext = {
+  audit: GeneratedContrastAudit
+  rows: Record<Surface, Row>
+  direct: Tokens
+  needsCompile: boolean
+  resolve: VarResolver<Rgb>
+}
+
+export function auditGeneratedModeWithContext(
   plan: Plan,
   mode: Mode,
   edits: Tokens,
   resolvedModeTokens?: Tokens
-): GeneratedContrastAudit {
+): GeneratedAuditContext {
   const rows = matrix(plan, mode)
   const direct = directTokens(edits)
+  const needsCompile = directHasVarRef(direct)
   const resolve = createGeneratedResolver(
     plan,
     mode,
     direct,
-    resolvedModeTokens
+    resolvedModeTokens,
+    needsCompile
   )
 
   const summaryFor = (zone: Surface) =>
@@ -312,13 +223,29 @@ export function auditGeneratedMode(
   }
 
   return {
-    mode,
-    surfaces: bySurface,
-    allPairs,
-    totalPassed,
-    totalFailed,
-    totalUnknown,
+    audit: {
+      mode,
+      surfaces: bySurface,
+      allPairs,
+      totalPassed,
+      totalFailed,
+      totalUnknown,
+    },
+    rows,
+    direct,
+    needsCompile,
+    resolve,
   }
+}
+
+export function auditGeneratedMode(
+  plan: Plan,
+  mode: Mode,
+  edits: Tokens,
+  resolvedModeTokens?: Tokens
+): GeneratedContrastAudit {
+  return auditGeneratedModeWithContext(plan, mode, edits, resolvedModeTokens)
+    .audit
 }
 
 /**

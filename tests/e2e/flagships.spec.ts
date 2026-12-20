@@ -3,6 +3,7 @@ import { options, pick } from "../helpers/pickers.ts"
 import {
   expectColorWithinRgb,
   previewFrame,
+  primaryPreviewButton,
   settleNode,
 } from "../helpers/studio.ts"
 import themesData from "../../src/generated/themes.json" with { type: "json" }
@@ -24,7 +25,7 @@ test("All 14 curated gallery Presets render fonts, hover/dialog colors (<= 1/255
   test.setTimeout(240_000)
   const frame = previewFrame(page)
   const workspace = frame.locator("#workspace")
-  const invite = frame.locator("[data-test=primary]")
+  const invite = primaryPreviewButton(frame)
   const covers = page.locator(".cover")
 
   const click = (name: string) =>

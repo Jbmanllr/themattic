@@ -1,5 +1,3 @@
-import { off, layers } from "../shadows.ts"
-import { parseLayers } from "../gradients.ts"
 import {
   paintTargetByKey,
   resolvePaint,
@@ -8,24 +6,11 @@ import {
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { activeEditedKeys } from "../editor.ts"
-import {
-  COMPONENT_FAMILIES,
-  glassPrefixesForTargets,
-} from "./componentFamilies.ts"
+import { activeEditedKeys, hasActiveGlass } from "../editor.ts"
+import { COMPONENT_FAMILIES } from "./componentFamilies.ts"
+import { parseLayers } from "./gradients.ts"
+import { layers, off } from "./shadows.ts"
 import type { ComponentFamily } from "./types.ts"
-
-export const componentFamilyTokens: Record<ComponentFamily, readonly string[]> =
-  {
-    buttons: COMPONENT_FAMILIES.buttons.allTokens,
-    inputs: COMPONENT_FAMILIES.inputs.allTokens,
-    cards: COMPONENT_FAMILIES.cards.allTokens,
-    menus: COMPONENT_FAMILIES.menus.allTokens,
-    segmented: COMPONENT_FAMILIES.segmented.allTokens,
-    switches: COMPONENT_FAMILIES.switches.allTokens,
-  }
-
-export { activeEditedKeys, glassPrefixesForTargets }
 
 export function familyOverrideMap(
   edits: Theme,
@@ -52,11 +37,9 @@ export function shadowSummary(
   let maxLayers = 0
   let hasCustom = false
   let hasNone = false
-  let anyExplicit = false
   for (const key of keys) {
     const val = tokens[key]
     if (!val || val === "initial") continue
-    anyExplicit = true
     if (val === off || val === "none") {
       hasNone = true
       continue
@@ -75,7 +58,7 @@ export function shadowSummary(
     }
   }
   if (hasCustom) return { label: "Custom", active: true }
-  if (hasNone && anyExplicit) return { label: "Off", active: false }
+  if (hasNone) return { label: "Off", active: false }
   return { label: "Auto", active: false }
 }
 
@@ -84,14 +67,7 @@ export function paintSummary(
   targetKeys: readonly string[],
   glassPrefixes: readonly string[] = []
 ): { label: string; active: boolean } {
-  const hasGlass = glassPrefixes.some((prefix) => {
-    const filter = tokens[prefix + "filter"]
-    const opacity = tokens[prefix + "opacity"]
-    return (
-      (filter && filter !== "none" && filter !== "initial") ||
-      (opacity && parseFloat(opacity) < 100)
-    )
-  })
+  const hasGlass = hasActiveGlass(tokens, glassPrefixes)
 
   let maxLayers = 0
   let anyPaint = false

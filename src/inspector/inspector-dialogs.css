@@ -1,4 +1,3 @@
-/* Export, Import & Tools Modals */
 .export-panel,
 .import-panel {
   display: flex;
@@ -467,9 +466,6 @@
   .export-panel [data-slot="dialog-footer"] {
     align-items: stretch;
   }
-  .export-panel [data-slot="dialog-footer"] > a:first-child {
-    margin-right: 0;
-  }
 }
 
 @media (max-width: 480px) {
@@ -484,12 +480,6 @@
   .source-select button {
     max-width: 100%;
     width: 100%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .import-drop-zone {
-    transition: none;
   }
 }
 

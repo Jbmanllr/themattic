@@ -108,7 +108,7 @@ export function Overview() {
             {copied ? "Copied" : "Copy link"}
           </Button>
           <Dialog>
-            <DialogTrigger render={<Button data-test="primary" />}>
+            <DialogTrigger render={<Button />}>
               <Plus /> Invite
             </DialogTrigger>
             <DialogContent>

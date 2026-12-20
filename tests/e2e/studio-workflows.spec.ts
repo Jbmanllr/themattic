@@ -12,6 +12,7 @@ import {
   importInvalidFileViaDialog,
   openImportDialog,
   previewFrame,
+  primaryPreviewButton,
   readStoredDraft,
   sectionTrigger,
   settleFrames,
@@ -26,7 +27,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     page,
   }) => {
     const frame = previewFrame(page)
-    const primary = frame.locator("[data-test=primary]")
+    const primary = primaryPreviewButton(frame)
     const themeCombo = page.getByRole("combobox", {
       name: "Theme",
       exact: true,
@@ -37,7 +38,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
 
     // 1. Open Import dialog, test PostCSS syntax error alert disables submit
     const dialog = await openImportDialog(page)
-    const textarea = dialog.locator("textarea.import-textarea")
+    const textarea = dialog.getByRole("textbox", { name: "Paste CSS" })
     await textarea.fill(":root {\n  --primary: #112233;\n  --broken: ")
     await expect(dialog.getByRole("alert")).toBeVisible()
     await expect(
@@ -433,13 +434,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       }`,
       { merge: true }
     )
-    await page.getByRole("button", { name: "Foundations", exact: true }).click()
-    const colorsFold = page.locator("aside .fold").filter({
-      has: page.locator(".fold-title", { hasText: /^Colors$/ }),
-    })
-    if ((await colorsFold.getAttribute("aria-expanded")) !== "true") {
-      await colorsFold.click()
-    }
+    await openFoundations(page, "Colors")
 
     const contrastTrigger = page.getByRole("button", {
       name: /^Contrast checks/,
@@ -561,7 +556,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
   test("Preset switch is one Undo step, always applies the Preset pristine, and lists Imported only for an imported Draft @smoke", async ({
     page,
   }) => {
-    const primary = previewFrame(page).locator("[data-test=primary]")
+    const primary = primaryPreviewButton(previewFrame(page))
     const primaryColor = () =>
       primary.evaluate((el) => getComputedStyle(el).backgroundColor)
     const themeCombo = page.getByRole("combobox", {
@@ -766,7 +761,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
 
     // 2. Negative shadow offsets and spread are accepted by real browser CSS.supports
     const dialog = await openImportDialog(page)
-    await dialog.locator("textarea.import-textarea").fill(`:root {
+    await dialog.getByRole("textbox", { name: "Paste CSS" }).fill(`:root {
       --background: #ffffff;
       --foreground: #111111;
       --shadow-spread: -1px;
@@ -883,18 +878,13 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect(origSwitch).toHaveAttribute("aria-checked", "false")
     await expect
       .poll(() =>
-        page.evaluate(() => {
-          const f = document.querySelector<HTMLIFrameElement>(
-            'iframe[title="Live preview"]'
+        colorsFrame
+          .locator(":root")
+          .evaluate((el) =>
+            getComputedStyle(el).getPropertyValue("--primary").trim()
           )
-          return (
-            f?.contentDocument
-              ?.querySelector("#theme")
-              ?.textContent?.includes("#ff00ff") ?? false
-          )
-        })
       )
-      .toBe(true)
+      .toBe("#ff00ff")
 
     await origSwitch.click()
     await expect(origSwitch).toHaveAttribute("aria-checked", "true")
@@ -924,7 +914,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect(page.locator("#studio-inspector")).toBeVisible()
   })
 
-  test("No-op project re-import preserves Redo, and held slider drag split by focus stays separate from the newly focused input", async ({
+  test("Timeline invariants: no-op re-import preserves Redo, separate and focus-split drags stay isolated across Undos, and rapid slider keys coalesce separately from a Preset switch @smoke", async ({
     page,
   }) => {
     await page.goto("/")
@@ -963,12 +953,14 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect(redoBtn).toBeEnabled()
 
     // 2. Held slider drag on Layer opacity + focus move to live Layer Blur input +
-    //    typing + continued held drag must not merge both controls into one Undo step.
+    //    typing + continued held drag must keep all 3 steps strictly isolated across Undos.
     await page.goto("/?panel=surfaces")
     await previewFrame(page).locator("#workspace").waitFor()
     const blurInput = page.getByRole("textbox", { name: "Layer Blur" })
     const opacityThumb = page.getByRole("slider", { name: "Layer opacity" })
     await opacityThumb.waitFor()
+    const blurInitial = await blurInput.inputValue()
+    const opacityInitial = await opacityThumb.getAttribute("aria-valuenow")
     const opacityControl = opacityThumb.locator(
       'xpath=ancestor::*[@data-slot="slider"][1]'
     )
@@ -981,7 +973,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await page.mouse.move(box!.x + box!.width * 0.45, y)
     await expect
       .poll(() => opacityThumb.getAttribute("aria-valuenow"))
-      .not.toBe("30")
+      .not.toBe(opacityInitial)
     const opacityAfterFirstMove =
       await opacityThumb.getAttribute("aria-valuenow")
 
@@ -995,8 +987,103 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       .poll(() => opacityThumb.getAttribute("aria-valuenow"))
       .not.toBe(opacityAfterFirstMove)
 
-    // One Undo should only undo the final drag segment, keeping Layer Blur at 33
+    // Undo #1 reverts only the post-split drag segment; Layer Blur stays "33"
     await undoBtn.click()
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .toBe(opacityAfterFirstMove)
     await expect(blurInput).toHaveValue("33")
+
+    // Undo #2 reverts Layer Blur without reverting the first drag segment
+    await undoBtn.click()
+    await expect(blurInput).toHaveValue(blurInitial)
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .toBe(opacityAfterFirstMove)
+
+    // Undo #3 reverts the first drag segment back to initial opacity
+    await undoBtn.click()
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .toBe(opacityInitial)
+    await expect(undoBtn).toBeDisabled()
+
+    // 2b. Consecutive rapid separate pointer drags (< 650ms apart) must stay
+    //     two distinct Undo steps (each pointerdown starts a fresh gesture symbol).
+    await page.mouse.move(box!.x + box!.width * 0.3, y)
+    await page.mouse.down()
+    await page.mouse.move(box!.x + box!.width * 0.5, y)
+    await page.mouse.up()
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .not.toBe(opacityInitial)
+    const afterDrag1 = await opacityThumb.getAttribute("aria-valuenow")
+
+    await page.mouse.down()
+    await page.mouse.move(box!.x + box!.width * 0.85, y)
+    await page.mouse.up()
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .not.toBe(afterDrag1)
+
+    await undoBtn.click()
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .toBe(afterDrag1)
+    await undoBtn.click()
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .toBe(opacityInitial)
+    await expect(undoBtn).toBeDisabled()
+
+    // 3. Rapid keyboard edits on a focused slider coalesce within 650ms
+    //    (step=0.5), while a Preset switch stays isolated between edits before
+    //    and after it.
+    await opacityThumb.focus()
+    await page.keyboard.press("ArrowRight")
+    await page.keyboard.press("ArrowRight")
+    await expect
+      .poll(async () =>
+        Number(await opacityThumb.getAttribute("aria-valuenow"))
+      )
+      .toBe(Number(opacityInitial) + 1)
+    await pick(page, "Theme", "Luma")
+    await opacityThumb.waitFor()
+    const lumaBeforeArrow = await opacityThumb.getAttribute("aria-valuenow")
+    expect(lumaBeforeArrow).not.toBeNull()
+    await opacityThumb.focus()
+    await page.keyboard.press("ArrowRight")
+    await expect
+      .poll(async () =>
+        Number(await opacityThumb.getAttribute("aria-valuenow"))
+      )
+      .toBe(Number(lumaBeforeArrow) + 0.5)
+
+    // Undo #1 reverts only the post-switch ArrowRight, keeping Luma selected
+    await undoBtn.click()
+    await expect(
+      page.getByRole("combobox", { name: "Theme", exact: true })
+    ).toContainText("Luma")
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .toBe(lumaBeforeArrow)
+
+    // Undo #2 reverts the Preset switch back to Linear at the grouped +1 opacity
+    await undoBtn.click()
+    await expect(
+      page.getByRole("combobox", { name: "Theme", exact: true })
+    ).toContainText("Linear")
+    await expect
+      .poll(async () =>
+        Number(await opacityThumb.getAttribute("aria-valuenow"))
+      )
+      .toBe(Number(opacityInitial) + 1)
+
+    // Undo #3 reverts both coalesced ArrowRight presses in one step
+    await undoBtn.click()
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .toBe(opacityInitial)
+    await expect(undoBtn).toBeDisabled()
   })
 })

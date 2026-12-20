@@ -2,6 +2,7 @@ import type { Locator } from "@playwright/test"
 import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
+  openComponent,
   openSection,
   previewFrame,
   sectionTrigger,
@@ -127,7 +128,7 @@ test("Components tab measures length expressions on first click and expanded sec
 
   // Expanding a collapsed section after a mode change measures newly mounted
   // calc()/var() fields immediately without requiring a second interaction.
-  await page.locator(".component-pill").filter({ hasText: "Cards" }).click()
+  await openComponent(page, "Cards")
   const cardSpace = page.locator("#tm-card-space")
   await cardSpace.waitFor()
   await sectionTrigger(page, "Layout & Border").click()
@@ -148,7 +149,7 @@ test("Escape in non-color TokenField, Sizing Metric, and GradientEditor Value ca
 
   // Non-color TokenField in SearchPanel must not close Token Search on Escape.
   await page.getByRole("button", { name: "Find a token", exact: true }).click()
-  const searchInput = page.locator('[data-studio-search="true"]')
+  const searchInput = page.getByRole("textbox", { name: "Find a token" })
   await searchInput.fill("radius")
   const radius = page.locator("#radius")
   await radius.waitFor()
@@ -202,7 +203,7 @@ test("--tm-field-focus-edge is a mode-isolated color token and dark-owned light 
 
   await page.getByRole("button", { name: "light", exact: true }).click()
   await page.getByRole("button", { name: "Find a token", exact: true }).click()
-  const searchInput = page.locator('[data-studio-search="true"]')
+  const searchInput = page.getByRole("textbox", { name: "Find a token" })
   await searchInput.fill("tm-field-focus-edge")
   const focusEdge = page.locator(".color-line #tm-field-focus-edge")
   await expect(focusEdge).toBeVisible()
@@ -211,7 +212,7 @@ test("--tm-field-focus-edge is a mode-isolated color token and dark-owned light 
   await focusEdge.press("Enter")
 
   await page.getByRole("button", { name: "dark", exact: true }).click()
-  const modifiedChip = page.locator(".modified-chip")
+  const modifiedChip = page.getByRole("button", { name: /^Modified only/ })
   await modifiedChip.click()
   await expect(page.locator("#tm-field-focus-edge")).toHaveCount(0)
 

@@ -1,13 +1,8 @@
 import { readdirSync, writeFileSync } from "node:fs"
-import {
-  expect,
-  test,
-  type Locator,
-  type Page,
-  type TestInfo,
-} from "@playwright/test"
+import type { Locator, Page, TestInfo } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { options, pick } from "../helpers/pickers.ts"
-import { attachErrorListeners, settleNode } from "../helpers/studio.ts"
+import { previewFrame, settleNode } from "../helpers/studio.ts"
 
 const themes = [
   "Clay",
@@ -210,8 +205,7 @@ async function auditDirectionPreset({
   theme: (typeof themes)[number]
 }) {
   test.setTimeout(240_000)
-  const collector = attachErrorListeners(page)
-  const frame = page.frameLocator("iframe")
+  const frame = previewFrame(page)
   const row = (name: string) =>
     frame.locator('[data-specimen="' + name + '"] .primitive-examples')
 
@@ -671,7 +665,6 @@ async function auditDirectionPreset({
     JSON.stringify({ results, errors: auditErrors }, null, 2)
   )
   expect(auditErrors).toEqual([])
-  collector.assertNoErrors()
 }
 
 for (const theme of themes) {

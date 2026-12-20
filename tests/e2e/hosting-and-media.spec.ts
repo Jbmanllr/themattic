@@ -1,5 +1,49 @@
+import type { Locator } from "@playwright/test"
 import { expect, test } from "../helpers/fixtures.ts"
 import { previewFrame } from "../helpers/studio.ts"
+
+async function readMediaMetadata(locator: Locator, kind: "video" | "audio") {
+  return locator.evaluate(async (el, label) => {
+    const media = el as HTMLMediaElement
+    let mediaError: string | null = null
+    media.addEventListener("error", () => {
+      mediaError = `${label} error code ${media.error?.code ?? "unknown"}`
+    })
+    if (media.readyState < 1) {
+      media.preload = "metadata"
+      media.load()
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () =>
+            reject(new Error(`Timed out waiting for ${label} loadedmetadata`)),
+          15_000
+        )
+        media.addEventListener(
+          "loadedmetadata",
+          () => {
+            clearTimeout(timer)
+            resolve()
+          },
+          { once: true }
+        )
+        media.addEventListener(
+          "error",
+          () => {
+            clearTimeout(timer)
+            resolve()
+          },
+          { once: true }
+        )
+      })
+    }
+    return {
+      readyState: media.readyState,
+      duration: media.duration,
+      mediaError,
+      hasError: Boolean(media.error),
+    }
+  }, kind)
+}
 
 test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range media", () => {
   test("clean lowercase routes, redirects, htmlHandling:none, _headers, 206/416 Range, notices, favicons, and zero dark flash @smoke", async ({
@@ -74,11 +118,16 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
     )
     expect(consumerRes.headers()["x-robots-tag"]).toBe("noindex")
     const consumerHtml = await consumerRes.text()
-    for (const [, href] of consumerHtml.matchAll(
-      /<link[^>]+rel="stylesheet"[^>]+href="([^"]+\.css)"/gi
-    )) {
-      const cssRes = await request.get(href!, { maxRedirects: 0 })
-      expect(cssRes.status(), href!).toBe(200)
+    const consumerCssHrefs = Array.from(
+      consumerHtml.matchAll(
+        /<link[^>]+rel="stylesheet"[^>]+href="([^"]+\.css)"/gi
+      ),
+      (m) => m[1]!
+    )
+    expect(consumerCssHrefs.length).toBeGreaterThan(0)
+    for (const href of consumerCssHrefs) {
+      const cssRes = await request.get(href, { maxRedirects: 0 })
+      expect(cssRes.status(), href).toBe(200)
       expect(
         await cssRes.text(),
         `Consumer stylesheet ${href} must not reference --studio-* tokens`
@@ -207,46 +256,7 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
     await page.goto("/video")
     const video = frame.locator("video").first()
     await video.waitFor()
-    const videoState = await video.evaluate(async (el) => {
-      const media = el as HTMLVideoElement
-      let mediaError: string | null = null
-      media.addEventListener("error", () => {
-        mediaError = `video error code ${media.error?.code ?? "unknown"}`
-      })
-      if (media.readyState < 1) {
-        media.preload = "metadata"
-        media.load()
-        await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(
-            () =>
-              reject(new Error("Timed out waiting for video loadedmetadata")),
-            15_000
-          )
-          media.addEventListener(
-            "loadedmetadata",
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true }
-          )
-          media.addEventListener(
-            "error",
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true }
-          )
-        })
-      }
-      return {
-        readyState: media.readyState,
-        duration: media.duration,
-        mediaError,
-        hasError: Boolean(media.error),
-      }
-    })
+    const videoState = await readMediaMetadata(video, "video")
     expect(videoState.mediaError).toBeNull()
     expect(videoState.hasError).toBe(false)
     expect(videoState.readyState).toBeGreaterThanOrEqual(1)
@@ -258,46 +268,7 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
     await frame.locator(".demo-surface").filter({ hasText: /\S/ }).waitFor()
     const audio = frame.locator("audio").first()
     await audio.waitFor({ state: "attached" })
-    const audioState = await audio.evaluate(async (el) => {
-      const media = el as HTMLAudioElement
-      let mediaError: string | null = null
-      media.addEventListener("error", () => {
-        mediaError = `audio error code ${media.error?.code ?? "unknown"}`
-      })
-      if (media.readyState < 1) {
-        media.preload = "metadata"
-        media.load()
-        await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(
-            () =>
-              reject(new Error("Timed out waiting for audio loadedmetadata")),
-            15_000
-          )
-          media.addEventListener(
-            "loadedmetadata",
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true }
-          )
-          media.addEventListener(
-            "error",
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true }
-          )
-        })
-      }
-      return {
-        readyState: media.readyState,
-        duration: media.duration,
-        mediaError,
-        hasError: Boolean(media.error),
-      }
-    })
+    const audioState = await readMediaMetadata(audio, "audio")
     expect(audioState.mediaError).toBeNull()
     expect(audioState.hasError).toBe(false)
     expect(audioState.readyState).toBeGreaterThanOrEqual(1)

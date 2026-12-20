@@ -1,7 +1,12 @@
 import type { FrameLocator, Page } from "@playwright/test"
+import { demoNavGroups } from "../../src/routeCodec.ts"
 import { expect, test } from "../helpers/fixtures.ts"
 import { options, pick } from "../helpers/pickers.ts"
-import { previewFrame } from "../helpers/studio.ts"
+import {
+  previewFrame,
+  settleFrames,
+  waitForDemoScreen,
+} from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1440, height: 940 },
@@ -16,20 +21,15 @@ test("Example screen switcher, Shop/FAQ/Dispatch/Finances interactions, Charts t
   const button = (name: string, doc: Page | FrameLocator = frame) =>
     doc.getByRole("button", { name, exact: true })
 
-  async function screen(id: string) {
-    const slug = id.toLowerCase()
-    await page.waitForURL(new RegExp(`/${slug}$`))
-    await page.locator(`iframe[src$="?${slug}"]`).waitFor()
-    await frame.locator(".demo-surface").filter({ hasText: /\S/ }).waitFor()
-    await frame
-      .getByText("Loading…", { exact: true })
-      .waitFor({ state: "hidden" })
-  }
+  const screen = (id: string) => waitForDemoScreen(page, id)
 
   await page.goto("/issues")
   await screen("Issues")
-  // 25 examples + 2 Core checks (Motifs & segmented, Local overrides)
-  expect(new Set(await options(page, "Examples")).size).toBe(27)
+  const expectedExamples = demoNavGroups.reduce(
+    (sum, group) => sum + group.pages.length,
+    0
+  )
+  expect(new Set(await options(page, "Examples")).size).toBe(expectedExamples)
   await button("Previous example", page).click()
   await screen("Overrides")
   await button("Next example", page).click()
@@ -152,9 +152,7 @@ test("Embedded sync-url and navigate messages while Themes is open preserve /the
       window.location.origin
     )
   })
-  await page.evaluate(
-    () => new Promise<void>((resolve) => setTimeout(resolve, 100))
-  )
+  await settleFrames(page)
 
   expect(new URL(page.url()).pathname).toBe("/themes")
   await expect(page).toHaveTitle("Themes · Themattic")
@@ -176,9 +174,7 @@ test("Embedded sync-url and navigate messages while Themes is open preserve /the
     if (el instanceof HTMLElement) el.click()
   })
   await expect(hiddenBarTab).toHaveAttribute("aria-selected", "true")
-  await page.evaluate(
-    () => new Promise<void>((resolve) => setTimeout(resolve, 100))
-  )
+  await settleFrames(page)
   expect(new URL(page.url()).pathname).toBe("/themes")
 
   await browseThemes.click()

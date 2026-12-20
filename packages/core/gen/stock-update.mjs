@@ -1,8 +1,12 @@
 import { parseArgs } from "node:util"
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { isDirectRun } from "./io.mjs"
-import { createUpstreamSession } from "./upstream-fetch.mjs"
+import { atomicWriteFile, isDirectRun } from "./io.mjs"
+import {
+  COMMIT_SHA_RE,
+  ISO_DATE_RE,
+  createUpstreamSession,
+} from "./upstream-fetch.mjs"
 
 function splitCsv(value) {
   if (!value) return []
@@ -37,10 +41,13 @@ export async function runStockUpdate({
   const stockDir = join(coreRoot, "stock")
   const upstreamConfig = JSON.parse(readFileSync(upstreamPath, "utf8"))
 
-  if (commit !== undefined && !/^[0-9a-f]{40}$/.test(commit)) {
+  if (commit !== undefined && !COMMIT_SHA_RE.test(commit)) {
     throw new Error(
       `--commit must be a 40-character lowercase SHA (got "${commit}")`
     )
+  }
+  if (date !== undefined && !ISO_DATE_RE.test(date)) {
+    throw new Error(`--date must be YYYY-MM-DD (got "${date}")`)
   }
 
   const session = createUpstreamSession({
@@ -94,13 +101,13 @@ export async function runStockUpdate({
     const dest = join(stockDir, file)
     if (!existsSync(dest)) {
       added.push(file)
-      if (!dryRun) writeFileSync(dest, nextContent)
+      if (!dryRun) atomicWriteFile(dest, nextContent)
       continue
     }
     const prevContent = readFileSync(dest, "utf8")
     if (prevContent !== nextContent) {
       updated.push(file)
-      if (!dryRun) writeFileSync(dest, nextContent)
+      if (!dryRun) atomicWriteFile(dest, nextContent)
     } else {
       unchanged.push(file)
     }
@@ -127,7 +134,7 @@ export async function runStockUpdate({
       date: nextDate,
       ignored: nextIgnored,
     }
-    writeFileSync(upstreamPath, JSON.stringify(nextMeta, null, 2) + "\n")
+    atomicWriteFile(upstreamPath, JSON.stringify(nextMeta, null, 2) + "\n")
   }
 
   return {

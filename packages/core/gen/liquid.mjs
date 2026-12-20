@@ -293,12 +293,12 @@ const Liquid = {
 
     // The wallpaper is visible through a diffuse sheet. Reserve the bright
     // refracted edges for small, interactive objects.
-    "tm-canvas-image": [
+    "tm-canvas-image": layers(
       "radial-gradient(ellipse 88% 83% at 13% 120%, rgb(11 177 241 / 31%), rgb(8 230 214 / 34%) 78%, rgb(114 252 240 / 51%) 83%, rgb(227 255 255 / 80%) 84%, rgb(23 200 224 / 25%) 84.5%, rgb(239 255 255 / 84%) 90%, transparent 90.5%)",
       "radial-gradient(ellipse 73% 96% at 101% 100%, rgb(40 103 255 / 21%) 30%, rgb(4 225 214 / 39%) 72%, rgb(252 255 246 / 72%) 80%, rgb(42 203 243 / 20%) 80.5%, rgb(255 255 255 / 51%) 82%, transparent 82.5%)",
       "radial-gradient(ellipse 45% 56% at 88% 8%, #fff9d6, #ffdc90 29%, transparent 73%)",
-      "linear-gradient(138deg, rgb(70 152 255 / 31%), transparent 43%)",
-    ].join(", "),
+      "linear-gradient(138deg, rgb(70 152 255 / 31%), transparent 43%)"
+    ),
     "tm-surface-blur": "22px",
     "tm-surface-filter": "blur(var(--tm-surface-blur, 13px)) saturate(1.42)",
     "tm-surface-opacity": "65%",
@@ -382,12 +382,12 @@ const Liquid = {
       "tm-switch-off-fill": "#889db6",
       "tm-overlay-fill": "rgb(0 8 29 / 55%)",
     }),
-    "tm-canvas-image": [
+    "tm-canvas-image": layers(
       "radial-gradient(ellipse 88% 83% at 13% 120%, rgb(0 76 226 / 41%), rgb(0 163 174 / 22%) 78%, rgb(0 152 193 / 21%) 83%, rgb(19 190 207 / 22%) 84%, rgb(0 76 131 / 17%) 84.5%, rgb(19 190 207 / 22%) 90%, transparent 90.5%)",
       "radial-gradient(ellipse 73% 96% at 101% 100%, rgb(24 70 255 / 41%) 30%, rgb(11 179 210 / 19%) 72%, rgb(82 163 253 / 23%) 80%, rgb(4 57 143 / 16%) 80.5%, rgb(82 163 253 / 21%) 82%, transparent 82.5%)",
       "radial-gradient(ellipse 45% 56% at 88% 8%, rgb(255 176 64 / 32%), rgb(255 102 40 / 18%) 29%, transparent 73%)",
-      "linear-gradient(138deg, rgb(11 129 255 / 34%), transparent 43%)",
-    ].join(", "),
+      "linear-gradient(138deg, rgb(11 129 255 / 34%), transparent 43%)"
+    ),
     "tm-control-opacity": "77%",
     "tm-finish-opacity": "81%",
   },
