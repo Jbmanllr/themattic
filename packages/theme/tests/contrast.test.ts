@@ -12,6 +12,7 @@ import {
   solveTokensFixAll,
   solveTokensPairFix,
   zones,
+  type Plan,
   type Theme,
   type Tokens,
 } from "../src/index.ts"
@@ -264,6 +265,76 @@ describe("@themattic/theme unified Tokens-mode contrast audit & solver", () => {
       assert.ok(fix.reason.length > 10)
     }
   })
+
+  it("refuses destructive fallback edits that would regress a pair aliasing var(--destructive-foreground)", () => {
+    const aliasedDestructive: Tokens = {
+      ...baseDarkTokens,
+      background: "oklch(0.14 0 0)",
+      card: "oklch(0.18 0 0)",
+      destructive: "oklch(0.32 0.15 25)",
+      "destructive-foreground": "oklch(0.96 0 0)",
+      primary: "oklch(0.20 0.02 250)",
+      "primary-foreground": "var(--destructive-foreground)",
+      "card-foreground": "var(--destructive-foreground)",
+    }
+    const before = auditTokensMode(aliasedDestructive, "dark")
+    assert.equal(
+      before.pairs.find((p) => p.id === "tokens:destructive-tint")?.status,
+      "fail"
+    )
+    assert.equal(
+      before.pairs.find((p) => p.id === "tokens:destructive-foreground")
+        ?.status,
+      "pass"
+    )
+    assert.equal(
+      before.pairs.find((p) => p.id === "tokens:primary-foreground")?.status,
+      "pass"
+    )
+    assert.equal(
+      before.pairs.find((p) => p.id === "tokens:card-foreground")?.status,
+      "pass"
+    )
+
+    for (const pairId of [
+      "tokens:destructive-tint",
+      "tokens:destructive-alert",
+    ]) {
+      const fix = solveTokensPairFix(aliasedDestructive, "dark", pairId)
+      if (fix.ok) {
+        const after = auditTokensMode(
+          { ...aliasedDestructive, ...fix.edits },
+          "dark"
+        )
+        for (const p of before.pairs) {
+          if (p.status === "pass") {
+            assert.equal(
+              after.pairs.find((ap) => ap.id === p.id)?.status,
+              "pass",
+              `${pairId} regressed ${p.id}`
+            )
+          }
+        }
+      }
+    }
+
+    const batch = solveTokensFixAll(aliasedDestructive, "dark")
+    if (batch.ok) {
+      const after = auditTokensMode(
+        { ...aliasedDestructive, ...batch.edits },
+        "dark"
+      )
+      for (const p of before.pairs) {
+        if (p.status === "pass") {
+          assert.equal(
+            after.pairs.find((ap) => ap.id === p.id)?.status,
+            "pass",
+            `Fix all regressed ${p.id}`
+          )
+        }
+      }
+    }
+  })
 })
 
 describe("@themattic/theme unified Generated-mode contrast audit & solver", () => {
@@ -501,5 +572,257 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
     t.diagnostic(
       `Fix all Math.pow calls (colour math): Tokens ${tok.calls}, Generated ${gen.calls}; wall time (target < 50 ms, not gated): Tokens ${tok.ms.toFixed(1)} ms, Generated ${gen.ms.toFixed(1)} ms`
     )
+  })
+
+  it("never regresses ring:surface when onPrimary fallback nudges primary", () => {
+    const plan: Plan = {
+      base: [20, 0, 0, 1],
+      accent: [51, 30, 0, 1],
+      contrast: 140,
+      dialog: [0, 0, 0, 0],
+      menu: [0, 0, 0, 0],
+      card: [0, 0, 0, 0],
+      sidebar: [0, 0, 0, 0],
+      selected: [0, 0, 0, 0],
+      tooltip: [0, 0, 0, 0],
+      overrides: {},
+    }
+    const before = auditGeneratedMode(plan, "light", {})
+    assert.equal(
+      before.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:onPrimary:primary"
+      )?.status,
+      "fail"
+    )
+    assert.equal(
+      before.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:ring:surface"
+      )?.status,
+      "pass"
+    )
+
+    const pairRes = solveGeneratedPairFix(
+      plan,
+      "light",
+      {},
+      "generated:page:onPrimary:primary"
+    )
+    if (pairRes.ok) {
+      const after = auditGeneratedMode(pairRes.nextPlan, "light", {})
+      assert.equal(
+        after.surfaces.page.pairs.find(
+          (p) => p.id === "generated:page:onPrimary:primary"
+        )?.status,
+        "pass"
+      )
+      assert.equal(
+        after.surfaces.page.pairs.find(
+          (p) => p.id === "generated:page:ring:surface"
+        )?.status,
+        "pass"
+      )
+    }
+
+    const allRes = solveGeneratedFixAll(plan, "light", {}, "page")
+    if (allRes.ok) {
+      const after = auditGeneratedMode(allRes.nextPlan, "light", {})
+      assert.equal(
+        after.surfaces.page.pairs.find(
+          (p) => p.id === "generated:page:ring:surface"
+        )?.status,
+        "pass"
+      )
+    }
+  })
+
+  it("protects passing pairs that depend on an edited role via plan overrides", () => {
+    const plan: Plan = {
+      base: [99.75, 54.95, 358.66, 1],
+      accent: [95.6, 42.08, 158.18, 1],
+      contrast: 76.2,
+      dialog: [0, 0, 0, 0],
+      menu: [0, 0, 0, 0],
+      card: [0, 0, 0, 0],
+      sidebar: [0, 0, 0, 0],
+      selected: [0, 0, 0, 0],
+      tooltip: [0, 0, 0, 0],
+      overrides: {
+        "all/actionHover": { kind: "token", from: "fieldEdge" },
+      },
+    }
+    const before = auditGeneratedMode(plan, "dark", {})
+    assert.equal(
+      before.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:fieldEdge:surface"
+      )?.status,
+      "fail"
+    )
+    assert.equal(
+      before.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:onPrimary:actionHover"
+      )?.status,
+      "pass"
+    )
+
+    const single = solveGeneratedPairFix(
+      plan,
+      "dark",
+      {},
+      "generated:page:fieldEdge:surface"
+    )
+    if (single.ok) {
+      const after = auditGeneratedMode(single.nextPlan, "dark", {})
+      assert.equal(
+        after.surfaces.page.pairs.find(
+          (p) => p.id === "generated:page:fieldEdge:surface"
+        )?.status,
+        "pass"
+      )
+      assert.equal(
+        after.surfaces.page.pairs.find(
+          (p) => p.id === "generated:page:onPrimary:actionHover"
+        )?.status,
+        "pass"
+      )
+    }
+
+    const batch = solveGeneratedFixAll(plan, "dark", {}, "page")
+    if (batch.ok) {
+      const after = auditGeneratedMode(batch.nextPlan, "dark", {})
+      assert.equal(
+        after.surfaces.page.pairs.find(
+          (p) => p.id === "generated:page:onPrimary:actionHover"
+        )?.status,
+        "pass"
+      )
+    }
+  })
+
+  it("protects passing pairs referenced via same-zone and cross-zone direct var() edits", () => {
+    // Cross-zone: card text references var(--tm-zone-page-muted)
+    const crossPlan: Plan = {
+      base: [95, 0, 0, 1],
+      accent: [30, 0, 0, 1],
+      contrast: 100,
+      dialog: [0, 0, 0, 0],
+      menu: [0, 0, 0, 0],
+      card: [-80, 0, 0, 0],
+      sidebar: [0, 0, 0, 0],
+      selected: [0, 0, 0, 0],
+      tooltip: [0, 0, 0, 0],
+      overrides: {
+        "page/muted": { kind: "fixed", value: [65, 0, 0, 1] },
+      },
+    }
+    const crossEdits: Tokens = {
+      "tm-zone-card-text": "var(--tm-zone-page-muted)",
+    }
+    const crossBefore = auditGeneratedMode(crossPlan, "light", crossEdits)
+    assert.equal(
+      crossBefore.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:muted:surface"
+      )?.status,
+      "fail"
+    )
+    assert.equal(
+      crossBefore.surfaces.card.pairs.find(
+        (p) => p.id === "generated:card:text:surface"
+      )?.status,
+      "pass"
+    )
+
+    const crossSingle = solveGeneratedPairFix(
+      crossPlan,
+      "light",
+      crossEdits,
+      "generated:page:muted:surface"
+    )
+    if (crossSingle.ok) {
+      const after = auditGeneratedMode(
+        crossSingle.nextPlan,
+        "light",
+        crossEdits
+      )
+      assert.equal(
+        after.surfaces.card.pairs.find(
+          (p) => p.id === "generated:card:text:surface"
+        )?.status,
+        "pass"
+      )
+    }
+    const crossBatch = solveGeneratedFixAll(
+      crossPlan,
+      "light",
+      crossEdits,
+      "page"
+    )
+    if (crossBatch.ok) {
+      const after = auditGeneratedMode(crossBatch.nextPlan, "light", crossEdits)
+      assert.equal(
+        after.surfaces.card.pairs.find(
+          (p) => p.id === "generated:card:text:surface"
+        )?.status,
+        "pass"
+      )
+    }
+
+    // Same-zone: tm-field-fill references var(--tm-zone-page-muted)
+    const samePlan: Plan = {
+      base: [95, 0, 0, 1],
+      accent: [20, 0, 0, 1],
+      contrast: 100,
+      dialog: [0, 0, 0, 0],
+      menu: [0, 0, 0, 0],
+      card: [0, 0, 0, 0],
+      sidebar: [0, 0, 0, 0],
+      selected: [0, 0, 0, 0],
+      tooltip: [0, 0, 0, 0],
+      overrides: {
+        "page/muted": { kind: "fixed", value: [70, 0, 0, 1] },
+        "page/text": { kind: "fixed", value: [10, 0, 0, 1] },
+      },
+    }
+    const sameEdits: Tokens = {
+      "tm-field-fill": "var(--tm-zone-page-muted)",
+    }
+    const sameBefore = auditGeneratedMode(samePlan, "light", sameEdits)
+    assert.equal(
+      sameBefore.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:muted:surface"
+      )?.status,
+      "fail"
+    )
+    assert.equal(
+      sameBefore.surfaces.page.pairs.find(
+        (p) => p.id === "generated:page:text:field"
+      )?.status,
+      "pass"
+    )
+
+    const sameSingle = solveGeneratedPairFix(
+      samePlan,
+      "light",
+      sameEdits,
+      "generated:page:muted:surface"
+    )
+    if (sameSingle.ok) {
+      const after = auditGeneratedMode(sameSingle.nextPlan, "light", sameEdits)
+      assert.equal(
+        after.surfaces.page.pairs.find(
+          (p) => p.id === "generated:page:text:field"
+        )?.status,
+        "pass"
+      )
+    }
+    const sameBatch = solveGeneratedFixAll(samePlan, "light", sameEdits, "page")
+    if (sameBatch.ok) {
+      const after = auditGeneratedMode(sameBatch.nextPlan, "light", sameEdits)
+      assert.equal(
+        after.surfaces.page.pairs.find(
+          (p) => p.id === "generated:page:text:field"
+        )?.status,
+        "pass"
+      )
+    }
   })
 })

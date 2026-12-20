@@ -82,14 +82,17 @@ export function isValidTokenKey(key: string): boolean {
 /**
  * Pure-JS safe CSS declaration value check (zero DOM globals).
  * Rejects declaration breaks, blocks, at-rules, comments, `url()`,
- * `expression()`, `!important`, escapes, control characters, and unbalanced
- * quotes/brackets/parentheses that could leak into following declarations.
+ * `image-set()`, `src()`, `expression()`, `!important`, escapes, control
+ * characters, and unbalanced quotes/brackets/parentheses that could leak into
+ * following declarations.
  */
 export function isSafeCssValue(raw: string): boolean {
   const value = raw.trim()
   if (!value) return false
   if (
-    /[;{}@<>!\\]|url\s*\(|expression\s*\(|javascript\s*:|\/\*|\*\//i.test(value)
+    /[;{}@<>!\\]|(?:url|image-set|src|expression)\s*\(|javascript\s*:|\/\*|\*\//i.test(
+      value
+    )
   ) {
     return false
   }
@@ -161,7 +164,7 @@ export function serializeThemeCss(theme: Theme): string {
     selector +
     " {\n" +
     Object.entries(vars)
-      .filter(([k]) => isValidTokenKey(k))
+      .filter(([k, v]) => isValidTokenKey(k) && isSafeCssValue(v))
       .map(([k, v]) => "  --" + k + ": " + v + ";")
       .join("\n") +
     "\n}\n"
@@ -203,6 +206,95 @@ export function serializeProjectFile(draft: Draft): string {
   return JSON.stringify(payload, null, 2)
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function getOwnProtoEntry(
+  value: unknown
+): { present: true; value: unknown } | { present: false } {
+  if (!isPlainRecord(value) || !Object.hasOwn(value, "__proto__")) {
+    return { present: false }
+  }
+  return {
+    present: true,
+    value: Object.getOwnPropertyDescriptor(value, "__proto__")?.value,
+  }
+}
+
+function hasAnyOwnProtoKey(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.some(hasAnyOwnProtoKey)
+  }
+  if (!isPlainRecord(value)) return false
+  if (Object.hasOwn(value, "__proto__")) return true
+  for (const key of Object.keys(value)) {
+    if (hasAnyOwnProtoKey(value[key])) return true
+  }
+  return false
+}
+
+type RawDraftProtoReport =
+  | { kind: "schema-invalid" }
+  | {
+      kind: "checked"
+      tokenProtoCount: number
+      hasRecipeProto: boolean
+    }
+
+// Zod 4's z.record / z.partialRecord silently skip own "__proto__" keys rather
+// than passing them through to post-parse validation. Inspect the raw JSON
+// object so "__proto__" is handled consistently with constructor/prototype.
+function inspectRawDraftProtoKeys(rawJson: unknown): RawDraftProtoReport {
+  if (!isPlainRecord(rawJson) || !isPlainRecord(rawJson.draft)) {
+    return { kind: "schema-invalid" }
+  }
+  const rawDraft = rawJson.draft
+  let tokenProtoCount = 0
+  let hasRecipeProto = false
+
+  const rawTokenMaps: unknown[] = []
+  if (isPlainRecord(rawDraft.edits)) {
+    rawTokenMaps.push(rawDraft.edits.light, rawDraft.edits.dark)
+  }
+  if (
+    isPlainRecord(rawDraft.source) &&
+    rawDraft.source.kind === "imported" &&
+    isPlainRecord(rawDraft.source.theme)
+  ) {
+    rawTokenMaps.push(rawDraft.source.theme.light, rawDraft.source.theme.dark)
+  }
+  for (const map of rawTokenMaps) {
+    const entry = getOwnProtoEntry(map)
+    if (entry.present) {
+      if (typeof entry.value !== "string") return { kind: "schema-invalid" }
+      tokenProtoCount++
+    }
+  }
+
+  if (rawDraft.recipes !== undefined) {
+    if (!isPlainRecord(rawDraft.recipes)) return { kind: "schema-invalid" }
+    const recipeProto = getOwnProtoEntry(rawDraft.recipes)
+    if (recipeProto.present) {
+      if (
+        !draftRecipeSchema.safeParse(recipeProto.value).success ||
+        hasAnyOwnProtoKey(recipeProto.value)
+      ) {
+        return { kind: "schema-invalid" }
+      }
+      hasRecipeProto = true
+    }
+    for (const key of Object.keys(rawDraft.recipes)) {
+      if (key === "__proto__") continue
+      if (hasAnyOwnProtoKey(rawDraft.recipes[key])) {
+        return { kind: "schema-invalid" }
+      }
+    }
+  }
+
+  return { kind: "checked", tokenProtoCount, hasRecipeProto }
+}
+
 export type ParseProjectResult =
   { ok: true; draft: Draft } | { ok: false; error: string }
 
@@ -226,6 +318,27 @@ export function parseProjectFile(
       ok: false,
       error:
         "Invalid Themattic project format, schema, or unsupported version.",
+    }
+  }
+
+  const protoReport = inspectRawDraftProtoKeys(rawJson)
+  if (protoReport.kind === "schema-invalid") {
+    return {
+      ok: false,
+      error:
+        "Invalid Themattic project format, schema, or unsupported version.",
+    }
+  }
+  if (protoReport.hasRecipeProto) {
+    return {
+      ok: false,
+      error: "Unknown color recipe palette “__proto__”.",
+    }
+  }
+  if (protoReport.tokenProtoCount > 0) {
+    return {
+      ok: false,
+      error: "Invalid or unsafe CSS declaration for --__proto__.",
     }
   }
 
@@ -337,6 +450,14 @@ export function parseStoredDraft(
     }
   }
 
+  const protoReport = inspectRawDraftProtoKeys(rawJson)
+  if (protoReport.kind === "schema-invalid") {
+    return {
+      kind: "corrupt",
+      reason: "Incompatible or corrupt saved draft version.",
+    }
+  }
+
   const { draft } = parsed.data
   const { source } = draft
   if (source.kind === "preset" && !options.knownThemes.has(source.name)) {
@@ -346,7 +467,7 @@ export function parseStoredDraft(
     }
   }
 
-  let resetUnknownPalette = false
+  let resetUnknownPalette = protoReport.hasRecipeProto
   let nextPalette = draft.palette
   if (nextPalette && !knownPalettes.has(nextPalette)) {
     nextPalette = ""
@@ -366,7 +487,10 @@ export function parseStoredDraft(
     nextRecipes = Object.keys(filtered).length > 0 ? filtered : undefined
   }
 
-  const prunedTokens: string[] = []
+  const prunedTokens: string[] = Array.from(
+    { length: protoReport.tokenProtoCount },
+    () => "__proto__"
+  )
   const sanitizedEdits: Theme = { light: {}, dark: {} }
   const themePairs: [from: Theme, to: Theme][] = [[draft.edits, sanitizedEdits]]
   let sanitizedSource = source
@@ -422,8 +546,39 @@ export function parseStoredDraft(
 }
 
 export function truncateRecoveryPayload(raw: string): string {
-  if (raw.length <= MAX_RECOVERY_PAYLOAD_BYTES) return raw
-  return raw.slice(0, MAX_RECOVERY_PAYLOAD_BYTES)
+  // Fast path: every UTF-16 code unit encodes to at most 3 UTF-8 bytes
+  // (a valid surrogate pair uses 2 code units for 4 bytes = 2 bytes/unit).
+  if (raw.length * 3 <= MAX_RECOVERY_PAYLOAD_BYTES) return raw
+
+  let bytes = 0
+  let i = 0
+  while (i < raw.length) {
+    const code = raw.charCodeAt(i)
+    let unitCount = 1
+    let charBytes: number
+    if (code <= 0x7f) {
+      charBytes = 1
+    } else if (code <= 0x7ff) {
+      charBytes = 2
+    } else if (
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      i + 1 < raw.length &&
+      raw.charCodeAt(i + 1) >= 0xdc00 &&
+      raw.charCodeAt(i + 1) <= 0xdfff
+    ) {
+      unitCount = 2
+      charBytes = 4
+    } else {
+      charBytes = 3
+    }
+    if (bytes + charBytes > MAX_RECOVERY_PAYLOAD_BYTES) {
+      return raw.slice(0, i)
+    }
+    bytes += charBytes
+    i += unitCount
+  }
+  return raw
 }
 
 export function countDraftEdits(draft: Draft): number {

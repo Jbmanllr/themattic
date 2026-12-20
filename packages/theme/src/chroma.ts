@@ -308,16 +308,16 @@ function palette(tokens: Tokens) {
     control: color("secondary"),
     hover: color("tm-action-secondary-hover"),
     ink: color("secondary-foreground"),
-    text: color("foreground"),
     muted: color("muted-foreground"),
+    border: color("border"),
     primary: color("primary"),
     actionHover: color("tm-action-primary-hover"),
     onPrimary: color("primary-foreground"),
-    border: color("border"),
-    ring: color("ring"),
+    text: color("foreground"),
     field: color("tm-field-fill"),
     fieldEdge: color("input"),
     fieldHover: color("tm-field-hover-border"),
+    ring: color("ring"),
     active: color("accent"),
   }
   const surfaces: Reference["surfaces"] = {
@@ -341,9 +341,20 @@ export function withPalette(
   tokens: Tokens,
   opposite: Tokens
 ): Plan {
+  const { page, surfaces } = palette(tokens)
   return {
-    ...plan,
-    reference: { ...palette(tokens), opposite: palette(opposite).page },
+    ...(plan.curve !== undefined && { curve: plan.curve }),
+    reference: { page, opposite: palette(opposite).page, surfaces },
+    base: plan.base,
+    accent: plan.accent,
+    contrast: plan.contrast,
+    dialog: plan.dialog,
+    menu: plan.menu,
+    card: plan.card,
+    sidebar: plan.sidebar,
+    selected: plan.selected,
+    tooltip: plan.tooltip,
+    overrides: plan.overrides,
   }
 }
 

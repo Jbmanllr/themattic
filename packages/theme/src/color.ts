@@ -134,19 +134,23 @@ export function sameColor(
   const trimmedA = a.trim()
   const trimmedB = b.trim()
   const pa = parseCssColor(trimmedA)
-  const pb = parseCssColor(trimmedB)
-  if (!pa || !pb) return false
-  if (trimmedA === trimmedB) return true
+  if (!pa) return false
 
   const oa = pa.mode === "oklch" ? pa : toOklch(pa)
-  const ob = pb.mode === "oklch" ? pb : toOklch(pb)
   const la = oa.l
-  const lb = ob.l
   const ca = oa.c
-  const cb = ob.c
   const aa = oa.alpha ?? 1
+  if (![la, ca, aa].every(Number.isFinite)) return false
+  if (trimmedA === trimmedB) return true
+
+  const pb = parseCssColor(trimmedB)
+  if (!pb) return false
+
+  const ob = pb.mode === "oklch" ? pb : toOklch(pb)
+  const lb = ob.l
+  const cb = ob.c
   const ab = ob.alpha ?? 1
-  if (![la, lb, ca, cb, aa, ab].every(Number.isFinite)) return false
+  if (![lb, cb, ab].every(Number.isFinite)) return false
   if (
     Math.abs(la - lb) > 0.0005 ||
     Math.abs(ca - cb) > 0.0005 ||
@@ -172,7 +176,7 @@ export type ParsedVarCall = {
  */
 export function splitVarCall(expr: string): ParsedVarCall | undefined {
   const trimmed = expr.trim()
-  if (!trimmed.startsWith("var(") || !trimmed.endsWith(")")) return undefined
+  if (!/^var\(/i.test(trimmed) || !trimmed.endsWith(")")) return undefined
   const inner = trimmed.slice(4, -1).trim()
   if (!inner.startsWith("--")) return undefined
 
