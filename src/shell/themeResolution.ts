@@ -1,19 +1,20 @@
 import {
   DEFAULT_RECIPE_ID,
+  isColorToken,
+  isLiteralCssColor,
   modes,
+  needsMode,
   otherMode,
   profilesSchema,
   resolveTheme,
   samePlan,
   seedPlans,
-  shouldStripZoneDefault,
   type DraftRecipe,
   type Mode,
   type SurfacePlans,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { needsMode } from "../editor.ts"
 import profileData from "../generated/profiles.json" with { type: "json" }
 import { collectionNames, type CollectionThemeName } from "../collectionMeta.ts"
 
@@ -23,9 +24,6 @@ export type CatalogProfile = CatalogProfiles[string]
 export const catalogProfiles: Readonly<CatalogProfiles> =
   profilesSchema.parse(profileData)
 
-const LITERAL_COLOR_RE = /^(#|lch\(|oklch\(|rgb[ab]?\(|hsl)/i
-const PALETTE_STRIP_TOKEN_RE =
-  /^tm-.*-(hover|border|fill|primary|foreground|edge|base|focus|color)$/
 const PALETTE_STRIP_LAYERS = [
   "tm-layer-content",
   "tm-layer-base-shadow",
@@ -79,10 +77,12 @@ function applyRadiusAndPalette({
   if (paletteColors) {
     for (const m of modes) {
       for (const key of Object.keys(next[m])) {
-        if (key.startsWith("tm-zone-")) delete next[m][key]
-        if (
-          PALETTE_STRIP_TOKEN_RE.test(key) &&
-          LITERAL_COLOR_RE.test(next[m][key])
+        if (key.startsWith("tm-zone-")) {
+          delete next[m][key]
+        } else if (
+          key.startsWith("tm-") &&
+          isColorToken(key) &&
+          isLiteralCssColor(next[m][key])
         ) {
           delete next[m][key]
         }
@@ -139,14 +139,6 @@ export function resolveStudioTheme({
   const enabled = recipe?.enabled ?? contextual
 
   const resolved = resolveTheme(base, edits, enabled ? plans : null)
-  for (const k of Object.keys(edits.light)) {
-    if (needsMode(k) && !Object.hasOwn(resolved.dark, k)) {
-      resolved.dark[k] =
-        enabled && shouldStripZoneDefault(k, base.light)
-          ? "initial"
-          : base.light[k] || "initial"
-    }
-  }
 
   const actual: Tokens = Object.fromEntries(
     Object.entries(

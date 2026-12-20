@@ -1,21 +1,18 @@
 import postcss, { type AtRule, type Declaration, type Rule } from "postcss"
 import {
+  STANDARD_NON_TM_KEYS,
   defaultPalette,
   foundation,
+  isColorToken,
+  isZoneToken,
   parseCssColor,
-  roleToKebab,
-  roles,
-  zones,
+  validateTokenValue,
+  type CssBrowserCheck,
   type Mode,
   type Theme,
 } from "@themattic/theme"
 import generatedKeys from "./generated/keys.json" with { type: "json" }
-import {
-  STANDARD_NON_TM_KEYS,
-  empty,
-  isColorToken,
-  tokenValue,
-} from "./editor.ts"
+import { browserCssCheck, empty } from "./editor.ts"
 
 export type SkippedItem = {
   property: string
@@ -51,17 +48,11 @@ export type CssImportResult =
 
 const recognizedTmKeys = new Set<string>(generatedKeys)
 
-const zoneNames = [...zones, "custom"].join("|")
-const zoneRoleNames = [...roles.map(roleToKebab), "outline-edge"].join("|")
-const validZoneTokenPattern = new RegExp(
-  `^tm-zone-(?:(?:${zoneNames})-(?:${zoneRoleNames})|accent-foreground|sidebar-accent-foreground)$`
-)
-
 function isRecognizedTokenKey(key: string): boolean {
   return (
     STANDARD_NON_TM_KEYS.has(key) ||
     recognizedTmKeys.has(key) ||
-    validZoneTokenPattern.test(key)
+    isZoneToken(key)
   )
 }
 
@@ -216,7 +207,11 @@ function groupSkipped(items: readonly SkippedItem[]): SkippedGroup[] {
  * AST-based PostCSS + culori CSS importer supporting Studio/Core (`--tm-*` and
  * shadcn tokens), shadcn/ui v4 & tweakcn CSS, and Tailwind v3 bare HSL triplets.
  */
-export function parseCssImport(text: string): CssImportResult {
+export function parseCssImport(
+  text: string,
+  options?: { readonly browserCheck?: CssBrowserCheck }
+): CssImportResult {
+  const browserCheck = options?.browserCheck ?? browserCssCheck
   if (!text.trim()) {
     return {
       ok: false,
@@ -293,7 +288,7 @@ export function parseCssImport(text: string): CssImportResult {
     }
 
     const normalized = normalizeImportedColorValue(key, decl.value)
-    const checked = tokenValue(key, normalized)
+    const checked = validateTokenValue(key, normalized, { browserCheck })
     if (checked === undefined) {
       skipped.push({
         property: decl.prop,

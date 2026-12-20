@@ -15,6 +15,7 @@ import {
   themeCatalogSchema,
   truncateRecoveryPayload,
   updatePlanRule,
+  type CssBrowserCheck,
   type Draft,
 } from "../src/index.ts"
 
@@ -158,12 +159,12 @@ describe("@themattic/theme CSS serialization, catalog schema & safe CSS validati
       )
 
       const draft = sampleDraft()
-      draft.edits.light[key] = "0"
+      draft.edits.light[key] = "initial"
       const reopened = parseProjectFile(serializeProjectFile(draft), {
         knownThemes,
         knownPalettes,
       })
-      assert.equal(reopened.ok && reopened.draft.edits.light[key], "0")
+      assert.equal(reopened.ok && reopened.draft.edits.light[key], "initial")
     }
   })
 
@@ -658,8 +659,34 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
     }
   })
 
-  it("supports custom token validator callback for browser-level CSS validation during partial sanitization", () => {
-    const draft: Draft = {
+  it("enforces pure semantic token validation by default in Node and applies optional CssBrowserCheck probing", () => {
+    const semanticallyInvalidCases: Array<[string, string]> = [
+      ["tm-scale", "999%"],
+      ["primary", "500"],
+      ["tm-frame-shape", "triangle"],
+      ["radius", "initial"],
+    ]
+
+    for (const [key, value] of semanticallyInvalidCases) {
+      const projectRaw = serializeProjectFile({
+        ...sampleDraft(),
+        edits: {
+          light: { primary: "#2563eb", [key]: value },
+          dark: {},
+        },
+      })
+      const projectRes = parseProjectFile(projectRaw, {
+        knownThemes,
+        knownPalettes,
+      })
+      assert.equal(
+        projectRes.ok,
+        false,
+        `parseProjectFile must reject --${key}: ${value} by default in Node`
+      )
+    }
+
+    const storedInvalidRaw = serializeStoredDraft({
       source: { kind: "preset", name: "Linear" },
       palette: "",
       mode: "dark",
@@ -667,20 +694,82 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
         light: {
           primary: "#2563eb",
           "tm-scale": "999%",
+          background: "500",
+          "tm-frame-shape": "triangle",
+          radius: "initial",
+        },
+        dark: {},
+      },
+    })
+    const pureSanitized = parseStoredDraft(storedInvalidRaw, {
+      knownThemes,
+      knownPalettes,
+    })
+    assert.equal(pureSanitized.kind, "sanitized")
+    if (pureSanitized.kind === "sanitized") {
+      assert.deepEqual(pureSanitized.draft.edits.light, { primary: "#2563eb" })
+      assert.deepEqual([...pureSanitized.prunedTokens].sort(), [
+        "background",
+        "radius",
+        "tm-frame-shape",
+        "tm-scale",
+      ])
+    }
+
+    const fakeBrowserCheck: CssBrowserCheck = {
+      probeDeclaration: (value) => !value.includes("bad-probe"),
+      supportsProperty: (prop, value) =>
+        !(prop === "padding-left" && value.startsWith("-")),
+    }
+    const browserRejectedDraft: Draft = {
+      source: { kind: "preset", name: "Linear" },
+      palette: "",
+      mode: "dark",
+      edits: {
+        light: {
+          primary: "#2563eb",
+          "shadow-blur": "-1px",
+          "tm-page-image": "linear-gradient(bad-probe, red)",
         },
         dark: {},
       },
     }
-    const raw = serializeStoredDraft(draft)
-    const result = parseStoredDraft(raw, {
-      knownThemes,
-      knownPalettes,
-      validateToken: (k, v) => (k === "tm-scale" ? undefined : v),
-    })
-    assert.equal(result.kind, "sanitized")
-    if (result.kind === "sanitized") {
-      assert.deepEqual(result.draft.edits.light, { primary: "#2563eb" })
-      assert.deepEqual(result.prunedTokens, ["tm-scale"])
+
+    // Without browserCheck, pure validation accepts these syntax-safe declarations
+    assert.equal(
+      parseProjectFile(serializeProjectFile(browserRejectedDraft), {
+        knownThemes,
+        knownPalettes,
+      }).ok,
+      true
+    )
+
+    // With browserCheck, parseProjectFile rejects and parseStoredDraft prunes them
+    assert.equal(
+      parseProjectFile(serializeProjectFile(browserRejectedDraft), {
+        knownThemes,
+        knownPalettes,
+        browserCheck: fakeBrowserCheck,
+      }).ok,
+      false
+    )
+    const browserSanitized = parseStoredDraft(
+      serializeStoredDraft(browserRejectedDraft),
+      {
+        knownThemes,
+        knownPalettes,
+        browserCheck: fakeBrowserCheck,
+      }
+    )
+    assert.equal(browserSanitized.kind, "sanitized")
+    if (browserSanitized.kind === "sanitized") {
+      assert.deepEqual(browserSanitized.draft.edits.light, {
+        primary: "#2563eb",
+      })
+      assert.deepEqual([...browserSanitized.prunedTokens].sort(), [
+        "shadow-blur",
+        "tm-page-image",
+      ])
     }
   })
 

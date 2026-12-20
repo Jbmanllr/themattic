@@ -16,6 +16,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import {
+  isZoneToken,
   roleToKebab,
   roles as chromaRoles,
   serializeConsumerThemeCss,
@@ -585,6 +586,11 @@ describe("Zones parity with @themattic/theme in emitted core.css", () => {
         `Expected core.css to define [data-tm-surface="${surface}"]`
       )
       for (const role of expectedRoles) {
+        assert.equal(
+          isZoneToken(`tm-zone-${surface}-${role}`),
+          true,
+          `Expected tm-zone-${surface}-${role} to be recognized by @themattic/theme isZoneToken`
+        )
         assert.ok(
           css.includes(
             `--_tm-zone-${role}: var(--tm-zone-${surface}-${role});`

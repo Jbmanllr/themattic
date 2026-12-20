@@ -5,7 +5,7 @@ import {
   truncateRecoveryPayload,
   type Draft,
 } from "@themattic/theme"
-import { empty, tokenValue } from "../editor"
+import { browserCssCheck, empty } from "../editor"
 import { STUDIO_DRAFT_RECOVERY_KEY, STUDIO_DRAFT_STORAGE_KEY } from "../storage"
 import { useTimeline } from "../useTimeline"
 
@@ -83,7 +83,7 @@ function loadInitialDraft({
   const parsed = parseStoredDraft(raw, {
     knownThemes,
     knownPalettes,
-    validateToken: (k, v) => tokenValue(k, v),
+    browserCheck: browserCssCheck,
   })
   if (parsed.kind === "ok") {
     return {

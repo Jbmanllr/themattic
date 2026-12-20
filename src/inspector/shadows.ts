@@ -1,5 +1,10 @@
-import { NO_SHADOW, formatPaintedHex } from "@themattic/theme"
-import { cssSupportsProperty, safe } from "../editor.ts"
+import {
+  NO_SHADOW,
+  formatPaintedHex,
+  isSafeCssValue,
+  type CssBrowserCheck,
+} from "@themattic/theme"
+import { browserCssCheck } from "../editor.ts"
 
 export const layerLimit = 5
 export const off = NO_SHADOW
@@ -28,10 +33,15 @@ export type RawShadow =
   | { kind: "css"; value: string }
   | { kind: "invalid" }
 
-export function parseRawShadow(text: string): RawShadow {
+export function parseRawShadow(
+  text: string,
+  browserCheck: CssBrowserCheck = browserCssCheck
+): RawShadow {
   if (!text || text === "initial") return { kind: "auto" }
   if (text === "none") return { kind: "none" }
-  return safe(text) && cssSupportsProperty("box-shadow", text)
+  return isSafeCssValue(text) &&
+    (!/['"()[\]]/.test(text) || browserCheck.probeDeclaration(text)) &&
+    browserCheck.supportsProperty("box-shadow", text)
     ? { kind: "css", value: text }
     : { kind: "invalid" }
 }

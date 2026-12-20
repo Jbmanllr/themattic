@@ -1,5 +1,13 @@
 import { z } from "zod"
 import { planSchema } from "./chroma.ts"
+import {
+  isPlainRecord,
+  isSafeCssValue,
+  isValidTokenKey,
+  themeSchema,
+  validateTokenValue,
+  type CssBrowserCheck,
+} from "./tokenRules.ts"
 import { modes, type Theme, type Tokens } from "./types.ts"
 
 const PROJECT_FORMAT = "themattic.project"
@@ -8,13 +16,6 @@ const PROJECT_SCHEMA_VERSION = 1
 export const DEFAULT_RECIPE_ID = "default"
 
 const MAX_RECOVERY_PAYLOAD_BYTES = 256 * 1024
-
-const tokensSchema = z.record(z.string(), z.string())
-
-export const themeSchema = z.strictObject({
-  light: tokensSchema,
-  dark: tokensSchema,
-})
 
 /** **Preset** and **Palette** catalogs keyed by display name. */
 export const themeCatalogSchema = z.record(z.string(), themeSchema)
@@ -62,67 +63,10 @@ const projectFileSchema = z.strictObject({
 })
 type ProjectFile = z.infer<typeof projectFileSchema>
 
-const FORBIDDEN_TOKEN_KEYS = new Set(["constructor", "prototype"])
-
-export function isValidTokenKey(key: string): boolean {
-  return (
-    !FORBIDDEN_TOKEN_KEYS.has(key) &&
-    /^[a-z0-9-]+$/.test(key) &&
-    !key.startsWith("studio-")
-  )
-}
-
-/**
- * Pure-JS safe CSS declaration value check (zero DOM globals).
- * Rejects declaration breaks, blocks, at-rules, comments, `url()`,
- * `image-set()`, `src()`, `expression()`, `!important`, escapes, control
- * characters, and unbalanced quotes/brackets/parentheses that could leak into
- * following declarations.
- */
-export function isSafeCssValue(raw: string): boolean {
-  const value = raw.trim()
-  if (!value) return false
-  if (
-    /[;{}@<>!\\]|(?:url|image-set|src|expression)\s*\(|javascript\s*:|\/\*|\*\//i.test(
-      value
-    )
-  ) {
-    return false
-  }
-  const stack: ("(" | "[")[] = []
-  let quote: '"' | "'" | null = null
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i)
-    if ((code <= 0x1f && code !== 0x09) || code === 0x7f) return false
-    const ch = value[i]
-    if (quote) {
-      if (ch === quote) quote = null
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch === "(" || ch === "[") {
-      stack.push(ch)
-    } else if (ch === ")") {
-      if (stack.pop() !== "(") return false
-    } else if (ch === "]") {
-      if (stack.pop() !== "[") return false
-    }
-  }
-  return quote === null && stack.length === 0
-}
-
-export type TokenValidator = (key: string, value: string) => string | undefined
-
 export type DraftValidationOptions = {
   knownThemes: ReadonlySet<string>
   knownPalettes: ReadonlySet<string>
-  validateToken?: TokenValidator
-}
-
-function defaultValidateToken(key: string, value: string): string | undefined {
-  if (!isValidTokenKey(key) || !isSafeCssValue(value)) return undefined
-  return value.trim()
+  browserCheck?: CssBrowserCheck
 }
 
 function hasAnyToken(theme: Theme): boolean {
@@ -197,10 +141,6 @@ export function serializeProjectFile(draft: Draft): string {
     draft,
   }
   return JSON.stringify(payload, null, 2)
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function getOwnProtoEntry(
@@ -336,8 +276,7 @@ export function parseProjectFile(
   text: string,
   options: DraftValidationOptions
 ): ParseProjectResult {
-  const { knownPalettes } = options
-  const validate = options.validateToken ?? defaultValidateToken
+  const { knownPalettes, browserCheck } = options
 
   const envelope = parseDraftEnvelope(text, projectFileSchema, {
     json: "Invalid JSON syntax in project file.",
@@ -407,7 +346,7 @@ export function parseProjectFile(
             error: `Invalid or unsafe CSS declaration for --${k}.`,
           }
         }
-        const checked = validate(k, v)
+        const checked = validateTokenValue(k, v, { browserCheck })
         if (checked === undefined) {
           return {
             ok: false,
@@ -443,8 +382,7 @@ export function parseStoredDraft(
   raw: string,
   options: DraftValidationOptions
 ): ParseStoredDraftResult {
-  const { knownPalettes } = options
-  const validate = options.validateToken ?? defaultValidateToken
+  const { knownPalettes, browserCheck } = options
 
   const envelope = parseDraftEnvelope(raw, storedDraftEnvelopeSchema, {
     json: "Malformed JSON in saved draft.",
@@ -494,8 +432,7 @@ export function parseStoredDraft(
   for (const [sourceTheme, targetTheme] of themePairs) {
     for (const m of modes) {
       for (const [k, v] of Object.entries(sourceTheme[m])) {
-        const checked =
-          isValidTokenKey(k) && isSafeCssValue(v) ? validate(k, v) : undefined
+        const checked = validateTokenValue(k, v, { browserCheck })
         if (checked !== undefined) {
           targetTheme[m][k] = checked
         } else {

@@ -18,10 +18,13 @@ import {
   auditTokensMode,
   backdropRules,
   countDraftEdits,
+  isAxis,
+  isColorToken,
   modes,
   otherMode as flipMode,
   resolveTheme,
   serializeThemeCss,
+  validateTokenValue,
   type ControlSize,
   type Draft,
   type DraftRecipe,
@@ -41,13 +44,11 @@ import type { Selection } from "./ColorDemo"
 import {
   IMPORTED_THEME_LABEL,
   activeEditedKeys,
+  browserCssCheck,
   draftThemeLabel,
   empty,
   hasActiveMaterial,
-  isAxis,
-  isColorToken,
   normalizeTokenChanges,
-  tokenValue,
 } from "./editor"
 import type { CssImportCommit } from "./inspector/ImportDialog"
 import type {
@@ -429,7 +430,12 @@ export function Studio() {
       const normalized = normalizeTokenChanges(changes, actual)
       const next = empty()
       for (const [key, value] of Object.entries(normalized)) {
-        const checked = value ? tokenValue(key, value, true) : ""
+        const checked = value
+          ? validateTokenValue(key, value, {
+              fromField: true,
+              browserCheck: browserCssCheck,
+            })
+          : ""
         if (checked === undefined) {
           if (!options?.silent) warn("Invalid CSS value for --" + key)
           return false

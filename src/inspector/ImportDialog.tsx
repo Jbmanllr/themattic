@@ -33,7 +33,7 @@ import {
   type Draft,
   type Theme,
 } from "@themattic/theme"
-import { draftThemeLabel, tokenValue } from "../editor"
+import { browserCssCheck, draftThemeLabel } from "../editor"
 import {
   buildImportedBaseTheme,
   parseCssImport,
@@ -158,7 +158,7 @@ export function ImportDialog({
         ? parseProjectFile(projectInput.text, {
             knownThemes,
             knownPalettes,
-            validateToken: (k, v) => tokenValue(k, v),
+            browserCheck: browserCssCheck,
           })
         : null,
     [projectInput, knownThemes, knownPalettes]
@@ -182,7 +182,7 @@ export function ImportDialog({
       if (!isOpenRef.current) return
       setDryRunState({
         source: snapshot,
-        result: parseCssImport(snapshot),
+        result: parseCssImport(snapshot, { browserCheck: browserCssCheck }),
       })
     }, DRY_RUN_DEBOUNCE_MS)
   }
