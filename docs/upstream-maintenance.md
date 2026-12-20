@@ -8,7 +8,7 @@
 
 - Fetches the live `base-nova` registry index once per run via `shadcn/registry` and materializes both canonical (`rtl: false`) and `rtl: true` component trees through the shared consumer-faithful materializer ([`packages/core/gen/upstream-fetch.mjs`](../packages/core/gen/upstream-fetch.mjs)).
 - Retries transient upstream failures 3× with exponential backoff; if retries fail, the job exits non-zero without mutating any GitHub issues.
-- Runs the built `themattic sync` CLI against both canonical and `rtl: true` outputs and classifies drift into three tiers:
+- Runs **Core**'s sync engine (`syncDirectory` in [`packages/core/src/sync.mjs`](../packages/core/src/sync.mjs)) in-process against both canonical and `rtl: true` outputs (the bundled `dist/cli.mjs` is verified separately on every PR by `cli.test.mjs` and on release by `pnpm test:pack`) and classifies drift into three tiers:
   - **Tier A (Breaking sync):** One or more Stock components fail `themattic sync` on canonical or `rtl: true` output.
   - **Tier B (Non-breaking digest drift):** Upstream file digests changed, but both canonical and `rtl: true` `themattic sync` passes cleanly.
   - **Tier C (New upstream component):** A new `registry:ui` component appeared in `base-nova` outside the tracked set and outside `upstream.json`'s `ignored` allowlist.

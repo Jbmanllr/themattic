@@ -19,9 +19,9 @@ Run workspace commands from the repository root (`Node >= 24`, pinned in `.node-
 - `pnpm dev` — start local `workerd`-backed Vite dev server (`@cloudflare/vite-plugin@2.0`)
 - `pnpm build` — build Worker and client assets to `.cloudflare/output/v1/` (ambient types in `.cloudflare/types/`)
 - `pnpm preview` — preview the built `.cloudflare/output/v1/` output in local `workerd`
-- `pnpm gen` — regenerate Core (`core.css`, `rules.json`, `themes/*.css`), Studio manifests (`src/generated/*.json`), and Synced adapters (`src/components/ui/*.tsx`)
-- `pnpm gen:check` — read-only drift check across Core outputs, Studio manifests, and Synced adapters (never dirties the working tree)
-- `pnpm sync` — sync `packages/core/stock/` into `src/components/ui/` via `themattic sync --replace`
+- `pnpm gen` — regenerate Core (`core.css`, `rules.json`, `themes/*.css`), Studio manifests (`src/generated/*.json`), and Synced adapters (`src/components/ui/*.tsx`) via `scripts/gen.mjs`
+- `pnpm gen:check` — read-only drift check across Core outputs, Studio manifests, and Synced adapters via `scripts/gen.mjs --check` (never dirties the working tree)
+- `pnpm sync` — sync `packages/core/stock/` into `src/components/ui/` via `scripts/gen.mjs --sync-only` (in-process `syncDirectory` with replace and prune)
 - `pnpm format` / `pnpm format:check` — run or verify Prettier formatting
 - `pnpm lint` — run workspace ESLint checks
 - `pnpm typecheck` — run TypeScript project-reference checks (`tsc -b`)

@@ -35,9 +35,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build @themattic/core CLI
-        run: pnpm --filter @themattic/core run build:cli
-
       - name: Run upstream drift check and reconcile rolling issue
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

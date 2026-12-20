@@ -439,12 +439,66 @@ describe("upstream materialization seam", () => {
   })
 })
 
+function writeTempCoreFixtures(
+  tempCore,
+  {
+    shadcnVersion = "4.23.1",
+    pkgShadcnVersion = shadcnVersion,
+    upstreamOverrides = {},
+    rules,
+  } = {}
+) {
+  mkdirSync(join(tempCore, "gen"), { recursive: true })
+  writeFileSync(
+    join(tempCore, "package.json"),
+    JSON.stringify(
+      {
+        name: "@themattic/core",
+        version: "0.1.0",
+        devDependencies: { shadcn: pkgShadcnVersion },
+      },
+      null,
+      2
+    ) + "\n"
+  )
+  writeFileSync(
+    join(tempCore, "gen/upstream.json"),
+    JSON.stringify(
+      {
+        repo: "shadcn-ui/ui",
+        style: "base-nova",
+        shadcnVersion,
+        commit: "1111111111111111111111111111111111111111",
+        date: "2026-12-18",
+        config: {
+          rsc: false,
+          tsx: true,
+          iconLibrary: "lucide",
+          rtl: false,
+          menuColor: "default",
+          menuAccent: "subtle",
+          tailwindPrefix: "",
+        },
+        ignored: {},
+        ...upstreamOverrides,
+      },
+      null,
+      2
+    ) + "\n"
+  )
+  if (rules !== undefined) {
+    writeFileSync(
+      join(tempCore, "rules.json"),
+      JSON.stringify(rules, null, 2) + "\n"
+    )
+  }
+}
+
 describe("stock:update CLI seam", () => {
   it("supports --dry-run, --components, --add, and --commit without network calls", async () => {
     const tempCore = mkdtempSync(join(tmpdir(), "tm-stock-upd-"))
     try {
       mkdirSync(join(tempCore, "stock"), { recursive: true })
-      mkdirSync(join(tempCore, "gen"), { recursive: true })
       writeFileSync(
         join(tempCore, "stock/button.tsx"),
         "export const Button = () => 'old'\n"
@@ -453,30 +507,12 @@ describe("stock:update CLI seam", () => {
         join(tempCore, "stock/card.tsx"),
         "export const Card = () => null\n"
       )
-      writeFileSync(
-        join(tempCore, "gen/upstream.json"),
-        JSON.stringify(
-          {
-            repo: "shadcn-ui/ui",
-            style: "base-nova",
-            shadcnVersion: "4.23.1",
-            commit: "1111111111111111111111111111111111111111",
-            date: "2026-12-17",
-            config: {
-              rsc: false,
-              tsx: true,
-              iconLibrary: "lucide",
-              rtl: false,
-              menuColor: "default",
-              menuAccent: "subtle",
-              tailwindPrefix: "",
-            },
-            ignored: { carousel: "ignored" },
-          },
-          null,
-          2
-        ) + "\n"
-      )
+      writeTempCoreFixtures(tempCore, {
+        upstreamOverrides: {
+          date: "2026-12-17",
+          ignored: { carousel: "ignored" },
+        },
+      })
 
       const adapter = makeFakeAdapter({
         uiItems: ["button", "card", "carousel", "stepper"],
@@ -534,6 +570,36 @@ describe("stock:update CLI seam", () => {
       rmSync(tempCore, { recursive: true, force: true })
     }
   })
+
+  it("rejects mismatched shadcnVersion between upstream.json and package.json before mutating stock", async () => {
+    const tempCore = mkdtempSync(join(tmpdir(), "tm-stock-bad-cfg-"))
+    try {
+      mkdirSync(join(tempCore, "stock"), { recursive: true })
+      writeFileSync(
+        join(tempCore, "stock/button.tsx"),
+        "export const Button = () => 'old'\n"
+      )
+      writeTempCoreFixtures(tempCore, {
+        shadcnVersion: "4.23.1",
+        pkgShadcnVersion: "9.9.9",
+      })
+      await assert.rejects(
+        () =>
+          runStockUpdate({
+            coreRoot: tempCore,
+            adapter: makeFakeAdapter(),
+            sleep: async () => {},
+          }),
+        /does not match package\.json devDependencies\.shadcn/
+      )
+      assert.equal(
+        readFileSync(join(tempCore, "stock/button.tsx"), "utf8"),
+        "export const Button = () => 'old'\n"
+      )
+    } finally {
+      rmSync(tempCore, { recursive: true, force: true })
+    }
+  })
 })
 
 describe("upstream-watch classification and rolling issue reconciliation", () => {
@@ -552,7 +618,11 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
         "badge.tsx": sha256Lf("badge-same"),
       },
       canonicalSyncErrors: [
-        "button.tsx (buttonVariants/base): missing required token(s): rounded-lg",
+        {
+          file: "button.tsx",
+          detail:
+            "button.tsx (buttonVariants/base): missing required token(s): rounded-lg\n  found tokens: rounded-xl",
+        },
       ],
       rtlSyncErrors: [],
       includeIgnored: false,
@@ -560,6 +630,10 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
 
     assert.equal(drift.tierA.length, 1)
     assert.equal(drift.tierA[0].file, "button.tsx")
+    assert.equal(
+      drift.tierA[0].detail,
+      "button.tsx (buttonVariants/base): missing required token(s): rounded-lg; found tokens: rounded-xl"
+    )
     assert.deepEqual(drift.tierB, ["card.tsx"])
     assert.deepEqual(drift.tierC, ["stepper"])
     assert.equal(drift.hasDrift, true)
@@ -734,49 +808,17 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
     assert.equal(mutated, false)
   })
 
-  it("aborts runUpstreamWatch when dist/cli.mjs is missing or exits with UsageError (2) / crash, and parses 2-line exit-1 stderr", async () => {
-    const tempCore = mkdtempSync(join(tmpdir(), "tm-watch-cli-"))
+  it("aborts runUpstreamWatch on invalid upstream.json or malformed rules.json without touching issues, and classifies real sync token mismatches as single-line Tier A entries", async () => {
+    const tempCore = mkdtempSync(join(tmpdir(), "tm-watch-sync-"))
     try {
-      mkdirSync(join(tempCore, "gen"), { recursive: true })
-      writeFileSync(
-        join(tempCore, "gen/upstream.json"),
-        JSON.stringify({
-          repo: "shadcn-ui/ui",
-          style: "base-nova",
-          shadcnVersion: "4.23.1",
-          commit: "1111111111111111111111111111111111111111",
-          date: "2026-12-18",
-          config: {
-            rsc: false,
-            tsx: true,
-            iconLibrary: "lucide",
-            rtl: false,
-            menuColor: "default",
-            menuAccent: "subtle",
-            tailwindPrefix: "",
-          },
-          ignored: {},
-        })
-      )
-      writeFileSync(
-        join(tempCore, "rules.json"),
-        JSON.stringify({
-          schemaVersion: 1,
-          upstream: {
-            components: {
-              "button.tsx": sha256Lf("export const Button = () => null\n"),
-            },
-          },
-          files: {},
-        })
-      )
-
+      const brokenButton =
+        'export function Button() { return <button className="hover:bg-rose-900" /> }\n'
       const makeAdapter = () =>
         makeFakeAdapter({
           uiItems: ["button"],
           filesByRtl: {
-            false: { "button.tsx": "export const Button = () => null\n" },
-            true: { "button.tsx": "export const Button = () => null\n" },
+            false: { "button.tsx": brokenButton },
+            true: { "button.tsx": brokenButton },
           },
         })
 
@@ -800,7 +842,16 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
         },
       }
 
-      // 1. Missing dist/cli.mjs must throw (never classify as Tier A or clean)
+      // 1. Mismatched package.json devDependencies.shadcn must abort before touching issues
+      writeTempCoreFixtures(tempCore, {
+        shadcnVersion: "4.23.1",
+        pkgShadcnVersion: "9.9.9",
+        rules: {
+          schemaVersion: 1,
+          upstream: { components: { "button.tsx": sha256Lf(brokenButton) } },
+          files: {},
+        },
+      })
       await assert.rejects(
         () =>
           runUpstreamWatch({
@@ -809,16 +860,14 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
             issueClient,
             sleep: async () => {},
           }),
-        /cli\.mjs|missing|build:cli/i
+        /does not match package\.json devDependencies\.shadcn/
       )
       assert.equal(mutated, false)
 
-      // 2. CLI exiting with code 2 (UsageError) must throw instead of producing Tier A drift
-      mkdirSync(join(tempCore, "dist"), { recursive: true })
-      writeFileSync(
-        join(tempCore, "dist/cli.mjs"),
-        'process.stderr.write("Failed to load rules.json\\n"); process.exit(2);\n'
-      )
+      // 2. Malformed rules.json must abort before touching issues
+      writeTempCoreFixtures(tempCore, {
+        rules: { schemaVersion: 1, files: [] },
+      })
       await assert.rejects(
         () =>
           runUpstreamWatch({
@@ -827,25 +876,55 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
             issueClient,
             sleep: async () => {},
           }),
-        /exit code 2|UsageError|CLI sync failed/i
+        /Malformed|Unsupported/i
       )
       assert.equal(mutated, false)
 
-      // 3. CLI exiting with code 1 and realistic 2-line formatMismatchDiff stderr produces 1 Tier A entry
-      writeFileSync(
-        join(tempCore, "dist/cli.mjs"),
-        [
-          'process.stderr.write("Warning (deprecated): ignored\\n");',
-          'process.stderr.write("button.tsx (buttonVariants/variant/default): missing required token(s): hover:bg-primary/80\\n  found tokens: hover:bg-rose-900\\n");',
-          "process.exit(1);",
-        ].join("\n")
+      // 3. Valid rules.json missing upstream.components must abort before touching issues
+      writeTempCoreFixtures(tempCore, {
+        rules: { schemaVersion: 1, files: {} },
+      })
+      await assert.rejects(
+        () =>
+          runUpstreamWatch({
+            coreRoot: tempCore,
+            adapter: makeAdapter(),
+            issueClient,
+            sleep: async () => {},
+          }),
+        /upstream\.components/i
       )
+      assert.equal(mutated, false)
+
+      // 4. Real in-process syncDirectory token mismatch produces structured canonical + rtl Tier A entries
+      writeTempCoreFixtures(tempCore, {
+        rules: {
+          schemaVersion: 1,
+          upstream: {
+            components: {
+              "button.tsx": sha256Lf(
+                'export function Button() { return <button className="hover:bg-primary/80" /> }\n'
+              ),
+            },
+          },
+          files: {
+            "button.tsx": [
+              {
+                key: "Button/className",
+                replace: {
+                  "hover:bg-primary/80": ["hover:bg-[var(--tm-accent)]"],
+                },
+              },
+            ],
+          },
+        },
+      })
       const res = await runUpstreamWatch({
         coreRoot: tempCore,
         adapter: makeAdapter(),
         sleep: async () => {},
       })
-      assert.equal(res.drift.tierA.length, 2) // 1 canonical + 1 rtl
+      assert.equal(res.drift.tierA.length, 2)
       assert.deepEqual(
         res.drift.tierA.map((e) => e.mode),
         ["canonical", "rtl"]
@@ -854,10 +933,12 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
       assert.ok(
         res.drift.tierA.every(
           (e) =>
+            !e.detail.includes("\n") &&
             e.detail.includes("hover:bg-primary/80") &&
-            e.detail.includes("found tokens: hover:bg-rose-900")
+            e.detail.includes("; found tokens: hover:bg-rose-900")
         )
       )
+      assert.deepEqual(res.drift.tierB, [])
     } finally {
       rmSync(tempCore, { recursive: true, force: true })
     }
@@ -900,47 +981,27 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
     assert.match(report.body, /removed upstream/i)
   })
 
-  it("parses sites.mjs 'is not valid TSX:' syntax errors with the real filename instead of unknown", async () => {
+  it("classifies real invalid TSX syntax errors through syncDirectory with the exact filename and excludes the file from Tier B", async () => {
     const tempCore = mkdtempSync(join(tmpdir(), "tm-watch-tsx-"))
     try {
-      mkdirSync(join(tempCore, "gen"), { recursive: true })
-      mkdirSync(join(tempCore, "dist"), { recursive: true })
-      writeFileSync(
-        join(tempCore, "gen/upstream.json"),
-        JSON.stringify({
-          repo: "shadcn-ui/ui",
-          style: "base-nova",
-          shadcnVersion: "4.23.1",
-          commit: "1111111111111111111111111111111111111111",
-          date: "2026-12-18",
-          config: {
-            rsc: false,
-            tsx: true,
-            iconLibrary: "lucide",
-            rtl: false,
-            menuColor: "default",
-            menuAccent: "subtle",
-            tailwindPrefix: "",
-          },
-          ignored: {},
-        })
-      )
-      writeFileSync(
-        join(tempCore, "rules.json"),
-        JSON.stringify({
+      writeTempCoreFixtures(tempCore, {
+        rules: {
           schemaVersion: 1,
           upstream: {
             components: {
               "dialog.tsx": sha256Lf("export const Dialog = () => null\n"),
             },
           },
-          files: {},
-        })
-      )
-      writeFileSync(
-        join(tempCore, "dist/cli.mjs"),
-        'process.stderr.write("dialog.tsx is not valid TSX: Unexpected token (2:5)\\n"); process.exit(1);\n'
-      )
+          files: {
+            "dialog.tsx": [
+              {
+                key: "Dialog/className",
+                match: ["bg-card"],
+              },
+            ],
+          },
+        },
+      })
 
       const res = await runUpstreamWatch({
         coreRoot: tempCore,
@@ -957,7 +1018,7 @@ describe("upstream-watch classification and rolling issue reconciliation", () =>
       assert.ok(res.drift.tierA.every((e) => e.file === "dialog.tsx"))
       assert.ok(
         res.drift.tierA.every((e) =>
-          /is not valid TSX: Unexpected token/.test(e.detail)
+          /dialog\.tsx is not valid TSX:/.test(e.detail)
         )
       )
       assert.deepEqual(res.drift.tierB, [])

@@ -15,11 +15,116 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
+import { isPlainObject, parseSemver } from "../src/tokens.mjs"
 import { sha256Lf } from "./hash.mjs"
 
 export const COMMIT_SHA_RE = /^[0-9a-f]{40}$/
 export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const GITHUB_TIMEOUT_MS = 15_000
+
+/**
+ * Validate `gen/upstream.json` shape and assert that its pinned `shadcnVersion`
+ * matches `packages/core/package.json`'s `devDependencies.shadcn`.
+ *
+ * @param {unknown} upstreamConfig
+ * @param {unknown} pkg
+ */
+export function validateUpstreamConfig(upstreamConfig, pkg) {
+  if (!isPlainObject(upstreamConfig)) {
+    throw new Error("Invalid gen/upstream.json: expected a JSON object")
+  }
+  const cfg = /** @type {Record<string, unknown>} */ (upstreamConfig)
+  if (typeof cfg.repo !== "string" || !/^[^/\s]+\/[^/\s]+$/.test(cfg.repo)) {
+    throw new Error(
+      `Invalid gen/upstream.json repo: expected "owner/name" (got ${JSON.stringify(cfg.repo)})`
+    )
+  }
+  if (typeof cfg.style !== "string" || cfg.style.trim().length === 0) {
+    throw new Error(
+      "Invalid gen/upstream.json style: expected non-empty string"
+    )
+  }
+  if (
+    typeof cfg.shadcnVersion !== "string" ||
+    !parseSemver(cfg.shadcnVersion)
+  ) {
+    throw new Error(
+      `Invalid gen/upstream.json shadcnVersion: expected semver x.y.z (got ${JSON.stringify(cfg.shadcnVersion)})`
+    )
+  }
+  if (typeof cfg.commit !== "string" || !COMMIT_SHA_RE.test(cfg.commit)) {
+    throw new Error(
+      `Invalid gen/upstream.json commit: expected 40-char lowercase SHA (got ${JSON.stringify(cfg.commit)})`
+    )
+  }
+  if (typeof cfg.date !== "string" || !ISO_DATE_RE.test(cfg.date)) {
+    throw new Error(
+      `Invalid gen/upstream.json date: expected YYYY-MM-DD (got ${JSON.stringify(cfg.date)})`
+    )
+  }
+  if (!isPlainObject(cfg.config)) {
+    throw new Error("Invalid gen/upstream.json config: expected an object")
+  }
+  const config = /** @type {Record<string, unknown>} */ (cfg.config)
+  for (const boolKey of ["rsc", "tsx", "rtl"]) {
+    if (typeof config[boolKey] !== "boolean") {
+      throw new Error(
+        `Invalid gen/upstream.json config.${boolKey}: expected boolean`
+      )
+    }
+  }
+  for (const strKey of ["iconLibrary", "menuColor", "menuAccent"]) {
+    if (
+      typeof config[strKey] !== "string" ||
+      config[strKey].trim().length === 0
+    ) {
+      throw new Error(
+        `Invalid gen/upstream.json config.${strKey}: expected non-empty string`
+      )
+    }
+  }
+  if (typeof config.tailwindPrefix !== "string") {
+    throw new Error(
+      "Invalid gen/upstream.json config.tailwindPrefix: expected string"
+    )
+  }
+  if (cfg.ignored !== undefined) {
+    if (!isPlainObject(cfg.ignored)) {
+      throw new Error(
+        "Invalid gen/upstream.json ignored: expected an object mapping component names to rationales"
+      )
+    }
+    for (const [name, rationale] of Object.entries(
+      /** @type {Record<string, unknown>} */ (cfg.ignored)
+    )) {
+      if (typeof rationale !== "string" || rationale.trim().length === 0) {
+        throw new Error(
+          `Invalid gen/upstream.json ignored["${name}"]: expected non-empty rationale string`
+        )
+      }
+    }
+  }
+  if (!isPlainObject(pkg)) {
+    throw new Error(
+      "Invalid packages/core/package.json: expected devDependencies object"
+    )
+  }
+  const pkgObj = /** @type {Record<string, unknown>} */ (pkg)
+  if (!isPlainObject(pkgObj.devDependencies)) {
+    throw new Error(
+      "Invalid packages/core/package.json: expected devDependencies object"
+    )
+  }
+  const devDeps = /** @type {Record<string, unknown>} */ (
+    pkgObj.devDependencies
+  )
+  const pinnedShadcn = devDeps.shadcn
+  if (cfg.shadcnVersion !== pinnedShadcn) {
+    throw new Error(
+      `upstream.json shadcnVersion (${cfg.shadcnVersion}) does not match package.json devDependencies.shadcn (${String(pinnedShadcn)})`
+    )
+  }
+}
 
 /**
  * @param {string} url
