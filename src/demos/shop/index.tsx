@@ -422,7 +422,7 @@ function Tile({ store, id }: { store: Store; id: number }) {
   const [finish, set] = useState(store.state.id === id ? store.state.finish : 0)
   return (
     <article className="al-tile">
-      <DemoLink route="Product" onClick={() => store.update({ id, finish })}>
+      <DemoLink route="Product" onNavigate={() => store.update({ id, finish })}>
         <img
           width="760"
           height="832"

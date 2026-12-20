@@ -4,7 +4,9 @@ import { z } from "zod"
 import {
   applySessionPatch,
   readInitialSessionState,
-  type SessionSnapshot,
+  reconcileSessionState,
+  type KeyedSessionState,
+  type VersionedSessionData,
 } from "../../src/demos/useSessionState.ts"
 
 const sampleSchema = z.object({
@@ -146,18 +148,23 @@ describe("useSessionState helpers", () => {
   it("merges consecutive same-tick updates via latestRef and functional updaters without stale-closure data loss", () => {
     withMockSessionStorage(({ store }) => {
       const initial: SampleState = { count: 0, filter: "all", saved: false }
-      let committed: SessionSnapshot<SampleState> = {
+      let committed: KeyedSessionState<SampleState> = {
+        key: "demo.state",
+        version: 0,
+        initialData: initial,
         data: initial,
         warning: "",
       }
-      const latestRef = { current: initial }
+      const latestRef: { current: VersionedSessionData<SampleState> } = {
+        current: { version: 0, data: initial },
+      }
       const queuedUpdaters: Array<
-        (prev: SessionSnapshot<SampleState>) => SessionSnapshot<SampleState>
+        (prev: KeyedSessionState<SampleState>) => KeyedSessionState<SampleState>
       > = []
       const setState = (
         updater: (
-          prev: SessionSnapshot<SampleState>
-        ) => SessionSnapshot<SampleState>
+          prev: KeyedSessionState<SampleState>
+        ) => KeyedSessionState<SampleState>
       ) => {
         queuedUpdaters.push(updater)
       }
@@ -166,6 +173,8 @@ describe("useSessionState helpers", () => {
       assert.equal(
         applySessionPatch({
           key: "demo.state",
+          version: 0,
+          baseData: initial,
           patch: { count: 1 },
           latestRef,
           setState,
@@ -175,6 +184,8 @@ describe("useSessionState helpers", () => {
       assert.equal(
         applySessionPatch({
           key: "demo.state",
+          version: 0,
+          baseData: initial,
           patch: { filter: "table" },
           latestRef,
           setState,
@@ -184,6 +195,8 @@ describe("useSessionState helpers", () => {
       assert.equal(
         applySessionPatch({
           key: "demo.state",
+          version: 0,
+          baseData: initial,
           patch: { saved: true, count: 2 },
           latestRef,
           setState,
@@ -202,7 +215,7 @@ describe("useSessionState helpers", () => {
         JSON.parse(store.get("demo.state") ?? "null"),
         expectedMerged
       )
-      assert.deepEqual(latestRef.current, expectedMerged)
+      assert.deepEqual(latestRef.current, { version: 0, data: expectedMerged })
 
       // Flush queued React functional updaters (simulating StrictMode double-invocation per updater)
       for (const updater of queuedUpdaters) {
@@ -213,6 +226,9 @@ describe("useSessionState helpers", () => {
       }
 
       assert.deepEqual(committed, {
+        key: "demo.state",
+        version: 0,
+        initialData: initial,
         data: expectedMerged,
         warning: "",
       })
@@ -222,15 +238,20 @@ describe("useSessionState helpers", () => {
   it("retains merged in-memory state and surfaces writeError on storage failures, then clears warning on recovery", () => {
     withMockSessionStorage(({ store, setThrowWrite }) => {
       const initial: SampleState = { count: 0, filter: "all", saved: false }
-      let committed: SessionSnapshot<SampleState> = {
+      let committed: KeyedSessionState<SampleState> = {
+        key: "demo.state",
+        version: 0,
+        initialData: initial,
         data: initial,
         warning: "",
       }
-      const latestRef = { current: initial }
+      const latestRef: { current: VersionedSessionData<SampleState> } = {
+        current: { version: 0, data: initial },
+      }
       const setState = (
         updater: (
-          prev: SessionSnapshot<SampleState>
-        ) => SessionSnapshot<SampleState>
+          prev: KeyedSessionState<SampleState>
+        ) => KeyedSessionState<SampleState>
       ) => {
         committed = updater(committed)
       }
@@ -239,6 +260,8 @@ describe("useSessionState helpers", () => {
       assert.equal(
         applySessionPatch({
           key: "demo.state",
+          version: 0,
+          baseData: initial,
           patch: { count: 4 },
           latestRef,
           setState,
@@ -249,6 +272,8 @@ describe("useSessionState helpers", () => {
       assert.equal(
         applySessionPatch({
           key: "demo.state",
+          version: 0,
+          baseData: initial,
           patch: { saved: true },
           latestRef,
           setState,
@@ -258,6 +283,9 @@ describe("useSessionState helpers", () => {
       )
       assert.equal(store.has("demo.state"), false)
       assert.deepEqual(committed, {
+        key: "demo.state",
+        version: 0,
+        initialData: initial,
         data: { count: 4, filter: "all", saved: true },
         warning: "Storage full.",
       })
@@ -267,6 +295,8 @@ describe("useSessionState helpers", () => {
       assert.equal(
         applySessionPatch({
           key: "demo.state",
+          version: 0,
+          baseData: initial,
           patch: { filter: "floor" },
           latestRef,
           setState,
@@ -275,12 +305,246 @@ describe("useSessionState helpers", () => {
         true
       )
       assert.deepEqual(committed, {
+        key: "demo.state",
+        version: 0,
+        initialData: initial,
         data: { count: 4, filter: "floor", saved: true },
         warning: "",
       })
       assert.deepEqual(JSON.parse(store.get("demo.state") ?? "null"), {
         count: 4,
         filter: "floor",
+        saved: true,
+      })
+    })
+  })
+
+  it("handles missing sessionStorage cleanly under SSR without surfacing readError or skipping normalize", () => {
+    const prevDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "sessionStorage"
+    )
+    Reflect.deleteProperty(globalThis, "sessionStorage")
+    try {
+      const initial = readInitialSessionState({
+        key: "demo.ssr",
+        schema: sampleSchema,
+        fallback: () => ({ count: 1, filter: "all", saved: false }),
+        normalize: (v) => ({ ...v, filter: v.filter.toUpperCase() }),
+        readError: "Should not appear under SSR.",
+      })
+      assert.deepEqual(initial, {
+        data: { count: 1, filter: "ALL", saved: false },
+        warning: "",
+      })
+
+      let committed: KeyedSessionState<SampleState> = {
+        key: "demo.ssr",
+        version: 0,
+        initialData: initial.data,
+        data: initial.data,
+        warning: initial.warning,
+      }
+      const latestRef: { current: VersionedSessionData<SampleState> } = {
+        current: { version: 0, data: initial.data },
+      }
+      const persisted = applySessionPatch({
+        key: "demo.ssr",
+        version: 0,
+        baseData: initial.data,
+        patch: { count: 2 },
+        latestRef,
+        setState: (updater) => {
+          committed = updater(committed)
+        },
+        writeError: "Storage unavailable.",
+      })
+      assert.equal(persisted, false)
+      assert.deepEqual(committed.data, {
+        count: 2,
+        filter: "ALL",
+        saved: false,
+      })
+      assert.equal(committed.warning, "Storage unavailable.")
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, "sessionStorage", prevDescriptor)
+      }
+    }
+  })
+
+  it("re-hydrates state and isolates latestRef across dynamic key changes", () => {
+    withMockSessionStorage(({ store }) => {
+      const fallback = (): SampleState => ({
+        count: 0,
+        filter: "default",
+        saved: false,
+      })
+      store.set(
+        "demo.a",
+        JSON.stringify({ count: 1, filter: "alpha", saved: false })
+      )
+      store.set(
+        "demo.b",
+        JSON.stringify({ count: 10, filter: "beta", saved: true })
+      )
+
+      // Initial mount on key "demo.a"
+      let committed = reconcileSessionState(null, {
+        key: "demo.a",
+        schema: sampleSchema,
+        fallback,
+      })
+      const latestRef: { current: VersionedSessionData<SampleState> } = {
+        current: { version: committed.version, data: committed.data },
+      }
+      const setState = (
+        updater: (
+          prev: KeyedSessionState<SampleState>
+        ) => KeyedSessionState<SampleState>
+      ) => {
+        committed = updater(committed)
+      }
+
+      // Same key reconciliation is a referential no-op
+      assert.equal(
+        reconcileSessionState(committed, {
+          key: "demo.a",
+          schema: sampleSchema,
+          fallback,
+        }),
+        committed
+      )
+
+      // Mutate "demo.a" so latestRef holds version 0 data for "demo.a"
+      assert.equal(
+        applySessionPatch({
+          key: "demo.a",
+          version: committed.version,
+          baseData: committed.initialData,
+          patch: { count: 2, saved: true },
+          latestRef,
+          setState,
+        }),
+        true
+      )
+      assert.deepEqual(JSON.parse(store.get("demo.a") ?? "null"), {
+        count: 2,
+        filter: "alpha",
+        saved: true,
+      })
+
+      // Switch to key "demo.b"
+      const staleVersion = committed.version
+      const staleBase = committed.initialData
+      committed = reconcileSessionState(committed, {
+        key: "demo.b",
+        schema: sampleSchema,
+        fallback,
+        normalize: (v) => ({ ...v, filter: v.filter.toUpperCase() }),
+      })
+      assert.equal(committed.key, "demo.b")
+      assert.equal(committed.version, 1)
+      assert.deepEqual(committed.data, {
+        count: 10,
+        filter: "BETA",
+        saved: true,
+      })
+
+      // First patch on "demo.b" must use "demo.b"'s hydrated data, NOT stale "demo.a" data from latestRef
+      assert.equal(
+        applySessionPatch({
+          key: "demo.b",
+          version: committed.version,
+          baseData: committed.initialData,
+          patch: { count: 11 },
+          latestRef,
+          setState,
+        }),
+        true
+      )
+      // Consecutive same-tick patch on "demo.b" merges cleanly via latestRef
+      assert.equal(
+        applySessionPatch({
+          key: "demo.b",
+          version: committed.version,
+          baseData: committed.initialData,
+          patch: { saved: false },
+          latestRef,
+          setState,
+        }),
+        true
+      )
+      assert.deepEqual(committed.data, {
+        count: 11,
+        filter: "BETA",
+        saved: false,
+      })
+      assert.deepEqual(JSON.parse(store.get("demo.b") ?? "null"), {
+        count: 11,
+        filter: "BETA",
+        saved: false,
+      })
+      // "demo.a" storage was never touched by "demo.b" writes
+      assert.deepEqual(JSON.parse(store.get("demo.a") ?? "null"), {
+        count: 2,
+        filter: "alpha",
+        saved: true,
+      })
+
+      // Stale closure from previous key/version is ignored without mutating storage, ref, or state
+      assert.equal(
+        applySessionPatch({
+          key: "demo.a",
+          version: staleVersion,
+          baseData: staleBase,
+          patch: { count: 999 },
+          latestRef,
+          setState,
+        }),
+        false
+      )
+      assert.deepEqual(JSON.parse(store.get("demo.a") ?? "null"), {
+        count: 2,
+        filter: "alpha",
+        saved: true,
+      })
+      assert.deepEqual(committed.data, {
+        count: 11,
+        filter: "BETA",
+        saved: false,
+      })
+
+      // Switching back to "demo.a" re-hydrates fresh persisted data with incremented version
+      store.set(
+        "demo.a",
+        JSON.stringify({ count: 7, filter: "reloaded", saved: false })
+      )
+      committed = reconcileSessionState(committed, {
+        key: "demo.a",
+        schema: sampleSchema,
+        fallback,
+      })
+      assert.equal(committed.version, 2)
+      assert.deepEqual(committed.data, {
+        count: 7,
+        filter: "reloaded",
+        saved: false,
+      })
+      assert.equal(
+        applySessionPatch({
+          key: "demo.a",
+          version: committed.version,
+          baseData: committed.initialData,
+          patch: { saved: true },
+          latestRef,
+          setState,
+        }),
+        true
+      )
+      assert.deepEqual(JSON.parse(store.get("demo.a") ?? "null"), {
+        count: 7,
+        filter: "reloaded",
         saved: true,
       })
     })

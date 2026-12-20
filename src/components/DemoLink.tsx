@@ -6,9 +6,15 @@ export type DemoLinkProps = Omit<
   "href" | "target"
 > & {
   route: string
+  onNavigate?: () => void
 }
 
-export function DemoLink({ route, onClick, ...props }: DemoLinkProps) {
+export function DemoLink({
+  route,
+  onClick,
+  onNavigate,
+  ...props
+}: DemoLinkProps) {
   return (
     <a
       {...props}
@@ -19,6 +25,7 @@ export function DemoLink({ route, onClick, ...props }: DemoLinkProps) {
           return
         }
         event.preventDefault()
+        onNavigate?.()
         navigateDemoRoute(route)
       }}
     />

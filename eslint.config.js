@@ -25,34 +25,68 @@ const noDirectCuloriPatterns = [
   },
 ]
 
-function studioInternalDirPatterns(dirs) {
-  return dirs.flatMap((dir) => [
-    `@/${dir}`,
-    `@/${dir}/*`,
-    `../${dir}`,
-    `../${dir}/*`,
-    `../../${dir}`,
-    `../../${dir}/*`,
-    `../../../${dir}`,
-    `../../../${dir}/*`,
-    `../../../../${dir}`,
-    `../../../../${dir}/*`,
-  ])
-}
+const demoInternalDirs = [
+  "shell",
+  "inspector",
+  "collection",
+  "workbench",
+  "generated",
+]
 
-function studioInternalFilePatterns(modules) {
-  return modules.flatMap((name) => [
-    `@/${name}`,
-    `@/${name}.*`,
-    `../${name}`,
-    `../${name}.*`,
-    `../../${name}`,
-    `../../${name}.*`,
-    `../../../${name}`,
-    `../../../${name}.*`,
-    `../../../../${name}`,
-    `../../../../${name}.*`,
-  ])
+const demoInternalRootModules = [
+  "index",
+  "preview",
+  "consumer",
+  "previewProtocol",
+  "themeFonts",
+  "fontCatalog",
+]
+
+function demoOrPrimitiveImportsRule(srcPrefix) {
+  const prefixes = srcPrefix ? ["@", srcPrefix] : ["@"]
+  const options = {
+    patterns: [
+      ...workspacePackageInternalPatterns,
+      ...noDirectCuloriPatterns,
+      {
+        group: [
+          "virtual:*",
+          "@themattic/theme/*",
+          "@themattic/core",
+          "@themattic/core/*",
+          ...demoInternalDirs.flatMap((dir) =>
+            prefixes.flatMap((prefix) => [
+              `${prefix}/${dir}`,
+              `${prefix}/${dir}/*`,
+            ])
+          ),
+          ...demoInternalRootModules.flatMap((name) =>
+            prefixes.flatMap((prefix) => [
+              `${prefix}/${name}`,
+              `${prefix}/${name}.*`,
+            ])
+          ),
+        ],
+        message:
+          "Demo screens and primitives may only import from src/{components,lib,hooks,demos,primitives}, src/routeCodec.ts, or @themattic/theme.",
+      },
+    ],
+  }
+  if (srcPrefix) {
+    options.paths = [
+      {
+        name: srcPrefix,
+        message:
+          "Demo screens and primitives must stay decoupled from Studio internals.",
+      },
+      {
+        name: `${srcPrefix}/`,
+        message:
+          "Demo screens and primitives must stay decoupled from Studio internals.",
+      },
+    ]
+  }
+  return ["error", options]
 }
 
 const rawScreenLiteralSyntaxRules = [
@@ -324,50 +358,31 @@ export default defineConfig([
   {
     files: ["src/demos/**/*.{ts,tsx}", "src/primitives/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "..",
-              message:
-                "Demo screens and primitives must stay decoupled from Studio internals.",
-            },
-            {
-              name: "../..",
-              message:
-                "Demo screens and primitives must stay decoupled from Studio internals.",
-            },
-          ],
-          patterns: [
-            ...workspacePackageInternalPatterns,
-            ...noDirectCuloriPatterns,
-            {
-              group: [
-                "@themattic/theme/*",
-                "@themattic/core",
-                "@themattic/core/*",
-                ...studioInternalDirPatterns([
-                  "shell",
-                  "inspector",
-                  "collection",
-                  "workbench",
-                ]),
-                ...studioInternalFilePatterns([
-                  "index",
-                  "preview",
-                  "consumer",
-                  "previewProtocol",
-                  "themeFonts",
-                  "fontCatalog",
-                ]),
-              ],
-              message:
-                "Demo screens and primitives may only import from src/{components,lib,hooks,demos,primitives}, src/routeCodec.ts, or @themattic/theme.",
-            },
-          ],
-        },
-      ],
+      "no-restricted-imports": demoOrPrimitiveImportsRule(null),
+    },
+  },
+  {
+    files: ["src/demos/*.{ts,tsx}", "src/primitives/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": demoOrPrimitiveImportsRule(".."),
+    },
+  },
+  {
+    files: ["src/demos/*/*.{ts,tsx}", "src/primitives/*/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": demoOrPrimitiveImportsRule("../.."),
+    },
+  },
+  {
+    files: ["src/demos/*/*/*.{ts,tsx}", "src/primitives/*/*/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": demoOrPrimitiveImportsRule("../../.."),
+    },
+  },
+  {
+    files: ["src/demos/*/*/*/*.{ts,tsx}", "src/primitives/*/*/*/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": demoOrPrimitiveImportsRule("../../../.."),
     },
   },
   {

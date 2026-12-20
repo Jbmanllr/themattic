@@ -58,7 +58,7 @@ export function TextField<T extends FieldValues = FieldValues>({
             {type === "textarea" ? (
               <Textarea {...props} />
             ) : (
-              <Input {...props} type={type} className="shadow-xs" />
+              <Input {...props} type={type} />
             )}
             {fieldState.invalid && (
               <FieldError id={errorId} errors={[fieldState.error]} />

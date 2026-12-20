@@ -817,6 +817,12 @@ describe("architecture invariants", () => {
           )
           continue
         }
+        if (ref.specifier.startsWith("virtual:")) {
+          violations.push(
+            `${mod.relPath}: demo/primitive must not import virtual module "${ref.specifier}"`
+          )
+          continue
+        }
         const resolvedTarget =
           resolveWorkspaceTarget(mod.relPath, ref.specifier, knownGraphFiles) ??
           resolveRawRelativePath(mod.relPath, ref.specifier)
