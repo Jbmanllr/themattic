@@ -175,6 +175,66 @@ describe("themeResolution", () => {
     assert.equal(layered.dark.primary, "#fb7185")
   })
 
+  it("resolveStudioTheme strips named, CSS Color 4, and expanded color literals on imported Themes while preserving dynamic expressions and width-edge tokens", () => {
+    const importedTheme: Theme = {
+      light: {
+        ...samplePreset.light,
+        "tm-card-fill": "rebeccapurple",
+        "tm-dialog-fill": "lab(50 20 -30)",
+        "tm-menu-fill": "oklab(0.6 0.1 -0.1)",
+        "tm-tooltip-fill": "hwb(120 10% 20%)",
+        "tm-action-primary-hover": "color(display-p3 0.2 0.4 0.9)",
+        "tm-button-expanded": "crimson",
+        "tm-field-fill": "transparent",
+        "tm-select-fill": "currentcolor",
+        "tm-toggle-fill": "color-mix(in oklch, var(--card) 80%, transparent)",
+        "tm-menu-border": "initial",
+        "tm-dialog-border": "inherit",
+        "tm-control-edge": "2px",
+        "tm-switch-edge": "1px",
+      },
+      dark: {
+        ...samplePreset.dark,
+        "tm-card-fill": "steelblue",
+        "tm-button-expanded": "#1e40af",
+        "tm-control-edge": "2px",
+      },
+    }
+
+    const layered = resolveStudioTheme({
+      source: importedTheme,
+      imported: true,
+      edits: { light: {}, dark: {} },
+      paletteColors: samplePalette,
+      profile: undefined,
+      recipe: undefined,
+      mode: "light",
+    }).base
+
+    // Named, CSS Color 4, and -expanded color literals are stripped
+    assert.equal(layered.light["tm-card-fill"], undefined)
+    assert.equal(layered.light["tm-dialog-fill"], undefined)
+    assert.equal(layered.light["tm-menu-fill"], undefined)
+    assert.equal(layered.light["tm-tooltip-fill"], undefined)
+    assert.equal(layered.light["tm-action-primary-hover"], undefined)
+    assert.equal(layered.light["tm-button-expanded"], undefined)
+    assert.equal(layered.dark["tm-card-fill"], undefined)
+    assert.equal(layered.dark["tm-button-expanded"], undefined)
+
+    // Non-literal colors and width-edge tokens stay untouched
+    assert.equal(layered.light["tm-field-fill"], "transparent")
+    assert.equal(layered.light["tm-select-fill"], "currentcolor")
+    assert.equal(
+      layered.light["tm-toggle-fill"],
+      "color-mix(in oklch, var(--card) 80%, transparent)"
+    )
+    assert.equal(layered.light["tm-menu-border"], "initial")
+    assert.equal(layered.light["tm-dialog-border"], "inherit")
+    assert.equal(layered.light["tm-control-edge"], "2px")
+    assert.equal(layered.light["tm-switch-edge"], "1px")
+    assert.equal(layered.dark["tm-control-edge"], "2px")
+  })
+
   it("resolveStudioTheme isolates mode-specific light edits in dark mode and omits initial values from actual", () => {
     const edits: Theme = {
       light: {
@@ -575,11 +635,8 @@ describe("themeResolution", () => {
     const paletteEntries = Object.entries(palettes)
     assert.equal(paletteEntries.length, 45)
 
-    const paletteColorKeys = new Set<string>([
-      ...colorKeys,
-      "sidebar-border",
-      "sidebar-ring",
-    ])
+    assert.equal(colorKeys.length, 32)
+    const paletteColorKeys = new Set<string>(colorKeys)
     const geometryOrTypeRe =
       /^(?:radius|spacing|font-|text-)|(?:height|width|padding|radius|size|leading|weight|steps|scale|gap|space)(?:-|$)/
     const linear = themeCatalog.Linear

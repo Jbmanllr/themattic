@@ -1,5 +1,6 @@
 import {
   EXPORT_COLOR_FORMATS,
+  canHoldColorValue,
   consumerTheme,
   formatExportColor,
   isValidTokenKey,
@@ -8,7 +9,6 @@ import {
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { canHoldColorValue } from "./editor.ts"
 
 export type { ExportColorFormat }
 

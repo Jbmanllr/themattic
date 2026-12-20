@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Scale } from "../StudioControls"
 import { Picker } from "../Picker"
-import { cssSupportsProperty, safe } from "../editor"
+import { browserCssCheck } from "../editor"
 import { ColorSwatchInput } from "./ColorSwatchInput"
 import { TailwindColorPicker } from "./TailwindColorPicker"
 import { useValueEntry } from "./useValueEntry"
@@ -31,6 +31,7 @@ import {
 } from "./gradients"
 import {
   formatPaintedHex,
+  isSafeCssValue,
   parseCssColor,
   resolveVarExpr,
   swatch,
@@ -343,7 +344,12 @@ function Stops({
           label="Stop color"
           value={s.color}
           change={(color) => {
-            if (safe(color) && cssSupportsProperty("color", color))
+            if (
+              isSafeCssValue(color) &&
+              (!/['"()[\]]/.test(color) ||
+                browserCssCheck.probeDeclaration(color)) &&
+              browserCssCheck.supportsProperty("color", color)
+            )
               patch({ color })
           }}
         />
@@ -418,7 +424,7 @@ export function GradientEditor({
     // A single var() defers CSS grammar checks until computed-value time.
     // Check the geometry independently so a typo never blanks a tokenized layer.
     const geometry = stripVarForValidation(next)
-    if (!cssSupportsProperty("background-image", geometry)) {
+    if (!browserCssCheck.supportsProperty("background-image", geometry)) {
       setInvalid(true)
       return
     }

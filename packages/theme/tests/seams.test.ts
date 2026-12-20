@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import * as themeEntry from "../src/index.ts"
 import {
+  colorKeys,
   defaultPalette,
   presetToken,
   requirePaintTarget,
@@ -19,7 +20,23 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
     assert.equal("palettes" in themeEntry, false)
   })
 
-  it("keeps low-level SurfacePlan internals privatized off the default barrel", () => {
+  it("keeps colorKeys at exact 32-key parity with all 45 Palettes including sidebar-border and sidebar-ring", () => {
+    assert.equal(colorKeys.length, 32)
+    assert.equal(colorKeys.includes("sidebar-border"), true)
+    assert.equal(colorKeys.includes("sidebar-ring"), true)
+    const expectedPaletteUnion = new Set<string>()
+    for (const palette of Object.values(palettes)) {
+      for (const key of Object.keys(palette.light)) {
+        expectedPaletteUnion.add(key)
+      }
+      for (const key of Object.keys(palette.dark)) {
+        expectedPaletteUnion.add(key)
+      }
+    }
+    assert.deepEqual([...colorKeys].sort(), [...expectedPaletteUnion].sort())
+  })
+
+  it("keeps low-level SurfacePlan and colorTheme internals privatized off the default barrel", () => {
     for (const internal of [
       "compute",
       "parent",
@@ -27,6 +44,7 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       "difference",
       "compile",
       "setRule",
+      "shouldStripZoneDefault",
     ]) {
       assert.equal(
         internal in themeEntry,

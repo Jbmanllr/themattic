@@ -9,9 +9,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Toggle } from "@/components/ui/toggle"
-import type { Tokens } from "@themattic/theme"
+import { SCALE_BOUNDS, type Tokens } from "@themattic/theme"
 import {
-  SCALE_BOUNDS,
   SPACING_GROUPS,
   spacingAxisKey,
   type SpacingAxis,

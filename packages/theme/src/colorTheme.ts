@@ -13,12 +13,13 @@ import {
 } from "./chroma.ts"
 import { modes, type Mode, type Theme, type Tokens } from "./types.ts"
 import { colorKeys } from "./model.ts"
+import { needsMode } from "./tokenRules.ts"
 
 const { zoneDefaults, zoneRoles } = defaults
 const zoneDefaultSet = new Set<string>(zoneDefaults)
 export type SurfacePlans = Record<Mode, SurfacePlan>
 
-export function shouldStripZoneDefault(key: string, tokens: Tokens): boolean {
+function shouldStripZoneDefault(key: string, tokens: Tokens): boolean {
   if (!zoneDefaultSet.has(key)) return false
   const value = tokens[key]
   if (!value) return false
@@ -259,6 +260,17 @@ export function resolveTheme(
   for (const key of synthesizedLight) {
     if (Object.hasOwn(result.light, key) && !Object.hasOwn(result.dark, key)) {
       result.dark[key] = "initial"
+    }
+  }
+  for (const key of Object.keys(edits.light)) {
+    if (needsMode(key) && !Object.hasOwn(result.dark, key)) {
+      const lightBase = Object.hasOwn(base.light, key)
+        ? base.light[key]
+        : undefined
+      result.dark[key] =
+        plans && shouldStripZoneDefault(key, base.light)
+          ? "initial"
+          : lightBase || "initial"
     }
   }
   return result

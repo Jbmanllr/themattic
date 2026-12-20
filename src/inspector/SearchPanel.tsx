@@ -7,8 +7,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Toggle } from "@/components/ui/toggle"
-import { otherMode } from "@themattic/theme"
-import { isColorToken } from "../editor"
+import { isColorToken, otherMode } from "@themattic/theme"
 import generatedKeys from "../generated/keys.json"
 import { TokenField } from "./StudioField"
 import type { InspectorHelpers } from "./types"
