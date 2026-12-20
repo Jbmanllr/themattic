@@ -46,7 +46,7 @@ function staticFont<Id extends string>(
   }
 }
 
-const baseFontCatalog = [
+export const baseFontCatalog = [
   variableFont("inter", "Inter"),
   variableFont("geist", "Geist"),
   variableFont("jetbrains-mono", "JetBrains Mono"),
@@ -75,7 +75,7 @@ export const displayFontIds: readonly [DisplayFontId, ...DisplayFontId[]] = [
   ...restDisplayFonts.map((entry) => entry.id),
 ]
 
-const fontCatalog: readonly FontCatalogEntry[] = [
+export const fontCatalog: readonly FontCatalogEntry[] = [
   ...baseFontCatalog,
   ...displayFontCatalog,
 ]

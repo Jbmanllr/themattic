@@ -7,7 +7,8 @@ import tailwindcss from "@tailwindcss/vite"
 import { themeCatalogSchema } from "@themattic/theme"
 import react from "@vitejs/plugin-react"
 import { defineConfig, loadEnv, type Plugin } from "vite"
-import { FONT_TOKEN_KEYS } from "./src/fontCatalog"
+import { HTML_ENTRIES } from "./scripts/lib.ts"
+import { FONT_TOKEN_KEYS } from "./src/fontCatalog.ts"
 
 function sendPlainText(res: ServerResponse, filePath: string) {
   res.statusCode = 200
@@ -159,7 +160,7 @@ export default defineConfig(({ mode }) => {
         build: {
           license: { fileName: "dependencies.md" },
           rolldownOptions: {
-            input: ["index.html", "preview.html", "consumer.html"],
+            input: [...HTML_ENTRIES],
           },
         },
       },

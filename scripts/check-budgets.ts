@@ -1,19 +1,54 @@
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-} from "node:fs"
+import { existsSync, readFileSync, statSync } from "node:fs"
 import { extname, join, posix, relative, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
 import { gzipSync } from "node:zlib"
+import { isDirectRun } from "../packages/core/gen/io.mjs"
+import { HTML_ENTRIES, walkFiles } from "./lib.ts"
 
 const KiB = 1024
 const MiB = 1024 * 1024
 
-export const DEFAULT_BUDGETS = Object.freeze({
+export interface BudgetLimits {
+  readonly maxInitialJsGzipBytes: number
+  readonly maxEntryCssGzipBytes: number
+  readonly maxFontsBytes: number
+  readonly maxScreensTotalBytes: number
+  readonly maxScreenFileBytes: number
+}
+
+export interface EntryBudgetSummary {
+  entry: string
+  jsFiles: string[]
+  jsGzipBytes: number
+  cssFiles: string[]
+  cssGzipBytes: number
+}
+
+export interface FileSizeRecord {
+  file: string
+  size: number
+}
+
+export interface BudgetReport {
+  ok: boolean
+  budgets: BudgetLimits
+  entries: EntryBudgetSummary[]
+  initialJsGzipBytes: number
+  initialJsFiles: string[]
+  fonts: {
+    count: number
+    totalBytes: number
+    files: FileSizeRecord[]
+  }
+  screens: {
+    count: number
+    totalBytes: number
+    largest: FileSizeRecord | null
+  }
+  failures: string[]
+}
+
+export const DEFAULT_BUDGETS: Readonly<BudgetLimits> = Object.freeze({
   maxInitialJsGzipBytes: 250 * KiB,
   maxEntryCssGzipBytes: 65 * KiB,
   maxFontsBytes: Math.round(1.4 * MiB),
@@ -21,28 +56,17 @@ export const DEFAULT_BUDGETS = Object.freeze({
   maxScreenFileBytes: 2 * MiB,
 })
 
-const HTML_ENTRIES = ["index.html", "preview.html", "consumer.html"]
 const FONT_EXT_RE = /\.(woff2?|ttf|otf|eot)$/i
 const NON_LATIN_SUBSET_RE =
   /(?:^|[-_.])(latin-ext|cyrillic(?:-ext)?|greek(?:-ext)?|vietnamese|hebrew|arabic|devanagari|thai|math|symbols|khmer|bengali|gujarati|gurmukhi|kannada|malayalam|myanmar|oriya|sinhala|tamil|telugu|tibetan)(?:[-_.]|$)/i
 const LATIN_SUBSET_RE = /(?:^|[-_.])latin(?:[-_.]|$)/i
 
-function walkFiles(dir) {
-  const results = []
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const fullPath = join(dir, entry.name)
-    if (entry.isDirectory()) {
-      results.push(...walkFiles(fullPath))
-    } else if (entry.isFile()) {
-      results.push(fullPath)
-    }
-  }
-  return results.sort()
-}
-
-function extractEntryRefs(html) {
-  const jsRefs = new Set()
-  const cssRefs = new Set()
+function extractEntryRefs(html: string): {
+  jsRefs: string[]
+  cssRefs: string[]
+} {
+  const jsRefs = new Set<string>()
+  const cssRefs = new Set<string>()
 
   for (const match of html.matchAll(
     /<script\b[^>]*\bsrc="([^"]+\.js(?:\?[^"]*)?)"[^>]*>/gi
@@ -67,32 +91,39 @@ function extractEntryRefs(html) {
   return { jsRefs: [...jsRefs].sort(), cssRefs: [...cssRefs].sort() }
 }
 
-function resolveAssetPath(assetsRoot, href) {
+function resolveAssetPath(assetsRoot: string, href: string): string {
   const trimmed = href.replace(/^\/+/, "")
   return join(assetsRoot, trimmed)
 }
 
-function formatKiB(bytes) {
+function formatKiB(bytes: number): string {
   return `${(bytes / KiB).toFixed(2)} KB`
 }
 
-function formatMiB(bytes) {
+function formatMiB(bytes: number): string {
   return `${(bytes / MiB).toFixed(2)} MB`
 }
 
-export function evaluateBudgets({
-  outputDir = resolve(import.meta.dirname, "../.cloudflare/output/v1"),
-  screensDir = resolve(import.meta.dirname, "../public/screens"),
-  budgets = DEFAULT_BUDGETS,
-} = {}) {
-  const mergedBudgets = { ...DEFAULT_BUDGETS, ...budgets }
-  const failures = []
+export function evaluateBudgets(
+  options: {
+    outputDir?: string
+    screensDir?: string
+    budgets?: Partial<BudgetLimits>
+  } = {}
+): BudgetReport {
+  const {
+    outputDir = resolve(import.meta.dirname, "../.cloudflare/output/v1"),
+    screensDir = resolve(import.meta.dirname, "../public/screens"),
+    budgets = DEFAULT_BUDGETS,
+  } = options
+  const mergedBudgets: BudgetLimits = { ...DEFAULT_BUDGETS, ...budgets }
+  const failures: string[] = []
   const assetsRoot = join(outputDir, "workers/default/assets")
 
-  const entries = []
+  const entries: EntryBudgetSummary[] = []
   let initialJsGzipBytes = 0
-  let initialJsFiles = []
-  const fontFiles = []
+  let initialJsFiles: string[] = []
+  const fontFiles: FileSizeRecord[] = []
   let fontsTotalBytes = 0
 
   if (!existsSync(assetsRoot)) {
@@ -183,8 +214,8 @@ export function evaluateBudgets({
   }
 
   let screensTotalBytes = 0
-  let largestScreen = null
-  const screenFiles = []
+  let largestScreen: FileSizeRecord | null = null
+  const screenFiles: FileSizeRecord[] = []
 
   if (!existsSync(screensDir)) {
     failures.push(`Missing demo media directory at ${screensDir}`)
@@ -231,7 +262,10 @@ export function evaluateBudgets({
   }
 }
 
-function parseCliArgs(argv) {
+function parseCliArgs(argv: string[]): {
+  outputDir: string | undefined
+  screensDir: string | undefined
+} {
   const { values } = parseArgs({
     args: argv,
     allowPositionals: false,
@@ -252,8 +286,8 @@ function parseCliArgs(argv) {
   return { outputDir, screensDir }
 }
 
-export function formatBudgetReport(report) {
-  const lines = []
+export function formatBudgetReport(report: BudgetReport): string {
+  const lines: string[] = []
   lines.push("Asset budget report:")
   lines.push(
     `  index.html initial JS (gz): ${formatKiB(report.initialJsGzipBytes)} / ${formatKiB(report.budgets.maxInitialJsGzipBytes)} (${report.initialJsFiles.length} chunks)`
@@ -280,17 +314,14 @@ export function formatBudgetReport(report) {
   return lines.join("\n")
 }
 
-if (
-  process.argv[1] &&
-  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
-  let args
+if (isDirectRun(import.meta.url)) {
+  let args: ReturnType<typeof parseCliArgs>
   try {
     args = parseCliArgs(process.argv.slice(2))
   } catch (err) {
     console.error(`FAIL: ${err instanceof Error ? err.message : String(err)}`)
     console.error(
-      "Usage: node scripts/check-budgets.mjs [--output-dir <dir>] [--screens-dir <dir>]"
+      "Usage: node scripts/check-budgets.ts [--output-dir <dir>] [--screens-dir <dir>]"
     )
     process.exit(2)
   }

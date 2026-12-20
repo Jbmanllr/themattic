@@ -55,6 +55,60 @@ function studioInternalFilePatterns(modules) {
   ])
 }
 
+const rawScreenLiteralSyntaxRules = [
+  {
+    selector:
+      ":not(CallExpression[callee.name='mediaUrl']) > Literal[value=/^\\/screens\\//]",
+    message:
+      'Route all "/screens/" media URLs through mediaUrl() from "@/lib/media" (ADR 0002 R2 offload invariant).',
+  },
+  {
+    selector:
+      ":not(CallExpression[callee.name='mediaUrl']) > TemplateLiteral[quasis.0.value.cooked=/^\\/screens\\//]",
+    message:
+      'Route all "/screens/" media URLs through mediaUrl() from "@/lib/media" (ADR 0002 R2 offload invariant).',
+  },
+]
+
+const iframeDomAccessSyntaxRules = [
+  {
+    selector:
+      "MemberExpression[computed=false][property.name=/^content(?:Document|Window)$/]",
+    message:
+      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
+  },
+  {
+    selector:
+      "MemberExpression[computed=true][property.type='Literal'][property.value=/^content(?:Document|Window)$/]",
+    message:
+      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
+  },
+  {
+    selector:
+      "MemberExpression[computed=true][property.type='TemplateLiteral'][property.expressions.length=0][property.quasis.0.value.cooked=/^content(?:Document|Window)$/]",
+    message:
+      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
+  },
+  {
+    selector:
+      "ObjectPattern > Property[computed=false][key.name=/^content(?:Document|Window)$/]",
+    message:
+      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
+  },
+  {
+    selector:
+      "ObjectPattern > Property[key.type='Literal'][key.value=/^content(?:Document|Window)$/]",
+    message:
+      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
+  },
+  {
+    selector:
+      "CallExpression[callee.type='MemberExpression'][callee.object.name='Reflect'][callee.property.name='get'][arguments.1.type='Literal'][arguments.1.value=/^content(?:Document|Window)$/]",
+    message:
+      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
+  },
+]
+
 export default defineConfig([
   globalIgnores([
     "dist",
@@ -118,6 +172,19 @@ export default defineConfig([
     },
   },
   {
+    files: ["packages/theme/src/index.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ExportAllDeclaration",
+          message:
+            "Wildcard 'export *' is forbidden in packages/theme/src/index.ts; use explicit curated exports.",
+        },
+      ],
+    },
+  },
+  {
     files: ["worker/**/*.ts"],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
@@ -143,12 +210,12 @@ export default defineConfig([
       "playwright.config.ts",
       "tests/unit/*.test.ts",
       "packages/theme/tests/*.test.ts",
-      "scripts/**/*.mjs",
+      "scripts/**/*.ts",
       "packages/core/src/**/*.mjs",
       "packages/core/gen/**/*.mjs",
       "packages/core/tests/**/*.mjs",
     ],
-    ignores: ["scripts/test-pack.mjs", "packages/core/tests/**/*.spec.mjs"],
+    ignores: ["scripts/test-pack.ts", "packages/core/tests/**/*.spec.mjs"],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       globals: globals.node,
@@ -156,7 +223,7 @@ export default defineConfig([
   },
   {
     files: [
-      "scripts/test-pack.mjs",
+      "scripts/test-pack.ts",
       "packages/core/tests/**/*.spec.mjs",
       "tests/helpers/**/*.ts",
       "tests/e2e/**/*.spec.ts",
@@ -194,7 +261,27 @@ export default defineConfig([
     },
   },
   {
-    files: ["scripts/**/*.mjs"],
+    files: ["packages/core/src/**/*.mjs"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "MemberExpression[computed=false][object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.name='dirname']",
+          message:
+            "Do not use import.meta.dirname in packages/core/src (forbidden under Node >=20.18.0 CLI contract; use fileURLToPath(import.meta.url)).",
+        },
+        {
+          selector:
+            "MemberExpression[computed=true][object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.type='Literal'][property.value='dirname']",
+          message:
+            "Do not use import.meta.dirname in packages/core/src (forbidden under Node >=20.18.0 CLI contract; use fileURLToPath(import.meta.url)).",
+        },
+      ],
+    },
+  },
+  {
+    files: ["scripts/**/*.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -285,23 +372,29 @@ export default defineConfig([
   },
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/lib/media.ts"],
+    ignores: [
+      "src/lib/media.ts",
+      "src/shell/previewSession.ts",
+      "src/previewProtocol.ts",
+    ],
     rules: {
       "no-restricted-syntax": [
         "error",
-        {
-          selector:
-            ":not(CallExpression[callee.name='mediaUrl']) > Literal[value=/^\\/screens\\//]",
-          message:
-            'Route all "/screens/" media URLs through mediaUrl() from "@/lib/media" (ADR 0002 R2 offload invariant).',
-        },
-        {
-          selector:
-            ":not(CallExpression[callee.name='mediaUrl']) > TemplateLiteral[quasis.0.value.cooked=/^\\/screens\\//]",
-          message:
-            'Route all "/screens/" media URLs through mediaUrl() from "@/lib/media" (ADR 0002 R2 offload invariant).',
-        },
+        ...rawScreenLiteralSyntaxRules,
+        ...iframeDomAccessSyntaxRules,
       ],
+    },
+  },
+  {
+    files: ["src/lib/media.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...iframeDomAccessSyntaxRules],
+    },
+  },
+  {
+    files: ["src/shell/previewSession.ts", "src/previewProtocol.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...rawScreenLiteralSyntaxRules],
     },
   },
 ])

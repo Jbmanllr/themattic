@@ -2,7 +2,7 @@
 
 Release status: `pre-release`
 
-Read `GLOSSARY.md` and `docs/adr/0001`–`0004` before changing package boundaries, domain seams, routing, hosting, or CLI contracts. Use canonical glossary terms (**Themattic**, **Studio**, **Core**, **Stock component**, **Synced adapter**, **Theme**, **Preset**, **Palette**, **Surface**, **Draft**, **Project**) consistently in code, docs, and tests.
+Read `GLOSSARY.md` and `docs/adr/0001`–`0005` before changing package boundaries, domain seams, routing, hosting, or CLI contracts. Use canonical glossary terms (**Themattic**, **Studio**, **Core**, **Stock component**, **Synced adapter**, **Theme**, **Preset**, **Palette**, **Surface**, **Draft**, **Project**) consistently in code, docs, and tests.
 
 ## Workspace layout and dependency DAG
 
@@ -19,13 +19,13 @@ Run workspace commands from the repository root (`Node >= 24`, pinned in `.node-
 - `pnpm dev` — start local `workerd`-backed Vite dev server (`@cloudflare/vite-plugin@2.0`)
 - `pnpm build` — build Worker and client assets to `.cloudflare/output/v1/` (ambient types in `.cloudflare/types/`)
 - `pnpm preview` — preview the built `.cloudflare/output/v1/` output in local `workerd`
-- `pnpm gen` — regenerate Core (`core.css`, `rules.json`, `themes/*.css`), Studio manifests (`src/generated/*.json`), and Synced adapters (`src/components/ui/*.tsx`) via `scripts/gen.mjs`
-- `pnpm gen:check` — read-only drift check across Core outputs, Studio manifests, and Synced adapters via `scripts/gen.mjs --check` (never dirties the working tree)
-- `pnpm sync` — sync `packages/core/stock/` into `src/components/ui/` via `scripts/gen.mjs --sync-only` (in-process `syncDirectory` with replace and prune)
+- `pnpm gen` — regenerate Core (`core.css`, `rules.json`, `themes/*.css`), Studio manifests (`src/generated/*.json`), and Synced adapters (`src/components/ui/*.tsx`) via `scripts/gen.ts`
+- `pnpm gen:check` — read-only drift check across Core outputs, Studio manifests, and Synced adapters via `scripts/gen.ts --check` (never dirties the working tree)
+- `pnpm sync` — sync `packages/core/stock/` into `src/components/ui/` via `scripts/gen.ts --sync-only` (in-process `syncDirectory` with replace and prune)
 - `pnpm format` / `pnpm format:check` — run or verify Prettier formatting
 - `pnpm lint` — run workspace ESLint checks
 - `pnpm typecheck` — run TypeScript project-reference checks (`tsc -b`)
-- `pnpm check` — run `format:check`, `lint`, `typecheck`, `gen:check`, `test:unit`, and `ci-gate-integrity.mjs --check-only` (also run on push via `.githooks/pre-push`)
+- `pnpm check` — run `format:check`, `lint`, `typecheck`, `gen:check`, `test:unit`, and `ci-gate-integrity.ts --check-only` (also run on push via `.githooks/pre-push`)
 - `pnpm check:budgets` — verify `.cloudflare/output/v1/` and `public/screens/` against asset ceilings (see `docs/testing.md`)
 - `pnpm test` / `pnpm test:unit` — run unit and CLI test suites
 - `pnpm test:smoke` — run Chromium `@smoke` blocking Playwright tests against prebuilt `workerd`
@@ -41,7 +41,7 @@ See `docs/testing.md` for the full four-tier verification pyramid (T0–T4), CI 
 Never hand-edit generated files. Edit their sources and run `pnpm gen` (or `pnpm --filter @themattic/core run build` for Core-only outputs):
 
 - Core outputs: `packages/core/core.css`, `packages/core/rules.json`, `packages/core/themes/*.css` (sources: `packages/core/gen/`, `packages/core/stock/`, `packages/core/reference/`, `@themattic/theme`). Running `@themattic/core`'s standalone build writes strictly inside `packages/core/` and never reads or writes Studio's `src/`.
-- Studio manifests: `src/generated/{themes,collection,profiles,keys}.json` (produced via `themes.mjs --meta-out src/generated` and `scripts/gen-keys.mjs`, which inspects exported `@themattic/theme` runtime values alongside serialized `rules.json` and `core.css`—never raw cross-package source scraping).
+- Studio manifests: `src/generated/{themes,collection,profiles,keys}.json` (produced via `themes.mjs --meta-out src/generated` and `scripts/gen-keys.ts`, which inspects exported `@themattic/theme` runtime values alongside serialized `rules.json` and `core.css`—never raw cross-package source scraping).
 - Synced adapters: `src/components/ui/*.tsx` (generated from `packages/core/stock/*.tsx` via `themattic sync`).
 - Adapter counts are derived directly from `@themattic/core/rules.json` (no separate coverage manifest).
 - Build artifacts and scratch directories (`.cloudflare/`, `dist/`, `*.tgz`, `fixture/`, `.tmp/`, `test-results/`, `playwright-report/`) must remain gitignored.

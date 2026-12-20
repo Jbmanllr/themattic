@@ -6,6 +6,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "types": ["node"],
+    "allowJs": true,
     "skipLibCheck": true,
 
     /* Bundler mode */
@@ -25,8 +26,10 @@
     "vite.config.ts",
     "cloudflare.config.ts",
     "playwright.config.ts",
+    "scripts/**/*.ts",
     "tests/unit/*.test.ts",
     "packages/theme/tests/*.test.ts"
   ],
+  "exclude": ["scripts/test-pack.ts"],
   "references": [{ "path": "./packages/theme" }]
 }

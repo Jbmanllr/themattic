@@ -8,15 +8,25 @@ import { FONT_TOKEN_KEYS } from "../src/fontCatalog.ts"
 
 const defaultRepoRoot = resolve(import.meta.dirname, "..")
 
+export interface GenKeysResult {
+  readonly ok: boolean
+  readonly missing: string[]
+  readonly drifted: string[]
+  readonly stale: string[]
+  readonly written: string[]
+  readonly pruned: string[]
+  readonly report: string
+  readonly keyCount: number
+}
+
 /**
  * Generate (or `--check`) `src/generated/keys.json` from exported
  * `@themattic/theme` runtime values plus serialized `rules.json` and `core.css`.
- *
- * @param {object} [options]
- * @param {string} [options.repoRoot]
- * @param {boolean} [options.check]
  */
-export function runGenKeys({ repoRoot = defaultRepoRoot, check = false } = {}) {
+export function runGenKeys(
+  options: { repoRoot?: string; check?: boolean } = {}
+): GenKeysResult {
+  const { repoRoot = defaultRepoRoot, check = false } = options
   const glassFrostValues = paintTargets
     .map((target) => glassScope(target)?.frost ?? "")
     .join("\n")
@@ -53,8 +63,10 @@ export function runGenKeys({ repoRoot = defaultRepoRoot, check = false } = {}) {
   }
 }
 
-function main() {
+function main(): void {
   const { values: flags } = parseArgs({
+    strict: true,
+    allowPositionals: false,
     options: { check: { type: "boolean", default: false } },
   })
   const result = runGenKeys({ check: flags.check })

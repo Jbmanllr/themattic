@@ -1,18 +1,14 @@
 import { execFileSync } from "node:child_process"
-import {
-  appendFileSync,
-  existsSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-} from "node:fs"
+import { appendFileSync, existsSync, readFileSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
 import { parseArgs } from "node:util"
+import { isDirectRun } from "../packages/core/gen/io.mjs"
+import { walkFiles } from "./lib.ts"
 
 const ROOT = resolve(import.meta.dirname, "..")
 const TEST_ROOTS = ["tests", "packages/core/tests", "packages/theme/tests"]
-const GATE_SENSITIVE_PATHS = [
+
+export const GATE_SENSITIVE_PATHS: readonly string[] = [
   "package.json",
   "packages/core/package.json",
   "packages/theme/package.json",
@@ -26,8 +22,15 @@ const GATE_SENSITIVE_PATHS = [
   "packages/theme/tsconfig.json",
   "packages/core/tsconfig.json",
   "playwright.config.ts",
-  "scripts/check-budgets.mjs",
-  "scripts/ci-gate-integrity.mjs",
+  "scripts/check-budgets.ts",
+  "scripts/ci-gate-integrity.ts",
+  "scripts/gen.ts",
+  "scripts/gen-keys.ts",
+  "scripts/lib.ts",
+  "scripts/test-pack.ts",
+  "tests/helpers/fixtures.ts",
+  "tests/helpers/studio.ts",
+  "packages/core/tests/helpers.mjs",
   ".githooks/pre-push",
   ".github/workflows/ci.yml",
   ".github/workflows/full.yml",
@@ -45,13 +48,19 @@ const RUNNER_TEST_FILES = [
 ]
 
 const ONLY_RE = /\b(?:test|describe|it)\.only\s*\(/
-const SECRET_PATTERNS = [
+const SECRET_PATTERNS: readonly {
+  readonly name: string
+  readonly re: RegExp
+}[] = [
   {
     name: "Private key header",
     re: /-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/,
   },
   { name: "GitHub token", re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b/ },
-  { name: "GitHub fine-grained PAT", re: /\bgithub_pat_[A-Za-z0-9_]{30,}\b/ },
+  {
+    name: "GitHub fine-grained PAT",
+    re: /\bgithub_pat_[A-Za-z0-9_]{30,}\b/,
+  },
   { name: "npm token", re: /\bnpm_[A-Za-z0-9]{30,}\b/ },
   { name: "AWS access key", re: /\bAKIA[0-9A-Z]{16}\b/ },
   {
@@ -60,25 +69,43 @@ const SECRET_PATTERNS = [
   },
 ]
 
-function walkTestFiles(dir) {
-  if (!existsSync(dir)) return []
-  const out = []
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name)
-    if (entry.isDirectory()) {
-      out.push(...walkTestFiles(full))
-    } else if (entry.isFile() && /\.(?:ts|tsx|mjs|js)$/.test(entry.name)) {
-      out.push(full)
-    }
-  }
-  return out.sort()
+export interface OnlyAnnotationHit {
+  file: string
+  line: number
+  text: string
 }
 
-export function scanForOnly(rootDir = ROOT) {
-  const hits = []
+export interface SecretScanHit {
+  file: string
+  rule: string
+}
+
+export interface GateDiffInfo {
+  sensitiveFiles: string[]
+  removedTests: string[]
+  addedSkips: string[]
+  hasQualityTrailer: boolean
+  needsNotice: boolean
+}
+
+export interface ReportValidationResult {
+  ok: boolean
+  stats: {
+    expected?: number
+    unexpected?: number
+    flaky?: number
+    skipped?: number
+  } | null
+  errors: string[]
+}
+
+export function scanForOnly(rootDir: string = ROOT): OnlyAnnotationHit[] {
+  const hits: OnlyAnnotationHit[] = []
   for (const relRoot of TEST_ROOTS) {
     const dir = join(rootDir, relRoot)
-    for (const filePath of walkTestFiles(dir)) {
+    for (const filePath of walkFiles(dir).filter((f) =>
+      /\.(?:ts|tsx|mjs|js)$/.test(f)
+    )) {
       const lines = readFileSync(filePath, "utf8").split("\n")
       for (const [idx, line] of lines.entries()) {
         if (ONLY_RE.test(line)) {
@@ -115,13 +142,15 @@ const GIT_REPOSITORY_ENV = [
 ]
 
 /** Environment for a git child that must act on the repository at its `cwd`. */
-export function gitEnvForCwd(env = process.env) {
+export function gitEnvForCwd(
+  env: NodeJS.ProcessEnv = process.env
+): NodeJS.ProcessEnv {
   const scoped = { ...env }
   for (const name of GIT_REPOSITORY_ENV) delete scoped[name]
   return scoped
 }
 
-function runGit(args, rootDir, context) {
+function runGit(args: string[], rootDir: string, context: string): string {
   try {
     return execFileSync("git", args, {
       cwd: rootDir,
@@ -145,14 +174,17 @@ function runGit(args, rootDir, context) {
   }
 }
 
-export function scanDiffSecrets(baseRef, rootDir = ROOT) {
+export function scanDiffSecrets(
+  baseRef: string,
+  rootDir: string = ROOT
+): SecretScanHit[] {
   const diff = runGit(
     ["diff", "--unified=0", `${baseRef}...HEAD`],
     rootDir,
     `scanDiffSecrets(${baseRef})`
   )
 
-  const hits = []
+  const hits: SecretScanHit[] = []
   let currentFile = ""
   for (const line of diff.split("\n")) {
     if (line.startsWith("diff --git ")) {
@@ -182,8 +214,12 @@ export function scanDiffSecrets(baseRef, rootDir = ROOT) {
  * Destinations of the renames that move a test file to a path no runner picks
  * up. Left out of the test diff, each such rename reads as the deletion it is.
  */
-function testsRenamedOutOfRunners(range, rootDir, context) {
-  const isRunnerTestFile = (file) =>
+function testsRenamedOutOfRunners(
+  range: string,
+  rootDir: string,
+  context: string
+): string[] {
+  const isRunnerTestFile = (file: string): boolean =>
     RUNNER_TEST_FILES.some((re) => re.test(file))
   const fields = runGit(
     [
@@ -199,7 +235,7 @@ function testsRenamedOutOfRunners(range, rootDir, context) {
     context
   ).split("\0")
 
-  const destinations = []
+  const destinations: string[] = []
   let i = 0
   while (i < fields.length - 1) {
     const status = fields[i]
@@ -225,8 +261,8 @@ function testsRenamedOutOfRunners(range, rootDir, context) {
  * blockquotes, where a `Quality-change:` line is hidden or quoted text and not
  * an acknowledgement.
  */
-function withoutHiddenOrQuotedMarkdown(body) {
-  const kept = []
+function withoutHiddenOrQuotedMarkdown(body: string): string {
+  const kept: string[] = []
   let fence = ""
   let quoted = false
   let commented = false
@@ -267,7 +303,11 @@ function withoutHiddenOrQuotedMarkdown(body) {
   return kept.join("\n")
 }
 
-export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
+export function inspectGateDiff(
+  baseRef: string,
+  rootDir: string = ROOT,
+  prBody: string = ""
+): GateDiffInfo {
   const range = `${baseRef}...HEAD`
   const context = `inspectGateDiff(${baseRef})`
 
@@ -307,8 +347,8 @@ export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
     GATE_SENSITIVE_PATHS.includes(file)
   )
 
-  const removedTests = []
-  const addedSkips = []
+  const removedTests: string[] = []
+  const addedSkips: string[] = []
   let prevFile = ""
   let currentFile = ""
   for (const line of testDiff.split("\n")) {
@@ -365,18 +405,23 @@ export function inspectGateDiff(baseRef, rootDir = ROOT, prBody = "") {
   }
 }
 
-export function verifyStructuredReports({
-  jsonPath = join(ROOT, "test-results/results.json"),
-  junitPath = join(ROOT, "test-results/junit.xml"),
-} = {}) {
-  const errors = []
-  let stats = null
+export function verifyStructuredReports(
+  options: { jsonPath?: string; junitPath?: string } = {}
+): ReportValidationResult {
+  const {
+    jsonPath = join(ROOT, "test-results/results.json"),
+    junitPath = join(ROOT, "test-results/junit.xml"),
+  } = options
+  const errors: string[] = []
+  let stats: ReportValidationResult["stats"] = null
 
   if (!existsSync(jsonPath)) {
     errors.push(`Missing structured JSON report at ${jsonPath}`)
   } else {
     try {
-      const parsed = JSON.parse(readFileSync(jsonPath, "utf8"))
+      const parsed = JSON.parse(readFileSync(jsonPath, "utf8")) as {
+        stats?: ReportValidationResult["stats"]
+      }
       stats = parsed.stats ?? null
       const expected = Number(stats?.expected ?? 0)
       const unexpected = Number(stats?.unexpected ?? 0)
@@ -404,7 +449,7 @@ export function verifyStructuredReports({
   return { ok: errors.length === 0, stats, errors }
 }
 
-function writeSummary(markdown) {
+function writeSummary(markdown: string): void {
   const summaryPath = process.env.GITHUB_STEP_SUMMARY
   if (summaryPath) {
     appendFileSync(summaryPath, `${markdown}\n`)
@@ -413,9 +458,11 @@ function writeSummary(markdown) {
 }
 
 const USAGE =
-  "Usage: node scripts/ci-gate-integrity.mjs [--check-only | --check-secrets [--base <ref>] | --check-diff [--base <ref>] | --check-reports]"
+  "Usage: node scripts/ci-gate-integrity.ts [--check-only | --check-secrets [--base <ref>] | --check-diff [--base <ref>] | --check-reports]"
 
-function parseCliArgs(argv) {
+type CliMode = "check-only" | "check-secrets" | "check-diff" | "check-reports"
+
+function parseCliArgs(argv: string[]): { mode: CliMode; baseRef: string } {
   const { values } = parseArgs({
     args: argv,
     allowPositionals: false,
@@ -429,12 +476,11 @@ function parseCliArgs(argv) {
     },
   })
 
-  const modes = [
-    values["check-only"] ? "check-only" : null,
-    values["check-secrets"] ? "check-secrets" : null,
-    values["check-diff"] ? "check-diff" : null,
-    values["check-reports"] ? "check-reports" : null,
-  ].filter(Boolean)
+  const modes: CliMode[] = []
+  if (values["check-only"]) modes.push("check-only")
+  if (values["check-secrets"]) modes.push("check-secrets")
+  if (values["check-diff"]) modes.push("check-diff")
+  if (values["check-reports"]) modes.push("check-reports")
 
   if (modes.length !== 1) {
     throw new Error(
@@ -462,13 +508,8 @@ function parseCliArgs(argv) {
   }
 }
 
-// `import.meta.url` is the real path; an entry path reached through a symlink
-// must still run the checks rather than exit 0 without running any.
-if (
-  process.argv[1] &&
-  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
-  let cli
+if (isDirectRun(import.meta.url)) {
+  let cli: { mode: CliMode; baseRef: string }
   try {
     cli = parseCliArgs(process.argv.slice(2))
   } catch (err) {

@@ -1,5 +1,6 @@
 import { colorKeys } from "@themattic/theme"
-import { expect, test, type FrameLocator, type Page } from "@playwright/test"
+import type { FrameLocator, Page } from "@playwright/test"
+import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
   attachErrorListeners,

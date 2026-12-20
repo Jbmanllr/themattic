@@ -1,5 +1,9 @@
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
+import {
+  spawnSync,
+  type SpawnSyncOptionsWithStringEncoding,
+  type SpawnSyncReturns,
+} from "node:child_process"
 import {
   copyFileSync,
   existsSync,
@@ -8,95 +12,84 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
-import { extname, join, resolve } from "node:path"
+import { extname, join, relative, resolve } from "node:path"
 import { chromium, webkit } from "@playwright/test"
+import { isDirectRun } from "../packages/core/gen/io.mjs"
+import { attachErrorListeners } from "../tests/helpers/studio.ts"
+import { walkFiles } from "./lib.ts"
 
 const repoRoot = resolve(import.meta.dirname, "..")
 const coreRoot = join(repoRoot, "packages/core")
-const rootPkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"))
-const corePkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
-const rootDeps = { ...rootPkg.dependencies, ...rootPkg.devDependencies }
 
-function parseCatalogEntry(line) {
-  const keyMatch = /^\s+(?:"([^"]+)"|'([^']+)'|([^:\s]+)):\s*(.*)$/.exec(line)
-  if (!keyMatch) {
-    throw new Error(
-      `Malformed pnpm-workspace.yaml catalog entry: ${line.trim()}`
-    )
-  }
-  const key = keyMatch[1] ?? keyMatch[2] ?? keyMatch[3]
-  const raw = keyMatch[4].trim()
-  let value
-  if (raw.startsWith('"')) {
-    const quoted = /^"([^"]*)"\s*(?:#.*)?$/.exec(raw)
-    if (!quoted) {
-      throw new Error(`Unterminated double-quoted catalog value for ${key}`)
-    }
-    value = quoted[1].trim()
-  } else if (raw.startsWith("'")) {
-    const quoted = /^'([^']*)'\s*(?:#.*)?$/.exec(raw)
-    if (!quoted) {
-      throw new Error(`Unterminated single-quoted catalog value for ${key}`)
-    }
-    value = quoted[1].trim()
-  } else {
-    value = raw.replace(/(?:^|\s+)#.*$/, "").trim()
-  }
-  if (!value) {
-    throw new Error(`Empty pnpm-workspace.yaml catalog value for ${key}`)
-  }
-  return [key, value]
+interface CorePackageManifest {
+  readonly name: string
+  readonly version: string
+  readonly license?: string
+  readonly private?: boolean
+  readonly publishConfig?: { readonly access?: string }
+  readonly engines?: { readonly node?: string }
+  readonly bin?: { readonly themattic?: string }
+  readonly repository?: { readonly url?: string }
+  readonly style?: string
+  readonly exports?: Readonly<Record<string, unknown>>
+  readonly files?: readonly string[]
+  readonly dependencies?: Readonly<Record<string, string>>
+  readonly peerDependencies?: Readonly<Record<string, string>>
 }
 
-function readWorkspaceCatalog(workspaceYamlPath) {
-  const lines = readFileSync(workspaceYamlPath, "utf8").split(/\r?\n/)
-  const catalog = Object.create(null)
-  let inCatalog = false
-  for (const line of lines) {
-    if (!inCatalog) {
-      if (/^catalog:\s*(?:#.*)?$/.test(line)) inCatalog = true
-      continue
-    }
-    if (line.trim() === "" || /^\s*#/.test(line)) continue
-    if (!/^\s/.test(line)) break
-    const [key, value] = parseCatalogEntry(line)
-    catalog[key] = value
-  }
-  return catalog
+const corePkg = JSON.parse(
+  readFileSync(join(coreRoot, "package.json"), "utf8")
+) as CorePackageManifest
+
+const UNPREFIXED_INTERNAL_VARS = [
+  "--raised-border",
+  "--raised-shadow",
+  "--switch-inner-edge",
+  "--action-outer",
+  "--joined-padding",
+  "--c",
+  "--e",
+  "--i",
+  "--j",
+  "--w",
+  "--x",
+] as const
+
+const MIME: Readonly<Record<string, string>> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
 }
 
-const workspaceCatalog = readWorkspaceCatalog(
-  join(repoRoot, "pnpm-workspace.yaml")
-)
-
-function resolveRootDepVersion(name) {
-  const raw = rootDeps[name]
-  assert.equal(
-    typeof raw,
-    "string",
-    `Expected ${name} in root package.json dependencies or devDependencies`
+function readInstalledDepVersion(name: string): string {
+  const pkgPath = join(repoRoot, "node_modules", name, "package.json")
+  assert.ok(
+    existsSync(pkgPath),
+    `Expected installed dependency ${name} at ${pkgPath}`
   )
-  if (raw === "catalog:" || raw === "catalog:default") {
-    const resolved = workspaceCatalog[name]
-    assert.ok(
-      typeof resolved === "string" && resolved.trim().length > 0,
-      `Expected non-empty ${name} in pnpm-workspace.yaml catalog:`
-    )
-    return resolved
+  const parsed = JSON.parse(readFileSync(pkgPath, "utf8")) as {
+    version?: unknown
   }
-  assert.equal(
-    raw.startsWith("catalog:"),
-    false,
-    `Unsupported catalog protocol for ${name}: ${raw}`
+  assert.ok(
+    typeof parsed.version === "string" && parsed.version.trim().length > 0,
+    `Expected non-empty version in ${pkgPath}`
   )
-  return raw
+  return parsed.version
 }
 
-function runOrThrow(cmd, args, options = {}) {
+function runOrThrow(
+  cmd: string,
+  args: string[],
+  options: Partial<SpawnSyncOptionsWithStringEncoding> = {}
+): SpawnSyncReturns<string> {
   const res = spawnSync(cmd, args, { encoding: "utf8", ...options })
   if (res.status !== 0) {
     throw new Error(
@@ -106,27 +99,50 @@ function runOrThrow(cmd, args, options = {}) {
   return res
 }
 
-function listFilesRecursive(dir) {
-  const results = []
-  if (!existsSync(dir)) return results
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name)
-    if (entry.isDirectory()) results.push(...listFilesRecursive(full))
-    else results.push(full)
+function deriveExpectedTarEntries(): {
+  readonly entries: string[]
+  readonly themeCount: number
+} {
+  const themeFiles = readdirSync(join(coreRoot, "themes"))
+    .filter((f) => f.endsWith(".css"))
+    .sort()
+  assert.ok(
+    themeFiles.length > 0,
+    "Expected at least one theme CSS file in packages/core/themes/"
+  )
+
+  const declared = [
+    "package.json",
+    "LICENSE",
+    "README.md",
+    ...(corePkg.files ?? []),
+  ]
+  const expected = new Set<string>()
+  for (const rel of declared) {
+    const full = join(coreRoot, rel)
+    if (!existsSync(full)) continue
+    if (statSync(full).isDirectory()) {
+      for (const filePath of walkFiles(full)) {
+        const relPath = relative(coreRoot, filePath).split("\\").join("/")
+        expected.add(`package/${relPath}`)
+      }
+    } else {
+      expected.add(`package/${rel.replace(/^\.\/+/, "")}`)
+    }
   }
-  return results
+  for (const themeFile of themeFiles) {
+    assert.ok(
+      expected.has(`package/themes/${themeFile}`),
+      `Expected theme file package/themes/${themeFile} in derived tarball manifest`
+    )
+  }
+  return { entries: [...expected].sort(), themeCount: themeFiles.length }
 }
 
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-  ".mjs": "application/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-}
-
-function startStaticServer(rootDir) {
+function startStaticServer(rootDir: string): Promise<{
+  url: string
+  close: () => Promise<void>
+}> {
   return new Promise((resolveServer, reject) => {
     const server = createServer((req, res) => {
       const reqPath = (req.url ?? "/").split("?")[0]
@@ -145,25 +161,30 @@ function startStaticServer(rootDir) {
     server.on("error", reject)
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address()
+      if (!addr || typeof addr === "string") {
+        reject(new Error("Expected TCP address for static consumer server"))
+        return
+      }
       resolveServer({
         url: `http://127.0.0.1:${addr.port}`,
-        close: () => new Promise((done) => server.close(done)),
+        close: () => new Promise((done) => server.close(() => done())),
       })
     })
   })
 }
 
-const workRoot = mkdtempSync(join(tmpdir(), "themattic-pack-test-"))
-const packDir = join(workRoot, "pack")
-const inspectDir = join(workRoot, "inspect")
-const appDir = join(workRoot, "consumer")
+function auditTarball(
+  packDir: string,
+  inspectDir: string
+): { readonly tgzPath: string; readonly stockCount: number } {
+  const stockFiles = readdirSync(join(coreRoot, "stock")).filter((f) =>
+    f.endsWith(".tsx")
+  )
+  assert.ok(
+    stockFiles.length > 0,
+    "Expected stock components in packages/core/stock/"
+  )
 
-try {
-  mkdirSync(packDir, { recursive: true })
-  mkdirSync(inspectDir, { recursive: true })
-  mkdirSync(appDir, { recursive: true })
-
-  // 1. Pack @themattic/core strictly into os.tmpdir()
   const preRootTgz = readdirSync(repoRoot).filter((f) => f.endsWith(".tgz"))
   const preCoreTgz = readdirSync(coreRoot).filter((f) => f.endsWith(".tgz"))
   runOrThrow("npm", ["pack", "--pack-destination", packDir, coreRoot], {
@@ -189,31 +210,13 @@ try {
   assert.equal(packedFiles.length, 1, "Expected exactly one .tgz archive")
   const tgzPath = join(packDir, packedFiles[0])
 
-  // 2. Audit exact tarball manifest and file allowlist
   const tarList = runOrThrow("tar", ["-tzf", tgzPath])
     .stdout.trim()
     .split("\n")
     .filter(Boolean)
     .sort()
 
-  const themeFiles = readdirSync(join(coreRoot, "themes"))
-    .filter((f) => f.endsWith(".css"))
-    .sort()
-    .map((f) => `package/themes/${f}`)
-
-  const expectedTarEntries = [
-    "package/LICENSE",
-    "package/NOTICE",
-    "package/README.md",
-    "package/core.css",
-    "package/dist/cli.mjs",
-    "package/notices/babel-parser-MIT.txt",
-    "package/notices/shadcn-ui-MIT.txt",
-    "package/package.json",
-    "package/rules.json",
-    ...themeFiles,
-  ].sort()
-
+  const { entries: expectedTarEntries } = deriveExpectedTarEntries()
   assert.deepEqual(
     tarList,
     expectedTarEntries,
@@ -243,7 +246,7 @@ try {
   runOrThrow("tar", ["-xzf", tgzPath, "-C", inspectDir])
   const packedPkg = JSON.parse(
     readFileSync(join(inspectDir, "package/package.json"), "utf8")
-  )
+  ) as CorePackageManifest
   assert.equal(packedPkg.name, "@themattic/core")
   assert.equal(packedPkg.version, corePkg.version)
   assert.equal(packedPkg.license, "MIT")
@@ -256,14 +259,14 @@ try {
     "git+https://github.com/Jbmanllr/themattic.git"
   )
   assert.equal(packedPkg.style, "./core.css")
-  assert.deepEqual(packedPkg.exports["."], {
+  assert.deepEqual(packedPkg.exports?.["."], {
     style: "./core.css",
     default: "./core.css",
   })
-  assert.equal(packedPkg.exports["./core.css"], "./core.css")
-  assert.equal(packedPkg.exports["./themes/*.css"], "./themes/*.css")
-  assert.equal(packedPkg.exports["./rules.json"], "./rules.json")
-  assert.equal(packedPkg.exports["./package.json"], "./package.json")
+  assert.equal(packedPkg.exports?.["./core.css"], "./core.css")
+  assert.equal(packedPkg.exports?.["./themes/*.css"], "./themes/*.css")
+  assert.equal(packedPkg.exports?.["./rules.json"], "./rules.json")
+  assert.equal(packedPkg.exports?.["./package.json"], "./package.json")
   assert.equal(
     Object.keys(packedPkg.dependencies ?? {}).length,
     0,
@@ -282,17 +285,23 @@ try {
 
   const packedRules = JSON.parse(
     readFileSync(join(inspectDir, "package/rules.json"), "utf8")
-  )
+  ) as {
+    schemaVersion: number
+    upstream: { components: Record<string, unknown> }
+  }
   assert.equal(packedRules.schemaVersion, 1)
-  assert.equal(Object.keys(packedRules.upstream.components).length, 58)
-  console.log(
-    `PASS tarball audit: ${tarList.length} files, 0 deps, 0 peerDeps, 0 fonts/stock`
+  assert.equal(
+    Object.keys(packedRules.upstream.components).length,
+    stockFiles.length
   )
+  console.log(
+    `PASS tarball audit: ${tarList.length} files, ${stockFiles.length} stock components, 0 deps, 0 peerDeps, 0 fonts/stock`
+  )
+  return { tgzPath, stockCount: stockFiles.length }
+}
 
-  // 3. Stage isolated external Vite + React + Tailwind v4 + Base Nova consumer app
-  //    with ZERO typescript installed.
+function stageConsumerApp(appDir: string, tgzPath: string): void {
   const consumerStockDir = join(appDir, "stock")
-  const consumerUiDir = join(appDir, "src/components/ui")
   mkdirSync(consumerStockDir, { recursive: true })
   mkdirSync(join(appDir, "src"), { recursive: true })
 
@@ -310,23 +319,25 @@ try {
         private: true,
         type: "module",
         dependencies: {
-          "@base-ui/react": resolveRootDepVersion("@base-ui/react"),
-          "class-variance-authority": resolveRootDepVersion(
+          "@base-ui/react": readInstalledDepVersion("@base-ui/react"),
+          "class-variance-authority": readInstalledDepVersion(
             "class-variance-authority"
           ),
-          cn: resolveRootDepVersion("cn"),
-          "lucide-react": resolveRootDepVersion("lucide-react"),
-          react: resolveRootDepVersion("react"),
-          "react-dom": resolveRootDepVersion("react-dom"),
-          shadcn: resolveRootDepVersion("shadcn"),
-          "tw-animate-css": resolveRootDepVersion("tw-animate-css"),
+          cn: readInstalledDepVersion("cn"),
+          "lucide-react": readInstalledDepVersion("lucide-react"),
+          react: readInstalledDepVersion("react"),
+          "react-dom": readInstalledDepVersion("react-dom"),
+          shadcn: readInstalledDepVersion("shadcn"),
+          "tw-animate-css": readInstalledDepVersion("tw-animate-css"),
         },
         devDependencies: {
-          "@tailwindcss/vite": resolveRootDepVersion("@tailwindcss/vite"),
+          "@tailwindcss/vite": readInstalledDepVersion("@tailwindcss/vite"),
           "@themattic/core": `file:${tgzPath}`,
-          "@vitejs/plugin-react": resolveRootDepVersion("@vitejs/plugin-react"),
-          tailwindcss: resolveRootDepVersion("tailwindcss"),
-          vite: resolveRootDepVersion("vite"),
+          "@vitejs/plugin-react": readInstalledDepVersion(
+            "@vitejs/plugin-react"
+          ),
+          tailwindcss: readInstalledDepVersion("tailwindcss"),
+          vite: readInstalledDepVersion("vite"),
         },
       },
       null,
@@ -357,6 +368,7 @@ export default defineConfig({
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
     <title>Themattic Core Consumer</title>
   </head>
   <body>
@@ -509,9 +521,13 @@ createRoot(document.getElementById("root")).render(<App />)
     [],
     "Consumer virtual store must contain zero typescript packages"
   )
+}
 
-  // 4. Exercise installed CLI flags, orphans, and exit codes
+function verifyConsumerCli(appDir: string, stockCount: number): void {
+  const consumerStockDir = join(appDir, "stock")
+  const consumerUiDir = join(appDir, "src/components/ui")
   const binPath = join(appDir, "node_modules/.bin/themattic")
+
   const verRes = runOrThrow(binPath, ["--version"], { cwd: appDir })
   assert.equal(verRes.stdout.trim(), corePkg.version)
   runOrThrow(binPath, ["--help"], { cwd: appDir })
@@ -585,28 +601,23 @@ createRoot(document.getElementById("root")).render(<App />)
     { cwd: appDir }
   )
   console.log(
-    "PASS consumer CLI: zero typescript, 58 stock files, orphans, --prune, exit codes"
+    `PASS consumer CLI: zero typescript, ${stockCount} stock files, orphans, --prune, exit codes`
   )
 
-  // 5. Verify production CSS build with canonical `@import "@themattic/core"`
+  // Verify production CSS build with canonical `@import "@themattic/core"`
   const viteBin = join(appDir, "node_modules/.bin/vite")
   runOrThrow(viteBin, ["build"], { cwd: appDir })
-  const builtCssFiles = listFilesRecursive(join(appDir, "dist")).filter((f) =>
+  const builtCssFiles = walkFiles(join(appDir, "dist")).filter((f) =>
     f.endsWith(".css")
   )
   assert.ok(builtCssFiles.length >= 1, "Expected built CSS asset")
   const builtCss = readFileSync(builtCssFiles[0], "utf8")
   assert.ok(builtCss.includes("--_tm-raised-border"))
   assert.ok(builtCss.includes("--_tm-switch-inner-edge"))
-  for (const forbidden of [
-    "--raised-border",
-    "--raised-shadow",
-    "--switch-inner-edge",
-    "--action-outer",
-    "--joined-padding",
-  ]) {
+  for (const forbidden of UNPREFIXED_INTERNAL_VARS) {
+    const exactVarRe = new RegExp(`(?<![\\w-])${forbidden}(?![\\w-])`)
     assert.equal(
-      builtCss.includes(forbidden),
+      exactVarRe.test(builtCss),
       false,
       `Built CSS must not contain unprefixed internal var ${forbidden}`
     )
@@ -624,43 +635,28 @@ createRoot(document.getElementById("root")).render(<App />)
 `
   )
   runOrThrow(viteBin, ["build", "--outDir", "dist-subpath"], { cwd: appDir })
-  const subpathCssFiles = listFilesRecursive(
-    join(appDir, "dist-subpath")
-  ).filter((f) => f.endsWith(".css"))
+  const subpathCssFiles = walkFiles(join(appDir, "dist-subpath")).filter((f) =>
+    f.endsWith(".css")
+  )
   assert.ok(subpathCssFiles.length >= 1, "Expected built subpath CSS asset")
   console.log(
     "PASS Vite + Tailwind v4 builds: canonical @themattic/core and ./core.css subpath"
   )
+}
 
-  // 6. Playwright Chromium + WebKit consumer runtime checks
+async function verifyConsumerRuntime(appDir: string): Promise<void> {
   const server = await startStaticServer(join(appDir, "dist"))
   try {
-    const internalVars = [
-      "--raised-border",
-      "--raised-shadow",
-      "--switch-inner-edge",
-      "--action-outer",
-      "--joined-padding",
-      "--c",
-      "--e",
-      "--i",
-      "--j",
-      "--w",
-      "--x",
-    ]
-
-    for (const [name, launcher] of [
+    const engines = [
       ["chromium", chromium],
       ["webkit", webkit],
-    ]) {
+    ] as const
+
+    for (const [name, launcher] of engines) {
       const browser = await launcher.launch()
       try {
         const page = await browser.newPage()
-        const runtimeErrors = []
-        page.on("pageerror", (err) => runtimeErrors.push(err.message))
-        page.on("console", (msg) => {
-          if (msg.type() === "error") runtimeErrors.push(msg.text())
-        })
+        const collector = attachErrorListeners(page)
 
         await page.goto(server.url, { waitUntil: "networkidle" })
         await page.locator("#page-secondary").waitFor({ state: "visible" })
@@ -677,9 +673,9 @@ createRoot(document.getElementById("root")).render(<App />)
 
         // Verify card surface and page surface resolve distinct contextual fills
         const [pageBg, cardBg] = await page.evaluate(() => [
-          getComputedStyle(document.getElementById("page-secondary"))
+          getComputedStyle(document.getElementById("page-secondary")!)
             .backgroundColor,
-          getComputedStyle(document.getElementById("card-secondary"))
+          getComputedStyle(document.getElementById("card-secondary")!)
             .backgroundColor,
         ])
         assert.notEqual(
@@ -725,14 +721,14 @@ createRoot(document.getElementById("root")).render(<App />)
         const dialogLocator = page.locator("#portal-dialog")
         await dialogLocator.waitFor({ state: "visible" })
         const portalCheck = await page.evaluate(() => {
-          const dialog = document.getElementById("portal-dialog")
-          const root = document.getElementById("root")
+          const dialog = document.getElementById("portal-dialog")!
+          const root = document.getElementById("root")!
           const cs = getComputedStyle(dialog)
           return {
             outsideRoot: !root.contains(dialog),
             bg: cs.backgroundColor,
             dialogBtnBg: getComputedStyle(
-              document.getElementById("dialog-secondary")
+              document.getElementById("dialog-secondary")!
             ).backgroundColor,
           }
         })
@@ -754,16 +750,16 @@ createRoot(document.getElementById("root")).render(<App />)
 
         // Verify zero unprefixed internal CSS custom property leaks AND active --_tm-* hooks
         const leakCheck = await page.evaluate((vars) => {
-          const targets = [
+          const targets: readonly [string, string | null][] = [
             ["#page-secondary", null],
             ["#page-outline", null],
             ["[data-slot='switch']", null],
             ["#demo-toggle", null],
             ["#cut-card", "::after"],
           ]
-          const leaks = []
+          const leaks: string[] = []
           for (const [sel, pseudo] of targets) {
-            const el = document.querySelector(sel)
+            const el = document.querySelector(sel)!
             const cs = getComputedStyle(el, pseudo)
             for (const v of vars) {
               const val = cs.getPropertyValue(v).trim()
@@ -773,22 +769,22 @@ createRoot(document.getElementById("root")).render(<App />)
           return {
             leaks,
             raisedBorder: getComputedStyle(
-              document.getElementById("page-outline")
+              document.getElementById("page-outline")!
             )
               .getPropertyValue("--_tm-raised-border")
               .trim(),
             switchEdge: getComputedStyle(
-              document.querySelector('[data-slot="switch"]')
+              document.querySelector('[data-slot="switch"]')!
             )
               .getPropertyValue("--_tm-switch-inner-edge")
               .trim(),
             actionOuter: getComputedStyle(
-              document.getElementById("page-secondary")
+              document.getElementById("page-secondary")!
             )
               .getPropertyValue("--_tm-action-outer")
               .trim(),
           }
-        }, internalVars)
+        }, UNPREFIXED_INTERNAL_VARS)
 
         assert.deepEqual(
           leakCheck.leaks,
@@ -811,7 +807,7 @@ createRoot(document.getElementById("root")).render(<App />)
           `${name}: --_tm-action-outer should be active`
         )
         assert.deepEqual(
-          runtimeErrors,
+          collector.errors,
           [],
           `${name}: unexpected consumer runtime errors`
         )
@@ -826,6 +822,28 @@ createRoot(document.getElementById("root")).render(<App />)
   } finally {
     await server.close()
   }
-} finally {
-  rmSync(workRoot, { recursive: true, force: true })
+}
+
+async function main(): Promise<void> {
+  const workRoot = mkdtempSync(join(tmpdir(), "themattic-pack-test-"))
+  const packDir = join(workRoot, "pack")
+  const inspectDir = join(workRoot, "inspect")
+  const appDir = join(workRoot, "consumer")
+
+  try {
+    mkdirSync(packDir, { recursive: true })
+    mkdirSync(inspectDir, { recursive: true })
+    mkdirSync(appDir, { recursive: true })
+
+    const { tgzPath, stockCount } = auditTarball(packDir, inspectDir)
+    stageConsumerApp(appDir, tgzPath)
+    verifyConsumerCli(appDir, stockCount)
+    await verifyConsumerRuntime(appDir)
+  } finally {
+    rmSync(workRoot, { recursive: true, force: true })
+  }
+}
+
+if (isDirectRun(import.meta.url)) {
+  await main()
 }

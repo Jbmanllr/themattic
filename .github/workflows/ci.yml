@@ -138,7 +138,7 @@ jobs:
         run: pnpm format:check
 
       - name: Run diff secret scan
-        run: node scripts/ci-gate-integrity.mjs --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
+        run: node scripts/ci-gate-integrity.ts --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
 
       # On a pull request, reads the PR description live, not from the event
       # payload, so that adding the trailer there and re-running this job
@@ -156,7 +156,7 @@ jobs:
             PR_BODY="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
           fi
           export PR_BODY
-          node scripts/ci-gate-integrity.mjs --check-diff --base "$TRAILER_BASE"
+          node scripts/ci-gate-integrity.ts --check-diff --base "$TRAILER_BASE"
 
   t1:
     name: T1 checks (format, lint, types, drift, unit, integrity)
@@ -187,11 +187,8 @@ jobs:
       - name: Run T1 verification suite
         run: pnpm check
 
-      - name: Fail on .only annotations
-        run: node scripts/ci-gate-integrity.mjs --check-only
-
       - name: Run diff secret scan
-        run: node scripts/ci-gate-integrity.mjs --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
+        run: node scripts/ci-gate-integrity.ts --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
 
       # On a pull request, reads the PR description live, not from the event
       # payload, so that adding the trailer there and re-running this job
@@ -209,7 +206,7 @@ jobs:
             PR_BODY="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
           fi
           export PR_BODY
-          node scripts/ci-gate-integrity.mjs --check-diff --base "$TRAILER_BASE"
+          node scripts/ci-gate-integrity.ts --check-diff --base "$TRAILER_BASE"
 
   build:
     name: Build Studio & check asset budgets
@@ -280,7 +277,7 @@ jobs:
         run: pnpm test:smoke
 
       - name: Verify structured JSON & JUnit test reports
-        run: node scripts/ci-gate-integrity.mjs --check-reports
+        run: node scripts/ci-gate-integrity.ts --check-reports
 
       - name: Upload Playwright reports on failure
         if: failure()

@@ -11,8 +11,8 @@ import {
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { describe, it } from "node:test"
-import { runGenKeys } from "../../scripts/gen-keys.mjs"
-import { runGen } from "../../scripts/gen.mjs"
+import { runGenKeys } from "../../scripts/gen-keys.ts"
+import { runGen } from "../../scripts/gen.ts"
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..")
 const BANNER =
@@ -47,7 +47,7 @@ function stageMinimalRepo(root: string): void {
   }
 }
 
-describe("Studio key catalog generator (scripts/gen-keys.mjs)", () => {
+describe("Studio key catalog generator (scripts/gen-keys.ts)", () => {
   it("generates keys.json, detects drift on --check without writing, and repairs on write", () => {
     withTempRepo((root) => {
       mkdirSync(join(root, "packages/core"), { recursive: true })
@@ -102,7 +102,7 @@ describe("Studio key catalog generator (scripts/gen-keys.mjs)", () => {
   })
 })
 
-describe("Unified root codegen driver (scripts/gen.mjs)", () => {
+describe("Unified root codegen driver (scripts/gen.ts)", () => {
   it("runs all 4 in-process steps, fails fast on --check drift, and prunes stale Synced adapters on --sync-only", () => {
     withTempRepo((root) => {
       stageMinimalRepo(root)

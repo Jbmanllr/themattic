@@ -50,6 +50,7 @@ const systemAndGenericFamilies = new Set([
   "times new roman",
   "times",
   "sfmono-regular",
+  "sfmono regular",
   "sf pro",
   "sf pro text",
   "sf pro display",

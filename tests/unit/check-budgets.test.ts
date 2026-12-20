@@ -14,10 +14,10 @@ import { describe, it } from "node:test"
 import {
   DEFAULT_BUDGETS,
   evaluateBudgets,
-} from "../../scripts/check-budgets.mjs"
+} from "../../scripts/check-budgets.ts"
 
 const ROOT = resolve(import.meta.dirname, "../..")
-const SCRIPT_PATH = join(ROOT, "scripts/check-budgets.mjs")
+const SCRIPT_PATH = join(ROOT, "scripts/check-budgets.ts")
 
 type FixtureSpec = {
   indexJs?: Record<string, Buffer | string>
@@ -467,7 +467,7 @@ describe("check-budgets seam", () => {
           execFileSync(
             process.execPath,
             [
-              join(linkRoot, "scripts/check-budgets.mjs"),
+              join(linkRoot, "scripts/check-budgets.ts"),
               "--output-dir",
               failFx.outputDir,
               "--screens-dir",

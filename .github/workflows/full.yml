@@ -44,12 +44,12 @@ jobs:
       - name: Run full E2E suite (Chromium & WebKit)
         run: |
           pnpm test:e2e
-          node scripts/ci-gate-integrity.mjs --check-reports
+          node scripts/ci-gate-integrity.ts --check-reports
 
       - name: Run heavy visual, layout, and contrast audits (Chromium & WebKit)
         run: |
           pnpm test:audit
-          node scripts/ci-gate-integrity.mjs --check-reports
+          node scripts/ci-gate-integrity.ts --check-reports
 
       - name: Run quarantined tests (non-blocking)
         continue-on-error: true

@@ -9,11 +9,40 @@ import {
   formatSyncWarning,
   syncDirectory,
 } from "../packages/core/src/sync.mjs"
-import { runGenKeys } from "./gen-keys.mjs"
+import { runGenKeys, type GenKeysResult } from "./gen-keys.ts"
 
 const defaultRepoRoot = resolve(import.meta.dirname, "..")
 
-function formatSyncReport(sync, { check }) {
+export type PrepareStepResult = ReturnType<typeof runPrepare>
+export type ThemesStepResult = ReturnType<typeof runThemes>
+export type SyncStepResult = ReturnType<typeof syncDirectory>
+
+export type GenStepName = "prepare" | "themes" | "keys" | "sync"
+
+export type GenResult =
+  | {
+      readonly ok: true
+      readonly failedStep: null
+      readonly report: ""
+      readonly prepare?: PrepareStepResult
+      readonly themes?: ThemesStepResult
+      readonly keys?: GenKeysResult
+      readonly sync: SyncStepResult
+    }
+  | {
+      readonly ok: false
+      readonly failedStep: GenStepName
+      readonly report: string
+      readonly prepare?: PrepareStepResult
+      readonly themes?: ThemesStepResult
+      readonly keys?: GenKeysResult
+      readonly sync?: SyncStepResult
+    }
+
+function formatSyncReport(
+  sync: SyncStepResult,
+  { check }: { check: boolean }
+): string {
   const lines = sync.errors.map((err) => err.detail)
   if (check) {
     for (const file of sync.orphans) {
@@ -37,26 +66,24 @@ function formatSyncReport(sync, { check }) {
  *
  * Fails fast on step 1–3 drift during `--check` so downstream steps never emit
  * cascading noise against stale `rules.json` or `core.css`.
- *
- * @param {object} [options]
- * @param {string} [options.repoRoot]
- * @param {boolean} [options.check]
- * @param {boolean} [options.syncOnly]
  */
-export function runGen({
-  repoRoot = defaultRepoRoot,
-  check = false,
-  syncOnly = false,
-} = {}) {
+export function runGen(
+  options: { repoRoot?: string; check?: boolean; syncOnly?: boolean } = {}
+): GenResult {
+  const {
+    repoRoot = defaultRepoRoot,
+    check = false,
+    syncOnly = false,
+  } = options
   const coreRoot = join(repoRoot, "packages/core")
   const metaOut = join(repoRoot, "src/generated")
   const stockDir = join(coreRoot, "stock")
   const uiOut = join(repoRoot, "src/components/ui")
   const rulesPath = join(coreRoot, "rules.json")
 
-  let prepare
-  let themes
-  let keys
+  let prepare: PrepareStepResult | undefined
+  let themes: ThemesStepResult | undefined
+  let keys: GenKeysResult | undefined
 
   if (!syncOnly) {
     prepare = runPrepare({ coreRoot, check })
@@ -93,7 +120,7 @@ export function runGen({
     }
   }
 
-  const sync = syncDirectory({
+  const sync: SyncStepResult = syncDirectory({
     from: stockDir,
     out: uiOut,
     check,
@@ -125,9 +152,10 @@ export function runGen({
   }
 }
 
-function main() {
+function main(): void {
   const { values: flags } = parseArgs({
     strict: true,
+    allowPositionals: false,
     options: {
       check: { type: "boolean", default: false },
       "sync-only": { type: "boolean", default: false },
