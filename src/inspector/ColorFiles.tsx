@@ -12,7 +12,12 @@ import {
 } from "@themattic/theme"
 import { formatThemeColors, type ExportColorFormat } from "../exportColorFormat"
 import { Picker } from "../Picker"
-import { DownloadLink, ExportColorFormatRow } from "./ExportPrimitives"
+import {
+  DownloadLink,
+  ExportColorFormatRow,
+  ExportGateNotice,
+  type ExportGateState,
+} from "./ExportPrimitives"
 
 export function ColorFiles({
   theme,
@@ -22,6 +27,7 @@ export function ColorFiles({
   overrides,
   colorFormat,
   onColorFormatChange,
+  resolvedGate,
 }: {
   theme: Theme
   plans: SurfacePlans | null
@@ -30,6 +36,7 @@ export function ColorFiles({
   overrides: boolean
   colorFormat: ExportColorFormat
   onColorFormatChange: (next: ExportColorFormat) => void
+  resolvedGate: ExportGateState
 }) {
   const [override, setOverride] = useState<{
     base: Surface
@@ -38,22 +45,23 @@ export function ColorFiles({
   const zone = override?.base === selected ? override.value : selected
 
   const shadcnExport = useMemo(() => {
+    if (resolvedGate.kind !== "ready") return null
     const flat = flatten(theme, plans, zone)
     const formatted = formatThemeColors(flat, colorFormat)
     return {
       cssText: serializeThemeCss(formatted.theme),
       gamutMappedCount: formatted.gamutMappedCount,
     }
-  }, [theme, plans, zone, colorFormat])
+  }, [resolvedGate.kind, theme, plans, zone, colorFormat])
 
   const dtcgStats = useMemo(() => {
-    if (!plans) return null
+    if (resolvedGate.kind !== "ready" || !plans) return null
     return modes.map((m) => ({
       mode: m,
       file: (m === "dark" ? "Dark" : "Light") + ".tokens.json",
       ...summarizeDtcg(plans[m], m),
     }))
-  }, [plans])
+  }, [resolvedGate.kind, plans])
 
   return (
     <div className="theme-files">
@@ -73,28 +81,43 @@ export function ColorFiles({
           <code>--tm-*</code> tokens. Contextual Surfaces and Surface plans are
           flattened.
         </p>
-        <ExportColorFormatRow
-          label="shadcn CSS color format"
-          value={colorFormat}
-          onChange={onColorFormatChange}
-          gamutMappedCount={shadcnExport.gamutMappedCount}
-        />
-        <div className="file-actions-row">
-          {plans && (
-            <Picker
-              label="Export surface"
-              items={zones.map((value) => ({ value, label: surfaces[value] }))}
-              value={zone}
-              onChange={(next) => setOverride({ base: selected, value: next })}
-            />
-          )}
-          <DownloadLink file="shadcn.css" data={shadcnExport.cssText} />
-        </div>
+        {resolvedGate.kind !== "ready" ? (
+          <ExportGateNotice gate={resolvedGate} />
+        ) : (
+          shadcnExport && (
+            <>
+              <ExportColorFormatRow
+                label="shadcn CSS color format"
+                value={colorFormat}
+                onChange={onColorFormatChange}
+                gamutMappedCount={shadcnExport.gamutMappedCount}
+              />
+              <div className="file-actions-row">
+                {plans && (
+                  <Picker
+                    label="Export surface"
+                    items={zones.map((value) => ({
+                      value,
+                      label: surfaces[value],
+                    }))}
+                    value={zone}
+                    onChange={(next) =>
+                      setOverride({ base: selected, value: next })
+                    }
+                  />
+                )}
+                <DownloadLink file="shadcn.css" data={shadcnExport.cssText} />
+              </div>
+            </>
+          )
+        )}
       </section>
 
       <section className="file-section">
         <b>Figma · DTCG colors</b>
-        {dtcgStats ? (
+        {resolvedGate.kind !== "ready" ? (
+          <ExportGateNotice gate={resolvedGate} />
+        ) : dtcgStats ? (
           <>
             <p>
               W3C Design Tokens (DTCG) sRGB JSON: 7 Surfaces × 15 roles = 105
