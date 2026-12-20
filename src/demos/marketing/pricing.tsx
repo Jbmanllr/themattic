@@ -95,7 +95,7 @@ export function Pricing() {
           <ToggleGroup
             className="mx-auto max-w-full flex-wrap justify-center"
             variant="outline"
-            spacing={0}
+            spacing={1}
             value={[billingPeriod]}
             aria-label="Billing period"
             onValueChange={([next]) => {

@@ -1576,6 +1576,112 @@ describe("architecture invariants", () => {
 
   it("bans internal --_tm-* Core CSS custom properties across non-generated Studio source files", () => {
     const internalTmVarRe = /(?<![\w-])--_tm-[\w-]*/g
+
+    const blankPreservingNewlines = (slice: string): string =>
+      slice.replace(/[^\r\n]/g, " ")
+
+    const stripCommentsKeepingStrings = (
+      relPath: string,
+      text: string
+    ): string => {
+      if (relPath.endsWith(".css")) {
+        let out = ""
+        let quote = ""
+        for (let i = 0; i < text.length; i += 1) {
+          const ch = text[i]
+          const next = text[i + 1]
+          if (quote) {
+            out += ch
+            if (ch === "\\" && next !== undefined) {
+              out += next
+              i += 1
+            } else if (ch === quote) {
+              quote = ""
+            }
+            continue
+          }
+          if (ch === '"' || ch === "'") {
+            quote = ch
+            out += ch
+            continue
+          }
+          if (ch === "/" && next === "*") {
+            const end = text.indexOf("*/", i + 2)
+            if (end === -1) {
+              out += blankPreservingNewlines(text.slice(i))
+              break
+            }
+            out += blankPreservingNewlines(text.slice(i, end + 2))
+            i = end + 1
+            continue
+          }
+          out += ch
+        }
+        return out
+      }
+
+      const scanner = ts.createScanner(
+        ts.ScriptTarget.Latest,
+        false,
+        relPath.endsWith(".tsx")
+          ? ts.LanguageVariant.JSX
+          : ts.LanguageVariant.Standard,
+        text
+      )
+      let out = ""
+      let cursor = 0
+      while (true) {
+        const token = scanner.scan()
+        if (token === ts.SyntaxKind.EndOfFileToken) break
+        if (
+          token === ts.SyntaxKind.SingleLineCommentTrivia ||
+          token === ts.SyntaxKind.MultiLineCommentTrivia
+        ) {
+          const start = scanner.getTokenPos()
+          const end = scanner.getTextPos()
+          out += text.slice(cursor, start)
+          out += blankPreservingNewlines(text.slice(start, end))
+          cursor = end
+        }
+      }
+      out += text.slice(cursor)
+      return out
+    }
+
+    const findInternalTmVars = (relPath: string, text: string): string[] => {
+      const stripped = stripCommentsKeepingStrings(relPath, text)
+      const hits: string[] = []
+      for (const [index, line] of stripped.split(/\r?\n/).entries()) {
+        for (const match of line.matchAll(internalTmVarRe)) {
+          hits.push(`${relPath}:${index + 1}: ${match[0]}`)
+        }
+      }
+      return hits
+    }
+
+    assert.deepEqual(
+      findInternalTmVars(
+        "sample.tsx",
+        [
+          "// Never use --_tm-zone-primary here",
+          "/* Also avoid --_tm-glass in comments */",
+          'const ok = "public --tm-primary"',
+          'const bad = <div className="[--_tm-zone-primary:initial]" />',
+        ].join("\n")
+      ),
+      ["sample.tsx:4: --_tm-zone-primary"]
+    )
+    assert.deepEqual(
+      findInternalTmVars(
+        "sample.css",
+        [
+          "/* --_tm-zone-primary is private */",
+          ".a { color: var(--_tm-zone-primary); }",
+        ].join("\n")
+      ),
+      ["sample.css:2: --_tm-zone-primary"]
+    )
+
     const studioSourceFiles = walkFiles(join(ROOT, "src"), {
       extensions: new Set([".ts", ".tsx", ".css"]),
       excludePrefixes: ["src/components/ui", "src/generated"],
@@ -1587,12 +1693,12 @@ describe("architecture invariants", () => {
 
     const violations: string[] = []
     for (const relPath of studioSourceFiles) {
-      const lines = readFileSync(join(ROOT, relPath), "utf8").split(/\r?\n/)
-      for (const [index, line] of lines.entries()) {
-        for (const match of line.matchAll(internalTmVarRe)) {
-          violations.push(`${relPath}:${index + 1}: ${match[0]}`)
-        }
-      }
+      violations.push(
+        ...findInternalTmVars(
+          relPath,
+          readFileSync(join(ROOT, relPath), "utf8")
+        )
+      )
     }
 
     assert.deepEqual(

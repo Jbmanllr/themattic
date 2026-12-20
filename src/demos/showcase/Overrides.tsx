@@ -45,7 +45,7 @@ const scopedPairs: ReadonlyArray<{
     id: "custom-surface",
     surface: "custom",
     className:
-      "flex flex-wrap items-center gap-2.5 [--tm-zone-custom-primary:#007e68] [--tm-zone-custom-on-primary:#ffffff] [--tm-action-primary-hover:#005441]",
+      "flex flex-wrap items-center gap-2 [--tm-zone-custom-primary:#007e68] [--tm-zone-custom-on-primary:#ffffff] [--tm-action-primary-hover:#005441]",
   },
   {
     id: "button-hover",

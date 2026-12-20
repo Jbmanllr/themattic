@@ -816,30 +816,84 @@ describe("Theme generation contracts (themes.mjs)", () => {
     )
 
     /** @param {string} css */
-    const findCompactCalcMultiplications = (css) =>
-      css
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .split("\n")
-        .filter(
-          (line) =>
-            line.includes("calc(") &&
-            (/\)\*/.test(line) || /(?<!\s)\*|\*(?!\s)/.test(line))
-        )
-        .map((line) => line.trim())
+    const stripCssCommentsPreservingStrings = (css) => {
+      let out = ""
+      let quote = ""
+      for (let i = 0; i < css.length; i += 1) {
+        const ch = css[i]
+        const next = css[i + 1]
+        if (quote) {
+          out += ch
+          if (ch === "\\" && next !== undefined) {
+            out += next
+            i += 1
+          } else if (ch === quote) {
+            quote = ""
+          }
+          continue
+        }
+        if (ch === '"' || ch === "'") {
+          quote = ch
+          out += ch
+          continue
+        }
+        if (ch === "/" && next === "*") {
+          const end = css.indexOf("*/", i + 2)
+          if (end === -1) break
+          out += " "
+          i = end + 1
+          continue
+        }
+        out += ch
+      }
+      return out
+    }
+
+    /** @param {string} css */
+    const findCompactCalcMultiplications = (css) => {
+      const stripped = stripCssCommentsPreservingStrings(css)
+      const calcRe = /\bcalc\(/gi
+      /** @type {string[]} */
+      const matches = []
+      let match
+      while ((match = calcRe.exec(stripped)) !== null) {
+        let depth = 1
+        let idx = match.index + match[0].length
+        while (idx < stripped.length && depth > 0) {
+          const ch = stripped[idx]
+          if (ch === "(") depth += 1
+          else if (ch === ")") depth -= 1
+          idx += 1
+        }
+        const expr = stripped.slice(match.index, idx)
+        const body = expr.slice(match[0].length, -1)
+        if (/(?<!\s)\*|\*(?!\s)/.test(body)) {
+          matches.push(expr.replace(/\s+/g, " ").trim())
+        }
+        calcRe.lastIndex = idx
+      }
+      return matches
+    }
 
     assert.deepEqual(
       findCompactCalcMultiplications(
         [
           ":root {",
+          "  /* calc(var(--spacing)*99) in comment is ignored */",
           "  --tm-compact: calc(var(--spacing)*4);",
           "  --tm-spaced: calc(var(--spacing) * 4);",
+          "  --tm-multiline: CALC(",
+          "    var(--spacing)*2",
+          "  );",
           "  --tm-nested: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*1.5);",
           "}",
+          "* { --tm-safe: calc(var(--spacing) * 3); content: '*'; }",
         ].join("\n")
       ),
       [
-        "--tm-compact: calc(var(--spacing)*4);",
-        "--tm-nested: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*1.5);",
+        "calc(var(--spacing)*4)",
+        "CALC( var(--spacing)*2 )",
+        "calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*1.5)",
       ]
     )
 
