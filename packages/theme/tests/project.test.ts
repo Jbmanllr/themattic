@@ -48,7 +48,7 @@ function sampleDraft(): Draft {
         primary: "oklch(0.65 0.2 255)",
       },
     },
-    recipes: {
+    surfacePlans: {
       "Amber Minimal": {
         enabled: true,
         light: lightPlan,
@@ -570,24 +570,44 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       "corrupt"
     )
 
-    // __proto__ in recipes -> rejected in project file, sanitized in stored draft
-    const protoRecipesProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"__proto__":{"enabled":true}}}}`
-    assert.equal(
-      parseProjectFile(protoRecipesProject, { knownThemes, knownPalettes }).ok,
-      false
-    )
-    const protoRecipesDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"__proto__":{"enabled":true}}}}`
-    const recipesDraftRes = parseStoredDraft(protoRecipesDraft, {
+    // __proto__ in surfacePlans -> rejected in project file, sanitized in stored draft
+    const protoSurfacePlansProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"surfacePlans":{"__proto__":{"enabled":true}}}}`
+    const protoSurfacePlansRes = parseProjectFile(protoSurfacePlansProject, {
       knownThemes,
       knownPalettes,
     })
-    assert.equal(recipesDraftRes.kind, "sanitized")
-    if (recipesDraftRes.kind === "sanitized") {
-      assert.equal(recipesDraftRes.resetUnknownPalette, true)
-      assert.equal(recipesDraftRes.draft.recipes, undefined)
+    assert.equal(protoSurfacePlansRes.ok, false)
+    if (!protoSurfacePlansRes.ok) {
+      assert.match(protoSurfacePlansRes.error, /Unknown Surface plan palette/)
+    }
+    const protoSurfacePlansDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"surfacePlans":{"__proto__":{"enabled":true}}}}`
+    const surfacePlansDraftRes = parseStoredDraft(protoSurfacePlansDraft, {
+      knownThemes,
+      knownPalettes,
+    })
+    assert.equal(surfacePlansDraftRes.kind, "sanitized")
+    if (surfacePlansDraftRes.kind === "sanitized") {
+      assert.equal(surfacePlansDraftRes.resetUnknownPalette, true)
+      assert.equal(surfacePlansDraftRes.draft.surfacePlans, undefined)
     }
 
-    // __proto__ inside recipe plan overrides -> rejected / corrupt
+    // Unknown palette key in surfacePlans -> rejected in project file with Surface plan error wording
+    const unknownSurfacePlanRes = parseProjectFile(
+      serializeProjectFile({
+        ...sampleDraft(),
+        surfacePlans: { "Unknown Palette": { enabled: true } },
+      }),
+      { knownThemes, knownPalettes }
+    )
+    assert.equal(unknownSurfacePlanRes.ok, false)
+    if (!unknownSurfacePlanRes.ok) {
+      assert.equal(
+        unknownSurfacePlanRes.error,
+        "Unknown Surface plan palette “Unknown Palette”."
+      )
+    }
+
+    // __proto__ inside Surface plan overrides -> rejected / corrupt
     const basePlanJson = JSON.stringify(
       seedPlans({
         light: { background: "#ffffff", primary: "#2563eb" },
@@ -597,12 +617,12 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       '"overrides":{}',
       '"overrides":{"__proto__":{"kind":"fixed","value":[50,0,0,1]}}'
     )
-    const protoPlanProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"default":{"enabled":true,"light":${basePlanJson}}}}}`
+    const protoPlanProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"surfacePlans":{"default":{"enabled":true,"light":${basePlanJson}}}}}`
     assert.equal(
       parseProjectFile(protoPlanProject, { knownThemes, knownPalettes }).ok,
       false
     )
-    const protoPlanDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"default":{"enabled":true,"light":${basePlanJson}}}}}`
+    const protoPlanDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"surfacePlans":{"default":{"enabled":true,"light":${basePlanJson}}}}}`
     assert.equal(
       parseStoredDraft(protoPlanDraft, { knownThemes, knownPalettes }).kind,
       "corrupt"
@@ -641,7 +661,7 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
           border: "bad !important",
         },
       },
-      recipes: {
+      surfacePlans: {
         "Unknown Retired Palette": { enabled: true },
         default: { enabled: true },
       },
@@ -655,7 +675,9 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
       assert.equal(result.prunedTokens.length, 4)
       assert.deepEqual(result.draft.edits.light, { primary: "#2563eb" })
       assert.deepEqual(result.draft.edits.dark, { background: "#0b0b0c" })
-      assert.deepEqual(Object.keys(result.draft.recipes ?? {}), ["default"])
+      assert.deepEqual(Object.keys(result.draft.surfacePlans ?? {}), [
+        "default",
+      ])
     }
   })
 
@@ -878,11 +900,20 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
       edits,
     }
 
+    const retiredRecipes = {
+      source: { kind: "preset", name: "Linear" },
+      palette: "",
+      mode: "dark",
+      edits,
+      recipes: { default: { enabled: true } },
+    }
+
     for (const draft of [
       retiredPreset,
       retiredImported,
       mixedSource,
       namedImport,
+      retiredRecipes,
     ]) {
       const label = JSON.stringify(draft)
       assert.equal(

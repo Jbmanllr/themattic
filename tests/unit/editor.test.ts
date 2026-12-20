@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { activeEditedKeys, browserCssCheck } from "../../src/editor.ts"
+import { activeEditedKeys } from "@themattic/theme"
+import { browserCssCheck } from "../../src/editor.ts"
 
 describe("Studio editor helpers", () => {
   it("activeEditedKeys excludes light-only edits to dark-owned tokens in dark mode", () => {

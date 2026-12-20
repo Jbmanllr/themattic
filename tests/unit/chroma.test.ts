@@ -33,11 +33,11 @@ function roundTripPlan(
     palette: "",
     mode,
     edits: { light: {}, dark: {} },
-    recipes: { default: { enabled: true, [mode]: plan } },
+    surfacePlans: { default: { enabled: true, [mode]: plan } },
   })
   const parsed = engine.parseProjectFile(raw, projectValidationOptions)
   assert.equal(parsed.ok, true, parsed.ok ? "" : parsed.error)
-  const recovered = parsed.draft.recipes?.default?.[mode]
+  const recovered = parsed.draft.surfacePlans?.default?.[mode]
   assert.ok(recovered, `Expected round-tripped ${mode} SurfacePlan`)
   return recovered
 }
@@ -51,7 +51,7 @@ function parseRawPlanPayload(rawPlan: unknown): boolean {
       palette: "",
       mode: "dark",
       edits: { light: {}, dark: {} },
-      recipes: { default: { enabled: true, dark: rawPlan } },
+      surfacePlans: { default: { enabled: true, dark: rawPlan } },
     },
   })
   return engine.parseProjectFile(raw, projectValidationOptions).ok

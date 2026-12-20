@@ -13,6 +13,7 @@ import { Picker, choices } from "../Picker"
 import { Segments } from "../Segments"
 import { loadAllDisplayFonts } from "../themeFonts"
 import {
+  activeEditedKeys,
   bars,
   dots,
   gradientBars,
@@ -132,7 +133,8 @@ export function FoundationsTab({
   typefaces: readonly string[]
   autoScrollMaterials: boolean
 }) {
-  const { actual, base, edits, mode, pixels, edit, write, reset } = helpers
+  const { actual, base, source, edits, mode, pixels, edit, write, reset } =
+    helpers
   const {
     palette,
     paletteNames,
@@ -226,20 +228,21 @@ export function FoundationsTab({
     ? (generatedAudit?.totalFailed ?? 0)
     : (tokensAudit?.failed ?? 0)
 
+  const editedKeys = useMemo(
+    () => activeEditedKeys(edits, mode, source.dark),
+    [edits, mode, source.dark]
+  )
+
   const directOverrideCount = useMemo(
     () =>
-      directOverrideTokens.filter((item) =>
-        Object.hasOwn(edits[mode], item.token)
-      ).length,
-    [edits, mode]
+      directOverrideTokens.filter((item) => editedKeys.has(item.token)).length,
+    [editedKeys]
   )
 
   const chartsAndStatusCount = useMemo(
     () =>
-      chartsAndStatusTokens.filter((item) =>
-        Object.hasOwn(edits[mode], item.token)
-      ).length,
-    [edits, mode]
+      chartsAndStatusTokens.filter((item) => editedKeys.has(item.token)).length,
+    [editedKeys]
   )
 
   const bodyFonts = useMemo(
@@ -424,7 +427,7 @@ export function FoundationsTab({
             )}
             {tokenGroups.map((group) => {
               const groupCount = group.items.filter((item) =>
-                Object.hasOwn(edits[mode], item.token)
+                editedKeys.has(item.token)
               ).length
               return (
                 <StudioSubsection

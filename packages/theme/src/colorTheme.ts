@@ -13,7 +13,7 @@ import {
 } from "./chroma.ts"
 import { modes, type Mode, type Theme, type Tokens } from "./types.ts"
 import { colorKeys } from "./model.ts"
-import { needsMode } from "./tokenRules.ts"
+import { isTokenModeOwned } from "./tokenRules.ts"
 
 const { zoneDefaults, zoneRoles } = defaults
 const zoneDefaultSet = new Set<string>(zoneDefaults)
@@ -44,8 +44,8 @@ export const profilesSchema = z.record(
   z.string(),
   z.union([z.literal("palette"), toneCurve])
 )
-type Profile = z.infer<typeof profilesSchema>[string]
-export function seedPlans(theme: Theme, profile?: Profile): SurfacePlans {
+export type ThemeProfile = z.infer<typeof profilesSchema>[string]
+export function seedPlans(theme: Theme, profile?: ThemeProfile): SurfacePlans {
   const dark = { ...theme.light, ...theme.dark }
   const make = (values: Tokens, mode: Mode) => {
     const plan = seed(values, mode, profile === "palette" ? undefined : profile)
@@ -263,7 +263,7 @@ export function resolveTheme(
     }
   }
   for (const key of Object.keys(edits.light)) {
-    if (needsMode(key) && !Object.hasOwn(result.dark, key)) {
+    if (isTokenModeOwned(key, base.dark) && !Object.hasOwn(result.dark, key)) {
       const lightBase = Object.hasOwn(base.light, key)
         ? base.light[key]
         : undefined

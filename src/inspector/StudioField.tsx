@@ -15,6 +15,7 @@ import {
   formatPaintedHex,
   frost,
   glass,
+  isTokenModeOwned,
   parseCssColor,
   presetToken,
   resolveVarExpr,
@@ -46,7 +47,7 @@ export function TokenField({
   limit?: number
   onActivate?: (token: string) => void
 }) {
-  const { actual, source, mode, pixels, edit, reset } = helpers
+  const { actual, source, edits, mode, pixels, edit, reset } = helpers
   const raw = actual[token] || fallback
   const shared = actual[token] === undefined
   const unit = token.endsWith("-opacity") ? "%" : "px"
@@ -74,7 +75,9 @@ export function TokenField({
         ? ["Default: " + fallback]
         : []),
     ...(resolved ? [resolved] : []),
-    ...(Object.hasOwn(source.dark, token) ? [mode + " mode"] : []),
+    ...(isTokenModeOwned(token, source.dark, edits.dark)
+      ? [mode + " mode"]
+      : []),
   ].join(" · ")
 
   const activateProps = onActivate

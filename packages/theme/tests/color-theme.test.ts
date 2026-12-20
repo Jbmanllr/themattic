@@ -286,7 +286,7 @@ describe("@themattic/theme colorTheme", () => {
       palette: "",
       mode: "light",
       edits: { light: {}, dark: {} },
-      recipes: {
+      surfacePlans: {
         default: { enabled: true, light: plans.light, dark: plans.dark },
       },
     })
@@ -298,7 +298,7 @@ describe("@themattic/theme colorTheme", () => {
     for (const mode of ["light", "dark"] as const) {
       const plan = plans[mode]
       const parsed: SurfacePlan | undefined =
-        reparsed.draft.recipes?.default?.[mode]
+        reparsed.draft.surfacePlans?.default?.[mode]
       assert.ok(parsed, `expected parsed ${mode} SurfacePlan`)
       assert.equal(
         JSON.stringify(plan),

@@ -1,8 +1,7 @@
 import {
   foundation,
   profilesSchema,
-  resolveTheme,
-  seedPlans,
+  resolvePreset,
   serializeConsumerThemeCss,
   validateTheme,
 } from "@themattic/theme"
@@ -156,13 +155,7 @@ export function validateEmittedThemes(themes, profiles) {
     const profile = Object.hasOwn(validatedProfiles, name)
       ? validatedProfiles[name]
       : undefined
-    const preset = profile
-      ? resolveTheme(
-          validRaw,
-          { light: {}, dark: {} },
-          seedPlans(validRaw, profile)
-        )
-      : validRaw
+    const preset = resolvePreset(validRaw, profile)
     const validPreset = assertValidTheme(name, "resolved", preset)
     cssFiles.push([fileName, serializeConsumerThemeCss(validPreset)])
   }

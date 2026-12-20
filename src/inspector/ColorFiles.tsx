@@ -61,7 +61,7 @@ export function ColorFiles({
         <b>Editable project</b>
         <p>
           Lossless snapshot of both modes, Preset or Imported Theme, Palette,
-          Surface rules, and overrides. Reopen with Import in the toolbar.
+          Surface plans, and overrides. Reopen with Import in the toolbar.
         </p>
         <DownloadLink file="themattic.json" data={project} />
       </section>
@@ -70,7 +70,7 @@ export function ColorFiles({
         <b>shadcn / tweakcn CSS</b>
         <p>
           Standard shadcn theme variables for both modes with zero{" "}
-          <code>--tm-*</code> tokens. Contextual surfaces and recipes are
+          <code>--tm-*</code> tokens. Contextual Surfaces and Surface plans are
           flattened.
         </p>
         <ExportColorFormatRow

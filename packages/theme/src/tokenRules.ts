@@ -3,7 +3,13 @@ import { roles, roleToKebab, zones } from "./chroma.ts"
 import { parseCssColor } from "./color.ts"
 import { colorKeys } from "./model.ts"
 import { glassScope, paintTargets } from "./paintTargets.ts"
-import { modes, NO_SHADOW, type Mode, type Theme } from "./types.ts"
+import {
+  modes,
+  NO_SHADOW,
+  type Mode,
+  type Theme,
+  type Tokens,
+} from "./types.ts"
 
 const tokensSchema = z.record(z.string(), z.string())
 
@@ -180,6 +186,24 @@ export function needsMode(key: string): boolean {
     /^(?:shadow(?:-2xs|-xs|-sm|-md|-lg|-xl|-2xl|-color|-opacity|-blur|-spread|-x|-y|-offset-x|-offset-y)?)$|-shadow$|^tm-(surface|control)-(opacity|filter|blur)$/.test(
       key
     )
+  )
+}
+
+/**
+ * Single canonical token mode-ownership rule: a token belongs to the active
+ * mode (rather than being shared in `light`) when it inherently varies by mode
+ * (`needsMode`), when the base/source dark map defines it, or when an explicit
+ * dark edit currently owns it (such as a dark-only CSS merge on a shared token).
+ */
+export function isTokenModeOwned(
+  key: string,
+  sourceDark?: Readonly<Tokens>,
+  editsDark?: Readonly<Tokens>
+): boolean {
+  return (
+    needsMode(key) ||
+    Boolean(sourceDark && Object.hasOwn(sourceDark, key)) ||
+    Boolean(editsDark && Object.hasOwn(editsDark, key))
   )
 }
 
