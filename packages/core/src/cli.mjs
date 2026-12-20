@@ -285,7 +285,7 @@ function main() {
       changed += result.changed
     }
 
-    text = BANNER + text
+    if (!text.startsWith(BANNER)) text = BANNER + text
 
     const info = safeLstat(dest, "output file")
     if (info) {

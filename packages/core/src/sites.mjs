@@ -1,25 +1,28 @@
 import { parse } from "@babel/parser"
 
-function literalInfo(node, text) {
+function literalInfo(node, text, jsxAttribute = false) {
   if (!node) return null
   if (node.type === "StringLiteral") {
     return {
       value: node.value,
-      start: node.start + 1,
-      end: node.end - 1,
+      start: node.start,
+      end: node.end,
       quote: text[node.start],
+      kind: jsxAttribute ? "jsx-string" : "js-string",
     }
   }
   if (
+    !jsxAttribute &&
     node.type === "TemplateLiteral" &&
     node.expressions.length === 0 &&
     node.quasis.length === 1
   ) {
     return {
       value: node.quasis[0].value.cooked ?? node.quasis[0].value.raw,
-      start: node.start + 1,
-      end: node.end - 1,
+      start: node.start,
+      end: node.end,
       quote: "`",
+      kind: "template",
     }
   }
   return null
@@ -58,8 +61,8 @@ export function sites(filename, text) {
 
   const result = []
 
-  function capture(node, owner, kind) {
-    const info = literalInfo(node, text)
+  function capture(node, owner, kind, jsxAttribute = false) {
+    const info = literalInfo(node, text, jsxAttribute)
     if (!info) return false
     result.push({
       key: `${owner}/${kind}`,
@@ -67,6 +70,7 @@ export function sites(filename, text) {
       start: info.start,
       end: info.end,
       quote: info.quote,
+      kind: info.kind,
     })
     return true
   }
@@ -88,11 +92,11 @@ export function sites(filename, text) {
       node.name?.type === "JSXIdentifier" &&
       node.name.name === "className"
     ) {
-      const target =
-        node.value?.type === "JSXExpressionContainer"
-          ? node.value.expression
-          : node.value
-      capture(target, nextOwner, "className")
+      if (node.value?.type === "JSXExpressionContainer") {
+        capture(node.value.expression, nextOwner, "className", false)
+      } else {
+        capture(node.value, nextOwner, "className", true)
+      }
     }
 
     if (node.type === "CallExpression" && node.callee?.type === "Identifier") {
@@ -144,15 +148,40 @@ export function sites(filename, text) {
   return result
 }
 
+const JSX_UNSAFE_ATTR_RE =
+  /[\r\n\u2028\u2029]|&(?:#\d+|#[xX][\da-fA-F]+|[a-zA-Z]\w*);/
+
 export function escapeLiteralContent(value, quote) {
   if (quote === "`") {
     return value
       .replace(/\\/g, "\\\\")
       .replace(/`/g, "\\`")
       .replace(/\$\{/g, "\\${")
+      .replace(/\r/g, "\\r")
   }
-  const escaped = value.replace(/\\/g, "\\\\")
+  const escaped = value
+    .replace(/\\/g, "\\\\")
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029")
   return quote === "'"
     ? escaped.replace(/'/g, "\\'")
     : escaped.replace(/"/g, '\\"')
+}
+
+export function formatSiteLiteral(site, value) {
+  if (site.kind === "jsx-string") {
+    if (!JSX_UNSAFE_ATTR_RE.test(value)) {
+      if (!value.includes(site.quote)) {
+        return `${site.quote}${value}${site.quote}`
+      }
+      const altQuote = site.quote === '"' ? "'" : '"'
+      if (!value.includes(altQuote)) {
+        return `${altQuote}${value}${altQuote}`
+      }
+    }
+    return `{"${escapeLiteralContent(value, '"')}"}`
+  }
+  return `${site.quote}${escapeLiteralContent(value, site.quote)}${site.quote}`
 }

@@ -1,4 +1,4 @@
-import { escapeLiteralContent, sites } from "./sites.mjs"
+import { formatSiteLiteral, sites } from "./sites.mjs"
 
 export function splitTokens(value) {
   const trimmed = value.trim()
@@ -296,8 +296,8 @@ export function applyFileRules(filename, src, fileRules) {
 
   let text = src
   for (const edit of edits.sort((a, b) => b.start - a.start)) {
-    const escaped = escapeLiteralContent(edit.after, edit.quote)
-    text = text.slice(0, edit.start) + escaped + text.slice(edit.end)
+    const formatted = formatSiteLiteral(edit, edit.after)
+    text = text.slice(0, edit.start) + formatted + text.slice(edit.end)
   }
 
   return { text, changed: edits.length, errors: [], warnings }
