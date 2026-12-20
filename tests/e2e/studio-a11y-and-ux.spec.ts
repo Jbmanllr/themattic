@@ -546,4 +546,119 @@ test.describe("Studio chrome accessibility, WCAG AA contrast, keyboard UX, and v
       await touchCtx.close()
     }
   })
+
+  test("PreviewSession channels: capture-phase iframe Escape over open preview popup, element-inspect overlay, Cmd/Ctrl+K & Skip clearing inspect, and Charts previewEpoch reload", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto("/")
+    const f = previewFrame(page)
+    await f.locator("#workspace").waitFor()
+
+    const inspectBtn = page.getByRole("button", { name: /Inspect element/i })
+    const searchInput = page.getByRole("textbox", { name: "Find a token" })
+
+    // 1. Capture-phase iframe Escape closes ONLY an open Base UI preview popup
+    //    while leaving stacked Studio modes (element inspect + token search) intact.
+    await primaryPreviewButton(f).click()
+    const previewDialog = f.getByRole("dialog")
+    await previewDialog.waitFor()
+
+    await page
+      .getByRole("button", { name: "Find a token", exact: true })
+      .click()
+    await searchInput.waitFor()
+    await searchInput.blur()
+    await inspectBtn.click()
+    await expect(inspectBtn).toHaveAttribute("aria-pressed", "true")
+    await expect(previewDialog).toBeVisible()
+
+    // Press Escape on the Cancel button inside the preview dialog so Escape fires inside the iframe
+    await previewDialog
+      .getByRole("button", { name: "Cancel", exact: true })
+      .press("Escape")
+    await previewDialog.waitFor({ state: "hidden" })
+    await expect(inspectBtn).toHaveAttribute("aria-pressed", "true")
+    await expect(searchInput).toBeVisible()
+
+    // Subsequent Escape presses dismiss Studio modes one level at a time
+    await page.keyboard.press("Escape")
+    await expect(inspectBtn).toHaveAttribute("aria-pressed", "false")
+    await expect(searchInput).toBeVisible()
+    await page.keyboard.press("Escape")
+    await searchInput.waitFor({ state: "hidden" })
+
+    // 2. Element-inspect overlay highlights hovered component and clicking selects its family
+    await inspectBtn.click()
+    await expect(inspectBtn).toHaveAttribute("aria-pressed", "true")
+    const inviteBtn = primaryPreviewButton(f)
+    await inviteBtn.hover()
+    const overlay = f.locator("[data-tm-inspect-overlay]")
+    await expect(overlay).toBeVisible()
+    await expect(overlay).toContainText("Button")
+
+    await inviteBtn.click()
+    await expect(inspectBtn).toHaveAttribute("aria-pressed", "false")
+    await expect(overlay).toHaveCount(0)
+    await expect(
+      page
+        .getByRole("group", { name: "Inspector tabs" })
+        .getByRole("button", { name: "Components", exact: true })
+    ).toHaveAttribute("aria-pressed", "true")
+    await expect(
+      page
+        .getByRole("group", { name: "Component family" })
+        .getByRole("button", { name: /^Buttons/ })
+    ).toHaveAttribute("aria-pressed", "true")
+
+    // 3. Cmd/Ctrl+K and Skip to inspector both clear element-inspect mode
+    await inspectBtn.click()
+    await expect(inspectBtn).toHaveAttribute("aria-pressed", "true")
+    await page.keyboard.press("Control+k")
+    await expect(inspectBtn).toHaveAttribute("aria-pressed", "false")
+    await expect(overlay).toHaveCount(0)
+    await expect(searchInput).toBeFocused()
+    await page.keyboard.press("Escape")
+    await searchInput.waitFor({ state: "hidden" })
+
+    await inspectBtn.click()
+    await expect(inspectBtn).toHaveAttribute("aria-pressed", "true")
+    const skipInspector = page.getByRole("link", { name: "Skip to inspector" })
+    await skipInspector.focus()
+    await skipInspector.press("Enter")
+    await expect(inspectBtn).toHaveAttribute("aria-pressed", "false")
+    await expect(overlay).toHaveCount(0)
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.id))
+      .toBe("studio-inspector")
+
+    // 4. Returning to /charts after an in-frame sync-url category switch and /themes visit
+    //    bumps previewEpoch and reloads the preview frame cleanly to Area Charts.
+    const previewNav = page.getByRole("navigation", {
+      name: "Preview navigation",
+    })
+    await previewNav
+      .getByRole("button", { name: "Charts", exact: true })
+      .click()
+    await page.waitForURL(/\/charts$/)
+    const areaTab = f.getByRole("tab", { name: "Area Charts", exact: true })
+    const radarTab = f.getByRole("tab", { name: "Radar Charts", exact: true })
+    await areaTab.waitFor()
+    await expect(areaTab).toHaveAttribute("aria-selected", "true")
+
+    await radarTab.click()
+    await page.waitForURL(/\/charts\/radar$/)
+    await expect(radarTab).toHaveAttribute("aria-selected", "true")
+
+    await page
+      .getByRole("button", { name: "Browse themes", exact: true })
+      .click()
+    await page.waitForURL(/\/themes$/)
+
+    await previewNav
+      .getByRole("button", { name: "Charts", exact: true })
+      .click()
+    await page.waitForURL(/\/charts$/)
+    await expect(areaTab).toHaveAttribute("aria-selected", "true")
+  })
 })

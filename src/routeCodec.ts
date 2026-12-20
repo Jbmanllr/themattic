@@ -237,8 +237,8 @@ export function formatStudioUrl(
  * - Preservation of `?panel=surfaces|materials`
  *
  * The URL hash never selects a route, and it does not survive: Studio's URLs
- * carry none, and `useStudioRouting` rewrites the address without it on
- * navigation and once the preview reports its route.
+ * carry none, and `WorkspaceNavigation`'s browser history adapter rewrites the
+ * address without it on navigation and once the preview reports its route.
  */
 export function parseStudioLocation({
   pathname,

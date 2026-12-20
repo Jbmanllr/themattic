@@ -3,7 +3,6 @@ import type {
   Mode,
   ResolvedDraft,
   Role,
-  Surface,
   SurfacePlan,
   SurfacePlans,
   Tokens,
@@ -16,18 +15,15 @@ import type {
 import { hasActiveMaterial } from "../editor"
 import { ContrastPreviewProvider } from "./ContrastPreviewProvider"
 import type { ContrastSnapshot } from "./contrastPreview"
-
-export type ColorSelection = { readonly zone: Surface; readonly key: Role }
-export type PendingTokenJump = { readonly token: string; readonly tick: number }
+import {
+  useWorkspaceNavigation,
+  useWorkspaceNavigationState,
+} from "./workspaceAdapters"
 
 export type ColorWorkspaceInput = {
   readonly resolved: ResolvedDraft
   readonly paletteNames: readonly string[]
   readonly compareOriginal: boolean
-  readonly selection: ColorSelection
-  readonly isColorsPage: boolean
-  readonly surfaceOverridesOpen: boolean
-  readonly pendingTokenJump: PendingTokenJump | null
   readonly setPalette: (palette: string) => void
   readonly setColorMode: (colorMode: ContrastColorMode) => void
   readonly setSurfacePlan: (targetMode: Mode, plan: SurfacePlan) => void
@@ -37,13 +33,6 @@ export type ColorWorkspaceInput = {
     patch: ContrastPatch,
     options: { readonly focusRole?: Role; readonly summary: string }
   ) => void
-  readonly selectColor: (zone: Surface, key: Role) => void
-  readonly selectSurface: (zone: Surface) => void
-  readonly inspectColor: (zone: Surface, key: Role) => void
-  readonly jumpToken: (token: string) => void
-  readonly clearTokenJump: () => void
-  readonly compareSurfaces: () => void
-  readonly setSurfaceOverridesOpen: (open: boolean) => void
 }
 
 export type ColorWorkspaceValue = Omit<ColorWorkspaceInput, "resolved"> & {
@@ -68,7 +57,9 @@ export function ColorWorkspaceProvider({
   value: ColorWorkspaceInput
   children: ReactNode
 }) {
-  const { resolved, selection } = value
+  const navigation = useWorkspaceNavigation()
+  const { selection } = useWorkspaceNavigationState(navigation)
+  const { resolved } = value
   const {
     draft,
     mode,

@@ -1,12 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Picker, choices } from "../Picker"
@@ -26,6 +18,10 @@ import type { SpacingGroup } from "../editor"
 import { ContrastChecks } from "../ContrastChecks"
 import { useContrastAudit } from "../colorWorkbench"
 import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"
+import {
+  useWorkspaceNavigation,
+  useWorkspaceNavigationState,
+} from "../shell/workspaceAdapters"
 import {
   SHARED_SHADOW_KEYS,
   type PaintSelectionSpec,
@@ -99,6 +95,9 @@ export function FoundationsTab({
 }) {
   const { actual, base, source, edits, mode, pixels, edit, write, reset } =
     helpers
+  const navigation = useWorkspaceNavigation()
+  const nav = useWorkspaceNavigationState(navigation)
+  const isColorsPage = nav.page === "Colors"
   const {
     palette,
     paletteNames,
@@ -106,10 +105,6 @@ export function FoundationsTab({
     colorMode,
     setColorMode,
     contrastTarget,
-    pendingTokenJump,
-    clearTokenJump,
-    isColorsPage,
-    compareSurfaces,
   } = useColorWorkspace()
   const isGenerated = colorMode === "generated"
   const contrastAudit = useContrastAudit(contrastTarget)
@@ -120,47 +115,38 @@ export function FoundationsTab({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     Base: true,
   })
-
-  const jumpRafRef = useRef<{ outer: number; inner: number }>({
-    outer: 0,
-    inner: 0,
-  })
-
-  const cancelPendingJump = useCallback(() => {
-    cancelAnimationFrame(jumpRafRef.current.outer)
-    cancelAnimationFrame(jumpRafRef.current.inner)
-    jumpRafRef.current = { outer: 0, inner: 0 }
-  }, [])
-
-  const scheduleTokenJump = useCallback(
-    (token: string, onDone?: () => void) => {
-      const group = groupForToken(token)
-      cancelPendingJump()
-      jumpRafRef.current.outer = requestAnimationFrame(() => {
-        jumpRafRef.current.outer = 0
-        setOpenGroups((prev) =>
-          prev[group] ? prev : { ...prev, [group]: true }
-        )
-        jumpRafRef.current.inner = requestAnimationFrame(() => {
-          jumpRafRef.current.inner = 0
-          const input = document.getElementById(token)
-          if (input instanceof HTMLElement) {
-            input.scrollIntoView({ block: "center" })
-            input.focus()
-          }
-          onDone?.()
-        })
-      })
-    },
-    [cancelPendingJump]
+  const [lastExpandedJumpId, setLastExpandedJumpId] = useState<number | null>(
+    null
   )
+  const colorsSectionRef = useRef<HTMLDivElement>(null)
+
+  const pendingTokenJump =
+    !isGenerated && section === "colors" && nav.pendingJump?.kind === "token"
+      ? nav.pendingJump
+      : null
+
+  if (pendingTokenJump && lastExpandedJumpId !== pendingTokenJump.id) {
+    setLastExpandedJumpId(pendingTokenJump.id)
+    const targetGroup = groupForToken(pendingTokenJump.token)
+    if (!openGroups[targetGroup]) {
+      setOpenGroups((prev) => ({ ...prev, [targetGroup]: true }))
+    }
+  }
 
   useEffect(() => {
-    if (pendingTokenJump) {
-      scheduleTokenJump(pendingTokenJump.token, clearTokenJump)
-    }
-    return cancelPendingJump
-  }, [pendingTokenJump, clearTokenJump, scheduleTokenJump, cancelPendingJump])
+    if (!pendingTokenJump) return
+    const targetGroup = groupForToken(pendingTokenJump.token)
+    if (!openGroups[targetGroup]) return
+    const container = colorsSectionRef.current
+    if (!container) return
+    const input = container.querySelector<HTMLElement>(
+      `[id="${CSS.escape(pendingTokenJump.token)}"]`
+    )
+    if (!input) return
+    input.scrollIntoView({ block: "center" })
+    input.focus()
+    navigation.completePendingJump(pendingTokenJump.id)
+  }, [pendingTokenJump, openGroups, navigation])
 
   useEffect(() => {
     if (section === "typography") void loadAllDisplayFonts()
@@ -274,6 +260,7 @@ export function FoundationsTab({
         }
         badgeTone={contrastFailedCount > 0 ? "danger" : undefined}
         active={Boolean(palette || isGenerated)}
+        contentRef={colorsSectionRef}
       >
         <div className="line">
           <Label htmlFor="palette-choice">Palette</Label>
@@ -377,7 +364,11 @@ export function FoundationsTab({
               )
             })}
             {!isColorsPage && (
-              <Button size="sm" variant="outline" onClick={compareSurfaces}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => navigation.navigate("Colors")}
+              >
                 Compare surfaces
               </Button>
             )}

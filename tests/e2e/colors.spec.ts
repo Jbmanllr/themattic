@@ -4,8 +4,10 @@ import type { FrameLocator, Locator, Page } from "@playwright/test"
 import { expect, test } from "../helpers/fixtures.ts"
 import { pick } from "../helpers/pickers.ts"
 import {
+  attachErrorListeners,
   importFileViaDialog,
   importInvalidFileViaDialog,
+  openSection,
   previewFrame,
   primaryPreviewButton,
   readStoredDraft,
@@ -493,4 +495,116 @@ test("Dual /colors ContrastChecks panels synchronize Fix preview, retain on sibl
   await expect
     .poll(() => readStoredDraft<StoredDraft>(page))
     .toEqual(draftBeforeFix)
+})
+
+test("Destination-owned jumps: cold-mount Surface/Role focus from Components tab, #ring inside Borders & Inputs, and mobile /colors closed-drawer boot", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  // 1. Cold-mount Surface/Role jump: boot directly on /colors?panel=surfaces so
+  //    ComponentsTab is active and neither FoundationsTab nor ColorPanel has loaded yet.
+  await page.goto("/colors?panel=surfaces")
+  const f = previewFrame(page)
+  const rows = f.locator(".cd-sample")
+  await rows.first().waitFor()
+  await expect(
+    page
+      .getByRole("group", { name: "Inspector tabs" })
+      .getByRole("button", { name: "Components", exact: true })
+  ).toHaveAttribute("aria-pressed", "true")
+
+  // Clicking a Surface/Role button must reveal Foundations -> Colors -> Surface overrides
+  // and focus the ColorPanel inspect control once its lazy chunks finish mounting.
+  await rows
+    .nth(1)
+    .getByRole("button", { name: "Options", exact: true })
+    .click()
+  await expect(page.getByLabel("Color surface", { exact: true })).toHaveText(
+    /Dialog/
+  )
+  await expect(page.getByLabel("Color role", { exact: true })).toHaveText(
+    /Control/
+  )
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Boolean(document.activeElement?.closest(".color-panel .cp-inspect"))
+      )
+    )
+    .toBe(true)
+
+  // 2. #ring token jump in Tokens mode must land inside Foundations -> Colors -> Borders & Inputs
+  //    rather than the Focus section's #ring control (even when Focus was open).
+  await page
+    .getByRole("group", { name: "Color system" })
+    .getByRole("button", { name: "Tokens", exact: true })
+    .click()
+  await openSection(page, "Focus")
+  await expect(page.locator("#ring")).toBeVisible()
+
+  const stagePanel = f.locator(".contrast-checks.cc-stage")
+  await stagePanel.getByRole("button", { name: /^Contrast checks/ }).click()
+  await stagePanel.locator('button[title="Jump to --ring"]').click()
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const active = document.activeElement
+        if (!(active instanceof HTMLElement)) return null
+        return {
+          id: active.id,
+          section: active
+            .closest(".studio-section")
+            ?.querySelector(".fold-title")
+            ?.textContent?.trim(),
+          subsection: active
+            .closest(".sub-disclosure")
+            ?.querySelector(".sub-trigger > span:first-of-type")
+            ?.textContent?.trim(),
+        }
+      })
+    )
+    .toEqual({
+      id: "ring",
+      section: "Colors",
+      subsection: "Borders & Inputs",
+    })
+
+  // 3. Mobile (<= 820px / <= 600px) /colors boots with inspector closed and scrolls
+  //    the selected Surface card into view above the bottom-sheet via ColorDemo refs.
+  const mobileCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    baseURL,
+  })
+  const mobilePage = await mobileCtx.newPage()
+  const mobileCollector = attachErrorListeners(mobilePage)
+  try {
+    await mobilePage.goto("/colors")
+    const mf = previewFrame(mobilePage)
+    const mobileRows = mf.locator(".cd-sample")
+    await mobileRows.first().waitFor()
+    await settleFrames(mobilePage)
+
+    await expect(mobilePage.locator(".shell.closed")).toBeVisible()
+
+    await mobileRows
+      .nth(2)
+      .getByRole("button", { name: "Options", exact: true })
+      .click()
+    await mobilePage.getByLabel("Color role", { exact: true }).waitFor()
+    await settleFrames(mobilePage)
+
+    await expect(mobilePage.locator(".shell:not(.closed)")).toBeVisible()
+    await expect(
+      mobilePage.getByLabel("Color surface", { exact: true })
+    ).toHaveText(/Menu/)
+    const sampleBox = (await mobileRows.nth(2).boundingBox())!
+    const panelBox = (await mobilePage.locator("aside").boundingBox())!
+    expect(sampleBox.y).toBeGreaterThanOrEqual(0)
+    expect(sampleBox.y + sampleBox.height).toBeLessThanOrEqual(panelBox.y + 2)
+    mobileCollector.assertNoErrors()
+  } finally {
+    await mobileCtx.close()
+  }
 })

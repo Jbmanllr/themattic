@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { ChevronRight, Pipette, RotateCcw } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
@@ -13,10 +13,12 @@ import { Label } from "@/components/ui/label"
 import { ContrastChecks } from "../ContrastChecks"
 import { summarizeTransferContrast, useSurfaceMatrix } from "../colorWorkbench"
 import { Picker } from "../Picker"
+import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"
 import {
-  useColorWorkspace,
-  type ColorSelection,
-} from "../shell/ColorWorkspaceProvider"
+  useWorkspaceNavigation,
+  useWorkspaceNavigationState,
+} from "../shell/workspaceAdapters"
+import type { ColorSelection } from "../shell/workspaceNavigation"
 import { Scale } from "../StudioControls"
 import { ColorSwatchInput } from "./ColorSwatchInput"
 import { StudioSubsection } from "./StudioField"
@@ -791,19 +793,35 @@ function Transfer({
 }
 
 function ColorSettings() {
+  const navigation = useWorkspaceNavigation()
+  const nav = useWorkspaceNavigationState(navigation)
+  const { selection, surfaceOverridesOpen } = nav
+  const isColorsPage = nav.page === "Colors"
   const {
     plans,
     seeds,
     mode,
     otherMode: oppositeMode,
-    selection,
-    selectColor,
     setSurfacePlan,
-    isColorsPage,
-    compareSurfaces,
-    surfaceOverridesOpen,
-    setSurfaceOverridesOpen,
   } = useColorWorkspace()
+
+  const inspectRef = useRef<HTMLDivElement>(null)
+  const pendingSurfaceJump =
+    surfaceOverridesOpen && nav.pendingJump?.kind === "surface-role"
+      ? nav.pendingJump
+      : null
+
+  useEffect(() => {
+    if (!pendingSurfaceJump) return
+    const inspectEl = inspectRef.current
+    if (!inspectEl) return
+    inspectEl.scrollIntoView({ block: "start" })
+    const focusable = inspectEl.querySelector<HTMLElement>(
+      'input:not([disabled]), button[data-slot="select-trigger"]:not([disabled])'
+    )
+    focusable?.focus()
+    navigation.completePendingJump(pendingSurfaceJump.id)
+  }, [pendingSurfaceJump, navigation])
 
   const plan = plans[mode]
   const initial = seeds[mode]
@@ -869,14 +887,18 @@ function ColorSettings() {
         updateOther={updateOther}
       />
       {!isColorsPage && (
-        <Button size="sm" variant="outline" onClick={compareSurfaces}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => navigation.navigate("Colors")}
+        >
           Compare surfaces
         </Button>
       )}
       <StudioSubsection
         title="Surface overrides"
         open={surfaceOverridesOpen}
-        onOpenChange={setSurfaceOverridesOpen}
+        onOpenChange={navigation.setSurfaceOverridesOpen}
         count={surfaceOverrideCount}
       >
         <Collapsible>
@@ -901,7 +923,7 @@ function ColorSettings() {
                   className="cp-seed"
                   aria-label={"Edit " + surfaces[z] + " surface"}
                   title={cssVal(rows[z].surface)}
-                  onClick={() => selectColor(z, "surface")}
+                  onClick={() => navigation.selectColor(z, "surface")}
                 >
                   <Swatch color={rows[z].surface} />
                   {surfaces[z]}
@@ -914,7 +936,7 @@ function ColorSettings() {
             </div>
           </CollapsibleContent>
         </Collapsible>
-        <div className="cp-inspect cp-settings">
+        <div ref={inspectRef} className="cp-inspect cp-settings">
           <b>Inspect color</b>
           <div className="cp-setting">
             <span>Surface</span>
@@ -926,7 +948,7 @@ function ColorSettings() {
                 label: surfaces[value],
                 icon: <Swatch color={rows[value].surface} />,
               }))}
-              onChange={(nextZone) => selectColor(nextZone, key)}
+              onChange={(nextZone) => navigation.selectColor(nextZone, key)}
             />
           </div>
           <div className="cp-setting">
@@ -939,7 +961,7 @@ function ColorSettings() {
                 label: labels[value],
                 icon: <Swatch color={row[value]} />,
               }))}
-              onChange={(nextRole) => selectColor(zone, nextRole)}
+              onChange={(nextRole) => navigation.selectColor(zone, nextRole)}
             />
           </div>
           <Resolved value={row[key]} />
