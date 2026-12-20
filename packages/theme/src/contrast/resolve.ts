@@ -1,70 +1,20 @@
-import { wcagContrast, type Rgb } from "culori"
+import type { Rgb } from "culori"
 import {
   clamp,
   createVarResolver,
-  formatPaintedHex,
-  toExportedSrgb,
   toPaintedSrgb,
   type VarResolver,
 } from "../color.ts"
-import {
-  compile,
-  roles,
-  zoneKey,
-  type Role,
-  type Surface,
-  type SurfacePlan,
-} from "../chroma.ts"
 import { colorPairs, foregroundOf, titleOf } from "../model.ts"
+import { compile, type SurfacePlan } from "../surfacePlan.ts"
+import { roles, zoneKey, type Role, type Surface } from "../surfaceSpec.ts"
 import type { Mode, Tokens } from "../types.ts"
+import type { ZoneDirectState } from "./evaluate.ts"
 import type {
   ContrastAffectedPair,
   ContrastCategory,
   ContrastPairResult,
-  ContrastStatus,
 } from "./types.ts"
-
-export { clamp }
-
-const toByte = (x: number) => Math.round(clamp(x) * 255)
-
-const quantizeChannel = (x: number) => toByte(x) / 255
-
-function quantizeRgb(color: Rgb): Rgb {
-  return {
-    mode: "rgb",
-    r: quantizeChannel(color.r),
-    g: quantizeChannel(color.g),
-    b: quantizeChannel(color.b),
-    alpha: clamp(color.alpha ?? 1),
-  }
-}
-
-/**
- * Source-over compositing in 8 bits: each color and each alpha is rounded to
- * 8 bits, then one rounded source-over. A stack composites bottom-up, every
- * level this way.
- *
- * An approximation, not an exact model of either engine: on a translucent
- * color Chromium and WebKit each round differently and paint up to 2 channel
- * steps apart from each other.
- */
-function quantizedOver(front: Rgb, back: Rgb): Rgb {
-  const af = toByte(front.alpha ?? 1)
-  const backWeight = toByte(back.alpha ?? 1) * (255 - af)
-  // Alpha out, in units of 1/255²: integer math leaves no rounding ties.
-  const aOut = af * 255 + backWeight
-  if (aOut <= 0) return { mode: "rgb", r: 0, g: 0, b: 0, alpha: 0 }
-  const mix = (f: number, b: number) =>
-    Math.round((toByte(f) * af * 255 + toByte(b) * backWeight) / aOut) / 255
-  return {
-    mode: "rgb",
-    r: mix(front.r, back.r),
-    g: mix(front.g, back.g),
-    b: mix(front.b, back.b),
-    alpha: aOut / (255 * 255),
-  }
-}
 
 export function scaleAlpha(color: Rgb, factor: number): Rgb {
   return {
@@ -73,141 +23,26 @@ export function scaleAlpha(color: Rgb, factor: number): Rgb {
   }
 }
 
-/**
- * The sRGB color the browser paints for a standalone CSS color on an sRGB
- * output: Chromium and WebKit clip a color outside sRGB per channel, they do
- * not gamut-map it. The contrast audits and their solvers measure this color.
- */
-export function parsePaintedColor(expr: string): Rgb | undefined {
-  return toPaintedSrgb(expr)
-}
-
-/**
- * The sRGB color an export writes for a standalone CSS color: outside sRGB it
- * is gamut-mapped in OKLCH (`toExportedSrgb`). Only a caller that writes a
- * color reads this.
- */
-export function parseMappedColor(expr: string): Rgb | undefined {
-  return toExportedSrgb(expr)?.rgb
-}
-
 export function createResolver(tokens: Tokens): VarResolver<Rgb> {
   return createVarResolver<Rgb>(tokens, {
-    parseLeaf: parsePaintedColor,
+    parseLeaf: toPaintedSrgb,
   })
 }
 
 export const EDIT_SLOT = Symbol("editToken")
-export type ResolvedSlot = Rgb | typeof EDIT_SLOT | undefined
 
 export function createEditAwareSlots(tokens: Tokens, editToken: string) {
   const resolver = createVarResolver<Rgb | typeof EDIT_SLOT>(tokens, {
-    parseLeaf: parsePaintedColor,
+    parseLeaf: toPaintedSrgb,
     override: (key) =>
       key === editToken ? { hit: true, value: EDIT_SLOT } : undefined,
   })
-  return (k: string): ResolvedSlot => resolver.key(k)
-}
-
-/**
- * Resolve a single CSS token key from a token map, following `var(--x)` alias
- * chains and returning the sRGB color the browser paints on an sRGB output, or
- * `undefined` if unresolvable.
- */
-export function resolveTokenColor(
-  tokens: Tokens,
-  key: string
-): Rgb | undefined {
-  return createResolver(tokens).key(key)
-}
-
-export function compositeBackdrop(
-  layers: (Rgb | undefined)[]
-): Rgb | undefined {
-  // layers ordered top-to-bottom (e.g. [card, background])
-  let acc: Rgb | undefined
-  for (let i = layers.length - 1; i >= 0; i--) {
-    const layer = layers[i]
-    if (!layer) return undefined
-    acc = acc ? quantizedOver(layer, acc) : quantizeRgb(layer)
-  }
-  return acc
-}
-
-function computeOpaqueContrast(
-  fg: Rgb,
-  bg: Rgb
-): { score: number; renderedFg: Rgb; opaqueBg: Rgb } | undefined {
-  const opaqueBg = quantizeRgb(bg)
-  if ((opaqueBg.alpha ?? 1) < 1 - 1e-6) return undefined
-  const renderedFg = quantizedOver(fg, opaqueBg)
-  return { score: wcagContrast(renderedFg, opaqueBg), renderedFg, opaqueBg }
-}
-
-export function evaluateColors(
-  fg: Rgb | undefined,
-  bg: Rgb | undefined,
-  target: number
-): {
-  score: number | null
-  status: ContrastStatus
-  fgHex: string | null
-  bgHex: string | null
-  note?: string
-} {
-  if (!fg || !bg) {
-    return {
-      score: null,
-      status: "unknown",
-      fgHex: fg ? formatPaintedHex(fg) : null,
-      bgHex: bg ? formatPaintedHex(bg) : null,
-      note: "Unresolvable color expression or missing token.",
-    }
-  }
-  const computed = computeOpaqueContrast(fg, bg)
-  if (!computed) {
-    return {
-      score: null,
-      status: "unknown",
-      fgHex: formatPaintedHex(fg),
-      bgHex: formatPaintedHex(bg),
-      note: "Background is translucent over an unknown backdrop.",
-    }
-  }
-  return {
-    score: computed.score,
-    status: computed.score >= target ? "pass" : "fail",
-    fgHex: formatPaintedHex(computed.renderedFg),
-    bgHex: formatPaintedHex(computed.opaqueBg),
-  }
-}
-
-export function passesContrastNumeric(
-  fg: Rgb | undefined,
-  bg: Rgb | undefined,
-  target: number,
-  margin: number
-): boolean {
-  if (!fg || !bg) return false
-  const computed = computeOpaqueContrast(fg, bg)
-  return computed !== undefined && computed.score >= target - margin
+  return (k: string): Rgb | typeof EDIT_SLOT | undefined => resolver.key(k)
 }
 
 function isActiveToken(tokens: Tokens, key: string): boolean {
   const v = tokens[key]?.trim()
   return Boolean(v && v.toLowerCase() !== "initial")
-}
-
-export function summarizePairs(pairs: readonly ContrastPairResult[]) {
-  let passed = 0
-  let failed = 0
-  let unknown = 0
-  for (const p of pairs) {
-    if (p.status === "pass") passed++
-    else if (p.status === "fail") failed++
-    else unknown++
-  }
-  return { passed, failed, unknown }
 }
 
 export function diffAffectedPairs(
@@ -447,24 +282,6 @@ export function buildTokensPairSpecs(
   return specs
 }
 
-export const generatedPairSpecs: readonly [
-  Role,
-  Role,
-  number,
-  ContrastCategory,
-][] = [
-  ["text", "surface", 4.5, "text"],
-  ["muted", "surface", 4.5, "text"],
-  ["text", "field", 4.5, "text"],
-  ["ink", "control", 4.5, "text"],
-  ["ink", "hover", 4.5, "text"],
-  ["onPrimary", "primary", 4.5, "text"],
-  ["onPrimary", "actionHover", 4.5, "text"],
-  ["fieldEdge", "surface", 3, "ui"],
-  ["fieldHover", "surface", 3, "ui"],
-  ["ring", "surface", 3, "ui"],
-]
-
 const directRolePriorities: Partial<Record<Role, readonly string[]>> = {
   primary: ["tm-button-primary"],
   onPrimary: ["tm-button-foreground"],
@@ -475,12 +292,6 @@ const directRolePriorities: Partial<Record<Role, readonly string[]>> = {
   field: ["tm-field-fill"],
   fieldEdge: ["tm-field-border"],
   fieldHover: ["tm-field-hover-border"],
-}
-
-export type ZoneDirectState = {
-  locked: Set<Role>
-  unresolved: Set<Role>
-  overrideRgb: Partial<Record<Role, Rgb | undefined>>
 }
 
 export function findDirectOverrideKey(

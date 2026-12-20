@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
-  DEFAULT_SURFACE_PLAN_KEY,
   SPACING_GROUPS,
   activeEditedKeys,
   applyImportCss,
@@ -137,7 +136,7 @@ const sampleCurve = {
 }
 
 describe("@themattic/theme pure Draft domain", () => {
-  it("sameDraft compares structurally across all Live Bug 1 triggers (key order, links defaults, surfacePlans & curve metadata)", () => {
+  it("sameDraft compares structurally across key order, links defaults, surfacePlans, and curve metadata", () => {
     const seeds = seedPlans(samplePreset, sampleCurve)
     const editedLightRes = updatePlanRule(seeds.light, "card", "control", {
       kind: "fixed",
@@ -491,7 +490,6 @@ describe("@themattic/theme pure Draft domain", () => {
   })
 
   it("diffSurfacePlans and applySurfacePlanChange prune unchanged plans (ignoring curve) and preserve sibling palette slots", () => {
-    assert.equal(DEFAULT_SURFACE_PLAN_KEY, "default")
     const draft0 = createPresetDraft("Linear", "dark")
     const resolved = resolveDraft({
       draft: draft0,
@@ -551,7 +549,7 @@ describe("@themattic/theme pure Draft domain", () => {
     })
   })
 
-  it("resolveDraft exposes outbound Wave 2 ResolvedDraft shape and matches resolvePreset on pristine Presets", () => {
+  it("resolveDraft exposes ResolvedDraft shape (including surfacePlanEdited) and matches resolvePreset on pristine Presets", () => {
     const draft = createPresetDraft("Linear", "dark")
     const resolved = resolveDraft({
       draft,
@@ -564,9 +562,52 @@ describe("@themattic/theme pure Draft domain", () => {
     assert.equal(resolved.otherMode, "light")
     assert.equal(resolved.contextual, true)
     assert.equal(resolved.enabled, true)
+    assert.equal(resolved.surfacePlanEdited, false)
     assert.equal(samePlan(resolved.plans.light, resolved.seeds.light), true)
     assert.equal(samePlan(resolved.plans.dark, resolved.seeds.dark), true)
     assert.deepEqual(resolved.theme, resolvePreset(samplePreset, sampleCurve))
+
+    const toggledDraft = applySurfacePlanChange(
+      draft,
+      { enabled: false },
+      resolved
+    )
+    const toggledResolved = resolveDraft({
+      draft: toggledDraft,
+      source: samplePreset,
+      profile: sampleCurve,
+    })
+    assert.equal(toggledResolved.enabled, false)
+    assert.equal(toggledResolved.surfacePlanEdited, true)
+
+    const editedPlanDraft = applySurfacePlanChange(
+      draft,
+      {
+        dark: {
+          ...resolved.seeds.dark,
+          contrast: resolved.seeds.dark.contrast + 5,
+        },
+      },
+      resolved
+    )
+    const editedPlanResolved = resolveDraft({
+      draft: editedPlanDraft,
+      source: samplePreset,
+      profile: sampleCurve,
+    })
+    assert.equal(editedPlanResolved.surfacePlanEdited, true)
+
+    const revertedPlanDraft = applySurfacePlanChange(
+      editedPlanDraft,
+      { dark: resolved.seeds.dark },
+      resolved
+    )
+    const revertedPlanResolved = resolveDraft({
+      draft: revertedPlanDraft,
+      source: samplePreset,
+      profile: sampleCurve,
+    })
+    assert.equal(revertedPlanResolved.surfacePlanEdited, false)
 
     // Without profile, resolvePreset and resolveDraft agree identically
     const tokensOnly = resolveDraft({

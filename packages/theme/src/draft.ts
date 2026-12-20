@@ -1,4 +1,3 @@
-import { samePlan, type SurfacePlan } from "./chroma.ts"
 import {
   resolveTheme,
   seedPlans,
@@ -6,22 +5,17 @@ import {
   type ThemeProfile,
 } from "./colorTheme.ts"
 import { dots } from "./finishes.ts"
+import type { SurfacePlan } from "./surfacePlan.ts"
+import { samePlan } from "./surfacePlanEdit.ts"
 import {
-  DEFAULT_SURFACE_PLAN_KEY,
   SPACING_GROUPS,
-  type Draft,
-  type DraftLinks,
-  type DraftSource,
-  type DraftSurfacePlans,
-  type SpacingGroup,
-} from "./project.ts"
-import {
   isAxis,
   isColorToken,
   isLiteralCssColor,
   isTokenModeOwned,
   validateTokenValue,
   type CssBrowserCheck,
+  type SpacingGroup,
 } from "./tokenRules.ts"
 import {
   modes,
@@ -30,6 +24,42 @@ import {
   type Theme,
   type Tokens,
 } from "./types.ts"
+
+export const DEFAULT_SURFACE_PLAN_KEY = "default"
+
+export type DraftSurfacePlans = {
+  enabled: boolean
+  light?: SurfacePlan
+  dark?: SurfacePlan
+}
+
+export type DraftLinks = {
+  spacing?: boolean
+  padding?: boolean
+  gap?: boolean
+}
+
+/** What a **Draft** starts from: a named **Preset** or an imported **Theme**. */
+export type DraftSource =
+  { kind: "preset"; name: string } | { kind: "imported"; theme: Theme }
+
+export type Draft = {
+  source: DraftSource
+  palette: string
+  mode: Mode
+  edits: Theme
+  surfacePlans?: Record<string, DraftSurfacePlans>
+  links?: DraftLinks
+}
+
+export function countDraftEdits(draft: Draft): number {
+  const editTokens =
+    Object.keys(draft.edits.light).length + Object.keys(draft.edits.dark).length
+  const surfacePlanCount = draft.surfacePlans
+    ? Object.keys(draft.surfacePlans).length
+    : 0
+  return editTokens + Number(Boolean(draft.palette)) + surfacePlanCount
+}
 
 const PALETTE_STRIP_LAYERS = [
   "tm-layer-content",
@@ -491,6 +521,7 @@ export type ResolvedDraft = {
   readonly plans: SurfacePlans
   readonly contextual: boolean
   readonly enabled: boolean
+  readonly surfacePlanEdited: boolean
   readonly theme: Theme
   readonly actual: Tokens
   readonly mode: Mode
@@ -524,6 +555,12 @@ export function resolveDraft({
   }
   const contextual = Boolean(effectiveProfile)
   const enabled = draftSurfacePlan?.enabled ?? contextual
+  const surfacePlanEdited = Boolean(
+    draftSurfacePlan &&
+    (draftSurfacePlan.enabled !== contextual ||
+      draftSurfacePlan.light ||
+      draftSurfacePlan.dark)
+  )
   const theme = resolveTheme(base, draft.edits, enabled ? plans : null)
   const mode = draft.mode
   const actual: Tokens = Object.fromEntries(
@@ -538,6 +575,7 @@ export function resolveDraft({
     plans,
     contextual,
     enabled,
+    surfacePlanEdited,
     theme,
     actual,
     mode,

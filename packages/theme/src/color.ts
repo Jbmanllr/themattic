@@ -2,6 +2,7 @@ import {
   converter,
   formatHex,
   formatHex8,
+  formatRgb,
   parse,
   toGamut,
   type Color as CuloriColor,
@@ -28,8 +29,20 @@ export function toOklch(color: CuloriColor): Oklch {
 
 const mapToSrgb = toGamut("rgb", "oklch")
 
+export const OPAQUE_ALPHA = 1 - 1e-6
+
 export const clamp = (x: number, lo = 0, hi = 1): number =>
   Math.min(hi, Math.max(lo, x))
+
+function clampRgb(raw: Rgb, alpha: number | undefined): Rgb {
+  return {
+    mode: "rgb",
+    r: clamp(raw.r),
+    g: clamp(raw.g),
+    b: clamp(raw.b),
+    alpha: clamp(alpha ?? 1),
+  }
+}
 
 function isColorTuple(input: ColorInput): input is Readonly<Color> {
   return Array.isArray(input)
@@ -95,13 +108,7 @@ export function toPaintedSrgb(input: ColorInput): Rgb | undefined {
   if (!parsed) return undefined
   const raw = rawRgbOf(parsed)
   if (!raw) return undefined
-  return {
-    mode: "rgb",
-    r: clamp(raw.r),
-    g: clamp(raw.g),
-    b: clamp(raw.b),
-    alpha: clamp(parsed.alpha ?? 1),
-  }
+  return clampRgb(raw, parsed.alpha)
 }
 
 /**
@@ -115,16 +122,9 @@ export function toPaintedSrgbWithGamut(
   if (!parsed) return undefined
   const raw = rawRgbOf(parsed)
   if (!raw) return undefined
-  const outOfGamut = isRawRgbOutOfGamut(raw)
   return {
-    rgb: {
-      mode: "rgb",
-      r: clamp(raw.r),
-      g: clamp(raw.g),
-      b: clamp(raw.b),
-      alpha: clamp(parsed.alpha ?? 1),
-    },
-    outOfGamut,
+    rgb: clampRgb(raw, parsed.alpha),
+    outOfGamut: isRawRgbOutOfGamut(raw),
   }
 }
 
@@ -143,13 +143,7 @@ export function toExportedSrgb(
   const gamutMapped = isRawRgbOutOfGamut(raw)
   const srgb = gamutMapped ? mapToSrgb(parsed) : raw
   return {
-    rgb: {
-      mode: "rgb",
-      r: clamp(srgb.r),
-      g: clamp(srgb.g),
-      b: clamp(srgb.b),
-      alpha: clamp(parsed.alpha ?? 1),
-    },
+    rgb: clampRgb(srgb, parsed.alpha),
     gamutMapped,
   }
 }
@@ -179,7 +173,7 @@ function formatOklchChannels(
   const a = clamp(
     alphaRaw !== undefined && Number.isFinite(alphaRaw) ? alphaRaw : 1
   )
-  return a < 1 - 1e-6
+  return a < OPAQUE_ALPHA
     ? `oklch(${l} ${c} ${h} / ${+a.toFixed(4)})`
     : `oklch(${l} ${c} ${h})`
 }
@@ -215,10 +209,41 @@ export function formatPaintedHex(
   const rgb = toPaintedSrgb(input)
   if (!rgb) return fallback
   const includeAlpha = options?.alpha ?? true
-  if (includeAlpha && (rgb.alpha ?? 1) < 1 - 1e-6) {
+  if (includeAlpha && (rgb.alpha ?? 1) < OPAQUE_ALPHA) {
     return formatHex8(rgb) ?? fallback
   }
   return formatHex(rgb) ?? fallback
+}
+
+/**
+ * Premultiplied-alpha sRGB mix of two browser-painted colors (clamped via
+ * `toPaintedSrgb` before interpolation). Returns CSS `rgb(...)` / `rgba(...)`,
+ * or `undefined` if either input is unparseable or `t` is non-finite.
+ */
+export function mixPaintedColors(
+  a: ColorInput,
+  b: ColorInput,
+  t = 0.5
+): string | undefined {
+  if (!Number.isFinite(t)) return undefined
+  const ca = toPaintedSrgb(a)
+  const cb = toPaintedSrgb(b)
+  if (!ca || !cb) return undefined
+  const ratio = clamp(t)
+  const aa = ca.alpha ?? 1
+  const ab = cb.alpha ?? 1
+  const alpha = aa * (1 - ratio) + ab * ratio
+  const mixed: Rgb =
+    alpha <= 0
+      ? { mode: "rgb", r: 0, g: 0, b: 0, alpha: 0 }
+      : {
+          mode: "rgb",
+          r: clamp((ca.r * aa * (1 - ratio) + cb.r * ab * ratio) / alpha),
+          g: clamp((ca.g * aa * (1 - ratio) + cb.g * ab * ratio) / alpha),
+          b: clamp((ca.b * aa * (1 - ratio) + cb.b * ab * ratio) / alpha),
+          ...(alpha < OPAQUE_ALPHA ? { alpha } : {}),
+        }
+  return formatRgb(mixed)
 }
 
 /**
@@ -300,7 +325,7 @@ function splitVarCall(expr: string): ParsedVarCall | undefined {
   return { name, fallback }
 }
 
-export type VarResolverOptions<T> = {
+type VarResolverOptions<T> = {
   /** Parse a non-`var()` leaf expression into `T`, or `undefined` if invalid. */
   parseLeaf: (expr: string) => T | undefined
   /**

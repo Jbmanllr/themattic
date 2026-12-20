@@ -1,24 +1,24 @@
 import type { Rgb } from "culori"
 import {
+  clamp,
   createVarResolver,
   formatOklch,
   formatPaintedHex,
+  OPAQUE_ALPHA,
   toExportedSrgb,
   toOklch,
+  toPaintedSrgb,
+  type VarResolver,
 } from "../color.ts"
 import type { Mode, Tokens } from "../types.ts"
 import { auditTokensMode } from "./audit.ts"
+import { compositeBackdrop, passesContrastNumeric } from "./evaluate.ts"
 import {
   buildTokensPairSpecs,
-  clamp,
-  compositeBackdrop,
   createEditAwareSlots,
+  createResolver,
   diffAffectedPairs,
   EDIT_SLOT,
-  parseMappedColor,
-  parsePaintedColor,
-  passesContrastNumeric,
-  resolveTokenColor,
   scaleAlpha,
   type TokensPairSpec,
 } from "./resolve.ts"
@@ -108,7 +108,7 @@ function searchOklchLightness(
   // A Fix writes a color inside sRGB, so its search starts from the token as
   // an export would write it (gamut-mapped), not as the browser clips it.
   const resolved = createVarResolver(tokens, {
-    parseLeaf: parseMappedColor,
+    parseLeaf: (expr) => toExportedSrgb(expr)?.rgb,
   }).key(editToken)
   if (!resolved) return undefined
   const baseOk = toOklch(resolved)
@@ -127,7 +127,8 @@ function searchOklchLightness(
   const baseC = Math.max(0, baseOk.c)
   const baseH = baseOk.h ?? 0
   const originalAlpha = clamp(resolved.alpha ?? 1)
-  const alphas = originalAlpha < 1 - 1e-6 ? [originalAlpha, 1] : [originalAlpha]
+  const alphas =
+    originalAlpha < OPAQUE_ALPHA ? [originalAlpha, 1] : [originalAlpha]
 
   // Generous 0.15 margin avoids skipping a 1/255 quantization boundary before
   // formatting and verifying the exact rounded OKLCH string.
@@ -150,7 +151,7 @@ function searchOklchLightness(
         if (!fastCheck(exported.rgb)) continue
         const css = formatOklch(exported.rgb)
         if (!css) continue
-        const exactRgb = parsePaintedColor(css)
+        const exactRgb = toPaintedSrgb(css)
         if (exactRgb && exactCheck(exactRgb)) return css
       }
     }
@@ -163,7 +164,7 @@ function searchOklchLightness(
         alpha,
       })
       if (!css) continue
-      const exactRgb = parsePaintedColor(css)
+      const exactRgb = toPaintedSrgb(css)
       if (exactRgb && exactCheck(exactRgb)) return css
     }
   }
@@ -172,11 +173,12 @@ function searchOklchLightness(
 
 function buildTokenChange(
   tokens: Tokens,
+  beforeResolver: VarResolver<Rgb>,
   token: string,
   afterCss: string
 ): TokensContrastColorChange {
-  const beforeRgb = resolveTokenColor(tokens, token)
-  const afterRgb = parsePaintedColor(afterCss)
+  const beforeRgb = beforeResolver.key(token)
+  const afterRgb = toPaintedSrgb(afterCss)
   return {
     kind: "tokens",
     id: `token:${token}`,
@@ -255,7 +257,9 @@ function solveTokensPairFixWithAudit(
       ok: true,
       colorMode: "tokens",
       patch: { colorMode: "tokens", mode, edits },
-      changes: [buildTokenChange(tokens, editToken, fixedCss)],
+      changes: [
+        buildTokenChange(tokens, createResolver(tokens), editToken, fixedCss),
+      ],
       affectedPairs: includeAfterAudit
         ? diffAffectedPairs(beforeAudit.pairs, afterPairs)
         : [],
@@ -306,12 +310,13 @@ function solveTokensPairFixWithAudit(
         (p) => !previouslyPassing.has(p.id) || p.status === "pass"
       )
       if (stillGood?.status === "pass" && noRegression) {
+        const beforeResolver = createResolver(tokens)
         return {
           ok: true,
           colorMode: "tokens",
           patch: { colorMode: "tokens", mode, edits },
           changes: Object.entries(edits).map(([k, v]) =>
-            buildTokenChange(tokens, k, v)
+            buildTokenChange(tokens, beforeResolver, k, v)
           ),
           affectedPairs: includeAfterAudit
             ? diffAffectedPairs(beforeAudit.pairs, afterAudit.pairs)
@@ -408,11 +413,14 @@ export function solveTokensFixAll(
     }
   }
 
+  const beforeResolver = createResolver(tokens)
   return {
     ok: true,
     colorMode: "tokens",
     patch: { colorMode: "tokens", mode, edits },
-    changes: editEntries.map(([k, v]) => buildTokenChange(tokens, k, v)),
+    changes: editEntries.map(([k, v]) =>
+      buildTokenChange(tokens, beforeResolver, k, v)
+    ),
     affectedPairs: diffAffectedPairs(beforeAudit.pairs, currentAudit.pairs),
     unsolved,
   }

@@ -1,5 +1,6 @@
 import type { Rgb } from "culori"
 import {
+  clamp,
   createVarResolver,
   formatPaintedHex,
   toPaintedSrgb,
@@ -9,21 +10,21 @@ import {
 import {
   compute,
   cssVal,
-  diffMatrixRows,
-  labels,
   matrix,
-  pageCompiledKeys,
   roleDependsOn,
-  roles,
   setRule,
-  surfaces,
+  type Row,
+  type SurfacePlan,
+} from "../surfacePlan.ts"
+import { diffMatrixRows, labels, surfaces } from "../surfacePlanEdit.ts"
+import {
+  pageCompiledKeys,
+  roles,
   zoneKey,
   zones,
   type Role,
-  type Row,
   type Surface,
-  type SurfacePlan,
-} from "../chroma.ts"
+} from "../surfaceSpec.ts"
 import type { Color, Mode, Tokens } from "../types.ts"
 import {
   auditGeneratedMode,
@@ -31,16 +32,16 @@ import {
   auditSingleSurface,
 } from "./audit.ts"
 import {
-  clamp,
   compositeBackdrop,
+  passesContrastNumeric,
+  type ZoneDirectState,
+} from "./evaluate.ts"
+import {
   createGeneratedResolver,
   diffAffectedPairs,
   findDirectOverrideKey,
   mergeGeneratedTokens,
-  parsePaintedColor,
-  passesContrastNumeric,
   resolveZoneDirectState,
-  type ZoneDirectState,
 } from "./resolve.ts"
 import type {
   ContrastUnsolvedItem,
@@ -125,7 +126,7 @@ function findOutwardLightness<T>(
   return undefined
 }
 
-function resolveCandidateColorAndRgb(
+function resolveCandidateColor(
   lightness: number,
   c: number,
   h: number
@@ -136,8 +137,16 @@ function resolveCandidateColorAndRgb(
   if (painted && !painted.outOfGamut) {
     return { candidate, rgb: painted.rgb }
   }
-  const neutral: Color = [l, 0, h, 1]
-  return { candidate: neutral, rgb: toPaintedSrgb(neutral) }
+  return { candidate: [l, 0, h, 1], rgb: undefined }
+}
+
+function resolveCandidateColorAndRgb(
+  lightness: number,
+  c: number,
+  h: number
+): { candidate: Color; rgb: Rgb | undefined } {
+  const { candidate, rgb } = resolveCandidateColor(lightness, c, h)
+  return { candidate, rgb: rgb ?? toPaintedSrgb(candidate) }
 }
 
 function resolveZoneRoleRgb(
@@ -287,7 +296,7 @@ function buildRoleGuards(
   const slotResolver = createVarResolver<Rgb | Role>(
     mergeGeneratedTokens(plan, mode, direct, resolvedModeTokens, true),
     {
-      parseLeaf: parsePaintedColor,
+      parseLeaf: toPaintedSrgb,
       override: (k) => {
         const mapped = keyToRole.get(k)
         return mapped ? { hit: true, value: mapped } : undefined
@@ -482,11 +491,7 @@ function adjustGeneratedRole(
   const scratchOverrides = { ...plan.overrides }
   const scratchPlan: SurfacePlan = { ...plan, overrides: scratchOverrides }
   return findOutwardLightness(l, (lightness) => {
-    const l = +clamp(lightness, 0, 100).toFixed(6)
-    const rawCandidate: Color = [l, c, h, 1]
-    const candidate: Color = toPaintedSrgbWithGamut(rawCandidate)?.outOfGamut
-      ? [l, 0, h, 1]
-      : rawCandidate
+    const { candidate } = resolveCandidateColor(lightness, c, h)
     const rule = { kind: "fixed" as const, value: candidate }
     scratchOverrides[overrideKey] = rule
     const candidateRow = compute(scratchPlan, mode, zone)

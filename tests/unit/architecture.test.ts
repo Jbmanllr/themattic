@@ -742,10 +742,12 @@ describe("architecture invariants", () => {
     const violations: string[] = []
     const byPath = new Map(graphModules.map((m) => [m.relPath, m]))
 
-    // 1. Inside @themattic/theme, core modules (chroma, color, colorTheme, project,
-    //    draft, tokenRules, etc.) must never import packages/theme/src/contrast/* or
-    //    packages/theme/src/export.ts; lazy export.ts may only read DTCG contrast
-    //    counts from contrast/audit.ts (never contrast solvers).
+    // 1. Inside @themattic/theme, core modules (surfaceSpec, surfacePlan,
+    //    surfacePlanEdit, color, colorTheme, project, draft, tokenRules, etc.)
+    //    must never import packages/theme/src/contrast/* or
+    //    packages/theme/src/export.ts; lazy export.ts may only read pure
+    //    quantized surface pair evaluation from contrast/evaluate.ts (never
+    //    contrast/audit.ts or contrast solvers).
     for (const mod of graphModules) {
       if (
         !mod.relPath.startsWith("packages/theme/src/") ||
@@ -768,12 +770,12 @@ describe("architecture invariants", () => {
         if (target?.startsWith("packages/theme/src/contrast/")) {
           if (
             mod.relPath === "packages/theme/src/export.ts" &&
-            target === "packages/theme/src/contrast/audit.ts"
+            target === "packages/theme/src/contrast/evaluate.ts"
           ) {
             continue
           }
           violations.push(
-            `${mod.relPath}: non-contrast module must not import ${target} (strict one-way contrast -> chroma)`
+            `${mod.relPath}: non-contrast module must not import ${target} (strict one-way contrast -> surfacePlan)`
           )
         }
       }

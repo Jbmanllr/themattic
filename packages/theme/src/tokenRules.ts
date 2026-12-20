@@ -1,8 +1,9 @@
 import { z } from "zod"
-import { roles, roleToKebab, zones } from "./chroma.ts"
 import { parseCssColor } from "./color.ts"
 import { colorKeys } from "./model.ts"
-import { glassScope, paintTargets } from "./paintTargets.ts"
+import { glassScope, glassTokenKeys, paintTargets } from "./paintTargets.ts"
+import { getOwnProtoEntry, isPlainRecord } from "./protoGuard.ts"
+import { DIRECT_ZONE_TOKENS, zoneRoleNames, zones } from "./surfaceSpec.ts"
 import {
   modes,
   NO_SHADOW,
@@ -23,13 +24,21 @@ export const SCALE_BOUNDS = {
   control: { min: 50, max: 150 },
 } as const
 
-const colorKeySet: ReadonlySet<string> = new Set<string>(colorKeys)
+export const SPACING_GROUPS = ["spacing", "padding", "gap"] as const
+export type SpacingGroup = (typeof SPACING_GROUPS)[number]
+export type SpacingAxis = "x" | "y"
 
-export const STANDARD_NON_TM_KEYS: ReadonlySet<string> = new Set<string>([
-  ...colorKeys,
-  "font-sans",
-  "font-serif",
-  "font-mono",
+export function spacingAxisKey(group: SpacingGroup, axis: SpacingAxis): string {
+  return `tm-${group}-${axis}`
+}
+
+export const SPACING_AXIS_KEYS: readonly string[] = SPACING_GROUPS.flatMap(
+  (group) => [spacingAxisKey(group, "x"), spacingAxisKey(group, "y")]
+)
+
+const spacingAxisKeySet: ReadonlySet<string> = new Set(SPACING_AXIS_KEYS)
+
+const RADIUS_KEYS = [
   "radius",
   "radius-xs",
   "radius-sm",
@@ -39,29 +48,34 @@ export const STANDARD_NON_TM_KEYS: ReadonlySet<string> = new Set<string>([
   "radius-2xl",
   "radius-3xl",
   "radius-4xl",
-  "spacing",
+] as const
+
+const TRACKING_KEYS = [
   "tracking-tighter",
   "tracking-tight",
   "tracking-normal",
   "tracking-wide",
   "tracking-wider",
   "tracking-widest",
-  "text-xs",
-  "text-xs--line-height",
-  "text-sm",
-  "text-sm--line-height",
-  "text-base",
-  "text-base--line-height",
-  "text-lg",
-  "text-lg--line-height",
-  "text-xl",
-  "text-xl--line-height",
-  "text-2xl",
-  "text-2xl--line-height",
-  "text-3xl",
-  "text-3xl--line-height",
-  "text-4xl",
-  "text-4xl--line-height",
+] as const
+
+const TEXT_SCALES = [
+  "xs",
+  "sm",
+  "base",
+  "lg",
+  "xl",
+  "2xl",
+  "3xl",
+  "4xl",
+] as const
+
+const TEXT_KEYS = TEXT_SCALES.flatMap((scale) => [
+  `text-${scale}`,
+  `text-${scale}--line-height`,
+])
+
+const SHADOW_BOX_KEYS = [
   "shadow",
   "shadow-2xs",
   "shadow-xs",
@@ -70,24 +84,46 @@ export const STANDARD_NON_TM_KEYS: ReadonlySet<string> = new Set<string>([
   "shadow-lg",
   "shadow-xl",
   "shadow-2xl",
+] as const
+
+const SHADOW_OFFSET_KEYS = [
+  "shadow-x",
+  "shadow-y",
+  "shadow-spread",
+  "shadow-offset-x",
+  "shadow-offset-y",
+] as const
+
+const SHADOW_KEYS = [
+  ...SHADOW_BOX_KEYS,
   "shadow-color",
   "shadow-opacity",
   "shadow-blur",
-  "shadow-spread",
-  "shadow-x",
-  "shadow-y",
-  "shadow-offset-x",
-  "shadow-offset-y",
-])
-
-const EXTRA_ZONE_ROLES = ["outline-edge"] as const
-const DIRECT_ZONE_TOKENS = [
-  "tm-zone-accent-foreground",
-  "tm-zone-sidebar-accent-foreground",
+  ...SHADOW_OFFSET_KEYS,
 ] as const
 
+const colorKeySet: ReadonlySet<string> = new Set<string>(colorKeys)
+const radiusKeySet: ReadonlySet<string> = new Set<string>(RADIUS_KEYS)
+const trackingKeySet: ReadonlySet<string> = new Set<string>(TRACKING_KEYS)
+const shadowBoxKeySet: ReadonlySet<string> = new Set<string>(SHADOW_BOX_KEYS)
+const shadowOffsetKeySet: ReadonlySet<string> = new Set<string>(
+  SHADOW_OFFSET_KEYS
+)
+const shadowKeySet: ReadonlySet<string> = new Set<string>(SHADOW_KEYS)
+
+export const STANDARD_NON_TM_KEYS: ReadonlySet<string> = new Set<string>([
+  ...colorKeys,
+  "font-sans",
+  "font-serif",
+  "font-mono",
+  ...RADIUS_KEYS,
+  "spacing",
+  ...TRACKING_KEYS,
+  ...TEXT_KEYS,
+  ...SHADOW_KEYS,
+])
+
 const zoneNames = [...zones, "custom"] as const
-const zoneRoleNames = [...roles.map(roleToKebab), ...EXTRA_ZONE_ROLES]
 
 export const zoneTokenKeys: readonly string[] = [
   ...zoneNames.flatMap((zone) =>
@@ -102,16 +138,14 @@ export function isZoneToken(key: string): boolean {
   return zoneTokenKeySet.has(key)
 }
 
-const GLASS_SUFFIXES = ["filter", "blur", "opacity"] as const
-
-const paintTokenKeys: ReadonlySet<string> = new Set(
-  paintTargets.flatMap((t) => {
+const paintTokenKeys: ReadonlySet<string> = new Set([
+  ...paintTargets.flatMap((t) => {
     const glass = glassScope(t)
-    return glass
-      ? [t.key, ...GLASS_SUFFIXES.map((part) => glass.prefix + part)]
-      : [t.key]
-  })
-)
+    return glass ? [t.key, ...glassTokenKeys(glass.prefix)] : [t.key]
+  }),
+  ...glassTokenKeys("tm-surface-"),
+  ...glassTokenKeys("tm-control-"),
+])
 
 const FORBIDDEN_TOKEN_KEYS = new Set(["constructor", "prototype"])
 
@@ -183,7 +217,7 @@ export function isSafeCssValue(
 }
 
 export function isAxis(key: string): boolean {
-  return /^tm-(spacing|padding|gap)-[xy]$/.test(key)
+  return spacingAxisKeySet.has(key)
 }
 
 export function isColorToken(key: string): boolean {
@@ -195,14 +229,13 @@ export function isColorToken(key: string): boolean {
   )
 }
 
-export function needsMode(key: string): boolean {
+function needsMode(key: string): boolean {
   return (
     isColorToken(key) ||
     paintTokenKeys.has(key) ||
+    shadowKeySet.has(key) ||
+    key.endsWith("-shadow") ||
     /^tm-(?:frame-|finish-|(?:card|dialog)-(?:frame|rule)$|title-rule-|action-height$|page-period$)/.test(
-      key
-    ) ||
-    /^(?:shadow(?:-2xs|-xs|-sm|-md|-lg|-xl|-2xl|-color|-opacity|-blur|-spread|-x|-y|-offset-x|-offset-y)?)$|-shadow$|^tm-(surface|control)-(opacity|filter|blur)$/.test(
       key
     )
   )
@@ -237,12 +270,12 @@ function propertyOf(key: string): string | undefined {
   ) {
     return "padding-left"
   }
-  if (/^shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl))?$|^tm-.*-shadow$/.test(key)) {
+  if (shadowBoxKeySet.has(key) || /^tm-.*-shadow$/.test(key)) {
     return "box-shadow"
   }
   if (key === "shadow-opacity") return "unitless-opacity"
   if (key === "shadow-blur") return "padding-left"
-  if (/^shadow-(?:x|y|spread|offset-x|offset-y)$/.test(key)) {
+  if (shadowOffsetKeySet.has(key)) {
     return "margin-left"
   }
   if (key === "tm-field-invalid-border" || key === "tm-field-focus-edge") {
@@ -264,9 +297,7 @@ function propertyOf(key: string): string | undefined {
   if (key === "tm-duration") return "transition-duration"
   if (key === "tm-control-easing") return "transition-timing-function"
   if (/-weight$/.test(key)) return "font-weight"
-  if (
-    /^tracking-(?:tighter|tight|normal|wide|wider|widest)$|-tracking$/.test(key)
-  ) {
+  if (trackingKeySet.has(key) || key.endsWith("-tracking")) {
     return "letter-spacing"
   }
   if (/-case$/.test(key)) return "text-transform"
@@ -277,7 +308,9 @@ function propertyOf(key: string): string | undefined {
     return "font-size"
   }
   if (
-    /^(?:radius(?:-(?:xs|sm|md|lg|xl|2xl|3xl|4xl))?|spacing)$|-(?:height|radius|padding(?:-end|-y)?|space|gap|width|thumb|inset|edge|svg|ring)(?:-(?:xs|sm|lg))?$/.test(
+    radiusKeySet.has(key) ||
+    key === "spacing" ||
+    /-(?:height|radius|padding(?:-end|-y)?|space|gap|width|thumb|inset|edge|svg|ring)(?:-(?:xs|sm|lg))?$/.test(
       key
     )
   ) {
@@ -341,26 +374,21 @@ export function validateTokenValue(
     return undefined
   }
   let v = raw.trim()
+  const isInitial = /^initial$/i.test(v)
   const fromField = options?.fromField ?? false
   const prop = propertyOf(key)
 
-  if (
-    /^tm-(?:finish|card|dialog)-frame$/.test(key) &&
-    !/^(?:block|none|initial)$/.test(v)
-  ) {
-    return undefined
+  if (/^tm-(?:finish|card|dialog)-frame$/.test(key)) {
+    if (isInitial) return "initial"
+    return /^(?:block|none)$/.test(v) ? v : undefined
   }
-  if (
-    key === "tm-frame-shape" &&
-    !/^(auto|square|rounded|cut|initial)$/.test(v)
-  ) {
-    return undefined
+  if (key === "tm-frame-shape") {
+    if (isInitial) return "initial"
+    return /^(?:auto|square|rounded|cut)$/.test(v) ? v : undefined
   }
-  if (
-    key === "tm-frame-style" &&
-    !/^(solid|dashed|dotted|double|initial)$/.test(v)
-  ) {
-    return undefined
+  if (key === "tm-frame-style") {
+    if (isInitial) return "initial"
+    return /^(?:solid|dashed|dotted|double)$/.test(v) ? v : undefined
   }
   if (key === "tm-scale" || key === "tm-control-scale") {
     const global = key === "tm-scale"
@@ -372,7 +400,7 @@ export function validateTokenValue(
     return v
   }
   if (isAxis(key)) {
-    if (v === "initial") return v
+    if (isInitial) return "initial"
     if (fromField && /^\d*\.?\d+$/.test(v)) v += "px"
     return /^\d*\.?\d+(px|rem)$/.test(v) && Number.isFinite(parseFloat(v))
       ? v
@@ -381,7 +409,7 @@ export function validateTokenValue(
   if (/^tm-card-steps(-sm)?$/.test(key)) {
     return /^\d*\.?\d+$/.test(v) ? v : undefined
   }
-  if (/^initial$/i.test(v)) {
+  if (isInitial) {
     // These are the last value in a var() chain. A CSS-wide reset
     // would invalidate the whole property instead of restoring the preset.
     if (
@@ -430,12 +458,6 @@ export function validateTokenValue(
     return undefined
   }
   return v
-}
-
-export function isPlainRecord(
-  value: unknown
-): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 export type ValidateThemeFailure =
@@ -495,17 +517,15 @@ export function validateTheme(raw: unknown): ValidateThemeResult {
         message: `Invalid theme: expected "${mode}" to be a token map.`,
       }
     }
-    for (const key of Object.keys(rawVars)) {
-      if (key === "__proto__") {
-        const desc = Object.getOwnPropertyDescriptor(rawVars, "__proto__")
-        if (typeof desc?.value !== "string") {
-          return {
-            ok: false,
-            kind: "schema",
-            message: `Invalid theme: token "--__proto__" (${mode}) must be a string.`,
-          }
-        }
+    const protoEntry = getOwnProtoEntry(rawVars)
+    if (protoEntry.present && typeof protoEntry.value !== "string") {
+      return {
+        ok: false,
+        kind: "schema",
+        message: `Invalid theme: token "--__proto__" (${mode}) must be a string.`,
       }
+    }
+    for (const key of Object.keys(rawVars)) {
       if (!isValidTokenKey(key)) {
         return {
           ok: false,

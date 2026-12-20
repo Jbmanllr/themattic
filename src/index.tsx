@@ -16,7 +16,6 @@ import { RotateCcw, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 import {
-  DEFAULT_SURFACE_PLAN_KEY,
   activeEditedKeys,
   backdropRules,
   countDraftEdits,
@@ -234,8 +233,6 @@ export function Studio() {
       ? draftSource.theme
       : catalog.themes[draftSource.name] || defaultTheme
   const colors = draft.palette ? catalog.palettes[draft.palette] : undefined
-  const surfacePlanKey = draft.palette || DEFAULT_SURFACE_PLAN_KEY
-  const surfacePlan = draft.surfacePlans?.[surfacePlanKey]
   const profile =
     draft.palette || presetName === null
       ? undefined
@@ -257,6 +254,7 @@ export function Studio() {
     plans,
     contextual,
     enabled,
+    surfacePlanEdited: activeSurfacePlanEdited,
     theme: t,
     actual,
     otherMode,
@@ -321,12 +319,6 @@ export function Studio() {
     for (const k of other) if (!modifiedKeys.has(k)) extra++
     return extra
   }, [edits, otherMode, source.dark, modifiedKeys])
-  const activeSurfacePlanEdited = Boolean(
-    surfacePlan &&
-    (surfacePlan.enabled !== contextual ||
-      surfacePlan.light ||
-      surfacePlan.dark)
-  )
   const count = countDraftEdits(draft)
 
   const write = useCallback(

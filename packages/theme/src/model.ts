@@ -34,7 +34,7 @@ export const foregroundOf = (name: string) =>
 export const titleOf = (name: string) =>
   name
     .split("-")
-    .map((s) => s[0]?.toUpperCase() + s.slice(1))
+    .map((s) => (s ? s[0].toUpperCase() + s.slice(1) : ""))
     .join(" ")
 export const colorKeys = [
   ...colorPairs.flatMap((k) => [k, foregroundOf(k)]),

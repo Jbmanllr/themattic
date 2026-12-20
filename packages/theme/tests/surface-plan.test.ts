@@ -27,6 +27,7 @@ import {
   type SurfacePlan,
   type Theme,
 } from "../src/index.ts"
+import { planSchema } from "../src/surfacePlan.ts"
 
 const sampleTheme: Theme = {
   light: {
@@ -785,5 +786,41 @@ describe("@themattic/theme SurfacePlan overrides, diffs, transfers, and token pr
     assert.ok(borderChange, "missing token must be reported")
     assert.equal(borderChange.before, undefined)
     assert.equal(borderChange.after, cssVal(rows.page.border))
+  })
+
+  it("planSchema rejects own __proto__ keys at root, overrides, reference, and curve under Zod 4", () => {
+    const basePlan = seedPlans(sampleTheme, "palette").light
+    assert.equal(planSchema.safeParse(basePlan).success, true)
+
+    const json = JSON.stringify(basePlan)
+    const cases: Record<string, unknown> = {
+      "root __proto__": JSON.parse(json.replace("{", '{"__proto__":{},')),
+      "overrides __proto__": JSON.parse(
+        json.replace(
+          '"overrides":{}',
+          '"overrides":{"__proto__":{"kind":"fixed","value":[50,0,0,1]}}'
+        )
+      ),
+      "reference.page __proto__": JSON.parse(
+        json.replace('"page":{', '"page":{"__proto__":[50,0,0,1],')
+      ),
+      "reference.surfaces __proto__": JSON.parse(
+        json.replace(
+          '"surfaces":{',
+          '"surfaces":{"__proto__":{"text":[50,0,0,1]},'
+        )
+      ),
+      "reference.surfaces.card __proto__": JSON.parse(
+        json.replace('"card":{', '"card":{"__proto__":[50,0,0,1],')
+      ),
+    }
+
+    for (const [label, candidate] of Object.entries(cases)) {
+      assert.equal(
+        planSchema.safeParse(candidate).success,
+        false,
+        `planSchema must reject ${label}`
+      )
+    }
   })
 })

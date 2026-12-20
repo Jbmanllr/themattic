@@ -196,6 +196,48 @@ export function glassScope(t: PaintTarget) {
   }
 }
 
+export const GLASS_SUFFIXES = ["filter", "blur", "opacity"] as const
+
+export function glassTokenKeys(prefix: string): readonly string[] {
+  return GLASS_SUFFIXES.map((part) => prefix + part)
+}
+
+const glassOpacityKeys: ReadonlySet<string> = new Set(
+  paintTargets.flatMap((t) => {
+    const glass = glassScope(t)
+    return glass ? [glass.prefix + "opacity"] : []
+  })
+)
+
+function isGlassTint(k: string): boolean {
+  return (
+    k.endsWith("-opacity") &&
+    (glassOpacityKeys.has(k) || /^tm-(control|surface|finish)-opacity$/.test(k))
+  )
+}
+
+export function hasActiveGlass(
+  tokens: Readonly<Tokens>,
+  prefixes: readonly string[]
+): boolean {
+  return prefixes.some((prefix) => {
+    const filter = tokens[prefix + "filter"]
+    const opacity = tokens[prefix + "opacity"]
+    return (
+      (Boolean(filter) && filter !== "none" && filter !== "initial") ||
+      (Boolean(opacity) && parseFloat(opacity) < 100)
+    )
+  })
+}
+
+export function hasActiveMaterial(tokens: Readonly<Tokens>): boolean {
+  return Object.entries(tokens).some(
+    ([k, v]) =>
+      (k.endsWith("-image") && v !== "none") ||
+      (isGlassTint(k) && parseFloat(v) < 100)
+  )
+}
+
 export const paintTargetByKey: ReadonlyMap<string, PaintTarget> = new Map(
   paintTargets.map((t) => [t.key, t])
 )
@@ -236,7 +278,7 @@ export function swatch(
   const vars: Record<string, string> = {}
   const queue = [image, baseColor ?? ""]
   for (const css of queue) {
-    for (const [, key] of css.matchAll(/var\(\s*--([a-zA-Z_][\w-]*)/g)) {
+    for (const [, key] of css.matchAll(/var\(\s*--([a-zA-Z_][\w-]*)/gi)) {
       const name = "--" + key
       if (!Object.hasOwn(vars, name) && Object.hasOwn(colors, key)) {
         vars[name] = colors[key]

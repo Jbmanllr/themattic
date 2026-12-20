@@ -4,6 +4,7 @@ import {
   formatOklch,
   formatPaintedHex,
   isOutOfSrgbGamut,
+  mixPaintedColors,
   parseCssColor,
   resolveVarExpr,
   sameColor,
@@ -507,5 +508,45 @@ describe("@themattic/theme unified auditContrast (generated mode)", () => {
     )
     assert.equal(unknownPair?.status, "unknown")
     assert.equal(unknownPair?.score, null)
+  })
+
+  it("mixPaintedColors blends clamped painted sRGB colors with premultiplied alpha and rejects invalid inputs", () => {
+    assert.equal(
+      mixPaintedColors("#ffffff", "transparent", 0.5),
+      "rgba(255, 255, 255, 0.5)"
+    )
+    assert.equal(
+      mixPaintedColors("#ff0000", "#0000ff", 0.5),
+      "rgb(128, 0, 128)"
+    )
+    assert.equal(
+      mixPaintedColors("transparent", "transparent", 0.5),
+      "rgba(0, 0, 0, 0)"
+    )
+    assert.equal(mixPaintedColors("#ff0000", "#0000ff", 0), "rgb(255, 0, 0)")
+    assert.equal(mixPaintedColors("#ff0000", "#0000ff", 1), "rgb(0, 0, 255)")
+    assert.equal(mixPaintedColors("#ff0000", "#0000ff", -0.5), "rgb(255, 0, 0)")
+    assert.equal(mixPaintedColors("#ff0000", "#0000ff", 1.5), "rgb(0, 0, 255)")
+
+    // Wide-gamut input clamps to painted sRGB before mixing (no negative or >255 channels)
+    const wideMix = mixPaintedColors("lch(50% 150 240)", "#ffffff", 0.5)
+    assert.ok(wideMix)
+    const match = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(wideMix)
+    assert.ok(match, `expected clamped rgb(...) string, got ${wideMix}`)
+    for (const channel of [match[1], match[2], match[3]]) {
+      const value = Number(channel)
+      assert.ok(value >= 0 && value <= 255, `channel out of range: ${value}`)
+    }
+    // Painted lch(50% 150 240) clips to #009cff (0, 156, 255); midpoint with #ffffff is (128, 206, 255)
+    assert.equal(wideMix, "rgb(128, 206, 255)")
+
+    // Invalid inputs, var(), bare hex, or non-finite t return undefined
+    assert.equal(mixPaintedColors("var(--primary)", "#ffffff", 0.5), undefined)
+    assert.equal(mixPaintedColors("#ffffff", "500", 0.5), undefined)
+    assert.equal(mixPaintedColors("#ffffff", "#000000", Number.NaN), undefined)
+    assert.equal(
+      mixPaintedColors("#ffffff", "#000000", Number.POSITIVE_INFINITY),
+      undefined
+    )
   })
 })

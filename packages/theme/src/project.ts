@@ -1,47 +1,52 @@
 import { z } from "zod"
-import { planSchema } from "./chroma.ts"
 import {
+  DEFAULT_SURFACE_PLAN_KEY,
+  type Draft,
+  type DraftSource,
+  type DraftSurfacePlans,
+} from "./draft.ts"
+import {
+  getOwnProtoEntry,
+  hasOwnProtoKey,
   isPlainRecord,
-  isSafeCssValue,
-  isValidTokenKey,
+  rejectOwnProto,
+} from "./protoGuard.ts"
+import { planSchema } from "./surfacePlan.ts"
+import {
   themeSchema,
   validateTokenValue,
   type CssBrowserCheck,
 } from "./tokenRules.ts"
-import { modes, type Theme, type Tokens } from "./types.ts"
+import { modes, type Theme } from "./types.ts"
 
 export const PROJECT_FORMAT = "themattic.project"
 const DRAFT_SCHEMA_VERSION = 1
 export const PROJECT_SCHEMA_VERSION = 1
-export const DEFAULT_SURFACE_PLAN_KEY = "default"
-export const SPACING_GROUPS = ["spacing", "padding", "gap"] as const
-export type SpacingGroup = (typeof SPACING_GROUPS)[number]
 
 const MAX_RECOVERY_PAYLOAD_BYTES = 256 * 1024
 
 /** **Preset** and **Palette** catalogs keyed by display name. */
-export const themeCatalogSchema = z.record(z.string(), themeSchema)
+export const themeCatalogSchema = rejectOwnProto(
+  z.record(z.string(), themeSchema)
+)
 
 const draftSurfacePlansSchema = z.strictObject({
   enabled: z.boolean(),
   light: planSchema.optional(),
   dark: planSchema.optional(),
 })
-export type DraftSurfacePlans = z.infer<typeof draftSurfacePlansSchema>
 
 const draftLinksSchema = z.strictObject({
   spacing: z.boolean().optional(),
   padding: z.boolean().optional(),
   gap: z.boolean().optional(),
 })
-export type DraftLinks = z.infer<typeof draftLinksSchema>
 
 /** What a **Draft** starts from: a named **Preset** or an imported **Theme**. */
 const draftSourceSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("preset"), name: z.string() }),
   z.strictObject({ kind: z.literal("imported"), theme: themeSchema }),
 ])
-export type DraftSource = z.infer<typeof draftSourceSchema>
 
 const draftSchema = z.strictObject({
   source: draftSourceSchema,
@@ -50,8 +55,7 @@ const draftSchema = z.strictObject({
   edits: themeSchema,
   surfacePlans: z.record(z.string(), draftSurfacePlansSchema).optional(),
   links: draftLinksSchema.optional(),
-})
-export type Draft = z.infer<typeof draftSchema>
+}) satisfies z.ZodType<Draft>
 
 const storedDraftEnvelopeSchema = z.strictObject({
   version: z.literal(DRAFT_SCHEMA_VERSION),
@@ -78,49 +82,12 @@ function hasAnyToken(theme: Theme): boolean {
   )
 }
 
-/** Every valid token of a **Theme**, as **Studio** applies it to its own pages. */
-export function serializeThemeCss(theme: Theme): string {
-  const block = (selector: string, vars: Tokens) =>
-    selector +
-    " {\n" +
-    Object.entries(vars)
-      .filter(([k, v]) => isValidTokenKey(k) && isSafeCssValue(v))
-      .map(([k, v]) => "  --" + k + ": " + v + ";")
-      .join("\n") +
-    "\n}\n"
-  return block(":root", theme.light) + block(".dark", theme.dark)
-}
-
 export function serializeStoredDraft(draft: Draft): string {
   const payload: StoredDraftEnvelope = {
     version: DRAFT_SCHEMA_VERSION,
     draft,
   }
   return JSON.stringify(payload)
-}
-
-function getOwnProtoEntry(
-  value: unknown
-): { present: true; value: unknown } | { present: false } {
-  if (!isPlainRecord(value) || !Object.hasOwn(value, "__proto__")) {
-    return { present: false }
-  }
-  return {
-    present: true,
-    value: Object.getOwnPropertyDescriptor(value, "__proto__")?.value,
-  }
-}
-
-function hasAnyOwnProtoKey(value: unknown): boolean {
-  if (Array.isArray(value)) {
-    return value.some(hasAnyOwnProtoKey)
-  }
-  if (!isPlainRecord(value)) return false
-  if (Object.hasOwn(value, "__proto__")) return true
-  for (const key of Object.keys(value)) {
-    if (hasAnyOwnProtoKey(value[key])) return true
-  }
-  return false
 }
 
 type RawDraftProtoReport =
@@ -133,7 +100,8 @@ type RawDraftProtoReport =
 
 // Zod 4's z.record / z.partialRecord silently skip own "__proto__" keys rather
 // than passing them through to post-parse validation. Inspect the raw JSON
-// object so "__proto__" is handled consistently with constructor/prototype.
+// object so "__proto__" is handled consistently with constructor/prototype
+// (rejected in parseProjectFile, sanitized in parseStoredDraft).
 function inspectRawDraftProtoKeys(rawJson: unknown): RawDraftProtoReport {
   if (!isPlainRecord(rawJson) || !isPlainRecord(rawJson.draft)) {
     return { kind: "schema-invalid" }
@@ -167,7 +135,7 @@ function inspectRawDraftProtoKeys(rawJson: unknown): RawDraftProtoReport {
     if (surfacePlansProto.present) {
       if (
         !draftSurfacePlansSchema.safeParse(surfacePlansProto.value).success ||
-        hasAnyOwnProtoKey(surfacePlansProto.value)
+        hasOwnProtoKey(surfacePlansProto.value)
       ) {
         return { kind: "schema-invalid" }
       }
@@ -175,7 +143,7 @@ function inspectRawDraftProtoKeys(rawJson: unknown): RawDraftProtoReport {
     }
     for (const key of Object.keys(rawDraft.surfacePlans)) {
       if (key === "__proto__") continue
-      if (hasAnyOwnProtoKey(rawDraft.surfacePlans[key])) {
+      if (hasOwnProtoKey(rawDraft.surfacePlans[key])) {
         return { kind: "schema-invalid" }
       }
     }
@@ -296,17 +264,11 @@ export function parseProjectFile(
   for (const [sourceTheme, targetTheme] of themePairs) {
     for (const m of modes) {
       for (const [k, v] of Object.entries(sourceTheme[m])) {
-        if (!isValidTokenKey(k) || !isSafeCssValue(v)) {
-          return {
-            ok: false,
-            error: `Invalid or unsafe CSS declaration for --${k}.`,
-          }
-        }
         const checked = validateTokenValue(k, v, { browserCheck })
         if (checked === undefined) {
           return {
             ok: false,
-            error: `Invalid CSS value for --${k}.`,
+            error: `Invalid or unsafe CSS declaration for --${k}.`,
           }
         }
         targetTheme[m][k] = checked
@@ -463,13 +425,4 @@ export function truncateRecoveryPayload(raw: string): string {
     i += unitCount
   }
   return raw
-}
-
-export function countDraftEdits(draft: Draft): number {
-  const editTokens =
-    Object.keys(draft.edits.light).length + Object.keys(draft.edits.dark).length
-  const surfacePlanCount = draft.surfacePlans
-    ? Object.keys(draft.surfacePlans).length
-    : 0
-  return editTokens + Number(Boolean(draft.palette)) + surfacePlanCount
 }

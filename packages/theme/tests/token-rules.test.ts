@@ -10,8 +10,8 @@ import {
   isColorToken,
   isLiteralCssColor,
   isSafeCssValue,
+  isTokenModeOwned,
   isZoneToken,
-  needsMode,
   roles,
   roleToKebab,
   validateTheme,
@@ -35,7 +35,7 @@ describe("@themattic/theme pure token classification and allowlists", () => {
         `colorKey "${key}" must be in STANDARD_NON_TM_KEYS`
       )
       assert.equal(
-        needsMode(key),
+        isTokenModeOwned(key),
         true,
         `colorKey "${key}" must be mode-specific`
       )
@@ -49,7 +49,7 @@ describe("@themattic/theme pure token classification and allowlists", () => {
     assert.equal(isColorToken("sidebar-border"), true)
     assert.equal(isColorToken("sidebar-ring"), true)
     assert.equal(isColorToken("tm-field-focus-edge"), true)
-    assert.equal(needsMode("tm-field-focus-edge"), true)
+    assert.equal(isTokenModeOwned("tm-field-focus-edge"), true)
     assert.equal(isColorToken("tm-outline-edge"), true)
     assert.equal(isColorToken("tm-outline-base"), true)
     assert.equal(isColorToken("tm-outline-focus"), true)
@@ -74,7 +74,11 @@ describe("@themattic/theme pure token classification and allowlists", () => {
     ]) {
       assert.equal(isAxis(axis), true, `${axis} must be an axis`)
       assert.equal(canHoldColorValue(axis), false, `${axis} cannot hold color`)
-      assert.equal(needsMode(axis), false, `${axis} is shared across modes`)
+      assert.equal(
+        isTokenModeOwned(axis),
+        false,
+        `${axis} is shared across modes`
+      )
     }
     assert.equal(isAxis("tm-spacing-z"), false)
     assert.equal(isAxis("spacing"), false)
@@ -92,19 +96,19 @@ describe("@themattic/theme pure token classification and allowlists", () => {
     assert.equal(canHoldColorValue("tm-custom-unmapped"), true)
 
     // Mode-specific non-color tokens vs shared geometry
-    assert.equal(needsMode("tm-card-image"), true)
-    assert.equal(needsMode("tm-card-blur"), true)
-    assert.equal(needsMode("tm-card-opacity"), true)
-    assert.equal(needsMode("tm-finish-frame"), true)
-    assert.equal(needsMode("tm-card-rule"), true)
-    assert.equal(needsMode("tm-page-period"), true)
-    assert.equal(needsMode("shadow-md"), true)
-    assert.equal(needsMode("tm-card-shadow"), true)
-    assert.equal(needsMode("tm-surface-opacity"), true)
-    assert.equal(needsMode("tm-card-space"), false)
-    assert.equal(needsMode("radius"), false)
-    assert.equal(needsMode("tm-scale"), false)
-    assert.equal(needsMode("font-sans"), false)
+    assert.equal(isTokenModeOwned("tm-card-image"), true)
+    assert.equal(isTokenModeOwned("tm-card-blur"), true)
+    assert.equal(isTokenModeOwned("tm-card-opacity"), true)
+    assert.equal(isTokenModeOwned("tm-finish-frame"), true)
+    assert.equal(isTokenModeOwned("tm-card-rule"), true)
+    assert.equal(isTokenModeOwned("tm-page-period"), true)
+    assert.equal(isTokenModeOwned("shadow-md"), true)
+    assert.equal(isTokenModeOwned("tm-card-shadow"), true)
+    assert.equal(isTokenModeOwned("tm-surface-opacity"), true)
+    assert.equal(isTokenModeOwned("tm-card-space"), false)
+    assert.equal(isTokenModeOwned("radius"), false)
+    assert.equal(isTokenModeOwned("tm-scale"), false)
+    assert.equal(isTokenModeOwned("font-sans"), false)
 
     assert.deepEqual(SCALE_BOUNDS, {
       page: { min: 80, max: 125 },
@@ -465,6 +469,45 @@ describe("@themattic/theme validateTokenValue and CssBrowserCheck seam", () => {
       "grid-area[0]",
       "rgb(bad-probe)",
     ])
+  })
+
+  it("normalizes initial case-insensitively across frame enums and axis tokens while rejecting non-resettable keys", () => {
+    for (const key of [
+      "tm-finish-frame",
+      "tm-card-frame",
+      "tm-dialog-frame",
+      "tm-frame-shape",
+      "tm-frame-style",
+      "tm-spacing-x",
+      "tm-padding-y",
+      "tm-gap-x",
+    ]) {
+      assert.equal(
+        validateTokenValue(key, "INITIAL"),
+        "initial",
+        `expected --${key}: INITIAL to normalize to "initial"`
+      )
+      assert.equal(
+        validateTokenValue(key, "  Initial  "),
+        "initial",
+        `expected --${key}: Initial to normalize to "initial"`
+      )
+    }
+
+    for (const key of [
+      "tm-scale",
+      "tm-control-scale",
+      "tm-card-steps",
+      "tm-card-steps-sm",
+      "radius",
+      "spacing",
+    ]) {
+      assert.equal(
+        validateTokenValue(key, "INITIAL"),
+        undefined,
+        `expected --${key}: INITIAL to be rejected`
+      )
+    }
   })
 })
 

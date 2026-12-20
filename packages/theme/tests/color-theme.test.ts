@@ -343,4 +343,120 @@ describe("@themattic/theme colorTheme", () => {
       assert.deepEqual(Object.keys(plan.reference.opposite), [...roles])
     }
   })
+
+  it("resolveTheme clears neutralHoverTargets, tokenOverrideTargets, and tm-switch-on-fill appropriately across Tokens and Generated modes", () => {
+    const richBase: Theme = {
+      light: {
+        ...sampleBase.light,
+        "tm-button-outline-hover": "#f1f5f9",
+        "tm-button-ghost-hover": "#f1f5f9",
+        "tm-sidebar-hover": "#e2e8f0",
+        "tm-tab-hover": "#f8fafc",
+        "tm-select-hover": "#f1f5f9",
+        "tm-toggle-hover": "#e2e8f0",
+        "tm-switch-on-fill": "#2563eb",
+        "tm-action-destructive-hover": "#b91c1c",
+        "tm-field-border": "#d4d4d8",
+        "tm-select-border": "var(--input)",
+        "tm-checkbox-border": "#a1a1aa",
+        "tm-switch-off-fill": "#e4e4e7",
+        "tm-surface-border":
+          "color-mix(in srgb, var(--border) 60%, transparent)",
+        "tm-card-border": "#d4d4d8",
+        "tm-menu-border": "transparent",
+        "tm-dialog-border": "#d4d4d8",
+        "tm-menu-fill": "#ffffff",
+        "tm-dialog-fill": "#fafafa",
+        "tm-outline-edge": "#cbd5e1",
+      },
+      dark: {
+        ...sampleBase.dark,
+        "tm-button-outline-hover": "#1e293b",
+        "tm-switch-on-fill": "var(--primary)",
+        "tm-outline-edge": "#334155",
+        "tm-field-border": "#3f3f46",
+      },
+    }
+
+    // 1. neutralHoverTargets cleared when tm-action-neutral-hover is edited (unless explicitly overridden)
+    const neutralResolved = resolveTheme(
+      richBase,
+      {
+        light: {
+          "tm-action-neutral-hover": "#dbeafe",
+          "tm-tab-hover": "#eff6ff",
+        },
+        dark: {
+          "tm-action-neutral-hover": "initial",
+        },
+      },
+      null
+    )
+    assert.equal(neutralResolved.light["tm-button-outline-hover"], undefined)
+    assert.equal(neutralResolved.light["tm-button-ghost-hover"], undefined)
+    assert.equal(neutralResolved.light["tm-sidebar-hover"], undefined)
+    assert.equal(neutralResolved.light["tm-select-hover"], undefined)
+    assert.equal(neutralResolved.light["tm-toggle-hover"], undefined)
+    assert.equal(neutralResolved.light["tm-tab-hover"], "#eff6ff")
+    // "initial" does NOT trigger clearing
+    assert.equal(neutralResolved.dark["tm-button-outline-hover"], "#1e293b")
+
+    // 2. tokenOverrideTargets in Tokens mode (plans = null)
+    const tokensResolved = resolveTheme(
+      richBase,
+      {
+        light: {
+          primary: "#0f766e",
+          secondary: "#e2e8f0",
+          destructive: "#991b1b",
+          input: "#94a3b8",
+          border: "#cbd5e1",
+          popover: "#f8fafc",
+          "tm-dialog-border": "#64748b",
+        },
+        dark: {
+          input: "#475569",
+          border: "#334155",
+        },
+      },
+      null
+    )
+    // Literal targets cleared
+    assert.equal(tokensResolved.light["tm-action-primary-hover"], undefined)
+    assert.equal(tokensResolved.light["tm-switch-on-fill"], undefined)
+    assert.equal(tokensResolved.light["tm-action-secondary-hover"], undefined)
+    assert.equal(tokensResolved.light["tm-action-destructive-hover"], undefined)
+    assert.equal(tokensResolved.light["tm-field-border"], undefined)
+    assert.equal(tokensResolved.light["tm-checkbox-border"], undefined)
+    assert.equal(tokensResolved.light["tm-switch-off-fill"], undefined)
+    assert.equal(tokensResolved.light["tm-card-border"], undefined)
+    assert.equal(tokensResolved.light["tm-menu-fill"], undefined)
+    assert.equal(tokensResolved.light["tm-dialog-fill"], undefined)
+    // Mode-scoped tm-outline-edge: light cleared by border, dark cleared by input
+    assert.equal(tokensResolved.light["tm-outline-edge"], undefined)
+    assert.equal(tokensResolved.dark["tm-outline-edge"], undefined)
+    // any: true clears non-literal tm-surface-border
+    assert.equal(tokensResolved.light["tm-surface-border"], undefined)
+    // Non-literal var()/transparent targets remain untouched
+    assert.equal(tokensResolved.light["tm-select-border"], "var(--input)")
+    assert.equal(tokensResolved.light["tm-menu-border"], "transparent")
+    // Explicit edit wins over target clearing
+    assert.equal(tokensResolved.light["tm-dialog-border"], "#64748b")
+
+    // 3. tm-switch-on-fill in Generated mode (plans != null)
+    const plans = seedPlans(richBase)
+    const withAllPrimary = updatePlanRule(plans.light, "all", "primary", {
+      kind: "fixed",
+      value: [55, 50, 260, 1],
+    })
+    assert.equal(withAllPrimary.ok, true)
+    const generatedCleared = resolveTheme(
+      richBase,
+      { light: {}, dark: { primary: "#38bdf8" } },
+      { light: withAllPrimary.plan, dark: plans.dark }
+    )
+    // Literal light tm-switch-on-fill cleared by all/primary; non-literal dark var(--primary) preserved
+    assert.equal(generatedCleared.light["tm-switch-on-fill"], undefined)
+    assert.equal(generatedCleared.dark["tm-switch-on-fill"], "var(--primary)")
+  })
 })

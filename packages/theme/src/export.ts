@@ -1,30 +1,37 @@
 import { formatHex, formatHex8, formatHsl, formatRgb, type Rgb } from "culori"
-import { formatOklch, parseCssColor, toExportedSrgb } from "./color.ts"
-import type { Surface, SurfacePlan } from "./chroma.ts"
-import type { SurfacePlans } from "./colorTheme.ts"
-import { summarizeDtcg } from "./contrast/audit.ts"
+import {
+  formatOklch,
+  formatPaintedHex,
+  OPAQUE_ALPHA,
+  parseCssColor,
+  toExportedSrgb,
+} from "./color.ts"
+import { serializeThemeCss, type SurfacePlans } from "./colorTheme.ts"
+import { evaluateSurfaceRgb } from "./contrast/evaluate.ts"
+import type { Draft } from "./draft.ts"
 import {
   PROJECT_FORMAT,
   PROJECT_SCHEMA_VERSION,
-  serializeThemeCss,
-  type Draft,
   type ProjectFile,
 } from "./project.ts"
+import { matrix, type SurfacePlan } from "./surfacePlan.ts"
+import {
+  roles,
+  zoneOverrides,
+  zoneRoles,
+  zones,
+  type Role,
+  type Surface,
+} from "./surfaceSpec.ts"
 import {
   canHoldColorValue,
   isSafeCssValue,
   isValidTokenKey,
 } from "./tokenRules.ts"
 import { modes, type Mode, type Theme, type Tokens } from "./types.ts"
-import defaults from "./zone-defaults.json" with { type: "json" }
 
 export const EXPORT_COLOR_FORMATS = ["oklch", "hex", "hsl", "rgb"] as const
 export type ExportColorFormat = (typeof EXPORT_COLOR_FORMATS)[number]
-
-export type FormattedExportColor = {
-  readonly value: string
-  readonly gamutMapped: boolean
-}
 
 export type ExportedCssFile<TFile extends string = string> = {
   readonly file: TFile
@@ -42,23 +49,13 @@ export type ExportedDtcgFile = {
   readonly unknownCount: number
 }
 
-export type ExportThemeFilesInput = {
-  readonly theme: Theme
-  readonly plans?: SurfacePlans | null
-  readonly format: ExportColorFormat
-  readonly surface?: Surface
-}
-
-export type ExportThemeFilesResult = {
-  readonly themeCss: ExportedCssFile<"theme.css">
-  readonly shadcnCss: ExportedCssFile<"shadcn.css">
-  readonly dtcg: Record<Mode, ExportedDtcgFile> | null
-}
-
 export function formatExportColor(
   raw: string,
   format: ExportColorFormat
-): FormattedExportColor {
+): {
+  readonly value: string
+  readonly gamutMapped: boolean
+} {
   const trimmed = raw.trim()
   if (!trimmed || trimmed.toLowerCase() === "transparent") {
     return { value: raw, gamutMapped: false }
@@ -80,12 +77,12 @@ export function formatExportColor(
   const { rgb, gamutMapped } = exported
   const alpha = rgb.alpha ?? 1
   const safeRgb: Rgb =
-    alpha < 1 - 1e-6 ? rgb : { mode: "rgb", r: rgb.r, g: rgb.g, b: rgb.b }
+    alpha < OPAQUE_ALPHA ? rgb : { mode: "rgb", r: rgb.r, g: rgb.g, b: rgb.b }
 
   switch (format) {
     case "hex":
       return {
-        value: alpha < 1 - 1e-6 ? formatHex8(safeRgb) : formatHex(safeRgb),
+        value: alpha < OPAQUE_ALPHA ? formatHex8(safeRgb) : formatHex(safeRgb),
         gamutMapped,
       }
     case "hsl":
@@ -181,10 +178,8 @@ function formatThemeColors(
   }
 }
 
-const { zoneRoles } = defaults
-
 const flattenedZoneTargets: Record<string, string> = Object.fromEntries(
-  Object.entries(defaults.zoneOverrides).filter(
+  Object.entries(zoneOverrides).filter(
     ([key]) =>
       !key.startsWith("tm-") &&
       key !== "background" &&
@@ -235,6 +230,79 @@ function flattenSurfaceTheme(
   return out
 }
 
+type DtcgColorEntry = {
+  $type: "color"
+  $value: {
+    colorSpace: "srgb"
+    components: [number, number, number]
+    alpha: number
+    hex: string
+  }
+}
+
+type DtcgSummary = {
+  data: string
+  tokenCount: number
+  gamutMappedCount: number
+  belowTarget: number
+  unknownCount: number
+}
+
+/**
+ * Serialize a Generated `SurfacePlan` to W3C DTCG JSON alongside the count of tokens
+ * gamut-mapped to sRGB and unified quantized WCAG contrast counts across all
+ * 7 Surfaces × 15 roles from a single `toExportedSrgb` pass per Role. The
+ * contrast counts read the sRGB colors the file contains, so an out-of-sRGB
+ * color counts as it was gamut-mapped.
+ */
+function summarizeDtcg(plan: SurfacePlan, mode: Mode): DtcgSummary {
+  const rows = matrix(plan, mode)
+  let gamutMappedCount = 0
+  let belowTarget = 0
+  let unknownCount = 0
+  const groups: Record<string, Record<string, DtcgColorEntry>> = {}
+
+  for (const zone of zones) {
+    const row = rows[zone]
+    const zoneRgb: Partial<Record<Role, Rgb | undefined>> = {}
+    const group: Record<string, DtcgColorEntry> = {}
+
+    for (const role of roles) {
+      const value = row[role]
+      const exported = toExportedSrgb(value)
+      if (!exported) {
+        zoneRgb[role] = undefined
+        continue
+      }
+      const { rgb, gamutMapped } = exported
+      if (gamutMapped) gamutMappedCount++
+      zoneRgb[role] = rgb
+      group[role] = {
+        $type: "color",
+        $value: {
+          colorSpace: "srgb",
+          components: [rgb.r, rgb.g, rgb.b],
+          alpha: value[3],
+          hex: formatPaintedHex(rgb, { alpha: false }),
+        },
+      }
+    }
+
+    groups[zone] = group
+    const summary = evaluateSurfaceRgb(zoneRgb, zone)
+    belowTarget += summary.failed
+    unknownCount += summary.unknown
+  }
+
+  return {
+    data: JSON.stringify(groups, null, 2),
+    tokenCount: zones.length * roles.length,
+    gamutMappedCount,
+    belowTarget,
+    unknownCount,
+  }
+}
+
 function buildDtcgFile(mode: Mode, plan: SurfacePlan): ExportedDtcgFile {
   const summary = summarizeDtcg(plan, mode)
   return {
@@ -253,7 +321,16 @@ export function exportThemeFiles({
   plans = null,
   format,
   surface = "page",
-}: ExportThemeFilesInput): ExportThemeFilesResult {
+}: {
+  readonly theme: Theme
+  readonly plans?: SurfacePlans | null
+  readonly format: ExportColorFormat
+  readonly surface?: Surface
+}): {
+  readonly themeCss: ExportedCssFile<"theme.css">
+  readonly shadcnCss: ExportedCssFile<"shadcn.css">
+  readonly dtcg: Record<Mode, ExportedDtcgFile> | null
+} {
   const formattedTheme = formatThemeColors(consumerTheme(theme), format)
   const formattedShadcn = formatThemeColors(
     flattenSurfaceTheme(theme, plans, surface),
