@@ -145,9 +145,9 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
 
     // Switch to HEX -> triggers "Gamut-mapped to sRGB" badge and formats colors as #rrggbb
     await dialog.getByRole("button", { name: "HEX", exact: true }).click()
-    await expect(dialog.locator(".gamut-badge")).toContainText(
-      /Gamut-mapped to sRGB/
-    )
+    await expect(
+      dialog.getByRole("tabpanel", { name: "CSS" }).locator(".gamut-badge")
+    ).toContainText(/Gamut-mapped to sRGB/)
     await expect(pre).toContainText(/--primary:\s*#[0-9a-f]{6}/i)
 
     // Verify shared format persists onto Files tab and badge stays wired
@@ -155,9 +155,9 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect(
       dialog.getByRole("button", { name: "HEX", exact: true })
     ).toHaveAttribute("aria-pressed", "true")
-    await expect(dialog.locator(".gamut-badge")).toContainText(
-      /Gamut-mapped to sRGB/
-    )
+    await expect(
+      dialog.getByRole("tabpanel", { name: "Files" }).locator(".gamut-badge")
+    ).toContainText(/Gamut-mapped to sRGB/)
 
     // Real browser download and re-import round-trip for lossless themattic.json
     const projDl = page.waitForEvent("download")
