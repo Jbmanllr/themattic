@@ -602,4 +602,207 @@ describe("RFC 7233 byte-range media Worker", () => {
     assert.equal(pullCount, 0)
     assert.equal(cancelCount, 2)
   })
+
+  it("clamps > Number.MAX_SAFE_INTEGER end and suffix ranges to 206 and rejects huge starts with 416", async () => {
+    const { env, calls } = createAssets({
+      "/screens/video/1.mp4": {
+        body: sampleBytes,
+        type: "video/mp4",
+        etag: '"video-1"',
+      },
+    })
+
+    for (const header of [
+      "bytes=0-9223372036854775807",
+      "bytes=-9223372036854775807",
+    ]) {
+      const response = await worker.fetch(
+        new Request("https://themattic.example/screens/video/1.mp4", {
+          headers: { Range: header },
+        }),
+        env
+      )
+      assert.equal(response.status, 206, `expected 206 for ${header}`)
+      assert.equal(response.headers.get("Content-Range"), "bytes 0-4095/4096")
+      assert.equal(response.headers.get("Content-Length"), "4096")
+      assert.equal(response.headers.get("Accept-Ranges"), "bytes")
+      assert.equal(
+        response.headers.get("Cache-Control"),
+        "public, max-age=604800"
+      )
+      assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff")
+      assert.deepEqual(
+        new Uint8Array(await response.arrayBuffer()),
+        sampleBytes
+      )
+    }
+
+    const offsetClamped = await worker.fetch(
+      new Request("https://themattic.example/screens/video/1.mp4", {
+        headers: { Range: "bytes=1024-9223372036854775807" },
+      }),
+      env
+    )
+    assert.equal(offsetClamped.status, 206)
+    assert.equal(
+      offsetClamped.headers.get("Content-Range"),
+      "bytes 1024-4095/4096"
+    )
+    assert.equal(offsetClamped.headers.get("Content-Length"), "3072")
+    assert.deepEqual(
+      new Uint8Array(await offsetClamped.arrayBuffer()),
+      sampleBytes.slice(1024)
+    )
+
+    const hugeStart = await worker.fetch(
+      new Request("https://themattic.example/screens/video/1.mp4", {
+        headers: { Range: "bytes=9223372036854775807-" },
+      }),
+      env
+    )
+    assert.equal(hugeStart.status, 416)
+    assert.equal(hugeStart.headers.get("Content-Range"), "bytes */4096")
+    assert.equal(hugeStart.headers.get("Accept-Ranges"), "bytes")
+    assert.equal(hugeStart.headers.get("X-Content-Type-Options"), "nosniff")
+    assert.equal((await hugeStart.arrayBuffer()).byteLength, 0)
+
+    assert.equal(calls.length, 4)
+  })
+
+  it("cancels the upstream stream on GET 416 with known Content-Length without pulling the body", async () => {
+    const calls: Request[] = []
+    let pullCount = 0
+    let cancelCount = 0
+    const env: RangeWorkerEnv = {
+      ASSETS: {
+        async fetch(input) {
+          const request = input instanceof Request ? input : new Request(input)
+          calls.push(request)
+          const body = new ReadableStream<Uint8Array>(
+            {
+              pull(controller) {
+                pullCount += 1
+                controller.enqueue(new Uint8Array(sampleBytes))
+                controller.close()
+              },
+              cancel() {
+                cancelCount += 1
+              },
+            },
+            { highWaterMark: 0 }
+          )
+          return new Response(body, {
+            status: 200,
+            headers: {
+              "Content-Type": "video/mp4",
+              "Content-Length": String(sampleBytes.byteLength),
+              ETag: '"video-1"',
+            },
+          })
+        },
+      },
+    }
+
+    const unsatisfiableHeaders = [
+      "bytes=5000-6000",
+      "bytes=9223372036854775807-",
+      "bytes=-0",
+      "bytes=abc",
+    ]
+    for (const header of unsatisfiableHeaders) {
+      const response = await worker.fetch(
+        new Request("https://themattic.example/screens/video/1.mp4", {
+          headers: { Range: header },
+        }),
+        env
+      )
+      assert.equal(response.status, 416, `expected 416 for ${header}`)
+      assert.equal(response.headers.get("Content-Range"), "bytes */4096")
+      assert.equal(response.headers.get("Accept-Ranges"), "bytes")
+      assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff")
+      assert.equal((await response.arrayBuffer()).byteLength, 0)
+    }
+
+    assert.equal(calls.length, unsatisfiableHeaders.length)
+    assert.equal(
+      pullCount,
+      0,
+      "GET 416 with known Content-Length must not pull the upstream body"
+    )
+    assert.equal(
+      cancelCount,
+      unsatisfiableHeaders.length,
+      "GET 416 with known Content-Length must cancel the upstream body"
+    )
+  })
+
+  it("streams GET 200 directly without eager buffering for multi-range, unknown unit, and empty bytes= when Content-Length is known", async () => {
+    const calls: Request[] = []
+    let pullCount = 0
+    let cancelCount = 0
+    const env: RangeWorkerEnv = {
+      ASSETS: {
+        async fetch(input) {
+          const request = input instanceof Request ? input : new Request(input)
+          calls.push(request)
+          const body = new ReadableStream<Uint8Array>(
+            {
+              pull(controller) {
+                pullCount += 1
+                controller.enqueue(new Uint8Array(sampleBytes))
+                controller.close()
+              },
+              cancel() {
+                cancelCount += 1
+              },
+            },
+            { highWaterMark: 0 }
+          )
+          return new Response(body, {
+            status: 200,
+            headers: {
+              "Content-Type": "video/mp4",
+              "Content-Length": String(sampleBytes.byteLength),
+              ETag: '"video-1"',
+            },
+          })
+        },
+      },
+    }
+
+    const passthroughHeaders = ["bytes=0-10, 20-30", "items=0-10", "bytes="]
+    for (const header of passthroughHeaders) {
+      const pullsBefore = pullCount
+      const response = await worker.fetch(
+        new Request("https://themattic.example/screens/video/1.mp4", {
+          headers: { Range: header },
+        }),
+        env
+      )
+      assert.equal(response.status, 200, `expected 200 for ${header}`)
+      assert.equal(response.headers.get("Accept-Ranges"), "bytes")
+      assert.equal(
+        response.headers.get("Cache-Control"),
+        "public, max-age=604800"
+      )
+      assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff")
+      assert.equal(response.headers.get("Content-Length"), "4096")
+      assert.equal(response.headers.get("Content-Type"), "video/mp4")
+      assert.equal(response.headers.get("ETag"), '"video-1"')
+      assert.equal(
+        pullCount,
+        pullsBefore,
+        `GET 200 for ${header} must stream without eager arrayBuffer() buffering`
+      )
+
+      assert.deepEqual(
+        new Uint8Array(await response.arrayBuffer()),
+        sampleBytes
+      )
+      assert.equal(pullCount, pullsBefore + 1)
+    }
+
+    assert.equal(calls.length, passthroughHeaders.length)
+    assert.equal(cancelCount, 0)
+  })
 })
