@@ -17,6 +17,7 @@ import { TailwindColorPicker } from "./TailwindColorPicker"
 import { StudioSubsection } from "./inspector/StudioField"
 import { useNumericDraft } from "./inspector/NumericDraftInput"
 import { ContrastChecks } from "./ContrastChecks"
+import { samePlan } from "./shell/themeResolution"
 import {
   buildTransferPlan,
   derivedZones,
@@ -761,7 +762,7 @@ function ColorSettings(props: PanelProps) {
           <Button
             size="xs"
             variant="ghost"
-            disabled={JSON.stringify(initial) === JSON.stringify(plan)}
+            disabled={samePlan(initial, plan)}
             onClick={() => onChange(initial)}
           >
             <RotateCcw data-icon="inline-start" /> Reset {mode}

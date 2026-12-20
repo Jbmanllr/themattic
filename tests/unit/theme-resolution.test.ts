@@ -1,13 +1,24 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import type { DraftRecipe, Theme } from "@themattic/theme"
+import {
+  planSchema,
+  themeCatalogSchema,
+  type DraftRecipe,
+  type Theme,
+} from "@themattic/theme"
+import themeCatalogRaw from "../../src/generated/themes.json" with { type: "json" }
 import {
   applyRadiusAndPalette,
   catalogProfiles,
   diffRecipe,
+  mergeImportedEdits,
   partitionPresetNames,
   resolveStudioTheme,
+  samePlan,
+  tokenTargetMode,
 } from "../../src/shell/themeResolution.ts"
+
+const themeCatalog = themeCatalogSchema.parse(themeCatalogRaw)
 
 const samplePreset: Theme = {
   light: {
@@ -271,5 +282,174 @@ describe("themeResolution", () => {
       default: { enabled: false },
       Bubblegum: { enabled: true },
     })
+  })
+
+  it("samePlan and diffRecipe treat key-order-permuted palette plans (e.g. Clay via planSchema) as equal", () => {
+    const clayProfile = catalogProfiles.Clay
+    const clayTheme = themeCatalog.Clay
+    assert.ok(clayProfile, "Clay profile must exist in catalogProfiles")
+    assert.ok(clayTheme, "Clay preset must exist in generated themes")
+
+    const { seeds } = resolveStudioTheme({
+      source: clayTheme,
+      imported: false,
+      edits: { light: {}, dark: {} },
+      paletteColors: undefined,
+      profile: clayProfile,
+      recipe: undefined,
+      mode: "dark",
+    })
+    assert.ok(
+      seeds.dark.reference,
+      "Clay seed should carry a palette reference"
+    )
+
+    // planSchema.parse emits keys in schema order ({ reference, base, ... } and
+    // { page, opposite, surfaces }), whereas withPalette emits { base, ..., reference }
+    // and { page, surfaces, opposite }.
+    const reparsed = planSchema.parse(seeds.dark)
+    assert.equal(samePlan(seeds.dark, reparsed), true)
+    assert.equal(
+      diffRecipe({
+        prevRecipes: { default: { enabled: true, dark: reparsed } },
+        palette: "",
+        changes: { dark: reparsed },
+        contextual: true,
+        seeds,
+      }),
+      undefined
+    )
+
+    // Verify every palette-calibrated profile prunes its own planSchema-reparsed seeds cleanly.
+    for (const [name, profile] of Object.entries(catalogProfiles)) {
+      const preset = themeCatalog[name]
+      if (!preset) continue
+      const { seeds: presetSeeds } = resolveStudioTheme({
+        source: preset,
+        imported: false,
+        edits: { light: {}, dark: {} },
+        paletteColors: undefined,
+        profile,
+        recipe: undefined,
+        mode: "dark",
+      })
+      for (const m of ["light", "dark"] as const) {
+        const parsedMode = planSchema.parse(presetSeeds[m])
+        assert.equal(
+          samePlan(presetSeeds[m], parsedMode),
+          true,
+          `${name} ${m} plan should match its planSchema-reparsed equivalent`
+        )
+        assert.equal(
+          diffRecipe({
+            prevRecipes: { default: { enabled: true, [m]: parsedMode } },
+            palette: "",
+            changes: { [m]: parsedMode },
+            contextual: true,
+            seeds: presetSeeds,
+          }),
+          undefined,
+          `${name} ${m} diffRecipe should prune unchanged reparsed plan`
+        )
+      }
+    }
+
+    // Permuting override keys and nested surface reference keys must still match,
+    // while any value change must register as different.
+    const permutedReference = {
+      surfaces: { ...seeds.dark.reference.surfaces },
+      opposite: { ...seeds.dark.reference.opposite },
+      page: { ...seeds.dark.reference.page },
+    }
+    const permutedPlan = {
+      overrides: {},
+      tooltip: seeds.dark.tooltip,
+      selected: seeds.dark.selected,
+      sidebar: seeds.dark.sidebar,
+      card: seeds.dark.card,
+      menu: seeds.dark.menu,
+      dialog: seeds.dark.dialog,
+      contrast: seeds.dark.contrast,
+      accent: seeds.dark.accent,
+      base: seeds.dark.base,
+      reference: permutedReference,
+    }
+    assert.equal(samePlan(seeds.dark, permutedPlan), true)
+    assert.equal(
+      samePlan(seeds.dark, {
+        ...permutedPlan,
+        contrast: seeds.dark.contrast + 1,
+      }),
+      false
+    )
+  })
+
+  it("resolveStudioTheme isolates Light --tm-field-focus-edge edits from Dark mode on Linear", () => {
+    const linear = themeCatalog.Linear
+    const linearProfile = catalogProfiles.Linear
+    assert.ok(linear && linearProfile)
+
+    const resolvedDark = resolveStudioTheme({
+      source: linear,
+      imported: false,
+      edits: {
+        light: { "tm-field-focus-edge": "#ff0000" },
+        dark: {},
+      },
+      paletteColors: undefined,
+      profile: linearProfile,
+      recipe: undefined,
+      mode: "dark",
+    })
+    assert.notEqual(resolvedDark.actual["tm-field-focus-edge"], "#ff0000")
+  })
+
+  it("tokenTargetMode and mergeImportedEdits keep dark-merged shared tokens editable and resettable", () => {
+    const linearDark = themeCatalog.Linear.dark
+
+    // 1. Merging `.dark { --radius: 1rem; }` preserves dark override and targets dark mode for edits/resets
+    const darkOnlyMerge = mergeImportedEdits({
+      prevEdits: { light: {}, dark: {} },
+      incoming: { light: {}, dark: { radius: "1rem" } },
+      sourceDark: linearDark,
+    })
+    assert.deepEqual(darkOnlyMerge, { light: {}, dark: { radius: "1rem" } })
+    assert.equal(
+      tokenTargetMode("radius", "dark", linearDark, darkOnlyMerge.dark),
+      "dark"
+    )
+    assert.equal(
+      tokenTargetMode("radius", "light", linearDark, darkOnlyMerge.dark),
+      "light"
+    )
+    // After dark reset deletes edits.dark.radius, targetMode returns to shared "light"
+    assert.equal(tokenTargetMode("radius", "dark", linearDark, {}), "light")
+
+    // 2. Merging `:root, .dark { --radius: 1rem; }` folds identical shared token into light without stranding dark
+    const identicalMerge = mergeImportedEdits({
+      prevEdits: { light: {}, dark: { radius: "2rem" } },
+      incoming: { light: { radius: "1rem" }, dark: { radius: "1rem" } },
+      sourceDark: linearDark,
+    })
+    assert.deepEqual(identicalMerge, { light: { radius: "1rem" }, dark: {} })
+
+    // 3. Merging distinct `:root { --radius: 8px; } .dark { --radius: 20px; }` keeps per-mode values
+    const distinctMerge = mergeImportedEdits({
+      prevEdits: { light: {}, dark: {} },
+      incoming: { light: { radius: "8px" }, dark: { radius: "20px" } },
+      sourceDark: linearDark,
+    })
+    assert.deepEqual(distinctMerge, {
+      light: { radius: "8px" },
+      dark: { radius: "20px" },
+    })
+    assert.equal(
+      tokenTargetMode("radius", "dark", linearDark, distinctMerge.dark),
+      "dark"
+    )
+    assert.equal(
+      tokenTargetMode("radius", "light", linearDark, distinctMerge.dark),
+      "light"
+    )
   })
 })

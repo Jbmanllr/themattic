@@ -64,6 +64,8 @@ function Metric({
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
+            e.preventDefault()
+            e.stopPropagation()
             setDraft(undefined)
             e.currentTarget.value = display
             e.currentTarget.blur()

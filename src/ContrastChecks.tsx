@@ -59,14 +59,27 @@ export type ContrastChecksProps =
       variant?: "inspector" | "stage"
     }
 
+type TokensSnapshot = {
+  readonly kind: "tokens"
+  readonly mode: Mode
+  readonly tokens: Tokens
+}
+
+type GeneratedSnapshot = {
+  readonly kind: "generated"
+  readonly mode: Mode
+  readonly selectedZone: Surface
+  readonly plan: Plan
+  readonly edits: Tokens
+}
+
+type ContrastSnapshot = TokensSnapshot | GeneratedSnapshot
+
 type ActivePreview =
   | {
       mode: "tokens"
       scope: "single" | "all"
-      snapshot: {
-        readonly mode: Mode
-        readonly tokens: Tokens
-      }
+      snapshot: TokensSnapshot
       changes: ContrastColorChange[]
       affectedPairs: ContrastAffectedPair[]
       unsolved: ContrastUnsolvedItem[]
@@ -75,18 +88,31 @@ type ActivePreview =
   | {
       mode: "generated"
       scope: "single" | "all"
-      snapshot: {
-        readonly mode: Mode
-        readonly selectedZone: Surface
-        readonly plan: Plan
-        readonly edits: Tokens
-      }
+      snapshot: GeneratedSnapshot
       changes: ContrastColorChange[]
       affectedPairs: ContrastAffectedPair[]
       unsolved: ContrastUnsolvedItem[]
       nextPlan: Plan
       focusRole?: Role
     }
+
+function matchesSnapshot(
+  snapshot: ContrastSnapshot,
+  props: ContrastChecksProps
+): boolean {
+  if (props.kind === "tokens" && snapshot.kind === "tokens") {
+    return snapshot.mode === props.mode && snapshot.tokens === props.tokens
+  }
+  if (props.kind === "generated" && snapshot.kind === "generated") {
+    return (
+      snapshot.mode === props.mode &&
+      snapshot.selectedZone === props.selectedZone &&
+      snapshot.plan === props.plan &&
+      snapshot.edits === props.edits
+    )
+  }
+  return false
+}
 
 function SwatchChip({ hex }: { hex: string | null }) {
   if (!hex) {
@@ -113,24 +139,17 @@ export function ContrastChecks(props: ContrastChecksProps) {
   const variant = props.variant ?? "inspector"
   const [issuesOnly, setIssuesOnly] = useState(false)
   const [preview, setPreview] = useState<ActivePreview | null>(null)
-  const [unsolvableMsg, setUnsolvableMsg] = useState("")
+  const [unsolvable, setUnsolvable] = useState<{
+    snapshot: ContrastSnapshot
+    message: string
+  } | null>(null)
 
   const activePreview =
-    preview === null
-      ? null
-      : props.kind === "tokens" && preview.mode === "tokens"
-        ? preview.snapshot.mode === props.mode &&
-          preview.snapshot.tokens === props.tokens
-          ? preview
-          : null
-        : props.kind === "generated" && preview.mode === "generated"
-          ? preview.snapshot.mode === props.mode &&
-            preview.snapshot.selectedZone === props.selectedZone &&
-            preview.snapshot.plan === props.plan &&
-            preview.snapshot.edits === props.edits
-            ? preview
-            : null
-          : null
+    preview && matchesSnapshot(preview.snapshot, props) ? preview : null
+  const unsolvableMsg =
+    unsolvable && matchesSnapshot(unsolvable.snapshot, props)
+      ? unsolvable.message
+      : ""
 
   const pairs: readonly ContrastPairResult[] =
     props.kind === "tokens"
@@ -181,24 +200,36 @@ export function ContrastChecks(props: ContrastChecksProps) {
           : "All passed"
 
   function handleFixPair(pair: ContrastPairResult) {
-    setUnsolvableMsg("")
+    setUnsolvable(null)
     setPreview(null)
     if (props.kind === "tokens") {
+      const snapshot: TokensSnapshot = {
+        kind: "tokens",
+        mode: props.mode,
+        tokens: props.tokens,
+      }
       const result = solveTokensPairFix(props.tokens, props.mode, pair.id)
       if (!result.ok) {
-        setUnsolvableMsg(result.reason)
+        setUnsolvable({ snapshot, message: result.reason })
         return
       }
       setPreview({
         mode: "tokens",
         scope: "single",
-        snapshot: { mode: props.mode, tokens: props.tokens },
+        snapshot,
         changes: result.changes,
         affectedPairs: result.affectedPairs,
         unsolved: result.unsolved,
         edits: result.edits,
       })
     } else {
+      const snapshot: GeneratedSnapshot = {
+        kind: "generated",
+        mode: props.mode,
+        selectedZone: props.selectedZone,
+        plan: props.plan,
+        edits: props.edits,
+      }
       const result = solveGeneratedPairFix(
         props.plan,
         props.mode,
@@ -207,18 +238,13 @@ export function ContrastChecks(props: ContrastChecksProps) {
         props.resolvedTokens
       )
       if (!result.ok) {
-        setUnsolvableMsg(result.reason)
+        setUnsolvable({ snapshot, message: result.reason })
         return
       }
       setPreview({
         mode: "generated",
         scope: "single",
-        snapshot: {
-          mode: props.mode,
-          selectedZone: props.selectedZone,
-          plan: props.plan,
-          edits: props.edits,
-        },
+        snapshot,
         changes: result.changes,
         affectedPairs: result.affectedPairs,
         unsolved: result.unsolved,
@@ -229,24 +255,36 @@ export function ContrastChecks(props: ContrastChecksProps) {
   }
 
   function handleFixAll() {
-    setUnsolvableMsg("")
+    setUnsolvable(null)
     setPreview(null)
     if (props.kind === "tokens") {
+      const snapshot: TokensSnapshot = {
+        kind: "tokens",
+        mode: props.mode,
+        tokens: props.tokens,
+      }
       const result = solveTokensFixAll(props.tokens, props.mode)
       if (!result.ok) {
-        setUnsolvableMsg(result.reason)
+        setUnsolvable({ snapshot, message: result.reason })
         return
       }
       setPreview({
         mode: "tokens",
         scope: "all",
-        snapshot: { mode: props.mode, tokens: props.tokens },
+        snapshot,
         changes: result.changes,
         affectedPairs: result.affectedPairs,
         unsolved: result.unsolved,
         edits: result.edits,
       })
     } else {
+      const snapshot: GeneratedSnapshot = {
+        kind: "generated",
+        mode: props.mode,
+        selectedZone: props.selectedZone,
+        plan: props.plan,
+        edits: props.edits,
+      }
       const result = solveGeneratedFixAll(
         props.plan,
         props.mode,
@@ -255,18 +293,13 @@ export function ContrastChecks(props: ContrastChecksProps) {
         props.resolvedTokens
       )
       if (!result.ok) {
-        setUnsolvableMsg(result.reason)
+        setUnsolvable({ snapshot, message: result.reason })
         return
       }
       setPreview({
         mode: "generated",
         scope: "all",
-        snapshot: {
-          mode: props.mode,
-          selectedZone: props.selectedZone,
-          plan: props.plan,
-          edits: props.edits,
-        },
+        snapshot,
         changes: result.changes,
         affectedPairs: result.affectedPairs,
         unsolved: result.unsolved,
@@ -295,7 +328,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
       )
     }
     setPreview(null)
-    setUnsolvableMsg("")
+    setUnsolvable(null)
   }
 
   function handleJump(pair: ContrastPairResult) {
@@ -314,7 +347,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
       )}
       onOpenChange={() => {
         setPreview(null)
-        setUnsolvableMsg("")
+        setUnsolvable(null)
       }}
     >
       <CollapsibleTrigger
