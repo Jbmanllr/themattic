@@ -13,6 +13,37 @@ function matchesTarget(token, target) {
 }
 
 /**
+ * @typedef {object} ParsedSite
+ * @property {string} file
+ * @property {string} role
+ * @property {string} key
+ * @property {string} owner
+ * @property {string} group
+ * @property {string | undefined} kind
+ * @property {string | undefined} variant
+ */
+
+/**
+ * Parse a Stock filename and site key once into its structured descriptor.
+ *
+ * @param {string} file
+ * @param {string} key
+ * @returns {ParsedSite}
+ */
+export function parseSite(file, key) {
+  const [owner = "", group = "", kind] = key.split("/")
+  return {
+    file,
+    role: file.replace(/\.[^.]+$/, ""),
+    key,
+    owner,
+    group,
+    kind,
+    variant: kind === "default" ? "primary" : kind,
+  }
+}
+
+/**
  * @typedef {object} TokenRule
  * @property {string} key
  * @property {string[]} remove

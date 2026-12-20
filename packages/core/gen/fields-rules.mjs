@@ -13,12 +13,11 @@ const FIELD_OWNERS = [
 ]
 
 /**
- * @param {string} role
- * @param {string} key
+ * @param {import("./token-plan.mjs").ParsedSite} site
  * @param {import("./token-plan.mjs").TokenPlan} plan
  */
-export function fieldClasses(role, key, plan) {
-  const [owner, group, kind] = key.split("/")
+export function fieldClasses(site, plan) {
+  const { role, owner, group, kind } = site
 
   if (owner === "SelectTrigger" && group === "className") {
     plan.replace(
@@ -175,7 +174,7 @@ export function fieldClasses(role, key, plan) {
   }
   if (owner === "InputGroupInput") plan.add("h-full")
   if (owner === "inputGroupButtonVariants" && group === "size") {
-    const sizeUnit = kind.includes("xs") ? "xs" : "sm"
+    const sizeUnit = kind?.includes("xs") ? "xs" : "sm"
     const h =
       "[min(" +
       v("control-height-" + sizeUnit) +
