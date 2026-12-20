@@ -39,8 +39,6 @@ export {
   type ControlSize,
 } from "./model.ts"
 export {
-  EXPORT_COLOR_FORMATS,
-  formatExportColor,
   formatOklch,
   formatPaintedHex,
   isOutOfSrgbGamut,
@@ -51,7 +49,6 @@ export {
   toPaintedSrgb,
   toPaintedSrgbWithGamut,
   type ColorInput,
-  type ExportColorFormat,
 } from "./color.ts"
 export {
   countPlanOverrides,
@@ -119,7 +116,6 @@ export {
 } from "./tokenRules.ts"
 export {
   backdropRules,
-  flatten,
   profilesSchema,
   resolveTheme,
   seedPlans,
@@ -129,15 +125,11 @@ export {
 export {
   DEFAULT_SURFACE_PLAN_KEY,
   SPACING_GROUPS,
-  consumerTheme,
   countDraftEdits,
   parseProjectFile,
   parseStoredDraft,
-  serializeConsumerThemeCss,
-  serializeProjectFile,
   serializeStoredDraft,
   serializeThemeCss,
-  studioOnlyTokens,
   themeCatalogSchema,
   truncateRecoveryPayload,
   type Draft,
@@ -175,7 +167,6 @@ export {
   type ResolveDraftOptions,
   type ResolvedDraft,
 } from "./draft.ts"
-export { summarizeDtcg } from "./contrast/audit.ts"
 
 export { foundation }
 export const { zoneRoles } = zoneDefaultsData

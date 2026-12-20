@@ -1,11 +1,8 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import {
-  formatExportColor,
-  themeCatalogSchema,
-  type Tokens,
-} from "@themattic/theme"
+import { themeCatalogSchema, type Tokens } from "@themattic/theme"
 import { auditContrast } from "@themattic/theme/contrast"
+import { formatExportColor } from "@themattic/theme/export"
 import themesJson from "../../src/generated/themes.json" with { type: "json" }
 
 const themes = themeCatalogSchema.parse(themesJson)

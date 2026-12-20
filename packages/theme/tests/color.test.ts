@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
-  formatExportColor,
   formatOklch,
   formatPaintedHex,
   isOutOfSrgbGamut,
@@ -17,6 +16,7 @@ import {
   type Tokens,
 } from "../src/index.ts"
 import { auditContrast } from "../src/contrast/index.ts"
+import { formatExportColor } from "../src/export.ts"
 
 describe("@themattic/theme canonical color primitives", () => {
   it("parseCssColor parses valid CSS colors and rejects bare hex, CSS functions, and invalid strings", () => {

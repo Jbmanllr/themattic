@@ -2,9 +2,9 @@ import {
   foundation,
   profilesSchema,
   resolvePreset,
-  serializeConsumerThemeCss,
   validateTheme,
 } from "@themattic/theme"
+import { serializeConsumerThemeCss } from "@themattic/theme/export"
 import { palettes } from "@themattic/theme/palettes"
 import { existsSync, readFileSync as read } from "node:fs"
 import { join, resolve } from "node:path"

@@ -197,7 +197,6 @@ export default defineConfig([
                   "storage",
                   "editor",
                   "importCss",
-                  "exportColorFormat",
                 ]),
               ],
               message:

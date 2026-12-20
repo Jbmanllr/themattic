@@ -20,10 +20,12 @@ import {
   resolvePreset,
   roleToKebab,
   roles as chromaRoles,
-  serializeConsumerThemeCss,
-  studioOnlyTokens,
   zoneRoles,
 } from "@themattic/theme"
+import {
+  serializeConsumerThemeCss,
+  studioOnlyTokens,
+} from "@themattic/theme/export"
 import { palettes } from "@themattic/theme/palettes"
 import { atomicWriteFile, writeOrCheckOutputs } from "../gen/io.mjs"
 import { runPrepare } from "../gen/prepare.mjs"

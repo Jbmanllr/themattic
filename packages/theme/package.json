@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./contrast": "./src/contrast/index.ts",
+    "./export": "./src/export.ts",
     "./palettes": "./src/palettes.ts",
     "./palettes.json": "./src/palettes.json"
   },

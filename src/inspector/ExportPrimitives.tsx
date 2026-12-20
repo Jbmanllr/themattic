@@ -1,13 +1,32 @@
 import { Download } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Segments } from "../Segments"
 import {
-  EXPORT_COLOR_FORMAT_ITEMS,
-  EXPORT_COLOR_FORMAT_LABELS,
-  parseExportColorFormatLabel,
+  EXPORT_COLOR_FORMATS,
   type ExportColorFormat,
-} from "../exportColorFormat"
+} from "@themattic/theme/export"
+import { Segments } from "../Segments"
+
+const EXPORT_COLOR_FORMAT_LABELS = {
+  oklch: "OKLCH",
+  hex: "HEX",
+  hsl: "HSL",
+  rgb: "RGB",
+} as const satisfies Record<ExportColorFormat, string>
+
+type ExportColorFormatLabel =
+  (typeof EXPORT_COLOR_FORMAT_LABELS)[ExportColorFormat]
+
+const EXPORT_COLOR_FORMAT_ITEMS: readonly ExportColorFormatLabel[] =
+  EXPORT_COLOR_FORMATS.map((fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt])
+
+function parseExportColorFormatLabel(
+  label: string
+): ExportColorFormat | undefined {
+  return EXPORT_COLOR_FORMATS.find(
+    (fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt] === label
+  )
+}
 
 export type ExportCatalogStatus = "idle" | "loading" | "ready" | "error"
 

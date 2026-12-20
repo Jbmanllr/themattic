@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { formatExportColor, seedPlans, type Tokens } from "../src/index.ts"
+import { seedPlans, type Tokens } from "../src/index.ts"
 import { auditContrast, solveContrastFix } from "../src/contrast/index.ts"
+import { formatExportColor } from "../src/export.ts"
 
 describe("@themattic/theme contrast audit measures the color the browser paints", () => {
   it("clamps an out-of-sRGB generated color per channel, as Chromium and WebKit paint it", () => {

@@ -2,6 +2,11 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import * as engine from "@themattic/theme"
 import { auditContrast, solveContrastFix } from "@themattic/theme/contrast"
+import {
+  exportProjectFile,
+  exportThemeFiles,
+  formatExportColor,
+} from "@themattic/theme/export"
 import { z } from "zod"
 import collection from "../../src/generated/collection.json" with { type: "json" }
 import profilesJson from "../../src/generated/profiles.json" with { type: "json" }
@@ -29,7 +34,7 @@ function roundTripPlan(
   plan: engine.SurfacePlan,
   mode: engine.Mode
 ): engine.SurfacePlan {
-  const raw = engine.serializeProjectFile({
+  const raw = exportProjectFile({
     source: { kind: "preset", name: "Linear" },
     palette: "",
     mode,
@@ -41,6 +46,17 @@ function roundTripPlan(
   const recovered = parsed.draft.surfacePlans?.default?.[mode]
   assert.ok(recovered, `Expected round-tripped ${mode} SurfacePlan`)
   return recovered
+}
+
+function exportDtcgMode(plan: engine.SurfacePlan, mode: engine.Mode) {
+  const dtcg = exportThemeFiles({
+    theme: { light: {}, dark: {} },
+    plans: { light: plan, dark: plan },
+    format: "oklch",
+    surface: "page",
+  }).dtcg
+  assert.ok(dtcg)
+  return dtcg[mode]
 }
 
 function parseRawPlanPayload(rawPlan: unknown): boolean {
@@ -214,7 +230,7 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
         }
         const payload = roundTripPlan(palette, mode)
         const parsed = dtcgDocumentSchema.parse(
-          JSON.parse(engine.summarizeDtcg(payload, mode).data)
+          JSON.parse(exportDtcgMode(payload, mode).content)
         )
         for (const zone of engine.zones) {
           for (const role of engine.roles) {
@@ -306,7 +322,7 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     assert.deepEqual(engine.matrix(reset, "dark").menu.control, dark.accent)
     assert.deepEqual(engine.matrix(relative, "dark").menu.control, customColor)
     const stored = dtcgDocumentSchema.parse(
-      JSON.parse(engine.summarizeDtcg(relative, "dark").data)
+      JSON.parse(exportDtcgMode(relative, "dark").content)
     ).menu.control.$value
     assert.equal(stored.alpha, 0.5)
     assert.equal(
@@ -497,12 +513,14 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       )
     )
 
-    const baseSummary = engine.summarizeDtcg(dark, "dark")
-    const vividSummary = engine.summarizeDtcg(vividPlan, "dark")
+    const baseSummary = exportDtcgMode(dark, "dark")
+    const vividSummary = exportDtcgMode(vividPlan, "dark")
     assert.equal(vividSummary.tokenCount, 105)
     assert.ok(vividSummary.gamutMappedCount > baseSummary.gamutMappedCount)
-    const baseExport = dtcgDocumentSchema.parse(JSON.parse(baseSummary.data))
-    const vividExport = dtcgDocumentSchema.parse(JSON.parse(vividSummary.data))
+    const baseExport = dtcgDocumentSchema.parse(JSON.parse(baseSummary.content))
+    const vividExport = dtcgDocumentSchema.parse(
+      JSON.parse(vividSummary.content)
+    )
     assert.deepEqual(vividExport.page, baseExport.page)
     assert.equal(vividExport.page.onPrimary.$value.hex, "#ffffff")
     assert.equal(vividExport.dialog.control.$value.hex, "#503a47")
@@ -536,16 +554,13 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       })
     )
     const rows = engine.matrix(plan, "dark")
-    const summary = engine.summarizeDtcg(plan, "dark")
-    const exported = dtcgDocumentSchema.parse(JSON.parse(summary.data))
+    const summary = exportDtcgMode(plan, "dark")
+    const exported = dtcgDocumentSchema.parse(JSON.parse(summary.content))
 
     let gamutMapped = 0
     for (const zone of engine.zones) {
       for (const role of engine.roles) {
-        const css = engine.formatExportColor(
-          engine.cssVal(rows[zone][role]),
-          "hex"
-        )
+        const css = formatExportColor(engine.cssVal(rows[zone][role]), "hex")
         if (css.gamutMapped) gamutMapped++
         assert.equal(
           exported[zone]?.[role]?.$value.hex,
@@ -557,8 +572,7 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     assert.ok(gamutMapped >= 2)
     assert.equal(summary.gamutMappedCount, gamutMapped)
     assert.equal(
-      engine.formatExportColor(engine.cssVal(rows.card.primary), "hex")
-        .gamutMapped,
+      formatExportColor(engine.cssVal(rows.card.primary), "hex").gamutMapped,
       true
     )
   })
@@ -598,11 +612,11 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
           value: [...value],
         })
       )
-      const summary = engine.summarizeDtcg(plan, "dark")
+      const summary = exportDtcgMode(plan, "dark")
       assert.equal(summary.belowTarget, belowTarget, `card ${role}`)
       assert.equal(
         summary.belowTarget,
-        belowTargetInFile(summary.data),
+        belowTargetInFile(summary.content),
         `card ${role}`
       )
     }
@@ -613,20 +627,28 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     assert.equal(names.length, 23)
     for (const name of names) {
       const plans = seedPlans(themes[name], profiles[name])
+      const { dtcg } = exportThemeFiles({
+        theme: themes[name],
+        plans,
+        format: "oklch",
+        surface: "page",
+      })
+      if (!dtcg) {
+        assert.fail(`${name} dtcg`)
+      }
       for (const mode of ["light", "dark"] as const) {
         const audit = auditContrast({
           colorMode: "generated",
           plan: plans[mode],
           mode,
         })
-        const summary = engine.summarizeDtcg(plans[mode], mode)
         assert.equal(
-          summary.belowTarget,
+          dtcg[mode].belowTarget,
           audit.totalFailed,
           `${name} ${mode} below target`
         )
         assert.equal(
-          summary.unknownCount,
+          dtcg[mode].unknownCount,
           audit.totalUnknown,
           `${name} ${mode} unknown`
         )

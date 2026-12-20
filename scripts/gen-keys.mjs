@@ -1,9 +1,5 @@
-import {
-  finishValues,
-  glassScope,
-  paintTargets,
-  studioOnlyTokens,
-} from "@themattic/theme"
+import { finishValues, glassScope, paintTargets } from "@themattic/theme"
+import { studioOnlyTokens } from "@themattic/theme/export"
 import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"

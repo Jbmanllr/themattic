@@ -19,19 +19,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  serializeProjectFile,
-  type Draft,
-  type Mode,
-  type Surface,
-  type SurfacePlans,
-  type Theme,
-  type Tokens,
+import type {
+  Draft,
+  Mode,
+  Surface,
+  SurfacePlans,
+  Theme,
+  Tokens,
 } from "@themattic/theme"
 import {
-  formatConsumerThemeCss,
+  exportProjectFile,
+  exportThemeFiles,
   type ExportColorFormat,
-} from "../exportColorFormat"
+} from "@themattic/theme/export"
 import { useClipboardCopy } from "../lib/clipboard"
 import { Changes } from "./Changes"
 import { ColorFiles } from "./ColorFiles"
@@ -137,6 +137,14 @@ export function ExportDialog({
 }) {
   const [panel, setPanel] = useState<ExportTab>("CSS")
   const [colorFormat, setColorFormat] = useState<ExportColorFormat>("oklch")
+  const [surfaceOverride, setSurfaceOverride] = useState<{
+    base: Surface
+    value: Surface
+  } | null>(null)
+  const exportSurface =
+    surfaceOverride?.base === selectedZone
+      ? surfaceOverride.value
+      : selectedZone
   const { copied: copiedCss, copy: copyCss } = useClipboardCopy()
 
   const resolvedGate = useMemo(
@@ -148,14 +156,19 @@ export function ExportDialog({
     [catalogReadiness]
   )
 
-  const projectJson = useMemo(() => serializeProjectFile(draft), [draft])
+  const projectJson = useMemo(() => exportProjectFile(draft), [draft])
 
-  const formattedCss = useMemo(
+  const themeFiles = useMemo(
     () =>
       resolvedGate.kind === "ready"
-        ? formatConsumerThemeCss(theme, colorFormat)
+        ? exportThemeFiles({
+            theme,
+            plans,
+            format: colorFormat,
+            surface: exportSurface,
+          })
         : null,
-    [resolvedGate.kind, theme, colorFormat]
+    [resolvedGate.kind, theme, plans, colorFormat, exportSurface]
   )
 
   const fontSetup = useMemo(
@@ -201,16 +214,18 @@ export function ExportDialog({
             {resolvedGate.kind !== "ready" ? (
               <ExportGateNotice gate={resolvedGate} />
             ) : (
-              formattedCss && (
+              themeFiles && (
                 <>
                   <ExportColorFormatRow
                     label="CSS color format"
                     value={colorFormat}
                     onChange={setColorFormat}
-                    gamutMappedCount={formattedCss.gamutMappedCount}
+                    gamutMappedCount={themeFiles.themeCss.gamutMappedCount}
                   />
                   <p>Both modes · CSS custom properties only</p>
-                  <pre className="export-css-preview">{formattedCss.sheet}</pre>
+                  <pre className="export-css-preview">
+                    {themeFiles.themeCss.content}
+                  </pre>
                   <DialogFooter>
                     <span className="sr-only" aria-live="polite">
                       {copiedCss ? "Copied CSS to clipboard." : ""}
@@ -220,7 +235,7 @@ export function ExportDialog({
                       size="sm"
                       type="button"
                       onClick={() =>
-                        void copyCss(formattedCss.sheet, () =>
+                        void copyCss(themeFiles.themeCss.content, () =>
                           onWarn("Select the CSS to copy manually.")
                         )
                       }
@@ -233,8 +248,8 @@ export function ExportDialog({
                       {copiedCss ? "Copied" : "Copy CSS"}
                     </Button>
                     <DownloadLink
-                      file="theme.css"
-                      data={formattedCss.sheet}
+                      file={themeFiles.themeCss.file}
+                      data={themeFiles.themeCss.content}
                       variant="default"
                     />
                   </DialogFooter>
@@ -245,9 +260,13 @@ export function ExportDialog({
 
           <TabsContent value="Files" className="export-tab-panel">
             <ColorFiles
-              theme={theme}
-              plans={plans}
-              selected={selectedZone}
+              shadcnCss={themeFiles?.shadcnCss ?? null}
+              dtcg={themeFiles?.dtcg ?? null}
+              hasPlans={Boolean(plans)}
+              surface={exportSurface}
+              onSurfaceChange={(next) =>
+                setSurfaceOverride({ base: selectedZone, value: next })
+              }
               project={projectJson}
               overrides={hasColorOverrides}
               colorFormat={colorFormat}
