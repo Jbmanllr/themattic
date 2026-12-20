@@ -1,13 +1,14 @@
 import {
   NO_SHADOW_UTILITY,
+  hoverUtility,
   parseColorToken,
   shadowUtility,
   typed,
   unit,
   v,
 } from "./css-helpers.mjs"
-import { gx, gy, px, times } from "./spacing.mjs"
-import { hoverColor } from "./zones.mjs"
+import { gx, gy, px, py, times } from "./spacing.mjs"
+import { hoverColor, semantic } from "./zones.mjs"
 
 // Prepared once for the pinned Base stock. The consumer sees ordinary utilities.
 /** @param {string} role */
@@ -27,20 +28,12 @@ function hover(plan, role, variant) {
       : variant
   plan.replace(/(^|.*:)hover:(bg|text)-([^\s]+)$/, (_, prefix, prop, color) => {
     const fallback = parseColorToken(color)
-    const tail = prop === "bg" ? "-hover" : "-hover-foreground"
     const contextual = hoverColor(family, prop, fallback)
     const surface =
       family === "secondary" && prop === "bg"
         ? "var(--_tm-pressed-hover," + contextual + ")"
         : contextual
-    return (
-      prefix +
-      "hover:" +
-      prop +
-      "-[color:" +
-      v(id + tail, v("action-" + family + tail, surface)) +
-      "]"
-    )
+    return hoverUtility(prefix, prop, id, "action-" + family, surface)
   })
 }
 
@@ -74,36 +67,30 @@ function actionSize(role, kind, plan) {
     v(role + "-radius", v(role + "-group-radius", v("control-radius")))
   )
 
-  const heightClass = (icon ? "size" : "h") + "-[" + height + "]"
-  if (!plan.replace(icon ? /^size-\d+$/ : /^h-\d+$/, heightClass)) {
-    plan.add(heightClass)
-  }
-
-  const radiusClass = "rounded-[" + corner + "]"
-  if (
-    !plan.replace(/^rounded-\[min\(var\(--radius-md\),\d+px\)\]$/, radiusClass)
-  ) {
-    plan.add(radiusClass)
-  }
+  plan.replaceOrAdd(
+    icon ? /^size-\d+$/ : /^h-\d+$/,
+    (icon ? "size" : "h") + "-[" + height + "]"
+  )
+  plan.replaceOrAdd(
+    /^rounded-\[min\(var\(--radius-md\),\d+px\)\]$/,
+    "rounded-[" + corner + "]"
+  )
 
   plan.add("[--_tm-action-outer:" + outer + "]")
 
   if (button && compact) {
-    const groupRadiusClass =
+    plan.replaceOrAdd(
+      "in-data-[slot=button-group]:rounded-lg",
       "in-data-[slot=button-group]:rounded-[" +
-      select(
-        "radius",
-        v(
-          "button-radius",
-          v("group-radius" + suffix, "var(--_tm-action-outer)")
-        )
-      ) +
-      "]"
-    if (
-      !plan.replace("in-data-[slot=button-group]:rounded-lg", groupRadiusClass)
-    ) {
-      plan.add(groupRadiusClass)
-    }
+        select(
+          "radius",
+          v(
+            "button-radius",
+            v("group-radius" + suffix, "var(--_tm-action-outer)")
+          )
+        ) +
+        "]"
+    )
   }
 
   const iconKind = icon ? "icon" : role
@@ -121,15 +108,10 @@ function actionSize(role, kind, plan) {
             : 4
     )
   )
-  const svgClass = svg + "[" + iconSize + "]"
-  if (
-    !plan.replace(
-      /^\[&_svg:not\(\[class\*='size-'\]\)\]:size-[\d.]+$/,
-      svgClass
-    )
-  ) {
-    plan.add(svgClass)
-  }
+  plan.replaceOrAdd(
+    /^\[&_svg:not\(\[class\*='size-'\]\)\]:size-[\d.]+$/,
+    svg + "[" + iconSize + "]"
+  )
 
   if (icon) return
 
@@ -149,36 +131,27 @@ function actionSize(role, kind, plan) {
   const cut = v("action-inset" + suffix, times(px, size === "sm" ? 1 : 0.5))
   const edge = "max(0px,calc(" + pad + "_-_" + cut + "))"
 
-  if (!plan.replace(/^px-[\d.]+$/, "px-[" + pad + "]")) {
-    plan.add("px-[" + pad + "]")
-  }
-  if (
-    !plan.replace(
-      /^has-data-\[icon=inline-end\]:pr-[\d.]+$/,
-      "has-data-[icon=inline-end]:pr-[" + edge + "]"
-    )
-  ) {
-    plan.add("has-data-[icon=inline-end]:pr-[" + edge + "]")
-  }
-  if (
-    !plan.replace(
-      /^has-data-\[icon=inline-start\]:pl-[\d.]+$/,
-      "has-data-[icon=inline-start]:pl-[" + edge + "]"
-    )
-  ) {
-    plan.add("has-data-[icon=inline-start]:pl-[" + edge + "]")
-  }
+  plan.replaceOrAdd(/^px-[\d.]+$/, "px-[" + pad + "]")
+  plan.replaceOrAdd(
+    /^has-data-\[icon=inline-end\]:pr-[\d.]+$/,
+    "has-data-[icon=inline-end]:pr-[" + edge + "]"
+  )
+  plan.replaceOrAdd(
+    /^has-data-\[icon=inline-start\]:pl-[\d.]+$/,
+    "has-data-[icon=inline-start]:pl-[" + edge + "]"
+  )
 
   if (button) {
     if (!compact) {
-      const gapClass = "gap-[" + v("button-gap", times(gx, 1.5)) + "]"
-      if (!plan.replace(/^gap-[\d.]+$/, gapClass)) plan.add(gapClass)
+      plan.replaceOrAdd(
+        /^gap-[\d.]+$/,
+        "gap-[" + v("button-gap", times(gx, 1.5)) + "]"
+      )
     } else if (!plan.has("gap-1")) {
       plan.add("gap-1")
     }
   } else {
-    const minWClass = "min-w-[" + height + "]"
-    if (!plan.replace(/^min-w-\d+$/, minWClass)) plan.add(minWClass)
+    plan.replaceOrAdd(/^min-w-\d+$/, "min-w-[" + height + "]")
     plan.add(
       "[--_tm-joined-padding:" +
         select(
@@ -210,10 +183,10 @@ function actionSize(role, kind, plan) {
           )
         )
       : metric("leading", "leading")
-    const typeClass = typed(metric("size", "type"), leading)
-    if (!plan.replace(/^text-(?:xs|\[0\.8rem\])$/, typeClass)) {
-      plan.add(typeClass)
-    }
+    plan.replaceOrAdd(
+      /^text-(?:xs|\[0\.8rem\])$/,
+      typed(metric("size", "type"), leading)
+    )
   }
 }
 
@@ -550,4 +523,74 @@ export function actionClasses(file, key, plan) {
     plan.add(shadowUtility("action-outline"))
   }
   hover(plan, role, variant)
+}
+
+/**
+ * @param {string} key
+ * @param {import("./token-plan.mjs").TokenPlan} plan
+ */
+export function badgeClasses(key, plan) {
+  const [, group, kind] = key.split("/")
+  const variant = kind === "default" ? "primary" : kind
+  const r = v("badge-radius", "calc(var(--radius)*2.6)")
+  plan.replace(
+    /rounded-(([lrtb])-)?(lg|md|xl|4xl|full|\[min\(.*?\)\])$/,
+    (_, __, side = "") => "rounded-" + (side ? side + "-" : "") + "[" + r + "]"
+  )
+  plan.replace(
+    "text-xs",
+    typed(
+      v("badge-size", "var(--text-xs)"),
+      v("badge-leading", "var(--text-xs--line-height,1.33333)")
+    )
+  )
+  if (group === "base") {
+    plan.replace("h-5", "h-[var(--tm-badge-height,calc(var(--spacing)*5))]")
+    plan.replace("px-2", "px-[var(--tm-badge-padding,calc(" + px + "*2))]")
+    plan.replace("font-medium", "font-[number:var(--tm-badge-weight,500)]")
+    if (plan.has("border") && plan.has("border-transparent")) {
+      plan.replace("border", "border-[length:var(--tm-badge-edge,1px)]")
+    }
+    plan.replace("py-0.5", "py-[var(--tm-badge-inset,calc(" + py + "*0.5))]")
+    plan.replace("gap-1", "gap-[var(--tm-badge-gap," + gx + ")]")
+    plan.add(
+      "[text-transform:var(--tm-badge-case,none)]",
+      "tracking-[var(--tm-badge-tracking,normal)]"
+    )
+  }
+  if (group === "variant") {
+    if (kind === "secondary")
+      plan.add("border-[color:var(--tm-badge-secondary-border,transparent)]")
+    if (kind === "outline")
+      plan.add("bg-[color:var(--tm-badge-outline-fill,transparent)]")
+    if (["default", "secondary", "destructive"].includes(kind)) {
+      plan.replace(
+        /^bg-([^\s]+)$/,
+        (_, bg) =>
+          "bg-[color:" +
+          v("badge-" + variant + "-fill", semantic(bg, parseColorToken(bg))) +
+          "]",
+        { firstOnly: true }
+      )
+      plan.replace(
+        "dark:bg-destructive/20",
+        "dark:bg-[color:" +
+          v("badge-destructive-fill", parseColorToken("destructive/20")) +
+          "]"
+      )
+    }
+    plan.replace(
+      /^text-([a-z-]+)$/,
+      (_, fg) =>
+        "text-[color:" +
+        v(
+          "badge-" + variant + "-foreground",
+          semantic(fg, parseColorToken(fg))
+        ) +
+        "]",
+      { firstOnly: true }
+    )
+    if (kind === "ghost")
+      plan.add("text-[color:var(--tm-badge-ghost-foreground,inherit)]")
+  }
 }

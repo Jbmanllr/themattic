@@ -13,9 +13,6 @@ const FIELD_OWNERS = [
 ]
 
 /**
- * Stock AST class-list transforms for text inputs, textareas, input groups,
- * selects, and form labels.
- *
  * @param {string} role
  * @param {string} key
  * @param {import("./token-plan.mjs").TokenPlan} plan
@@ -41,18 +38,24 @@ export function fieldClasses(role, key, plan) {
   }
   if (FIELD_OWNERS.includes(owner) && plan.has("border-input")) {
     const select = owner.includes("Select")
+    const isSelectTrigger = owner === "SelectTrigger"
+    const edgeVar = select ? "--_tm-select-edge" : "--_tm-edges"
+    const fillVar = select ? "--_tm-select-bg" : "--_tm-fill"
+    const focusVar = select ? "--_tm-select-focus" : "--_tm-field-focus"
     // Keep the actual declarations in Tailwind. A plain local h-*, rounded-* or
     // bg-* can replace them even when a size or a mode selected their value.
     plan.add("tm-field")
     if (select) plan.add("tm-select")
-    if (plan.has("border") && plan.has("border-input")) {
+    if (plan.has("border")) {
       plan.replace("border", "border-[length:var(--tm-control-edge,1px)]")
       plan.replace(
         "border-input",
-        "border-[color:var(--_tm-hover-edge,var(--_tm-edges))]"
+        isSelectTrigger
+          ? "border-(color:--_tm-raised-border)"
+          : "border-[color:var(--_tm-hover-edge,var(" + edgeVar + "))]"
       )
     }
-    plan.replace("bg-transparent", "bg-[color:var(--_tm-fill)]", {
+    plan.replace("bg-transparent", "bg-[color:var(" + fillVar + ")]", {
       firstOnly: true,
     })
     plan.remove("dark:bg-input/30")
@@ -67,7 +70,7 @@ export function fieldClasses(role, key, plan) {
     plan.remove("dark:disabled:bg-input/80")
     plan.replace(
       "focus-visible:border-ring",
-      "focus-visible:border-[color:var(--_tm-field-focus)]"
+      "focus-visible:border-[color:var(" + focusVar + ")]"
     )
     plan.replace(
       "aria-invalid:border-destructive",
@@ -80,9 +83,6 @@ export function fieldClasses(role, key, plan) {
     )
     if (select) {
       const native = owner === "NativeSelect"
-      plan.rewrite("var(--_tm-edges)", "var(--_tm-select-edge)")
-      plan.rewrite("var(--_tm-fill)", "var(--_tm-select-bg)")
-      plan.rewrite("var(--_tm-field-focus)", "var(--_tm-select-focus)")
       plan.replace(
         /^(?:data-\[size=default\]:)?h-8$/,
         "h-[var(--_tm-select-height)]",
@@ -141,11 +141,7 @@ export function fieldClasses(role, key, plan) {
       }
     }
     const shadow = v("field-shadow", v("control-shadow", NO_SHADOW_UTILITY))
-    if (owner === "SelectTrigger") {
-      plan.replace(
-        "border-[color:var(--_tm-hover-edge,var(--_tm-select-edge))]",
-        "border-(color:--_tm-raised-border)"
-      )
+    if (isSelectTrigger) {
       plan.add("tm-raised", "shadow-(shadow:--_tm-raised-shadow)")
     } else {
       plan.add(
@@ -202,5 +198,23 @@ export function fieldClasses(role, key, plan) {
       "text-[length:var(--tm-label-size,var(--text-sm))]/[var(--text-sm--line-height,1.42857)]"
     )
     plan.replace("font-medium", "font-[number:var(--tm-label-weight,500)]")
+  }
+  if (owner === "Checkbox") {
+    plan.replace(
+      "size-4",
+      "size-[var(--tm-checkbox-size,calc(var(--spacing)*4))]"
+    )
+    plan.replace(
+      /^(.*)border-input$/,
+      "$1border-[color:var(--tm-checkbox-border,var(--_tm-zone-field-edge,var(--input)))]"
+    )
+    plan.replace(
+      "dark:bg-input/30",
+      "dark:bg-[color:var(--tm-checkbox-fill,color-mix(in_oklab,var(--input)_30%,transparent))]"
+    )
+    plan.replace(
+      "rounded-[4px]",
+      "rounded-[var(--tm-checkbox-radius,min(4px,calc(var(--radius)*0.5)))]"
+    )
   }
 }

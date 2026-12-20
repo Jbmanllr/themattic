@@ -39,7 +39,6 @@ export function BlogPost() {
       </div>
       <div className="@container container mx-auto max-w-4xl px-4 py-8">
         <article className="flex flex-col gap-8">
-          {/* Header */}
           <header className="flex flex-col gap-6">
             <div className="flex flex-wrap gap-2">
               <Badge variant="secondary">Technology</Badge>
@@ -57,7 +56,6 @@ export function BlogPost() {
               frameworks that are changing how we build for the web.
             </p>
 
-            {/* Author and Meta */}
             <div className="flex flex-col justify-between gap-4 pt-4 @sm:flex-row @sm:items-center">
               <div className="flex items-center gap-3">
                 <Avatar className="size-12">
@@ -87,7 +85,6 @@ export function BlogPost() {
 
           <Separator />
 
-          {/* Featured Image */}
           <div className="relative aspect-video overflow-hidden rounded-lg">
             <img
               src={image}
@@ -96,7 +93,6 @@ export function BlogPost() {
             />
           </div>
 
-          {/* Content */}
           <div className="max-w-none text-base leading-relaxed">
             <p className="text-lg leading-relaxed">
               Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
@@ -173,7 +169,6 @@ export function BlogPost() {
 
           <Separator />
 
-          {/* Engagement Actions */}
           <div className="flex flex-col items-start justify-between gap-4 @sm:flex-row @sm:items-center">
             <div className="flex flex-wrap items-center gap-2">
               <Toggle
@@ -232,7 +227,6 @@ export function BlogPost() {
               />
             </div>
           )}
-          {/* Author Bio */}
           <Card>
             <CardContent>
               <div className="flex flex-col gap-4 @sm:flex-row">

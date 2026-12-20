@@ -1,10 +1,5 @@
-import { Suspense, useMemo, useState } from "react"
-import {
-  glassScope,
-  presetToken,
-  requirePaintTarget,
-  type PaintTarget,
-} from "@themattic/theme"
+import { useMemo } from "react"
+import { glassScope } from "@themattic/theme"
 import { COMPONENT_FAMILIES } from "../componentFamilies"
 import {
   ChoiceField,
@@ -12,13 +7,11 @@ import {
   StudioSection,
   TokenField,
 } from "../StudioField"
-import { ornamentsSummary, paintSummary, shadowSummary } from "../summary"
+import { ornamentsSummary } from "../summary"
 import type { InspectorHelpers } from "../types"
-import { FrameStyleControls, MaterialPaint, ShadowEditor } from "./shared"
+import { FamilyMaterialSections, FrameStyleControls } from "./shared"
 
 const spec = COMPONENT_FAMILIES.menus
-const paintTargets =
-  spec.paint.kind === "targets" ? spec.paint.targets : undefined
 
 export function MenusFamily({
   helpers,
@@ -27,27 +20,14 @@ export function MenusFamily({
   helpers: InspectorHelpers
   themeName: string
 }) {
-  const { actual, base, mode, edit, write, reset } = helpers
-  const [menuPaint, setMenuPaint] = useState<PaintTarget>(() =>
-    requirePaintTarget(spec.paint.defaultTarget)
-  )
-
-  const shadows = useMemo(
-    () => shadowSummary(actual, spec.shadowKeys),
-    [actual]
-  )
-  const paint = useMemo(
-    () => paintSummary(actual, spec.paintSummaryKeys, spec.glassPrefixes),
-    [actual]
-  )
+  const { actual } = helpers
   const ornaments = useMemo(() => ornamentsSummary(actual, "dialog"), [actual])
 
-  const menuLocalGlass = glassScope(menuPaint)
   const dialogFrameEnabled =
     (actual["tm-dialog-frame"] ?? actual["tm-finish-frame"]) === "block"
 
   return (
-    <div className="inspector-sections">
+    <>
       <StudioSection title="Geometry" defaultOpen>
         <TokenField
           helpers={helpers}
@@ -67,61 +47,23 @@ export function MenusFamily({
         />
       </StudioSection>
 
-      <StudioSection
-        title="Shadows"
-        defaultOpen={false}
-        optional
-        badge={shadows.label}
-        active={shadows.active}
-      >
-        <Suspense
-          fallback={<small className="hint">Loading shadow editor…</small>}
-        >
-          <ShadowEditor
-            key={themeName + "-menu-shadows"}
-            tokens={actual}
-            base={base}
-            mode={mode}
-            edit={edit}
-            reset={reset}
-            allowedTargets={spec.shadowKeys}
-          />
-        </Suspense>
-      </StudioSection>
-
-      <StudioSection
-        title="Material & Glass"
-        defaultOpen={false}
-        optional
-        badge={paint.label}
-        active={paint.active}
-      >
-        <Suspense
-          fallback={<small className="hint">Loading paint editor…</small>}
-        >
-          <MaterialPaint
-            key={themeName + mode + "-menu-paint"}
-            target={menuPaint}
-            choose={setMenuPaint}
-            mode={mode}
-            write={write}
-            tokens={actual}
-            preset={presetToken(base, mode, menuPaint.key)}
-            edit={edit}
-            reset={reset(menuPaint.key)}
-            allowedTargets={paintTargets}
-          />
-        </Suspense>
-        {menuLocalGlass && (
-          <LocalGlassControls
-            helpers={helpers}
-            label={menuPaint.label}
-            prefix={menuLocalGlass.prefix}
-            base={menuLocalGlass.base}
-            frostValue={menuLocalGlass.frost}
-          />
-        )}
-      </StudioSection>
+      <FamilyMaterialSections
+        helpers={helpers}
+        themeName={themeName}
+        spec={spec}
+        renderGlass={(menuPaint) => {
+          const menuLocalGlass = glassScope(menuPaint)
+          return menuLocalGlass ? (
+            <LocalGlassControls
+              helpers={helpers}
+              label={menuPaint.label}
+              prefix={menuLocalGlass.prefix}
+              base={menuLocalGlass.base}
+              frostValue={menuLocalGlass.frost}
+            />
+          ) : null
+        }}
+      />
 
       <StudioSection
         title="Dialog Ornaments"
@@ -160,6 +102,6 @@ export function MenusFamily({
           kind="color"
         />
       </StudioSection>
-    </div>
+    </>
   )
 }

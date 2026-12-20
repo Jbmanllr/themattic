@@ -1,8 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
 import { Copy, Scan } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
-import { Empty, EmptyDescription } from "@/components/ui/empty"
 import {
   Dialog,
   DialogClose,
@@ -13,19 +12,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+import { Empty, EmptyDescription } from "@/components/ui/empty"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Picker } from "./Picker"
-import { tokenValue } from "./editor"
-import { RawCssDisclosure } from "./inspector/RawCssDisclosure"
-import {
-  finishes,
-  paintFamilies,
-  previewFill,
-  resolvePaintState,
-  targetName,
-  targetScope,
-} from "./materialPaintModel"
 import {
   paintTargetByKey,
   paintTargets,
@@ -35,6 +24,17 @@ import {
   type PaintTarget,
   type Tokens,
 } from "@themattic/theme"
+import { Picker } from "../Picker"
+import type { PaintSelectionSpec } from "./componentFamilies"
+import {
+  finishes,
+  paintFamilies,
+  previewFill,
+  resolvePaintState,
+  targetName,
+  targetScope,
+} from "./materialPaintModel"
+import { RawCssDisclosure } from "./RawCssDisclosure"
 import "./material-paint.css"
 
 const GradientEditor = lazy(() =>
@@ -43,18 +43,14 @@ const GradientEditor = lazy(() =>
 
 type Props = {
   target: PaintTarget
-  choose: (target: PaintTarget) => void
+  choose?: (target: PaintTarget) => void
   mode: Mode
   write: (changes: Tokens) => void
   tokens: Tokens
   preset?: string
-  edit: (key: string, value: string) => void
+  edit: (key: string, value: string, options?: { silent?: boolean }) => boolean
   reset: ReactNode
-  /** Restrict family selector to these family keys (e.g. ["tm-primary-image", "tm-secondary-image"]). */
-  allowedFamilies?: readonly string[]
-  /** Restrict directly to these exact target keys (e.g. ["tm-card-image"] or ["tm-menu-image", "tm-dialog-image"]). */
-  allowedTargets?: readonly string[]
-  /** Optional display label overrides keyed by target key. */
+  selection: PaintSelectionSpec
   labelOverrides?: Record<string, string>
 }
 
@@ -179,27 +175,26 @@ export function MaterialPaint({
   preset,
   edit,
   reset,
-  allowedFamilies,
-  allowedTargets,
+  selection,
   labelOverrides,
 }: Props) {
   const { key, family } = target
   const component = target.state ? target.parent : key
   const exactList = useMemo(
     () =>
-      allowedTargets?.length
-        ? allowedTargets
+      selection.kind === "targets"
+        ? selection.targets
             .map((k) => paintTargetByKey.get(k))
             .filter((t): t is PaintTarget => Boolean(t))
         : undefined,
-    [allowedTargets]
+    [selection]
   )
   const families = useMemo(
     () =>
-      allowedFamilies?.length
-        ? paintFamilies.filter((f) => allowedFamilies.includes(f.key))
-        : paintFamilies,
-    [allowedFamilies]
+      selection.kind === "families"
+        ? paintFamilies.filter((f) => selection.families.includes(f.key))
+        : [],
+    [selection]
   )
   const group = useMemo(
     () =>
@@ -220,7 +215,7 @@ export function MaterialPaint({
   const commit = (v: string) => edit(key, v)
   const select = (k: string) => {
     const next = paintTargetByKey.get(k)
-    if (next) choose(next)
+    if (next) choose?.(next)
   }
   const overrides = useMemo(
     () =>
@@ -230,7 +225,7 @@ export function MaterialPaint({
     [key, tokens]
   )
 
-  const showExactPicker = exactList && exactList.length > 1
+  const showExactPicker = Boolean(exactList && exactList.length > 1)
   const showFamilyPicker = !exactList && families.length > 1
   const copyButton = (
     <Dialog>
@@ -256,7 +251,7 @@ export function MaterialPaint({
   return (
     <div className="material-paint">
       <div className="paint-toolbar">
-        {showExactPicker ? (
+        {showExactPicker && exactList ? (
           <div className="paint-row">
             <Picker
               id={"paint-target-" + key}
@@ -400,12 +395,7 @@ export function MaterialPaint({
         }
         value={own || ""}
         resetKey={JSON.stringify([key, own])}
-        onCommit={(text) => {
-          // The same check `edit` applies, made here so rejected text is kept.
-          if (text && tokenValue(key, text, true) === undefined) return false
-          commit(text)
-          return true
-        }}
+        onCommit={(text) => edit(key, text, { silent: true })}
       />
     </div>
   )

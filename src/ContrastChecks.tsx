@@ -75,26 +75,25 @@ type GeneratedSnapshot = {
 
 type ContrastSnapshot = TokensSnapshot | GeneratedSnapshot
 
+type ActivePreviewBase = {
+  scope: "single" | "all"
+  changes: ContrastColorChange[]
+  affectedPairs: ContrastAffectedPair[]
+  unsolved: ContrastUnsolvedItem[]
+}
+
 type ActivePreview =
-  | {
+  | (ActivePreviewBase & {
       mode: "tokens"
-      scope: "single" | "all"
       snapshot: TokensSnapshot
-      changes: ContrastColorChange[]
-      affectedPairs: ContrastAffectedPair[]
-      unsolved: ContrastUnsolvedItem[]
       edits: Tokens
-    }
-  | {
+    })
+  | (ActivePreviewBase & {
       mode: "generated"
-      scope: "single" | "all"
       snapshot: GeneratedSnapshot
-      changes: ContrastColorChange[]
-      affectedPairs: ContrastAffectedPair[]
-      unsolved: ContrastUnsolvedItem[]
       nextPlan: Plan
       focusRole?: Role
-    }
+    })
 
 function matchesSnapshot(
   snapshot: ContrastSnapshot,
@@ -199,7 +198,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
           ? `${unknownCount} unknown`
           : "All passed"
 
-  function handleFixPair(pair: ContrastPairResult) {
+  function runSolve(scope: "single" | "all", pair?: ContrastPairResult) {
     setUnsolvable(null)
     setPreview(null)
     if (props.kind === "tokens") {
@@ -208,14 +207,16 @@ export function ContrastChecks(props: ContrastChecksProps) {
         mode: props.mode,
         tokens: props.tokens,
       }
-      const result = solveTokensPairFix(props.tokens, props.mode, pair.id)
+      const result = pair
+        ? solveTokensPairFix(props.tokens, props.mode, pair.id)
+        : solveTokensFixAll(props.tokens, props.mode)
       if (!result.ok) {
         setUnsolvable({ snapshot, message: result.reason })
         return
       }
       setPreview({
         mode: "tokens",
-        scope: "single",
+        scope,
         snapshot,
         changes: result.changes,
         affectedPairs: result.affectedPairs,
@@ -230,80 +231,34 @@ export function ContrastChecks(props: ContrastChecksProps) {
         plan: props.plan,
         edits: props.edits,
       }
-      const result = solveGeneratedPairFix(
-        props.plan,
-        props.mode,
-        props.edits,
-        pair.id,
-        props.resolvedTokens
-      )
+      const result = pair
+        ? solveGeneratedPairFix(
+            props.plan,
+            props.mode,
+            props.edits,
+            pair.id,
+            props.resolvedTokens
+          )
+        : solveGeneratedFixAll(
+            props.plan,
+            props.mode,
+            props.edits,
+            props.selectedZone,
+            props.resolvedTokens
+          )
       if (!result.ok) {
         setUnsolvable({ snapshot, message: result.reason })
         return
       }
       setPreview({
         mode: "generated",
-        scope: "single",
+        scope,
         snapshot,
         changes: result.changes,
         affectedPairs: result.affectedPairs,
         unsolved: result.unsolved,
         nextPlan: result.nextPlan,
-        focusRole: pair.kind === "generated" ? pair.fgRole : undefined,
-      })
-    }
-  }
-
-  function handleFixAll() {
-    setUnsolvable(null)
-    setPreview(null)
-    if (props.kind === "tokens") {
-      const snapshot: TokensSnapshot = {
-        kind: "tokens",
-        mode: props.mode,
-        tokens: props.tokens,
-      }
-      const result = solveTokensFixAll(props.tokens, props.mode)
-      if (!result.ok) {
-        setUnsolvable({ snapshot, message: result.reason })
-        return
-      }
-      setPreview({
-        mode: "tokens",
-        scope: "all",
-        snapshot,
-        changes: result.changes,
-        affectedPairs: result.affectedPairs,
-        unsolved: result.unsolved,
-        edits: result.edits,
-      })
-    } else {
-      const snapshot: GeneratedSnapshot = {
-        kind: "generated",
-        mode: props.mode,
-        selectedZone: props.selectedZone,
-        plan: props.plan,
-        edits: props.edits,
-      }
-      const result = solveGeneratedFixAll(
-        props.plan,
-        props.mode,
-        props.edits,
-        props.selectedZone,
-        props.resolvedTokens
-      )
-      if (!result.ok) {
-        setUnsolvable({ snapshot, message: result.reason })
-        return
-      }
-      setPreview({
-        mode: "generated",
-        scope: "all",
-        snapshot,
-        changes: result.changes,
-        affectedPairs: result.affectedPairs,
-        unsolved: result.unsolved,
-        nextPlan: result.nextPlan,
+        focusRole: pair?.kind === "generated" ? pair.fgRole : undefined,
       })
     }
   }
@@ -351,13 +306,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
       }}
     >
       <CollapsibleTrigger
-        render={
-          <Button
-            size="sm"
-            variant="ghost"
-            className={cn("cc-trigger", variant === "inspector" && "cp-seed")}
-          />
-        }
+        render={<Button size="sm" variant="ghost" className="cc-trigger" />}
       >
         <ChevronRight className="cc-chevron" aria-hidden="true" />
         <span className="cc-title">
@@ -437,8 +386,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
                 size="xs"
                 variant="outline"
                 type="button"
-                className="cc-fix-all-btn"
-                onClick={handleFixAll}
+                onClick={() => runSolve("all")}
               >
                 <Wand2 data-icon="inline-start" />
                 Fix all ({fixableFailedCount})
@@ -474,7 +422,6 @@ export function ContrastChecks(props: ContrastChecksProps) {
                     <code
                       className="cc-score"
                       data-low={pair.status === "fail" || undefined}
-                      data-unknown={pair.status === "unknown" || undefined}
                       title={`Target ${pair.target}:1${pair.note ? ` · ${pair.note}` : ""}`}
                     >
                       {formatRatio(pair.score)}
@@ -495,7 +442,7 @@ export function ContrastChecks(props: ContrastChecksProps) {
                           variant="outline"
                           type="button"
                           aria-label={`Fix ${pair.label}`}
-                          onClick={() => handleFixPair(pair)}
+                          onClick={() => runSolve("single", pair)}
                         >
                           Fix
                         </Button>

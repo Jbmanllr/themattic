@@ -22,23 +22,15 @@ import {
   type StudioTarget,
 } from "../routeCodec"
 
-export type HistoryMode = "push" | "replace" | "none"
+type HistoryMode = "push" | "replace" | "none"
 
-/**
- * Owns Studio History API routing (`route`, `browsing`, `?panel=` flags,
- * canonical URL normalization, `popstate`, `document.title`) and
- * the typed `previewProtocol` `postMessage` bridge with the preview iframe.
- */
 export function useStudioRouting({
   frame,
   onTargetChange,
   onSelectButtonSize,
 }: {
   frame: RefObject<HTMLIFrameElement | null>
-  onTargetChange: (event: {
-    target: StudioTarget
-    routeChanged: boolean
-  }) => void
+  onTargetChange: (target: StudioTarget) => void
   onSelectButtonSize: (size: ControlSize) => void
 }) {
   const [initialLocation] = useState(() => parseStudioLocation(location))
@@ -59,11 +51,13 @@ export function useStudioRouting({
   const browsingRef = useRef(initialLocation.target.kind === "themes")
   const routeRef = useRef(route)
   const syncedRouteRef = useRef(route)
-  const handlersRef = useRef({ onTargetChange, onSelectButtonSize })
+  const onTargetChangeRef = useRef(onTargetChange)
 
   useLayoutEffect(() => {
-    handlersRef.current = { onTargetChange, onSelectButtonSize }
+    onTargetChangeRef.current = onTargetChange
   })
+
+  const emitSelectButtonSize = useEffectEvent(onSelectButtonSize)
 
   const parsedRoute = parseStudioTarget(route)
   const page: DemoPage =
@@ -92,7 +86,7 @@ export function useStudioRouting({
       if (target.kind === "themes") {
         browsingRef.current = true
         setBrowsing(true)
-        handlersRef.current.onTargetChange({ target, routeChanged: false })
+        onTargetChangeRef.current(target)
         return
       }
 
@@ -105,24 +99,23 @@ export function useStudioRouting({
       // another.
       const previewMoved =
         nextRoute === routeRef.current && nextRoute !== syncedRouteRef.current
-      const routeChanged = previewMoved || nextRoute !== routeRef.current
       routeRef.current = nextRoute
       syncedRouteRef.current = nextRoute
       setRoute(nextRoute)
       if (previewMoved) setPreviewEpoch((n) => n + 1)
-      handlersRef.current.onTargetChange({ target, routeChanged })
+      onTargetChangeRef.current(target)
     },
     []
   )
 
   const navigate = useCallback(
-    (raw: string, historyMode: HistoryMode = "push") => {
+    (raw: string) => {
       const target = parseStudioTarget(raw) ?? {
         kind: "demo" as const,
         page: "Overview" as const,
         route: "Overview",
       }
-      applyTarget(target, historyMode)
+      applyTarget(target, "push")
     },
     [applyTarget]
   )
@@ -181,7 +174,7 @@ export function useStudioRouting({
           syncEmbeddedUrl(message.route)
           return
         case "select-button-size":
-          handlersRef.current.onSelectButtonSize(message.size)
+          emitSelectButtonSize(message.size)
           return
         default: {
           const _exhaustive: never = message
@@ -208,7 +201,6 @@ export function useStudioRouting({
     openSurfaces,
     openMaterials,
     homeHref,
-    applyTarget,
     navigate,
     returnToDemo,
     sendToPreview,

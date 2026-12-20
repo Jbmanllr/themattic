@@ -1,16 +1,21 @@
 import postcss, { type AtRule, type Declaration, type Rule } from "postcss"
 import {
-  colorKeys,
   defaultPalette,
   foundation,
   parseCssColor,
+  roleToKebab,
   roles,
   zones,
   type Mode,
   type Theme,
 } from "@themattic/theme"
 import generatedKeys from "./generated/keys.json" with { type: "json" }
-import { empty, isColorToken, tokenValue } from "./editor.ts"
+import {
+  STANDARD_NON_TM_KEYS,
+  empty,
+  isColorToken,
+  tokenValue,
+} from "./editor.ts"
 
 export type SkippedItem = {
   property: string
@@ -44,77 +49,17 @@ export type CssImportResult =
       skippedGroups: SkippedGroup[]
     }
 
-const recognizedNonTmKeys = new Set<string>([
-  ...colorKeys,
-  "sidebar-border",
-  "sidebar-ring",
-  "font-sans",
-  "font-serif",
-  "font-mono",
-  "radius",
-  "radius-xs",
-  "radius-sm",
-  "radius-md",
-  "radius-lg",
-  "radius-xl",
-  "radius-2xl",
-  "radius-3xl",
-  "radius-4xl",
-  "spacing",
-  "tracking-tighter",
-  "tracking-tight",
-  "tracking-normal",
-  "tracking-wide",
-  "tracking-wider",
-  "tracking-widest",
-  "text-xs",
-  "text-xs--line-height",
-  "text-sm",
-  "text-sm--line-height",
-  "text-base",
-  "text-base--line-height",
-  "text-lg",
-  "text-lg--line-height",
-  "text-xl",
-  "text-xl--line-height",
-  "text-2xl",
-  "text-2xl--line-height",
-  "text-3xl",
-  "text-3xl--line-height",
-  "text-4xl",
-  "text-4xl--line-height",
-  "shadow",
-  "shadow-2xs",
-  "shadow-xs",
-  "shadow-sm",
-  "shadow-md",
-  "shadow-lg",
-  "shadow-xl",
-  "shadow-2xl",
-  "shadow-color",
-  "shadow-opacity",
-  "shadow-blur",
-  "shadow-spread",
-  "shadow-x",
-  "shadow-y",
-  "shadow-offset-x",
-  "shadow-offset-y",
-])
-
 const recognizedTmKeys = new Set<string>(generatedKeys)
 
 const zoneNames = [...zones, "custom"].join("|")
-const zoneRoleNames = [
-  ...roles.map((role) => role.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())),
-  "outline-edge",
-].join("|")
+const zoneRoleNames = [...roles.map(roleToKebab), "outline-edge"].join("|")
 const validZoneTokenPattern = new RegExp(
   `^tm-zone-(?:(?:${zoneNames})-(?:${zoneRoleNames})|accent-foreground|sidebar-accent-foreground)$`
 )
 
 function isRecognizedTokenKey(key: string): boolean {
   return (
-    recognizedNonTmKeys.has(key) ||
+    STANDARD_NON_TM_KEYS.has(key) ||
     recognizedTmKeys.has(key) ||
     validZoneTokenPattern.test(key)
   )
@@ -364,7 +309,6 @@ export function parseCssImport(text: string): CssImportResult {
     }
   }
 
-  // Handle top-level bare custom property declarations as light (:root)
   for (const child of root.nodes) {
     if (child.type === "decl") {
       processDeclaration(child, ["light"])

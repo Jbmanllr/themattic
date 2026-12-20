@@ -7,6 +7,7 @@ import {
   openFoundations,
   openRawCss,
   previewFrame,
+  primaryPreviewButton,
   sectionTrigger,
   settleFrames,
 } from "../helpers/studio.ts"
@@ -23,7 +24,13 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
 
   const role = (
     name: string,
-    r: "button" | "textbox" | "checkbox" | "searchbox" | "slider" = "button"
+    r:
+      | "button"
+      | "textbox"
+      | "checkbox"
+      | "combobox"
+      | "searchbox"
+      | "slider" = "button"
   ) => page.getByRole(r, { name, exact: true })
   const click = (name: string) => role(name).click()
   const type = async (el: Locator, text: string) => {
@@ -57,12 +64,15 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
     await openRawCss(page, materialPaint)
     return page.locator(".material-paint textarea").first().inputValue()
   }
-  const loc = (sel: string) => previewFrame(page).locator(sel).first()
-  const style = (sel: string, prop: keyof CSSStyleDeclaration) =>
+  const loc = (sel: string | Locator) =>
+    typeof sel === "string" ? previewFrame(page).locator(sel).first() : sel
+  const style = (sel: string | Locator, prop: keyof CSSStyleDeclaration) =>
     loc(sel).evaluate((el, p) => String(getComputedStyle(el)[p]), prop)
-  const image = (sel = ".tm-card") => style(sel, "backgroundImage")
-  const filter = (sel = ".tm-card") => style(sel, "backdropFilter")
-  const primary = "[data-test=primary]"
+  const image = (sel: string | Locator = ".tm-card") =>
+    style(sel, "backgroundImage")
+  const filter = (sel: string | Locator = ".tm-card") =>
+    style(sel, "backdropFilter")
+  const primary = primaryPreviewButton(previewFrame(page))
 
   await page.goto("/?panel=materials")
   await loc("#workspace").waitFor()
@@ -75,21 +85,6 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   const copy = () => click("Copy to…")
   const destination = (name: string) => role(name, "checkbox")
   const dialog = page.getByRole("dialog")
-  const checkToolbar = async () => {
-    for (const sel of [
-      '[id^="paint-target-"]',
-      '[id^="paint-scope-"]',
-      '[id^="paint-state-"]',
-    ]) {
-      const field = page.locator(sel)
-      if (await field.count()) {
-        await field.scrollIntoViewIfNeeded()
-        expect(await field.isVisible(), sel + " should stay accessible").toBe(
-          true
-        )
-      }
-    }
-  }
 
   await openComponent(page, "Cards", "Frames & Ornaments")
   await openDisclosure("Title gradient")
@@ -98,7 +93,9 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
     "linear-gradient(174deg, var(--primary), transparent 52.8%), radial-gradient(red, blue)"
   await openRawCss(page, materialPaint)
   await set("title-rule-image", stack)
-  await checkToolbar()
+  await expect(
+    materialPaint.getByText("Title rule", { exact: true })
+  ).toBeVisible()
   const oldCard = await image()
   const oldButton = await image(primary)
 
@@ -368,7 +365,11 @@ test("Material paint inheritance, gradient editor, multi-target copy, pointer st
   await scope("Outline")
   await pick(page, "State", "Pressed")
   await light("Dome")
-  await checkToolbar()
+  for (const label of ["Paint target", "Apply to", "State"] as const) {
+    const combo = role(label, "combobox")
+    await combo.scrollIntoViewIfNeeded()
+    await expect(combo, `${label} should stay accessible`).toBeVisible()
+  }
   await copy()
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true

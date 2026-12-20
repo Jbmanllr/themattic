@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "@playwright/test"
+import { attachErrorListeners } from "./helpers.mjs"
 
 const css = readFileSync(new URL("../core.css", import.meta.url), "utf8")
 const items = {
@@ -29,27 +30,6 @@ const items = {
     '<div data-slot="toggle-group" data-tm-segmented="true"><button data-slot="toggle-group-item" class="tm-toggle tm-action" aria-pressed="true">C</button></div>',
   tabs: '<div data-slot="tabs-list" data-variant="default"><button data-slot="tabs-trigger" data-active>D</button></div>',
   line: '<div data-slot="tabs-list" data-variant="line"><button data-slot="tabs-trigger" data-active>E</button></div>',
-}
-
-function attachErrorListeners(page) {
-  const errors = []
-  page.on("pageerror", (err) => {
-    errors.push(`pageerror: ${err.message}`)
-  })
-  page.on("console", (msg) => {
-    const text = msg.text()
-    if (msg.type() === "error") {
-      errors.push(`console.error: ${text}`)
-    } else if (msg.type() === "warning" && /Base UI/i.test(text)) {
-      errors.push(`console.warn(Base UI): ${text}`)
-    }
-  })
-  page.on("response", (response) => {
-    if (response.status() >= 400) {
-      errors.push(`http ${response.status()}: ${response.url()}`)
-    }
-  })
-  return errors
 }
 
 test("Core paint scopes, interactive states, nested glass, forced-colors, and unthemed frames @smoke", async ({

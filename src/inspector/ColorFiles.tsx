@@ -1,12 +1,7 @@
 import { useMemo, useState } from "react"
-import { Picker } from "./Picker"
-import {
-  DownloadLink,
-  ExportColorFormatRow,
-} from "./inspector/ExportPrimitives"
-import { formatThemeColors, type ExportColorFormat } from "./exportColorFormat"
 import {
   flatten,
+  modes,
   serializeThemeCss,
   summarizeDtcg,
   surfaces,
@@ -15,8 +10,9 @@ import {
   type Surface,
   type Theme,
 } from "@themattic/theme"
-
-const exportModes = ["light", "dark"] as const
+import { formatThemeColors, type ExportColorFormat } from "../exportColorFormat"
+import { Picker } from "../Picker"
+import { DownloadLink, ExportColorFormatRow } from "./ExportPrimitives"
 
 export function ColorFiles({
   theme,
@@ -35,7 +31,11 @@ export function ColorFiles({
   colorFormat: ExportColorFormat
   onColorFormatChange: (next: ExportColorFormat) => void
 }) {
-  const [zone, setZone] = useState(selected)
+  const [override, setOverride] = useState<{
+    base: Surface
+    value: Surface
+  } | null>(null)
+  const zone = override?.base === selected ? override.value : selected
 
   const shadcnExport = useMemo(() => {
     const flat = flatten(theme, plans, zone)
@@ -48,7 +48,7 @@ export function ColorFiles({
 
   const dtcgStats = useMemo(() => {
     if (!plans) return null
-    return exportModes.map((m) => ({
+    return modes.map((m) => ({
       mode: m,
       file: (m === "dark" ? "Dark" : "Light") + ".tokens.json",
       ...summarizeDtcg(plans[m], m),
@@ -85,10 +85,7 @@ export function ColorFiles({
               label="Export surface"
               items={zones.map((value) => ({ value, label: surfaces[value] }))}
               value={zone}
-              onChange={(v) => {
-                const z = zones.find((x) => x === v)
-                if (z) setZone(z)
-              }}
+              onChange={(next) => setOverride({ base: selected, value: next })}
             />
           )}
           <DownloadLink file="shadcn.css" data={shadcnExport.cssText} />

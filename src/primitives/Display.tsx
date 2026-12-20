@@ -66,7 +66,8 @@ import sofia from "@/demos/assets/avatars/person-1.webp"
 import jackson from "@/demos/assets/avatars/person-2.webp"
 import isabella from "@/demos/assets/avatars/person-3.webp"
 import cover from "@/demos/assets/marketing/blog-3.webp"
-import { Sample, type Specimen } from "./Sample"
+import type { Specimen } from "./Backdrops"
+import { Sample } from "./Sample"
 
 export const display: Specimen[] = [
   {

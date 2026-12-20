@@ -40,7 +40,6 @@ export function Footer() {
       aria-label="Website footer"
     >
       <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 @4xl:gap-9 @4xl:px-8">
-        {/* Navigation */}
         <nav
           className="grid gap-12 @2xl:grid-cols-2 @4xl:grid-cols-4 @4xl:gap-9"
           aria-label="Footer navigation"
@@ -68,7 +67,6 @@ export function Footer() {
 
         <Separator aria-hidden="true" />
 
-        {/* Logo, social links, and copyright */}
         <div className="flex flex-col gap-9 @2xl:flex-row @2xl:items-center @2xl:justify-between">
           <Button
             variant="ghost"

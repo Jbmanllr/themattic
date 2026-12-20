@@ -1,6 +1,5 @@
 import { useId, useMemo, useState } from "react"
 import { ChevronRight, Pipette, RotateCcw } from "lucide-react"
-import { cn } from "cn"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
 import {
@@ -11,21 +10,22 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Picker } from "./Picker"
-import { Scale } from "./StudioControls"
+import { ContrastChecks } from "../ContrastChecks"
+import { samePlan } from "../editor"
+import { Picker } from "../Picker"
+import { Scale } from "../StudioControls"
+import { ColorSwatchInput } from "./ColorSwatchInput"
+import { useNumericDraft } from "./NumericDraftInput"
+import { StudioSubsection } from "./StudioField"
 import { TailwindColorPicker } from "./TailwindColorPicker"
-import { StudioSubsection } from "./inspector/StudioField"
-import { useNumericDraft } from "./inspector/NumericDraftInput"
-import { ContrastChecks } from "./ContrastChecks"
-import { samePlan } from "./shell/themeResolution"
 import {
   buildTransferPlan,
   derivedZones,
   diffColorPlans,
-  isRuleKindChoice,
   originColor,
   resolveOriginAndDelta,
   switchRuleKind,
+  type RuleKindChoice,
 } from "./colorPlanOps"
 import {
   clipped,
@@ -37,6 +37,7 @@ import {
   matrix,
   oklch,
   origins,
+  otherMode,
   planSchema,
   roles,
   setRule,
@@ -251,21 +252,13 @@ function CssColor({
   return (
     <Field className="cp-css" data-invalid={invalid}>
       <FieldLabel htmlFor={id}>CSS</FieldLabel>
-      <div className="cp-css-pill">
-        <span
-          className={cn(
-            "color-swatch-wrap",
-            value[3] === 0 && "is-transparent"
-          )}
-        >
-          <Input
-            type="color"
-            className="color-swatch-input"
-            aria-label={name + " color picker"}
-            value={swatchHex}
-            onChange={(e) => pickNative(e.target.value)}
-          />
-        </span>
+      <div className="color-pill">
+        <ColorSwatchInput
+          ariaLabel={name + " color picker"}
+          value={swatchHex}
+          transparent={value[3] === 0}
+          onChange={pickNative}
+        />
         <Input
           id={id}
           type="text"
@@ -293,7 +286,7 @@ function CssColor({
         />
         <TailwindColorPicker
           label={name}
-          value={swatchHex}
+          value={cssVal(value)}
           onSelect={(swatch) => apply(swatch.oklch)}
         />
       </div>
@@ -344,20 +337,13 @@ function Seed({
     <Collapsible open={open} onOpenChange={setOpen}>
       <div className="cp-row">
         {!open && (
-          <span
-            className={cn(
-              "color-swatch-wrap cp-seed-swatch",
-              value[3] === 0 && "is-transparent"
-            )}
-          >
-            <Input
-              type="color"
-              className="color-swatch-input"
-              aria-label={name + " color picker"}
-              value={swatchHex}
-              onChange={(e) => pickQuick(e.target.value)}
-            />
-          </span>
+          <ColorSwatchInput
+            className="cp-seed-swatch"
+            ariaLabel={name + " color picker"}
+            value={swatchHex}
+            transparent={value[3] === 0}
+            onChange={pickQuick}
+          />
         )}
         <CollapsibleTrigger
           aria-label={name + " color"}
@@ -371,7 +357,7 @@ function Seed({
         {!open && (
           <TailwindColorPicker
             label={name}
-            value={swatchHex}
+            value={cssVal(value)}
             onSelect={(swatch) => applyQuick(swatch.oklch)}
           />
         )}
@@ -490,8 +476,7 @@ function RoleEditor({
     onChange(checked.data)
   }
 
-  function choose(kind: string) {
-    if (!isRuleKindChoice(kind)) return
+  function choose(kind: RuleKindChoice) {
     change(
       switchRuleKind({
         plan,
@@ -526,7 +511,7 @@ function RoleEditor({
       <div className="cp-setting">
         <span>Value</span>
         <div className="cp-row">
-          <Picker
+          <Picker<RuleKindChoice>
             label="Color rule"
             value={rule?.kind ?? "auto"}
             items={[
@@ -555,10 +540,7 @@ function RoleEditor({
               label: origins[value],
               icon: <Swatch color={originColor(plan, row, value)} />,
             }))}
-            onChange={(value) => {
-              const from = allowed.find((x) => x === value)
-              if (from) change({ ...rule, from })
-            }}
+            onChange={(from) => change({ ...rule, from })}
           />
         </div>
       )}
@@ -660,7 +642,7 @@ function ColorDiff({
 }
 
 function Transfer({ plan, mode, other, updateOther }: PanelProps) {
-  const target = mode === "dark" ? "light" : "dark"
+  const target = otherMode(mode)
   const [picked, choose] = useState<string[]>([])
   const { items, attempt } = useMemo(
     () => buildTransferPlan(plan, other, picked),
@@ -869,10 +851,7 @@ function ColorSettings(props: PanelProps) {
                 label: surfaces[value],
                 icon: <Swatch color={rows[value].surface} />,
               }))}
-              onChange={(value) => {
-                const z = zones.find((x) => x === value)
-                if (z) select(z, key)
-              }}
+              onChange={(nextZone) => select(nextZone, key)}
             />
           </div>
           <div className="cp-setting">
@@ -885,10 +864,7 @@ function ColorSettings(props: PanelProps) {
                 label: labels[value],
                 icon: <Swatch color={row[value]} />,
               }))}
-              onChange={(value) => {
-                const role = roles.find((x) => x === value)
-                if (role) select(zone, role)
-              }}
+              onChange={(nextRole) => select(zone, nextRole)}
             />
           </div>
           <Resolved value={row[key]} />

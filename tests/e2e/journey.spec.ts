@@ -7,6 +7,7 @@ import {
   openComponent,
   openFoundations,
   previewFrame,
+  primaryPreviewButton,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -18,7 +19,8 @@ test("Core Studio editing journey: tokens, focus, hover, overrides, export/reimp
   page,
 }) => {
   const f = previewFrame(page)
-  const el = (selector: string) => f.locator(selector).first()
+  const el = (selector: string | Locator) =>
+    typeof selector === "string" ? f.locator(selector).first() : selector
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click()
 
@@ -26,13 +28,13 @@ test("Core Studio editing journey: tokens, focus, hover, overrides, export/reimp
     loc.evaluate((node, prop) => String(getComputedStyle(node)[prop]), key)
 
   const check = async (
-    sel: string,
+    sel: string | Locator,
     key: keyof CSSStyleDeclaration,
     want: string
   ) => {
     await expect
       .poll(() => style(el(sel), key), {
-        message: `${sel} ${String(key)} should be ${want}`,
+        message: `${typeof sel === "string" ? sel : "locator"} ${String(key)} should be ${want}`,
       })
       .toBe(want)
   }
@@ -45,7 +47,7 @@ test("Core Studio editing journey: tokens, focus, hover, overrides, export/reimp
   }
 
   await page.goto("/")
-  const b = "[data-test=primary]"
+  const b = primaryPreviewButton(f)
   const input = "#workspace"
   const sel = "[data-slot=select-trigger]"
   const group = "[data-slot=input-group]"
@@ -181,8 +183,9 @@ test("Core Studio editing journey: tokens, focus, hover, overrides, export/reimp
   ).toBe(0)
 
   await page.goto("/consumer.html?dark")
-  await page.locator(b).waitFor()
-  expect(await style(page.locator(b), "height")).toBe("28px")
+  const consumerPrimary = primaryPreviewButton(page)
+  await consumerPrimary.waitFor()
+  expect(await style(consumerPrimary, "height")).toBe("28px")
   expect(await page.locator("iframe").count()).toBe(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390

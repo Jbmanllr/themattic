@@ -3,7 +3,6 @@ import { describe, it } from "node:test"
 import * as themeEntry from "../src/index.ts"
 import {
   defaultPalette,
-  paintTargetByKey,
   presetToken,
   requirePaintTarget,
   resolvePaint,
@@ -39,7 +38,7 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
 
   it("resolves paint targets via requirePaintTarget, inheritance chains, and var() references", () => {
     const primary = requirePaintTarget("tm-primary-image")
-    assert.equal(primary, paintTargetByKey.get("tm-primary-image"))
+    assert.equal(primary.key, "tm-primary-image")
     assert.throws(
       () => requirePaintTarget("tm-nonexistent-image"),
       /Unknown paint target: tm-nonexistent-image/

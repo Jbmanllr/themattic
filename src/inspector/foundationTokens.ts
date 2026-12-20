@@ -28,7 +28,6 @@ export type ColorTokenSpec = {
 
 export type ColorTokenGroup = {
   readonly title: string
-  readonly defaultOpen?: boolean
   readonly showChartDots?: boolean
   readonly items: readonly ColorTokenSpec[]
 }
@@ -36,7 +35,6 @@ export type ColorTokenGroup = {
 export const tokenGroups: readonly ColorTokenGroup[] = [
   {
     title: "Base",
-    defaultOpen: true,
     items: [
       { label: "Background", token: "background" },
       { label: "Foreground", token: "foreground" },
@@ -168,59 +166,49 @@ export const tokenGroups: readonly ColorTokenGroup[] = [
   },
 ]
 
+const tokenSpecByKey = new Map<string, ColorTokenSpec>(
+  tokenGroups.flatMap((group) =>
+    group.items.map((item) => [item.token, item] as const)
+  )
+)
+
 const tokenGroupByKey = new Map<string, string>(
   tokenGroups.flatMap((group) =>
     group.items.map((item) => [item.token, group.title] as const)
   )
 )
 
+function pickTokenSpecs(keys: readonly string[]): readonly ColorTokenSpec[] {
+  return keys.map((key) => {
+    const spec = tokenSpecByKey.get(key)
+    if (!spec) throw new Error(`Unknown foundation color token: "${key}"`)
+    return spec
+  })
+}
+
 export function groupForToken(token: string): string {
   return tokenGroupByKey.get(token) ?? "Brand & States"
 }
 
-export const chartsAndStatusTokens: readonly ColorTokenSpec[] = [
-  { label: "Chart 1", token: "chart-1" },
-  { label: "Chart 2", token: "chart-2" },
-  { label: "Chart 3", token: "chart-3" },
-  { label: "Chart 4", token: "chart-4" },
-  { label: "Chart 5", token: "chart-5" },
-  { label: "Destructive", token: "destructive" },
-  { label: "Destructive foreground", token: "destructive-foreground" },
-  { label: "Muted", token: "muted" },
-]
+export const chartsAndStatusTokens: readonly ColorTokenSpec[] = pickTokenSpecs([
+  ...CHART_DOT_KEYS,
+  "destructive",
+  "destructive-foreground",
+  "muted",
+])
 
-export const directOverrideTokens: readonly ColorTokenSpec[] = [
-  { label: "Primary", token: "primary" },
-  { label: "Primary foreground", token: "primary-foreground" },
-  {
-    label: "Action primary hover",
-    token: "tm-action-primary-hover",
-    fallback: (a) => a["tm-zone-page-action-hover"] || a.primary || "",
-  },
-  {
-    label: "Button primary hover",
-    token: "tm-button-primary-hover",
-    fallback: (a) =>
-      a["tm-action-primary-hover"] ||
-      a["tm-zone-page-action-hover"] ||
-      a.primary ||
-      "",
-  },
-  {
-    label: "Action neutral hover",
-    token: "tm-action-neutral-hover",
-    fallback: (a) => a["tm-zone-page-hover"] || a.muted || "",
-  },
-  { label: "Secondary", token: "secondary" },
-  {
-    label: "Action secondary hover",
-    token: "tm-action-secondary-hover",
-    fallback: (a) => a["tm-zone-page-hover"] || a.secondary || "",
-  },
-  { label: "Accent", token: "accent" },
-  { label: "Background", token: "background" },
-  { label: "Foreground", token: "foreground" },
-]
+export const directOverrideTokens: readonly ColorTokenSpec[] = pickTokenSpecs([
+  "primary",
+  "primary-foreground",
+  "tm-action-primary-hover",
+  "tm-button-primary-hover",
+  "tm-action-neutral-hover",
+  "secondary",
+  "tm-action-secondary-hover",
+  "accent",
+  "background",
+  "foreground",
+])
 
 export const DEFAULT_SERIF_STACK =
   'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif'

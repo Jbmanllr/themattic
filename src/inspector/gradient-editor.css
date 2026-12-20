@@ -60,7 +60,7 @@
   color: var(--studio-ink-muted);
 }
 
-.grad-row input[data-slot="input"] {
+.grad-row :where(input[data-slot="input"]:not(.color-swatch-input)) {
   width: 100%;
   min-width: 0;
   height: 25px;
@@ -73,17 +73,16 @@
 
 .grad-row [data-slot="slider"] ~ input,
 .grad-row > span + input,
-.grad-row.grad-color input:last-child {
+.grad-row.grad-color > input:last-child {
   width: 58px;
   flex: none;
   margin-left: auto;
 }
 
-.grad-color input[type="color"] {
-  padding: 2px;
-  cursor: pointer;
-  flex: 0 0 26px;
-  height: 25px;
+.grad-color .color-swatch-wrap,
+.grad-color .color-swatch-input {
+  width: 24px;
+  height: 24px;
 }
 
 .grad-color .tw-palette-trigger {
@@ -92,15 +91,6 @@
   border: 1px solid var(--studio-control-border);
   background: var(--studio-control-bg);
   border-radius: 5px;
-}
-
-.grad-color input[type="color"]::-webkit-color-swatch-wrapper {
-  padding: 1px;
-}
-
-.grad-color input[type="color"]::-webkit-color-swatch {
-  border: 1px solid var(--studio-swatch-border);
-  border-radius: 3px;
 }
 
 .grad-composite,

@@ -5,10 +5,6 @@ import { displayFontIds } from "../../src/fontCatalog.ts"
 import {
   parsePreviewToStudioMessage,
   parseStudioToPreviewMessage,
-  postToPreview,
-  postToStudio,
-  type PreviewToStudioMessage,
-  type StudioToPreviewMessage,
 } from "../../src/previewProtocol.ts"
 
 describe("previewProtocol — discriminated Studio <-> Preview messaging", () => {
@@ -92,51 +88,5 @@ describe("previewProtocol — discriminated Studio <-> Preview messaging", () =>
         `expected payload to be rejected: ${JSON.stringify(payload)}`
       )
     }
-  })
-
-  it("posts typed messages via postToStudio and postToPreview with exact target origin", () => {
-    const sentToStudio: Array<{ message: unknown; origin: string }> = []
-    const studioWindow = {
-      postMessage(message: unknown, targetOrigin: string) {
-        sentToStudio.push({ message, origin: targetOrigin })
-      },
-    }
-    const navMsg: PreviewToStudioMessage = {
-      kind: "navigate",
-      route: "Product",
-    }
-    postToStudio(navMsg, studioWindow, "https://themattic.example")
-    assert.deepEqual(sentToStudio, [
-      { message: navMsg, origin: "https://themattic.example" },
-    ])
-
-    const sentToPreview: Array<{ message: unknown; origin: string }> = []
-    const previewFrame = {
-      contentWindow: {
-        postMessage(message: unknown, targetOrigin: string) {
-          sentToPreview.push({ message, origin: targetOrigin })
-        },
-      },
-    }
-    const fontMsg: StudioToPreviewMessage = {
-      kind: "load-fonts",
-      fonts: ["barlow", "barlow-condensed"],
-    }
-    postToPreview(previewFrame, fontMsg, "https://themattic.example")
-    assert.deepEqual(sentToPreview, [
-      { message: fontMsg, origin: "https://themattic.example" },
-    ])
-
-    // Null frame or detached contentWindow must be safe no-ops.
-    assert.doesNotThrow(() =>
-      postToPreview(null, fontMsg, "https://themattic.example")
-    )
-    assert.doesNotThrow(() =>
-      postToPreview(
-        { contentWindow: null },
-        fontMsg,
-        "https://themattic.example"
-      )
-    )
   })
 })

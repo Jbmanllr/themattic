@@ -20,9 +20,9 @@ import { fileURLToPath, pathToFileURL } from "node:url"
  * script files) as well as `--preserve-symlinks-main`.
  *
  * @param {string} metaUrl
- * @param {string | undefined} [entry]
  */
-export function isDirectRun(metaUrl, entry = process.argv[1]) {
+export function isDirectRun(metaUrl) {
+  const entry = process.argv[1]
   if (!entry) return false
   const resolved = resolve(entry)
   if (metaUrl === pathToFileURL(resolved).href) return true

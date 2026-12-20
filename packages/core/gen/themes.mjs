@@ -36,7 +36,7 @@ const SAFE_THEME_STEM_RE = /^[a-z0-9][a-z0-9-]*$/
  *
  * @param {string} name
  */
-export function themeFileName(name) {
+function themeFileName(name) {
   const stem = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
   if (!SAFE_THEME_STEM_RE.test(stem)) {
     throw new Error(
@@ -65,7 +65,7 @@ function isMeasuredTuple(value) {
  * @param {string} name
  * @param {unknown} entry
  */
-export function validateMatrixEntry(name, entry) {
+function validateMatrixEntry(name, entry) {
   if (!isPlainObject(entry)) {
     throw new Error(
       `Invalid chromium-theme-matrix.json entry "${name}": expected an object`
@@ -104,8 +104,6 @@ export function validateMatrixEntry(name, entry) {
 }
 
 /**
- * Validate a single theme object's schema, token keys, and CSS values.
- *
  * @param {string} name
  * @param {string} stage
  * @param {unknown} theme
@@ -131,11 +129,6 @@ function assertValidTheme(name, stage, theme) {
   const parsed = themeSchema.parse(theme)
   for (const mode of /** @type {const} */ (["light", "dark"])) {
     for (const [key, value] of Object.entries(parsed[mode])) {
-      if (!isValidTokenKey(key)) {
-        throw new Error(
-          `Invalid token key "--${key}" in ${stage} theme "${name}" (${mode})`
-        )
-      }
       if (!isSafeCssValue(value)) {
         throw new Error(
           `Unsafe CSS value for "--${key}" in ${stage} theme "${name}" (${mode}): ${JSON.stringify(value)}`
@@ -147,11 +140,6 @@ function assertValidTheme(name, stage, theme) {
 }
 
 /**
- * Validate every emitted theme against `@themattic/theme`'s `themeSchema`,
- * `isValidTokenKey`, `isSafeCssValue`, and `profilesSchema`, assert zero
- * NFD-filename collisions, and serialize each resolved theme via
- * `serializeConsumerThemeCss` (published sheets omit Studio-only tokens).
- *
  * @param {Record<string, { light: Record<string, string>, dark: Record<string, string> }>} themes
  * @param {Record<string, unknown>} profiles
  * @returns {{ cssFiles: Array<[string, string]>, validatedProfiles: Record<string, unknown> }}

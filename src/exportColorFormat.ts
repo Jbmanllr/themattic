@@ -1,152 +1,35 @@
 import {
-  converter,
-  formatHex,
-  formatHex8,
-  formatHsl,
-  formatRgb,
-  type Rgb,
-} from "culori"
-import {
-  colorKeys,
+  EXPORT_COLOR_FORMATS,
   consumerTheme,
-  isOutOfSrgbGamut,
+  formatExportColor,
   isValidTokenKey,
-  mapToSrgb,
-  parseCssColor,
   serializeThemeCss,
-  tryFormatOklch,
+  type ExportColorFormat,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
+import { canHoldColorValue } from "./editor.ts"
 
-export const EXPORT_COLOR_FORMATS = ["oklch", "hex", "hsl", "rgb"] as const
-export type ExportColorFormat = (typeof EXPORT_COLOR_FORMATS)[number]
+export type { ExportColorFormat }
 
-export const EXPORT_COLOR_FORMAT_LABELS: Record<ExportColorFormat, string> = {
+export const EXPORT_COLOR_FORMAT_LABELS = {
   oklch: "OKLCH",
   hex: "HEX",
   hsl: "HSL",
   rgb: "RGB",
-}
+} as const satisfies Record<ExportColorFormat, string>
 
-export const EXPORT_COLOR_FORMAT_ITEMS: string[] = EXPORT_COLOR_FORMATS.map(
-  (fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt]
-)
+export type ExportColorFormatLabel =
+  (typeof EXPORT_COLOR_FORMAT_LABELS)[ExportColorFormat]
+
+export const EXPORT_COLOR_FORMAT_ITEMS: readonly ExportColorFormatLabel[] =
+  EXPORT_COLOR_FORMATS.map((fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt])
 
 export function parseExportColorFormatLabel(
   label: string
 ): ExportColorFormat | undefined {
   return EXPORT_COLOR_FORMATS.find(
     (fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt] === label
-  )
-}
-
-const toRgb = converter("rgb")
-
-const untouchedKeywords = new Set([
-  "transparent",
-  "initial",
-  "inherit",
-  "unset",
-  "revert",
-  "currentcolor",
-  "none",
-  "auto",
-])
-
-const nonColorValuePattern =
-  /(?:var|color-mix|light-dark|calc|min|max|clamp|url|blur|saturate|linear-gradient|radial-gradient|conic-gradient|repeating-linear-gradient|repeating-radial-gradient|repeating-conic-gradient)\s*\(/i
-
-const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
-
-function clampSrgb(rgb: Rgb, alpha: number): Rgb {
-  return {
-    mode: "rgb",
-    r: clamp(rgb.r),
-    g: clamp(rgb.g),
-    b: clamp(rgb.b),
-    ...(alpha < 1 - 1e-6 ? { alpha } : {}),
-  }
-}
-
-export function formatColorValue(
-  raw: string,
-  format: ExportColorFormat
-): { value: string; gamutMapped: boolean } {
-  const trimmed = raw.trim()
-  if (!trimmed) return { value: raw, gamutMapped: false }
-  if (
-    untouchedKeywords.has(trimmed.toLowerCase()) ||
-    nonColorValuePattern.test(trimmed)
-  ) {
-    return { value: raw, gamutMapped: false }
-  }
-
-  const parsed = parseCssColor(trimmed)
-  if (!parsed) return { value: raw, gamutMapped: false }
-
-  const alpha = clamp(parsed.alpha ?? 1)
-
-  if (format === "oklch") {
-    const formatted = tryFormatOklch(parsed)
-    if (!formatted) return { value: raw, gamutMapped: false }
-    return { value: formatted, gamutMapped: false }
-  }
-
-  const rawRgb = toRgb(parsed)
-  if (
-    !rawRgb ||
-    !Number.isFinite(rawRgb.r) ||
-    !Number.isFinite(rawRgb.g) ||
-    !Number.isFinite(rawRgb.b)
-  ) {
-    return { value: raw, gamutMapped: false }
-  }
-
-  const outOfGamut = isOutOfSrgbGamut(rawRgb)
-  const mappedRgb = outOfGamut ? mapToSrgb(parsed) : rawRgb
-  const safeRgb = clampSrgb(mappedRgb, alpha)
-
-  switch (format) {
-    case "hex":
-      return {
-        value: alpha < 1 - 1e-6 ? formatHex8(safeRgb) : formatHex(safeRgb),
-        gamutMapped: outOfGamut,
-      }
-    case "hsl":
-      return {
-        value: formatHsl(safeRgb),
-        gamutMapped: outOfGamut,
-      }
-    case "rgb":
-      return {
-        value: formatRgb(safeRgb),
-        gamutMapped: outOfGamut,
-      }
-    default: {
-      const _exhaustive: never = format
-      return _exhaustive
-    }
-  }
-}
-
-const knownColorTokenKeys = new Set<string>([
-  ...colorKeys,
-  "sidebar-border",
-  "sidebar-ring",
-])
-
-const explicitColorTokenPattern =
-  /^(?:tm-zone-|tm-(?:outline-(?:base|edge|focus)|field-focus-edge)$)|-(?:hover|border|fill|foreground|primary|color|expanded)$/
-
-const nonColorTokenPattern =
-  /^(?:font-[a-z0-9-]+|radius(?:-(?:xs|sm|md|lg|xl|2xl|3xl|4xl))?|spacing|tracking-(?:tighter|tight|normal|wide|wider|widest)|text-[a-z0-9-]+|shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|opacity|blur|spread|x|y|offset-x|offset-y))?|tm-(?:duration|scale|control-scale|control-easing|button-press|button-clip|link-decoration|frame-(?:shape|style)|(?:finish|card|dialog)-frame|(?:card|dialog)-rule|outline-(?:tint|active)|layer-content|(?:spacing|padding|gap)-[xy]|page-period|card-bottom-factor|button-group-bottom|thumb(?:-sm)?|thumb-clip|slider-track-thickness))$|-(?:font|size|leading|tracking|weight|case|height|width|radius|padding(?:-y|-end)?|gap|space|inset|offset|blur|opacity|filter|image|shadow|steps|cut|seam|svg|ring|edge)(?:-(?:xs|sm|lg))?$/
-
-function canHoldColorValue(key: string): boolean {
-  return (
-    knownColorTokenKeys.has(key) ||
-    explicitColorTokenPattern.test(key) ||
-    !nonColorTokenPattern.test(key)
   )
 }
 
@@ -162,7 +45,7 @@ function formatModeTokens(
       out[k] = v
       continue
     }
-    const formatted = formatColorValue(v, format)
+    const formatted = formatExportColor(v, format)
     out[k] = formatted.value
     if (formatted.gamutMapped) gamutMappedCount++
   }

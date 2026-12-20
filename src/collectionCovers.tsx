@@ -1,5 +1,5 @@
 import type { Mode, Tokens } from "@themattic/theme"
-import type { CollectionThemeName } from "./shell/themeResolution"
+import type { CollectionThemeName } from "./collectionMeta"
 
 const series = (n: number) => Array.from({ length: n }, (_, i) => i)
 
@@ -435,18 +435,30 @@ function LiquidCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
   return (
     <>
       <defs>
-        <linearGradient id="ocean" x1=".17" y1=".6" x2=".87" y2=".4">
+        <linearGradient id="tm-cover-ocean" x1=".17" y1=".6" x2=".87" y2=".4">
           {dark
             ? stops("#02152d", "#043961", "#137daa", "#11c0c7")
             : stops("#dafaff", "#a8f3ff", "#51eee1", "#16b3cc")}
         </linearGradient>
-        <linearGradient id="ocean-swell" x1=".58" y1=".8" x2=".88" y2=".25">
+        <linearGradient
+          id="tm-cover-ocean-swell"
+          x1=".58"
+          y1=".8"
+          x2=".88"
+          y2=".25"
+        >
           {stops("#0245df", "#057bbf", "#09b7cb", "#6bfff1", "#baffff")}
         </linearGradient>
-        <linearGradient id="ocean-ray" x1=".22" y1=".9" x2=".95" y2=".24">
+        <linearGradient
+          id="tm-cover-ocean-ray"
+          x1=".22"
+          y1=".9"
+          x2=".95"
+          y2=".24"
+        >
           {stops("#fff7b600", "#fff1ab", "#ffb735", "#fff2aa", "#fff7b600")}
         </linearGradient>
-        <radialGradient id="ocean-lens" cx=".47" cy=".45" r=".57">
+        <radialGradient id="tm-cover-ocean-lens" cx=".47" cy=".45" r=".57">
           <stop stopColor="#c8ffff" stopOpacity=".05" />
           <stop offset=".69" stopColor="#00a0df" stopOpacity=".09" />
           <stop offset=".84" stopColor="#002794" stopOpacity=".53" />
@@ -454,14 +466,14 @@ function LiquidCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
           <stop offset=".96" stopColor="#edffff" />
           <stop offset="1" stopColor="#a8edff" />
         </radialGradient>
-        <linearGradient id="ocean-edge" x2=".37" y2="1">
+        <linearGradient id="tm-cover-ocean-edge" x2=".37" y2="1">
           {stops("#fff", "#d4ffff", "#0031c4a6", "#c4f0ff", "#fff")}
         </linearGradient>
         <g id="liquid-drop">
           <path
             d="M-63 -8C-60 -48 -21 -74 21 -60C68 -44 67 -7 55 25C43 58 0 75 -33 54Q-65 34 -63 -8Z"
-            fill="url(#ocean-lens)"
-            stroke="url(#ocean-edge)"
+            fill="url(#tm-cover-ocean-lens)"
+            stroke="url(#tm-cover-ocean-edge)"
             strokeWidth="2.2"
           />
           <path
@@ -479,10 +491,10 @@ function LiquidCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
           />
         </g>
       </defs>
-      <rect width="408" height="192" fill="url(#ocean)" />
+      <rect width="408" height="192" fill="url(#tm-cover-ocean)" />
       <path
         d="M-15 212C212 123 293 197 374 -24H432V203Z"
-        fill="url(#ocean-swell)"
+        fill="url(#tm-cover-ocean-swell)"
       />
       <path
         d="M142 197C300 170 317 169 434 45V210Z"
@@ -491,17 +503,17 @@ function LiquidCover({ dark, ink }: { dark: boolean; ink: Tokens }) {
       />
       <path
         d="M107 195Q251 130 318 89Q372 58 423 -64C356 134 187 144 107 195"
-        fill="url(#ocean-ray)"
+        fill="url(#tm-cover-ocean-ray)"
       />
       <g style={{ filter: "drop-shadow(3px 7px 5px #002e934d)" }}>
         <path
           d="M249 102Q253 34 320 35Q340 36 359 60C324 59 316 135 261 131Z"
-          fill="url(#ocean-swell)"
+          fill="url(#tm-cover-ocean-swell)"
           opacity=".9"
         />
         <path
           d="M253 117C309 132 306 34 362 65C304 49 334 132 255 123Z"
-          fill="url(#ocean-ray)"
+          fill="url(#tm-cover-ocean-ray)"
         />
         <use href="#liquid-drop" transform="translate(309 94)" />
         <use href="#liquid-drop" transform="translate(230 40) scale(.31)" />
@@ -564,7 +576,7 @@ export function Artwork({
         <>
           <defs>
             <pattern
-              id="dots"
+              id="tm-cover-dots"
               width={7}
               height={7}
               patternUnits="userSpaceOnUse"
@@ -573,7 +585,7 @@ export function Artwork({
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill={dark ? second : bg} />
-          <path d="M170 -24H420V160Z" fill="url(#dots)" />
+          <path d="M170 -24H420V160Z" fill="url(#tm-cover-dots)" />
           <g
             transform="translate(331 70) rotate(16)"
             stroke={line}
@@ -726,7 +738,7 @@ export function Artwork({
         <>
           <defs>
             <pattern
-              id="grid"
+              id="tm-cover-grid"
               width={21}
               height={21}
               patternUnits="userSpaceOnUse"
@@ -742,7 +754,7 @@ export function Artwork({
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill={bg} />
-          <rect width="100%" height="100%" fill="url(#grid)" />
+          <rect width="100%" height="100%" fill="url(#tm-cover-grid)" />
           <path
             d="M0 63H408M315 0V192"
             stroke={primary}
@@ -784,11 +796,11 @@ export function Artwork({
       return (
         <>
           <defs>
-            <radialGradient id="m-bg" cx=".2" cy=".2" r="1">
+            <radialGradient id="tm-cover-m-bg" cx=".2" cy=".2" r="1">
               <stop stopColor={dark ? ink.sidebar : ink.card} />
               <stop offset="1" stopColor={ink.accent} />
             </radialGradient>
-            <radialGradient id="m-petal" cx=".27" cy=".24" r=".84">
+            <radialGradient id="tm-cover-m-petal" cx=".27" cy=".24" r=".84">
               <stop stopColor="#fff" />
               <stop offset=".34" stopColor={dark ? primary : bg} />
               <stop
@@ -798,13 +810,13 @@ export function Artwork({
               />
               <stop offset="1" stopColor={dark ? primary : ink["chart-4"]} />
             </radialGradient>
-            <radialGradient id="m-pearl" cx=".28" cy=".2" r=".84">
+            <radialGradient id="tm-cover-m-pearl" cx=".28" cy=".2" r=".84">
               <stop stopColor="#fff" />
               <stop offset=".42" stopColor={dark ? second : secondary} />
               <stop offset="1" stopColor={dark ? secondary : second} />
             </radialGradient>
           </defs>
-          <rect width="100%" height="100%" fill="url(#m-bg)" />
+          <rect width="100%" height="100%" fill="url(#tm-cover-m-bg)" />
           <g transform="translate(336 91)">
             {series(7).map((i) => (
               <ellipse
@@ -813,13 +825,13 @@ export function Artwork({
                 rx={34}
                 ry={54}
                 transform={"rotate(" + i * (360 / 7) + ")"}
-                fill="url(#m-petal)"
+                fill="url(#tm-cover-m-petal)"
               />
             ))}
-            <circle r={42} fill="url(#m-pearl)" />
+            <circle r={42} fill="url(#tm-cover-m-pearl)" />
           </g>
-          <circle cx={212} cy={35} r={13} fill="url(#m-pearl)" />
-          <circle cx={241} cy={167} r={20} fill="url(#m-petal)" />
+          <circle cx={212} cy={35} r={13} fill="url(#tm-cover-m-pearl)" />
+          <circle cx={241} cy={167} r={20} fill="url(#tm-cover-m-petal)" />
           <text
             x={19}
             y={122}
@@ -834,12 +846,12 @@ export function Artwork({
       )
     case "Écrin": {
       const lacquer = dark ? bg : primary
-      const gold = "url(#gilt)"
+      const gold = "url(#tm-cover-gilt)"
       return (
         <>
           <defs>
             <linearGradient
-              id="gilt"
+              id="tm-cover-gilt"
               gradientUnits="userSpaceOnUse"
               x1="0"
               x2="408"
@@ -850,12 +862,12 @@ export function Artwork({
               <stop offset=".83" stopColor="#fff1bc" />
               <stop offset="1" stopColor="#cd9446" />
             </linearGradient>
-            <clipPath id="fan">
+            <clipPath id="tm-cover-fan">
               <path d="M37 94V75L70 42H111L139 14H269L297 42H338L371 75V94Z" />
             </clipPath>
           </defs>
           <rect width="100%" height="100%" fill={lacquer} />
-          <g clipPath="url(#fan)">
+          <g clipPath="url(#tm-cover-fan)">
             {series(33).map((i) => (
               <path
                 key={i}
@@ -909,49 +921,49 @@ export function Artwork({
       return (
         <>
           <defs>
-            <linearGradient id="wave" x1=".2" y1=".9" x2=".95" y2=".1">
+            <linearGradient id="tm-cover-wave" x1=".2" y1=".9" x2=".95" y2=".1">
               <stop stopColor="#2248e6" />
               <stop offset=".35" stopColor="#5621e8" />
               <stop offset=".62" stopColor="#0062ff" />
               <stop offset=".85" stopColor="#08d9ee" />
               <stop offset="1" stopColor="#63ffe9" />
             </linearGradient>
-            <radialGradient id="lens" cx=".43" cy=".38" r=".64">
+            <radialGradient id="tm-cover-lens" cx=".43" cy=".38" r=".64">
               <stop stopColor="#8aeaff" stopOpacity=".09" />
               <stop offset=".53" stopColor="#3346fa" stopOpacity=".14" />
               <stop offset=".78" stopColor="#002ecc" stopOpacity=".5" />
               <stop offset=".92" stopColor="#80faff" stopOpacity=".95" />
               <stop offset="1" stopColor="#ffffff" />
             </radialGradient>
-            <linearGradient id="glint" x1="0" y1="0" x2=".5" y2="1">
+            <linearGradient id="tm-cover-glint" x1="0" y1="0" x2=".5" y2="1">
               <stop stopColor="white" />
               <stop offset=".45" stopColor="white" stopOpacity="0" />
               <stop offset=".87" stopColor="#28fbff" stopOpacity=".55" />
               <stop offset="1" stopColor="white" />
             </linearGradient>
-            <clipPath id="glass">
+            <clipPath id="tm-cover-glass">
               <circle cx="321" cy="91" r="78" />
             </clipPath>
           </defs>
           <rect width="100%" height="100%" fill={bg} />
           <path
             d="M76 209C188 118 310 201 365 -14H434V50C335 242 210 180 170 209Z"
-            fill="url(#wave)"
+            fill="url(#tm-cover-wave)"
           />
-          <g clipPath="url(#glass)">
+          <g clipPath="url(#tm-cover-glass)">
             <circle cx="321" cy="91" r="78" fill={bg} />
             <path
               d="M220 141C326 116 307 -10 400 8L438 116Q345 45 314 186H214Z"
-              fill="url(#wave)"
+              fill="url(#tm-cover-wave)"
             />
-            <circle cx="321" cy="91" r="78" fill="url(#lens)" />
+            <circle cx="321" cy="91" r="78" fill="url(#tm-cover-lens)" />
             <ellipse
               cx="306"
               cy="52"
               rx="56"
               ry="27"
               transform="rotate(-26 306 52)"
-              fill="url(#glint)"
+              fill="url(#tm-cover-glint)"
               opacity=".6"
             />
             <path
@@ -963,7 +975,7 @@ export function Artwork({
             cx="321"
             cy="91"
             r="78"
-            stroke="url(#glint)"
+            stroke="url(#tm-cover-glint)"
             strokeWidth="3"
             fill="none"
           />
@@ -984,7 +996,7 @@ export function Artwork({
         <>
           <defs>
             <pattern
-              id="screen"
+              id="tm-cover-screen"
               width="6"
               height="6"
               patternUnits="userSpaceOnUse"
@@ -994,7 +1006,7 @@ export function Artwork({
           </defs>
           <rect width="100%" height="100%" fill={bg} />
           <g shapeRendering="crispEdges">
-            <rect width="100%" height="100%" fill="url(#screen)" />
+            <rect width="100%" height="100%" fill="url(#tm-cover-screen)" />
             <rect x="30" y="30" width="330" height="144" fill={fg} />
             <rect
               x="24"

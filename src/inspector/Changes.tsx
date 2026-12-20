@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Picker, choices } from "./Picker"
+import { Picker, choices } from "../Picker"
 import rules from "@themattic/core/rules.json"
 
 type SiteRule = {

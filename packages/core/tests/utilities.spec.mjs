@@ -2,32 +2,13 @@ import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { compile } from "tailwindcss"
 import { expect, test } from "@playwright/test"
+import { attachErrorListeners } from "./helpers.mjs"
 
 // Compile a standalone Tailwind consumer. Exercise classes that are absent
 // from the demo screens, without adding test-only classes to the preview.
 const require = createRequire(import.meta.url)
 const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8")
 
-function attachErrorListeners(page) {
-  const errors = []
-  page.on("pageerror", (err) => {
-    errors.push(`pageerror: ${err.message}`)
-  })
-  page.on("console", (msg) => {
-    const text = msg.text()
-    if (msg.type() === "error") {
-      errors.push(`console.error: ${text}`)
-    } else if (msg.type() === "warning" && /Base UI/i.test(text)) {
-      errors.push(`console.warn(Base UI): ${text}`)
-    }
-  })
-  page.on("response", (response) => {
-    if (response.status() >= 400) {
-      errors.push(`http ${response.status()}: ${response.url()}`)
-    }
-  })
-  return errors
-}
 const cases = [
   ["p-2.5", "padding", "5px 15px"],
   ["p-3 px-2 pb-1", "padding", "6px 12px 2px"],

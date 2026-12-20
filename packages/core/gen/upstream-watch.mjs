@@ -13,13 +13,12 @@ import { sha256 } from "./hash.mjs"
 import { isDirectRun } from "./io.mjs"
 import {
   createUpstreamSession,
-  isRetryableError,
+  githubFetchJson,
   withRetry,
 } from "./upstream-fetch.mjs"
 
 const DRIFT_LABEL = "upstream-drift"
 const DRIFT_ISSUE_TITLE = "Upstream shadcn/ui Base Nova drift"
-const GITHUB_TIMEOUT_MS = 15_000
 const SYNC_ERROR_FILE_RE = /^([a-z0-9-]+\.tsx)\s+(?:\(|is not valid TSX:)/i
 
 function parseSyncErrors(errors, mode = null) {
@@ -308,39 +307,29 @@ export function createGitHubIssueClient({
   sleep,
 }) {
   const baseUrl = `https://api.github.com/repos/${repo}`
-  const headers = {
-    Accept: "application/vnd.github+json",
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-    "User-Agent": "themattic-core-upstream-watch",
+
+  function fetchJson(path, init = {}) {
+    return githubFetchJson(`${baseUrl}${path}`, {
+      fetchImpl,
+      token,
+      userAgent: "themattic-core-upstream-watch",
+      init: {
+        ...init,
+        headers: {
+          "Content-Type": "application/json",
+          ...init.headers,
+        },
+      },
+      errorLabel: `${init.method ?? "GET"} ${path}`,
+    })
   }
 
   async function request(path, init = {}) {
-    return withRetry(
-      async () => {
-        const res = await fetchImpl(`${baseUrl}${path}`, {
-          ...init,
-          headers: { ...headers, ...init.headers },
-          signal: init.signal ?? AbortSignal.timeout(GITHUB_TIMEOUT_MS),
-        })
-        if (!res.ok) {
-          const text = await res.text()
-          /** @type {Error & { status?: number }} */
-          const error = new Error(
-            `GitHub API ${init.method ?? "GET"} ${path} failed (${res.status}): ${text}`
-          )
-          error.status = res.status
-          throw error
-        }
-        return res.json()
-      },
-      {
-        maxAttempts,
-        baseDelayMs,
-        sleep,
-        shouldRetry: isRetryableError,
-      }
-    )
+    return withRetry(() => fetchJson(path, init), {
+      maxAttempts,
+      baseDelayMs,
+      sleep,
+    })
   }
 
   return {
@@ -354,10 +343,8 @@ export function createGitHubIssueClient({
     },
     async createIssue({ title, body, labels }) {
       // Ensure label exists (ignore 422 if already present).
-      await fetchImpl(`${baseUrl}/labels`, {
+      await fetchJson("/labels", {
         method: "POST",
-        headers,
-        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
         body: JSON.stringify({
           name: DRIFT_LABEL,
           color: "fbca04",
@@ -396,7 +383,6 @@ export function createGitHubIssueClient({
  * @param {any} [options.adapter]
  * @param {any} [options.issueClient]
  * @param {boolean} [options.includeIgnored]
- * @param {(filesMap: Map<string, string>) => string[]} [options.syncVerifier]
  * @param {number} [options.maxAttempts]
  * @param {number} [options.baseDelayMs]
  * @param {(ms: number) => Promise<void>} [options.sleep]
@@ -406,7 +392,6 @@ export async function runUpstreamWatch({
   adapter,
   issueClient,
   includeIgnored = false,
-  syncVerifier,
   maxAttempts = 3,
   baseDelayMs = 1000,
   sleep,
@@ -444,10 +429,8 @@ export async function runUpstreamWatch({
     // Non-fatal: commit SHA display falls back to pinned commit.
   }
 
-  const verify =
-    syncVerifier ?? ((filesMap) => runCliSyncVerification(cliPath, filesMap))
-  const canonicalSyncErrors = verify(canonical.files)
-  const rtlSyncErrors = verify(rtl.files)
+  const canonicalSyncErrors = runCliSyncVerification(cliPath, canonical.files)
+  const rtlSyncErrors = runCliSyncVerification(cliPath, rtl.files)
 
   const drift = classifyDrift({
     trackedComponents: rulesDoc.upstream.components,

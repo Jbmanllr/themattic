@@ -5,6 +5,7 @@ import {
   expectColorWithinRgb,
   importFileViaDialog,
   openComponent,
+  openRawCss,
   previewFrame,
   sectionTrigger,
   settleFrames,
@@ -66,12 +67,6 @@ test("Shadow editor layers, reordering, limits, modes, CSS export/reimport, ring
     await entry(label).fill(s)
     await entry(label).press("Enter")
     await settleFrames(page)
-  }
-  const openRawCss = async () => {
-    const trigger = page.getByRole("button", { name: /^Advanced · Raw CSS/ })
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
   }
   const surface = previewFrame(page).locator("[data-slot=card]").first()
   const shadow = () => surface.evaluate((el) => getComputedStyle(el).boxShadow)
@@ -146,9 +141,9 @@ test("Shadow editor layers, reordering, limits, modes, CSS export/reimport, ring
     mimeType: "text/css",
     content,
   })
-  await page.waitForFunction(() =>
-    document.querySelector(".themePick span")?.textContent?.includes("Imported")
-  )
+  await expect(
+    page.getByRole("combobox", { name: "Theme", exact: true })
+  ).toContainText("Imported")
   await count(2)
   expectShadowsEquivalent(await shadow(), current, "reimported card shadow")
 
@@ -185,7 +180,7 @@ test("Shadow editor layers, reordering, limits, modes, CSS export/reimport, ring
   await pick(page, "Shadow target", "Primary button")
   await click("Layers")
   await field("Layer Blur", "13")
-  await openRawCss()
+  await openRawCss(page)
   await entry("Shadow CSS").fill("inset 0 0 3px #f07")
   await entry("Shadow CSS").blur()
   await count(0)
@@ -196,7 +191,7 @@ test("Shadow editor layers, reordering, limits, modes, CSS export/reimport, ring
   expect(await entry("Layer Blur").inputValue()).toBe("22")
   await openComponentShadow("Buttons")
   await pick(page, "Shadow target", "Primary button")
-  await openRawCss()
+  await openRawCss(page)
   expect(await entry("Shadow CSS").inputValue()).toBe("inset 0 0 3px #f07")
 
   // Rejected raw CSS stays in the field with an inline error; a valid commit clears it.

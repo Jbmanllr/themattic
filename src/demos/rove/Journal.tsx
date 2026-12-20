@@ -167,7 +167,11 @@ type Story = (typeof stories)[number]
 function Credit({ story }: { story: Story }) {
   return (
     <div className="rv-row">
-      <img src={portraits[stories.indexOf(story)]} className="rv-face" alt="" />
+      <img
+        src={portraits[stories.indexOf(story) % portraits.length]}
+        className="rv-face"
+        alt=""
+      />
       <div>
         <strong>{story.author}</strong>
         <div className="rv-muted rv-small">{story.date} · 2 min read</div>

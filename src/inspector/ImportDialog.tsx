@@ -33,14 +33,13 @@ import {
   type Draft,
   type Theme,
 } from "@themattic/theme"
-import { tokenValue } from "../editor"
+import { draftThemeLabel, tokenValue } from "../editor"
 import {
   buildImportedBaseTheme,
   parseCssImport,
   type CssImportResult,
   type SkippedGroup,
 } from "../importCss"
-import { draftThemeLabel } from "../shell/themeResolution"
 import { StudioSubsection } from "./StudioField"
 import "./inspector-dialogs.css"
 
@@ -76,10 +75,7 @@ function SkippedDisclosure({
   const hiddenCount = Math.max(0, skippedCount - MAX_SKIPPED_ROWS)
 
   return (
-    <StudioSubsection
-      title={`Skipped declarations (${skippedCount})`}
-      className="import-skipped"
-    >
+    <StudioSubsection title={`Skipped declarations (${skippedCount})`}>
       <div className="import-skipped-list">
         {visibleGroups.map((group) => (
           <div key={group.reason} className="import-skipped-group">
@@ -330,7 +326,6 @@ export function ImportDialog({
           <input
             ref={fileInputRef}
             hidden
-            className="hidden"
             aria-label="Choose CSS or Project file"
             type="file"
             accept=".css,.json"

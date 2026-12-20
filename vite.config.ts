@@ -1,13 +1,20 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
-import { createRequire } from "node:module"
+import type { ServerResponse } from "node:http"
 import { join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { cloudflare } from "@cloudflare/vite-plugin"
 import tailwindcss from "@tailwindcss/vite"
 import { themeCatalogSchema } from "@themattic/theme"
 import react from "@vitejs/plugin-react"
 import { defineConfig, loadEnv, type Plugin } from "vite"
+import { FONT_TOKEN_KEYS } from "./src/fontCatalog"
 
-const require = createRequire(import.meta.url)
+function sendPlainText(res: ServerResponse, filePath: string) {
+  res.statusCode = 200
+  res.setHeader("Content-Type", "text/plain; charset=utf-8")
+  res.setHeader("Cache-Control", "public, max-age=0, must-revalidate")
+  res.end(readFileSync(filePath, "utf8"))
+}
 
 function legalNoticesPlugin(): Plugin {
   const rootDir = import.meta.dirname
@@ -20,10 +27,7 @@ function legalNoticesPlugin(): Plugin {
       server.middlewares.use((req, res, next) => {
         const pathname = (req.url ?? "").split("?")[0]
         if (pathname === "/NOTICE") {
-          res.statusCode = 200
-          res.setHeader("Content-Type", "text/plain; charset=utf-8")
-          res.setHeader("Cache-Control", "public, max-age=0, must-revalidate")
-          res.end(readFileSync(noticePath, "utf8"))
+          sendPlainText(res, noticePath)
           return
         }
         if (pathname.startsWith("/LICENSES/")) {
@@ -46,10 +50,7 @@ function legalNoticesPlugin(): Plugin {
           }
           const filePath = join(licensesDir, name)
           if (existsSync(filePath) && statSync(filePath).isFile()) {
-            res.statusCode = 200
-            res.setHeader("Content-Type", "text/plain; charset=utf-8")
-            res.setHeader("Cache-Control", "public, max-age=0, must-revalidate")
-            res.end(readFileSync(filePath, "utf8"))
+            sendPlainText(res, filePath)
             return
           }
         }
@@ -76,6 +77,10 @@ function legalNoticesPlugin(): Plugin {
   }
 }
 
+function parseCatalogFile(filePath: string) {
+  return themeCatalogSchema.parse(JSON.parse(readFileSync(filePath, "utf8")))
+}
+
 function themeBootstrapPlugin(): Plugin {
   const bootstrapId = "virtual:themattic-bootstrap"
   const resolvedBootstrapId = "\0" + bootstrapId
@@ -83,7 +88,9 @@ function themeBootstrapPlugin(): Plugin {
   const resolvedPalettesId = "\0" + palettesId
   const rootDir = import.meta.dirname
   const themesPath = resolve(rootDir, "src/generated/themes.json")
-  const palettesPath = require.resolve("@themattic/theme/palettes.json")
+  const palettesPath = fileURLToPath(
+    import.meta.resolve("@themattic/theme/palettes.json")
+  )
 
   return {
     name: "themattic-theme-bootstrap",
@@ -95,20 +102,13 @@ function themeBootstrapPlugin(): Plugin {
     load(id) {
       if (id === resolvedPalettesId) {
         this.addWatchFile(palettesPath)
-        const palettes = themeCatalogSchema.parse(
-          JSON.parse(readFileSync(palettesPath, "utf8"))
-        )
-        return `export default ${JSON.stringify(palettes)};`
+        return `export default ${JSON.stringify(parseCatalogFile(palettesPath))};`
       }
       if (id !== resolvedBootstrapId) return null
       this.addWatchFile(themesPath)
       this.addWatchFile(palettesPath)
-      const themes = themeCatalogSchema.parse(
-        JSON.parse(readFileSync(themesPath, "utf8"))
-      )
-      const palettes = themeCatalogSchema.parse(
-        JSON.parse(readFileSync(palettesPath, "utf8"))
-      )
+      const themes = parseCatalogFile(themesPath)
+      const palettes = parseCatalogFile(palettesPath)
       const themeNames = Object.keys(themes)
       const defaultThemeName = Object.hasOwn(themes, "Linear")
         ? "Linear"
@@ -118,13 +118,7 @@ function themeBootstrapPlugin(): Plugin {
       const typefaces = Array.from(
         new Set(
           Object.values(themes)
-            .flatMap(({ light }) => [
-              light["font-sans"],
-              light["font-serif"],
-              light["font-mono"],
-              light["tm-heading-font"],
-              light["tm-action-font"],
-            ])
+            .flatMap(({ light }) => FONT_TOKEN_KEYS.map((key) => light[key]))
             .filter((v): v is string => Boolean(v && !v.startsWith("var(")))
         )
       )
@@ -156,7 +150,7 @@ function ogMetadataPlugin(siteUrl: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, "VITE_")
-  const siteUrl = env.VITE_SITE_URL ?? process.env.VITE_SITE_URL ?? ""
+  const siteUrl = env.VITE_SITE_URL ?? ""
 
   return {
     base: "/",

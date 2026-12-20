@@ -73,7 +73,7 @@ export function focusClasses(file, key, plan) {
     )
     return
   }
-  if (!plan.includes("ring-ring/50")) return
+  if (!plan.has((tok) => tok.includes("ring-ring/50"))) return
   const owner = key.split("/")[0]
   let scope
   if (
@@ -394,6 +394,19 @@ export function surfaceClasses(file, key, plan) {
     tabs(owner, plan)
     return
   }
+  if (key === "sidebarMenuButtonVariants/base") {
+    plan.replace("gap-2", "gap-[var(--tm-sidebar-gap," + times(gx, 2) + ")]")
+    plan.replace(
+      "rounded-md",
+      "rounded-[var(--tm-sidebar-radius,var(--radius-md))]"
+    )
+    plan.replace("p-2", [
+      "px-[var(--tm-sidebar-padding," + times(px, 2) + ")]",
+      "py-2",
+    ])
+    plan.add("font-[number:var(--tm-sidebar-weight,inherit)]")
+    return
+  }
   if (owner === "TableRow") {
     plan.replace(
       "data-[state=selected]:bg-muted",
@@ -560,12 +573,16 @@ export function surfaceClasses(file, key, plan) {
       "-radius," +
       radius +
       ")"
-  const originalShadow = plan
-    .currentTokens()
-    .find((tok) => /^shadow(?:-(md|lg))?$/.test(tok))
-  const shadowMatch = originalShadow
-    ? /^shadow(?:-(md|lg))?$/.exec(originalShadow)
-    : null
+  let originalShadow = null
+  let shadowMatch = null
+  for (const tok of plan.currentTokens()) {
+    const m = /^shadow(?:-(md|lg))?$/.exec(tok)
+    if (m) {
+      originalShadow = tok
+      shadowMatch = m
+      break
+    }
+  }
   const fallback = shadowMatch
     ? "var(--shadow-" + (shadowMatch[1] || "sm") + ")"
     : NO_SHADOW_UTILITY

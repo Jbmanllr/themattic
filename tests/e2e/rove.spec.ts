@@ -1,6 +1,6 @@
 import type { FrameLocator, Page } from "@playwright/test"
 import { expect, test } from "../helpers/fixtures.ts"
-import { previewFrame } from "../helpers/studio.ts"
+import { previewFrame, waitForDemoScreen } from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1440, height: 940 },
@@ -15,15 +15,7 @@ test("Rove multi-page demo navigation via clean paths, booking flow, journal, no
   const button = (name: string, doc: Page | FrameLocator = frame) =>
     doc.getByRole("button", { name, exact: true })
 
-  async function screen(id: string) {
-    const slug = id.toLowerCase()
-    await page.waitForURL(new RegExp(`/${slug}$`))
-    await page.locator(`iframe[src$="?${slug}"]`).waitFor()
-    await frame.locator(".demo-surface").filter({ hasText: /\S/ }).waitFor()
-    await frame
-      .getByText("Loading…", { exact: true })
-      .waitFor({ state: "hidden" })
-  }
+  const screen = (id: string) => waitForDemoScreen(page, id)
 
   const go = (id: string) => page.goto("/" + id.toLowerCase())
   const link = (name: string) => frame.getByRole("link", { name, exact: true })

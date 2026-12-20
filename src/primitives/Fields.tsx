@@ -50,7 +50,8 @@ import {
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { Sample, type Specimen } from "./Sample"
+import type { Specimen } from "./Backdrops"
+import { Sample } from "./Sample"
 
 const fieldSizes = ["sm", "default"] as const
 const levels = ["Viewer", "Editor", "Owner"]

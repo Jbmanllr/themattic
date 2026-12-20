@@ -30,7 +30,6 @@ function matchElement(start: Element | null): {
     if (!slotted) return null
     const slot = slotted.getAttribute("data-slot") ?? ""
 
-    // Switches, sliders, progress
     if (
       slot === "switch" ||
       slot === "switch-thumb" ||
@@ -56,7 +55,6 @@ function matchElement(start: Element | null): {
       return { element: root, match: { family: "switches", label } }
     }
 
-    // Segmented: button-group (with pressed button or group container), toggle-group, toggle, tabs
     if (
       slot === "toggle" ||
       slot === "toggle-group" ||
@@ -75,7 +73,6 @@ function matchElement(start: Element | null): {
       return { element: root, match: { family: "segmented", label } }
     }
 
-    // Selects
     if (
       slot === "select-trigger" ||
       slot === "select-value" ||
@@ -99,7 +96,6 @@ function matchElement(start: Element | null): {
       }
     }
 
-    // Inputs & textareas
     if (
       slot === "input" ||
       slot === "input-group" ||
@@ -125,7 +121,6 @@ function matchElement(start: Element | null): {
       }
     }
 
-    // Buttons (if pressed inside a button-group, map to Segmented; otherwise Button)
     if (
       slot === "button" ||
       (slotted.tagName === "BUTTON" &&
@@ -152,7 +147,6 @@ function matchElement(start: Element | null): {
       }
     }
 
-    // Menus & popovers
     if (
       slot === "dropdown-menu-content" ||
       slot === "dropdown-menu-item" ||
@@ -167,7 +161,6 @@ function matchElement(start: Element | null): {
       return { element: root, match: { family: "menus", label: "Menu" } }
     }
 
-    // Dialogs & sheets
     if (
       slot === "dialog-content" ||
       slot === "alert-dialog-content" ||
@@ -177,7 +170,6 @@ function matchElement(start: Element | null): {
       return { element: slotted, match: { family: "menus", label: "Dialog" } }
     }
 
-    // Cards
     if (
       slot === "card" ||
       slot === "card-header" ||

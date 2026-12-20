@@ -26,10 +26,8 @@ export class TokenPlan {
   /** @param {string} source */
   constructor(source) {
     this.source = source
-    /** @type {string[]} */
-    this.originTokens = splitTokens(source)
     /** @type {Array<{ origin: string, tokens: string[] }>} */
-    this.entries = this.originTokens.map((token) => ({
+    this.entries = splitTokens(source).map((token) => ({
       origin: token,
       tokens: [token],
     }))
@@ -49,12 +47,6 @@ export class TokenPlan {
     return this.source.startsWith(prefix)
   }
 
-  includes(substring) {
-    return this.source.includes(substring)
-  }
-
-  // Replace every current token matching `target` (exact string, RegExp, or predicate).
-  // When `replacement` is a function, it receives the matched token (and regex match if RegExp).
   replace(target, replacement, { firstOnly = false } = {}) {
     let replaced = 0
     for (const entry of this.entries) {
@@ -67,13 +59,7 @@ export class TokenPlan {
         }
         let matched = false
         let out = null
-        if (typeof target === "string") {
-          if (tok === target) {
-            matched = true
-            out =
-              typeof replacement === "function" ? replacement(tok) : replacement
-          }
-        } else if (target instanceof RegExp) {
+        if (target instanceof RegExp) {
           const m = target.exec(tok)
           if (m) {
             matched = true
@@ -82,7 +68,7 @@ export class TokenPlan {
                 ? replacement(m[0], ...m.slice(1))
                 : tok.replace(target, replacement)
           }
-        } else if (typeof target === "function" && target(tok)) {
+        } else if (matchesTarget(tok, target)) {
           matched = true
           out =
             typeof replacement === "function" ? replacement(tok) : replacement
@@ -100,7 +86,12 @@ export class TokenPlan {
     return replaced > 0
   }
 
-  // Replace only the LAST current token matching `target` (e.g. final text-sm in a class list).
+  replaceOrAdd(target, replacement) {
+    if (!this.replace(target, replacement)) {
+      this.add(replacement)
+    }
+  }
+
   replaceLast(target, replacement) {
     let lastEntry = null
     let lastIdx = -1
@@ -122,16 +113,6 @@ export class TokenPlan {
           : replacement
     lastEntry.tokens.splice(lastIdx, 1, ...toTokenArray(out))
     return true
-  }
-
-  // Rewrite a substring inside any current token (including added tokens).
-  rewrite(pattern, replacement) {
-    for (const entry of this.entries) {
-      entry.tokens = entry.tokens.map((tok) =>
-        tok.replace(pattern, replacement)
-      )
-    }
-    this.added = this.added.map((tok) => tok.replace(pattern, replacement))
   }
 
   remove(target) {

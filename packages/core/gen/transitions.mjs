@@ -1,12 +1,12 @@
 import {
   compareSemver,
   isPlainObject,
-  isReplaceMap,
   isStringArray,
   parseSemver,
+  validateRuleFields,
 } from "../src/tokens.mjs"
 
-export const MAX_ALTERNATIVES_PER_SITE = 2
+const MAX_ALTERNATIVES_PER_SITE = 2
 
 const ALLOWED_ALTERNATIVE_KEYS = new Set([
   "targetMatch",
@@ -28,7 +28,7 @@ const ALLOWED_ALTERNATIVE_KEYS = new Set([
  * declares ONLY token deltas (`match`, `remove`, `replace`, `add`) plus
  * lifecycle metadata (`deprecatedIn`, `removeIn`, `note`).
  *
- * Constraints enforced by `validateTransitions` and unit tests:
+ * Constraints enforced by `attachTransitions` and unit tests:
  * - At most 2 alternatives per `(file, key)` site rule.
  * - For `0.x` releases, `removeIn` must be at most one minor release after
  *   `deprecatedIn` (e.g. `deprecatedIn: "0.1.1"` -> `removeIn: "0.2.0"`).
@@ -58,7 +58,7 @@ function isNonEmptyStringArray(value) {
   )
 }
 
-export function validateTransitions(registry, packageVersion) {
+function validateTransitions(registry, packageVersion) {
   const pkgSemver = parseSemver(packageVersion)
   if (!pkgSemver) {
     throw new Error(`Invalid package version: ${packageVersion}`)
@@ -146,18 +146,11 @@ export function validateTransitions(registry, packageVersion) {
             `Expired transition in ${file} (${key}): removeIn ${alt.removeIn} <= package version ${packageVersion}`
           )
         }
-        if (alt.match !== undefined && !isStringArray(alt.match)) {
-          throw new Error(`Invalid match array in transition ${file} (${key})`)
-        }
-        if (alt.remove !== undefined && !isStringArray(alt.remove)) {
-          throw new Error(`Invalid remove array in transition ${file} (${key})`)
-        }
-        if (alt.replace !== undefined && !isReplaceMap(alt.replace)) {
-          throw new Error(`Invalid replace map in transition ${file} (${key})`)
-        }
-        if (alt.add !== undefined && !isStringArray(alt.add)) {
-          throw new Error(`Invalid add array in transition ${file} (${key})`)
-        }
+        validateRuleFields(
+          alt,
+          `transition ${file} (${key})`,
+          (detail) => new Error(`Invalid transition field (${detail})`)
+        )
       }
     }
   }

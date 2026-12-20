@@ -112,7 +112,7 @@ export function MessagingPanel() {
         </div>
       </CardHeader>
 
-      <CardContent className="h-[calc(34rem*var(--preview-scale,1))]">
+      <CardContent className="h-[34rem]">
         <Conversation
           messages={messages.map((message) => ({
             ...message,

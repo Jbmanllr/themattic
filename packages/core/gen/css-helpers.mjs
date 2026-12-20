@@ -1,9 +1,6 @@
-// Shared CSS custom-property, typography, spacing, radius, and shadow helpers
-// used across Core's stock AST rule transforms and measured-theme builders.
+import { NO_SHADOW } from "@themattic/theme"
 
 /**
- * Reference a public `--tm-*` token with an optional CSS fallback.
- *
  * @param {string} key
  * @param {string} [fallback]
  */
@@ -11,8 +8,6 @@ export const v = (key, fallback) =>
   "var(--tm-" + key + (fallback ? "," + fallback : "") + ")"
 
 /**
- * Emit a Tailwind arbitrary font-size/line-height utility.
- *
  * @param {string} size
  * @param {string} [lead]
  */
@@ -20,9 +15,6 @@ export const typed = (size, lead = "var(--_tm-leading)") =>
   "text-[length:" + size + "]/[" + lead + "]"
 
 /**
- * Parse a Tailwind color token (e.g. `destructive/20`, `muted`, `[...]`)
- * into an underscore-joined CSS color expression for Tailwind arbitrary classes.
- *
  * @param {string} name
  */
 export function parseColorToken(name) {
@@ -34,8 +26,25 @@ export function parseColorToken(name) {
 }
 
 /**
- * Format an oklab transparency mix expression for CSS custom properties.
- *
+ * @param {string} prefix
+ * @param {string} prop
+ * @param {string} id
+ * @param {string} family
+ * @param {string} fallback
+ */
+export function hoverUtility(prefix, prop, id, family, fallback) {
+  const tail = prop === "bg" ? "-hover" : "-hover-foreground"
+  return (
+    prefix +
+    "hover:" +
+    prop +
+    "-[color:" +
+    v(id + tail, v(family + tail, fallback)) +
+    "]"
+  )
+}
+
+/**
  * @param {string} colorExpr
  * @param {number} percent
  */
@@ -59,11 +68,9 @@ export const unit = (n) => "calc(var(--spacing)*" + n + ")"
 export const spacedStep = (n) => "calc(var(--spacing) * " + n + ")"
 
 export const NO_SHADOW_UTILITY = "0_0_#0000"
-export const NO_SHADOW = "0 0 #0000"
+export { NO_SHADOW }
 
 /**
- * Emit a Tailwind arbitrary box-shadow utility backed by `--tm-<name>-shadow`.
- *
  * @param {string} name
  * @param {string} [fallback]
  */

@@ -390,13 +390,13 @@
   --popover-foreground: #fffaf0;
   --secondary-foreground: lch(98.457672% 5.450246 85.159647);
   --accent-foreground: #fffaf0;
+  --chart-1: #ff8661;
   --sidebar-foreground: #fffaf0;
   --sidebar-primary: #ff8661;
   --sidebar-primary-foreground: #241009;
   --sidebar-accent-foreground: #fffaf0;
   --sidebar-border: #656970;
   --sidebar-ring: #a6daff;
-  --chart-1: #ff8661;
   --tm-dialog-fill: lch(18.287813% 3.128346 258.812682);
   --tm-sidebar-hover: #5b4324;
   --tm-tooltip-fill: lch(98.457672% 5.450246 85.159647);

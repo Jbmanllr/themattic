@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button"
 import type { Mode, Theme } from "@themattic/theme"
 import { Artwork } from "./collectionCovers"
 import collection from "./generated/collection.json"
-import type { CollectionThemeName } from "./shell/themeResolution"
+import { LegalFooter } from "./LegalFooter"
+import type { CollectionThemeName } from "./collectionMeta"
 import { loadAllDisplayFonts } from "./themeFonts"
 import "./collection.css"
 
@@ -97,15 +98,7 @@ export function Collection({
             </Button>
           ))}
         </div>
-        <footer className="studio-legal-footer shelf-footer">
-          <a href="/NOTICE" target="_blank" rel="noopener noreferrer">
-            Licenses &amp; Notices
-          </a>
-          <span aria-hidden="true">·</span>
-          <a href="/dependencies.md" target="_blank" rel="noopener noreferrer">
-            Dependencies
-          </a>
-        </footer>
+        <LegalFooter className="shelf-footer" />
       </div>
     </section>
   )

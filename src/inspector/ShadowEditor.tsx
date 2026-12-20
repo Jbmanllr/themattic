@@ -1,36 +1,34 @@
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Picker } from "./Picker"
-import { Segments } from "./Segments"
-import { Scale } from "./StudioControls"
-import { TailwindColorPicker } from "./TailwindColorPicker"
-import { SHADOW_TARGET_LABELS } from "./inspector/componentFamilies"
-import { NumericDraftInput } from "./inspector/NumericDraftInput"
-import { RawCssDisclosure } from "./inspector/RawCssDisclosure"
 import { useId, useMemo, useState, type ReactNode } from "react"
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react"
-import {
-  layer,
-  layers,
-  encodeLayers,
-  off,
-  layerLimit,
-  type Layer,
-} from "./shadows"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Label } from "@/components/ui/label"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   presetToken,
   type Mode,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { parseRawShadow } from "./editor"
+import { Picker } from "../Picker"
+import { Segments } from "../Segments"
+import { Scale } from "../StudioControls"
+import { ColorSwatchInput } from "./ColorSwatchInput"
+import { SHADOW_TARGET_LABELS } from "./componentFamilies"
+import { NumericDraftInput } from "./NumericDraftInput"
+import { RawCssDisclosure } from "./RawCssDisclosure"
+import {
+  SHADOW_LIMITS,
+  encodeLayers,
+  layer,
+  layerLimit,
+  layers,
+  off,
+  parseRawShadow,
+  type Layer,
+} from "./shadows"
+import { TailwindColorPicker } from "./TailwindColorPicker"
 import "./shadow-editor.css"
-
-export const shadowTargets: Readonly<Record<string, string>> =
-  SHADOW_TARGET_LABELS
 
 const axes = ["x", "y", "blur", "spread"] as const
 const labels = {
@@ -39,7 +37,7 @@ const labels = {
   blur: "Blur",
   spread: "Spread",
   alpha: "opacity",
-}
+} as const
 
 function Measure({
   kind,
@@ -50,8 +48,7 @@ function Measure({
   value: number
   change: (v: number) => void
 }) {
-  const min = kind === "blur" || kind === "alpha" ? 0 : -96
-  const max = kind === "blur" ? 160 : kind === "alpha" ? 100 : 96
+  const [min, max] = SHADOW_LIMITS[kind]
   return (
     <NumericDraftInput
       className="shadow-number"
@@ -101,7 +98,7 @@ function Stack({
       commit(off)
     }
   }
-  function choose(next: string) {
+  function choose(next: "Auto" | "None" | "Layers") {
     if (next === source) return
     if (next === "Layers") {
       save(previous ?? [layer()], 0)
@@ -126,7 +123,7 @@ function Stack({
       <div className="shadow-toolbar">
         <Segments
           label="Shadow source"
-          items={["Auto", "None", "Layers"]}
+          items={["Auto", "None", "Layers"] as const}
           value={source}
           onChange={choose}
         />
@@ -239,12 +236,11 @@ function Stack({
               <div className="shadow-color-field">
                 <Label htmlFor={colorId}>Color</Label>
                 <span className="shadow-color-pill">
-                  <Input
+                  <ColorSwatchInput
                     id={colorId}
-                    type="color"
-                    aria-label="Shadow color"
+                    ariaLabel="Shadow color"
                     value={current.color}
-                    onChange={(e) => patch({ color: e.target.value })}
+                    onChange={(color) => patch({ color })}
                   />
                   <code>{current.color}</code>
                   <TailwindColorPicker
@@ -319,7 +315,6 @@ export function ShadowEditor({
   edit,
   reset,
   allowedTargets,
-  defaultTarget,
 }: {
   tokens: Tokens
   base: Theme
@@ -327,20 +322,15 @@ export function ShadowEditor({
   edit: (k: string, v: string) => void
   reset: (k: string) => ReactNode
   allowedTargets?: readonly string[]
-  defaultTarget?: string
 }) {
   const keys = useMemo(
     () =>
       allowedTargets?.length
-        ? allowedTargets.filter((k) => Object.hasOwn(shadowTargets, k))
-        : Object.keys(shadowTargets),
+        ? allowedTargets.filter((k) => Object.hasOwn(SHADOW_TARGET_LABELS, k))
+        : Object.keys(SHADOW_TARGET_LABELS),
     [allowedTargets]
   )
-  const [selected, setSelected] = useState(
-    defaultTarget && keys.includes(defaultTarget)
-      ? defaultTarget
-      : (keys[0] ?? "tm-card-shadow")
-  )
+  const [selected, setSelected] = useState(keys[0] ?? "tm-card-shadow")
   const target = keys.includes(selected)
     ? selected
     : (keys[0] ?? "tm-card-shadow")
@@ -354,7 +344,7 @@ export function ShadowEditor({
     [tokens]
   )
   const items = useMemo(
-    () => keys.map((value) => ({ value, label: shadowTargets[value] })),
+    () => keys.map((value) => ({ value, label: SHADOW_TARGET_LABELS[value] })),
     [keys]
   )
   const preset = presetToken(base, mode, target)
@@ -362,7 +352,7 @@ export function ShadowEditor({
   return (
     <div className="shadow-editor">
       <div className="shadow-top">
-        <b>{single ? shadowTargets[target] + " shadow" : "Target"}</b>
+        <b>{single ? SHADOW_TARGET_LABELS[target] + " shadow" : "Target"}</b>
         {reset(target)}
         {!single && (
           <Picker

@@ -71,7 +71,6 @@ export function FAQ() {
           title="Frequently Asked Questions"
         />
 
-        {/* FAQs */}
         <div className="grid gap-y-12 @2xl:grid-cols-2 @2xl:gap-9 @4xl:grid-cols-3">
           {faqs.map((faq) => (
             <div
@@ -93,7 +92,6 @@ export function FAQ() {
           ))}
         </div>
 
-        {/* Contact banner */}
         <div className="flex flex-col items-center gap-9 rounded-xl border bg-background px-5 py-9 @4xl:px-9">
           <div className="flex gap-1">
             {contactAvatars.map((avatar) => (

@@ -15,7 +15,8 @@ import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { sizes, type ControlSize } from "@themattic/theme"
-import { Sample, type Specimen } from "./Sample"
+import type { Specimen } from "./Backdrops"
+import { Sample } from "./Sample"
 
 const icons = ["icon-xs", "icon-sm", "icon", "icon-lg"] as const
 const variants = [

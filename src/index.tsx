@@ -3,43 +3,24 @@ import {
   Suspense,
   useCallback,
   useDeferredValue,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react"
 import { createPortal } from "react-dom"
 import { createRoot } from "react-dom/client"
-import {
-  CodeXml,
-  FileUp,
-  LayoutGrid,
-  Moon,
-  PanelRight,
-  Redo2,
-  RotateCcw,
-  Search,
-  Sun,
-  Undo2,
-  X,
-} from "lucide-react"
+import { RotateCcw, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { DemoNavigation } from "./DemoNavigation"
-import { PreviewStage } from "./PreviewStage"
-import { Picker, choices } from "./Picker"
-import { Segments } from "./Segments"
-import type { Selection } from "./ColorDemo"
 import {
+  DEFAULT_RECIPE_ID,
   auditGeneratedMode,
   auditTokensMode,
   backdropRules,
   countDraftEdits,
+  modes,
+  otherMode as flipMode,
   resolveTheme,
-  serializeProjectFile,
   serializeThemeCss,
   type ControlSize,
   type Draft,
@@ -50,16 +31,25 @@ import {
   type Tokens,
 } from "@themattic/theme"
 import {
+  defaultTheme,
+  defaultThemeName,
+  paletteNames as bootPaletteNames,
+  themeNames as bootThemeNames,
+  typefaces as bootTypefaces,
+} from "virtual:themattic-bootstrap"
+import type { Selection } from "./ColorDemo"
+import {
+  IMPORTED_THEME_LABEL,
   activeEditedKeys,
+  draftThemeLabel,
   empty,
-  isGlassTint,
-  tokenValue,
-  isColorToken,
+  hasActiveMaterial,
   isAxis,
+  isColorToken,
+  normalizeTokenChanges,
+  tokenValue,
 } from "./editor"
-import type { ExportTab } from "./inspector/ExportDialog"
 import type { CssImportCommit } from "./inspector/ImportDialog"
-import { useElementInspect } from "./inspector/useElementInspect"
 import type {
   ComponentFamily,
   FoundationSection,
@@ -67,20 +57,24 @@ import type {
   InspectorHelpers,
   InspectorTab,
 } from "./inspector/types"
-import { formatPreviewUrl } from "./routeCodec"
-import { FONT_TOKEN_KEYS } from "./fontCatalog"
-import { detectDisplayFonts, loadDisplayFonts } from "./themeFonts"
+import { useElementInspect } from "./inspector/useElementInspect"
+import { LegalFooter } from "./LegalFooter"
+import { choices } from "./Picker"
+import { formatPreviewUrl, type DemoPage } from "./routeCodec"
+import { Segments } from "./Segments"
+import { DemoNavigation } from "./shell/DemoNavigation"
+import { PreviewStage } from "./shell/PreviewStage"
+import { StudioHeader } from "./shell/StudioHeader"
+import { StudioNotices } from "./shell/StudioNotices"
 import {
-  IMPORTED_THEME_LABEL,
-  MODES,
   catalogProfiles,
   diffRecipe,
-  draftThemeLabel,
   mergeImportedEdits,
   partitionPresetNames,
   resolveStudioTheme,
   tokenTargetMode,
 } from "./shell/themeResolution"
+import { usePreviewBridge } from "./shell/usePreviewBridge"
 import { useStudioCatalogs } from "./shell/useStudioCatalogs"
 import { useStudioPersistence } from "./shell/useStudioPersistence"
 import { useStudioRouting } from "./shell/useStudioRouting"
@@ -88,16 +82,8 @@ import {
   BREAKPOINT_DRAWER,
   useStudioShortcuts,
 } from "./shell/useStudioShortcuts"
-import {
-  defaultTheme,
-  defaultThemeName,
-  paletteNames as bootPaletteNames,
-  themeNames as bootThemeNames,
-  typefaces as bootTypefaces,
-} from "virtual:themattic-bootstrap"
+import { useStudioThemePref } from "./shell/useStudioThemePref"
 import "./studio.css"
-
-import { StudioAppearanceMenu } from "./StudioAppearanceMenu"
 
 const FoundationsTab = lazy(() =>
   import("./inspector/FoundationsTab").then((m) => ({
@@ -132,25 +118,51 @@ const paletteNameSet = new Set<string>(paletteNames)
 const defaultName = defaultThemeName
 const typefaces = [...bootTypefaces]
 
-function shallowEqualRecord(
-  a: Record<string, number>,
-  b: Record<string, number>
-): boolean {
-  const keysA = Object.keys(a)
-  const keysB = Object.keys(b)
-  if (keysA.length !== keysB.length) return false
-  for (const key of keysA) {
-    if (!Object.hasOwn(b, key) || !Object.is(a[key], b[key])) return false
+function inspectorTargetForPage(
+  page: DemoPage,
+  { openSurfaces = false, openMaterials = false } = {}
+): {
+  tab: InspectorTab
+  section: FoundationSection
+  family: ComponentFamily
+  surfaceOverridesOpen: boolean
+} {
+  if (openMaterials) {
+    return {
+      tab: "foundations",
+      section: "materials",
+      family: "buttons",
+      surfaceOverridesOpen: false,
+    }
   }
-  return true
+  if (openSurfaces) {
+    return {
+      tab: "components",
+      section: "colors",
+      family: "cards",
+      surfaceOverridesOpen: false,
+    }
+  }
+  if (page === "Motifs") {
+    return {
+      tab: "components",
+      section: "colors",
+      family: "segmented",
+      surfaceOverridesOpen: false,
+    }
+  }
+  return {
+    tab: "foundations",
+    section: "colors",
+    family: "buttons",
+    surfaceOverridesOpen: page === "Colors",
+  }
 }
 
 export function Studio() {
   const frame = useRef<HTMLIFrameElement>(null)
   const inspectorRef = useRef<HTMLElement>(null)
-  const measuredPixelsRef = useRef<Record<string, number>>({})
   const toggleInspectorRef = useRef<HTMLButtonElement>(null)
-  // Where keyboard focus goes when a notice button removes itself.
   const themeTriggerRef = useRef<HTMLButtonElement>(null)
 
   const {
@@ -158,9 +170,6 @@ export function Studio() {
     setDraft,
     undo,
     redo,
-    studioThemePref,
-    resolvedStudioTheme,
-    handleStudioThemePrefChange,
     statusNotice,
     setStatusNotice,
     emptyDraft,
@@ -174,32 +183,33 @@ export function Studio() {
   const presetName = draftSource.kind === "preset" ? draftSource.name : null
   const themeLabel = draftThemeLabel(draftSource)
 
+  const { studioThemePref, resolvedStudioTheme, handleStudioThemePrefChange } =
+    useStudioThemePref(mode)
+
   const [selection, choose] = useState<Selection>({
     zone: "page",
     key: "control",
   })
-  const [original, compare] = useState(false)
-  const [host, mount] = useState<HTMLElement | null>(null)
-  const [pixels, setPixels] = useState<Record<string, number>>({})
+  const [compareDraft, setCompareDraft] = useState<Draft | null>(null)
+  const original = compareDraft === draft
+  const compare = useCallback(
+    (next: boolean) => setCompareDraft(next ? draft : null),
+    [draft]
+  )
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [term, search] = useState("")
   const [modifiedOnly, setModifiedOnly] = useState(false)
-  const [activeToken, indicate] = useState("")
   const [expanded, enlarge] = useState(false)
   const [inspecting, setInspecting] = useState(false)
-  const [loadTick, setLoadTick] = useState(0)
   const [buttonSize, setButtonSize] = useState<ControlSize>("default")
   const [inputKind, setInputKind] = useState<"Input" | "Select">("Input")
   const [selectSize, setSelectSize] = useState<"sm" | "default">("default")
-  const [exportPanelTab, setExportPanelTab] = useState<ExportTab>("CSS")
   const [exportOpen, setExportOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [error, warn] = useState("")
   const [statusMessage, announce] = useState("")
-  // The Draft a Preset switch produced in place of one with edits. Its notice
-  // shows only while that very Draft is current, so any edit, Undo or further
-  // switch ends it without a timer.
+  // Visible only while the post-switch Draft is current; any edit or Undo ends it.
   const [switchNoticeDraft, setSwitchNoticeDraft] = useState<Draft | null>(null)
   const [pendingTokenJump, setPendingTokenJump] = useState<{
     token: string
@@ -225,21 +235,20 @@ export function Studio() {
     sendToPreview,
   } = useStudioRouting({
     frame,
-    onTargetChange: ({ target, routeChanged }) => {
+    onTargetChange: (target) => {
       setInspecting(false)
       if (target.kind === "themes") return
-      if (routeChanged) mount(null)
-      if (target.page === "Motifs") {
-        setInspectorTab("components")
-        setComponentFamily("segmented")
+      if (target.page === "Motifs" || target.page === "Colors") {
+        const next = inspectorTargetForPage(target.page)
+        setInspectorTab(next.tab)
+        if (target.page === "Motifs") {
+          setComponentFamily(next.family)
+        } else {
+          setFoundationSection(next.section)
+          setSurfaceOverridesOpen(true)
+          if (innerWidth > BREAKPOINT_DRAWER) hide(false)
+        }
         closeSearch()
-      }
-      if (target.page === "Colors") {
-        setInspectorTab("foundations")
-        setFoundationSection("colors")
-        setSurfaceOverridesOpen(true)
-        closeSearch()
-        if (innerWidth > BREAKPOINT_DRAWER) hide(false)
       }
     },
     onSelectButtonSize: (size) => {
@@ -252,31 +261,22 @@ export function Studio() {
     },
   })
 
-  // Inspector state: 2 tabs (Foundations | Components) + inline search
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>(() => {
-    if (openMaterials) return "foundations"
-    if (openSurfaces) return "components"
-    if (page === "Colors") return "foundations"
-    if (page === "Motifs") return "components"
-    return "foundations"
+  const initialInspector = inspectorTargetForPage(page, {
+    openSurfaces,
+    openMaterials,
   })
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>(
+    initialInspector.tab
+  )
   const [foundationSection, setFoundationSection] = useState<
     FoundationSection | ""
-  >(() => {
-    if (openMaterials) return "materials"
-    if (page === "Colors") return "colors"
-    return "colors"
-  })
+  >(initialInspector.section)
   const [componentFamily, setComponentFamily] = useState<ComponentFamily>(
-    () => {
-      if (openSurfaces) return "cards"
-      if (page === "Motifs") return "segmented"
-      return "buttons"
-    }
+    initialInspector.family
   )
   const [cardsShadowOpen, setCardsShadowOpen] = useState(openSurfaces)
   const [surfaceOverridesOpen, setSurfaceOverridesOpen] = useState(
-    () => page === "Colors"
+    initialInspector.surfaceOverridesOpen
   )
   const [hidden, hide] = useState(
     () => innerWidth <= BREAKPOINT_DRAWER && !openSurfaces && !openMaterials
@@ -311,7 +311,7 @@ export function Studio() {
       ? draftSource.theme
       : themeCatalog[draftSource.name] || defaultTheme
   const colors = draft.palette ? paletteCatalog[draft.palette] : undefined
-  const recipeId = draft.palette || "default"
+  const recipeId = draft.palette || DEFAULT_RECIPE_ID
   const recipe = draft.recipes?.[recipeId]
   const profile =
     draft.palette || presetName === null
@@ -341,42 +341,15 @@ export function Studio() {
     [source, imported, edits, colors, profile, recipe, mode]
   )
 
-  const neededDisplayFonts = useMemo(
-    () => detectDisplayFonts(FONT_TOKEN_KEYS.map((key) => actual[key])),
-    [actual]
-  )
-
-  const sendPreviewFonts = useCallback(() => {
-    if (!neededDisplayFonts.length) return
-    sendToPreview({ kind: "load-fonts", fonts: neededDisplayFonts })
-  }, [neededDisplayFonts, sendToPreview])
-
-  useEffect(() => {
-    if (!neededDisplayFonts.length) return
-    void loadDisplayFonts(neededDisplayFonts)
-    sendPreviewFonts()
-  }, [neededDisplayFonts, sendPreviewFonts])
-
   const directColors = useMemo(
     () => Object.keys(edits[mode]).filter(isColorToken),
     [edits, mode]
   )
-
-  const hasMaterial = useMemo(
-    () =>
-      Object.entries(actual).some(
-        ([k, v]) =>
-          (k.endsWith("-image") && v !== "none") ||
-          (isGlassTint(k) && parseFloat(v) < 100)
-      ),
-    [actual]
-  )
-
+  const hasMaterial = useMemo(() => hasActiveMaterial(actual), [actual])
   const tokensAudit = useMemo(
     () => (enabled ? null : auditTokensMode(actual, mode)),
     [enabled, actual, mode]
   )
-
   const generatedAudit = useMemo(
     () =>
       enabled
@@ -398,27 +371,52 @@ export function Studio() {
     return sheet
   }, [page, original, enabled, base, seeds, plans, sheet, mode, actual])
 
+  const scaleVisible =
+    !searchOpen &&
+    inspectorTab === "foundations" &&
+    foundationSection === "scale"
+
+  const { host, pixels, loadTick, onFrameLoad } = usePreviewBridge({
+    frame,
+    inspectorRef,
+    previewKey,
+    previewSheet,
+    actual,
+    mode,
+    enabled,
+    page,
+    scaleVisible,
+    measureKey: [
+      inspectorTab,
+      foundationSection,
+      componentFamily,
+      buttonSize,
+      inputKind,
+      selectSize,
+      searchOpen,
+      term,
+      modifiedOnly,
+    ].join("\0"),
+    sendToPreview,
+  })
+
   const themeKeys = useMemo(
     () => [...new Set([...Object.keys(t.light), ...Object.keys(t.dark)])],
     [t]
   )
-
   const modifiedKeys = useMemo(
     () => activeEditedKeys(edits, mode, source.dark),
     [edits, mode, source.dark]
   )
-
   const otherModeModifiedCount = useMemo(() => {
     const other = activeEditedKeys(edits, otherMode, source.dark)
     let extra = 0
     for (const k of other) if (!modifiedKeys.has(k)) extra++
     return extra
   }, [edits, otherMode, source.dark, modifiedKeys])
-
   const activeRecipeEdited = Boolean(
     recipe && (recipe.enabled !== contextual || recipe.light || recipe.dark)
   )
-
   const count = countDraftEdits(draft)
 
   const targetMode = useCallback(
@@ -426,42 +424,15 @@ export function Studio() {
     [mode, source.dark, edits.dark]
   )
 
-  const handleUndo = useMemo(
-    () =>
-      undo
-        ? () => {
-            compare(false)
-            undo()
-          }
-        : undefined,
-    [undo]
-  )
-  const handleRedo = useMemo(
-    () =>
-      redo
-        ? () => {
-            compare(false)
-            redo()
-          }
-        : undefined,
-    [redo]
-  )
-
   const write = useCallback(
-    (changes: Record<string, string>) => {
-      const normalized =
-        Object.hasOwn(changes, "tm-page-image") &&
-        (changes["tm-page-image"] === "" ||
-          changes["tm-page-image"] === "none") &&
-        !Object.hasOwn(changes, "tm-page-period")
-          ? { ...changes, "tm-page-period": "" }
-          : changes
+    (changes: Record<string, string>, options?: { silent?: boolean }) => {
+      const normalized = normalizeTokenChanges(changes, actual)
       const next = empty()
       for (const [key, value] of Object.entries(normalized)) {
         const checked = value ? tokenValue(key, value, true) : ""
         if (checked === undefined) {
-          warn("Invalid CSS value for --" + key)
-          return
+          if (!options?.silent) warn("Invalid CSS value for --" + key)
+          return false
         }
         next[targetMode(key)][key] =
           !checked && isAxis(key) && (base.light[key] || base.dark[key])
@@ -469,27 +440,26 @@ export function Studio() {
             : checked
       }
       warn("")
-      compare(false)
       setDraft((prev) => {
         const nextEdits = {
           light: { ...prev.edits.light },
           dark: { ...prev.edits.dark },
         }
-        for (const m of MODES)
+        for (const m of modes)
           for (const [key, value] of Object.entries(next[m])) {
             if (value) nextEdits[m][key] = value
             else delete nextEdits[m][key]
           }
         return { ...prev, edits: nextEdits }
       })
+      return true
     },
-    [targetMode, base, setDraft]
+    [actual, targetMode, base, setDraft]
   )
 
   const edit = useCallback(
-    (k: string, v: string) => {
-      write({ [k]: v })
-    },
+    (k: string, v: string, options?: { silent?: boolean }) =>
+      write({ [k]: v }, options),
     [write]
   )
 
@@ -520,26 +490,11 @@ export function Studio() {
       edits,
       mode,
       pixels,
-      activeToken,
-      indicate,
       edit,
       write,
       reset,
-      targetMode,
     }),
-    [
-      actual,
-      base,
-      source,
-      edits,
-      mode,
-      pixels,
-      activeToken,
-      edit,
-      write,
-      reset,
-      targetMode,
-    ]
+    [actual, base, source, edits, mode, pixels, edit, write, reset]
   )
 
   function colorChange(changes: Partial<DraftRecipe>) {
@@ -553,7 +508,6 @@ export function Studio() {
         seeds,
       }),
     }))
-    compare(false)
   }
 
   function inspectColor(zone: Surface, key: Role) {
@@ -562,8 +516,7 @@ export function Studio() {
     setInspectorTab("foundations")
     setFoundationSection("colors")
     setSurfaceOverridesOpen(true)
-    setSearchOpen(false)
-    search("")
+    closeSearch()
     hide(false)
     enlarge(false)
     requestAnimationFrame(() => {
@@ -580,18 +533,20 @@ export function Studio() {
     })
   }
 
-  const handleJumpTokenFromStage = useCallback((token: string) => {
-    setInspectorTab("foundations")
-    setFoundationSection("colors")
-    setSearchOpen(false)
-    search("")
-    hide(false)
-    enlarge(false)
-    setPendingTokenJump((prev) => ({
-      token,
-      tick: (prev?.tick ?? 0) + 1,
-    }))
-  }, [])
+  const handleJumpTokenFromStage = useCallback(
+    (token: string) => {
+      setInspectorTab("foundations")
+      setFoundationSection("colors")
+      closeSearch()
+      hide(false)
+      enlarge(false)
+      setPendingTokenJump((prev) => ({
+        token,
+        tick: (prev?.tick ?? 0) + 1,
+      }))
+    },
+    [closeSearch]
+  )
 
   const handleTokenJumpHandled = useCallback(() => {
     setPendingTokenJump(null)
@@ -615,131 +570,6 @@ export function Studio() {
     announce(summary)
   }
 
-  const scaleVisible =
-    !searchOpen &&
-    inspectorTab === "foundations" &&
-    foundationSection === "scale"
-
-  function syncPreviewStyle() {
-    const doc = frame.current?.contentDocument
-    if (!doc?.head) return
-    let style = doc.querySelector("#theme")
-    if (!style) {
-      style = doc.createElement("style")
-      style.id = "theme"
-      doc.head.append(style)
-    }
-    style.textContent = previewSheet
-    doc.documentElement.classList.toggle("dark", mode === "dark")
-    doc.documentElement.toggleAttribute("data-tm-contextual", enabled)
-  }
-
-  function measurePreviewLengths() {
-    const doc = frame.current?.contentDocument
-    if (!doc?.head) return
-    const probes = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-length]"),
-      (node) => {
-        const probe = doc.createElement("span")
-        probe.style.cssText =
-          "position:absolute;visibility:hidden;pointer-events:none"
-        const value = node.dataset.length ?? ""
-        probe.style.marginLeft = value
-        return { probe, value }
-      }
-    )
-    const lengths: Record<string, number> = {}
-    if (scaleVisible) {
-      const root = getComputedStyle(doc.documentElement)
-      lengths["1rem"] = parseFloat(root.fontSize)
-      for (const key of [
-        "spacing",
-        "tm-spacing-x",
-        "tm-spacing-y",
-        "tm-padding-x",
-        "tm-padding-y",
-        "tm-gap-x",
-        "tm-gap-y",
-      ]) {
-        if (!root.getPropertyValue("--" + key).trim()) continue
-        const value = "var(--" + key + ")"
-        const probe = doc.createElement("span")
-        probe.style.cssText =
-          "position:absolute;visibility:hidden;pointer-events:none;margin-left:" +
-          value
-        probes.push({ probe, value })
-      }
-    }
-    if (probes.length) {
-      doc.documentElement.append(...probes.map(({ probe }) => probe))
-      for (const { probe, value } of probes) {
-        const distance = getComputedStyle(probe).marginLeft
-        if (probe.style.marginLeft && distance.endsWith("px"))
-          lengths[value] = parseFloat(distance)
-      }
-      for (const { probe } of probes) probe.remove()
-    }
-    measuredPixelsRef.current = lengths
-    setPixels((prev) => (shallowEqualRecord(prev, lengths) ? prev : lengths))
-  }
-
-  const measureCurrentPreviewLengths = useEffectEvent(() => {
-    measurePreviewLengths()
-  })
-
-  useLayoutEffect(syncPreviewStyle, [previewSheet, mode, enabled, loadTick])
-
-  useLayoutEffect(measurePreviewLengths, [
-    previewSheet,
-    mode,
-    enabled,
-    loadTick,
-    page,
-    inspectorTab,
-    foundationSection,
-    componentFamily,
-    buttonSize,
-    inputKind,
-    selectSize,
-    searchOpen,
-    term,
-    modifiedOnly,
-    scaleVisible,
-  ])
-
-  useLayoutEffect(() => {
-    const aside = inspectorRef.current
-    if (!aside || typeof MutationObserver === "undefined") return
-    const hasUnmeasuredLength = (node: Node): boolean => {
-      if (!(node instanceof Element)) return false
-      if (node.hasAttribute("data-length")) {
-        const expr = node.getAttribute("data-length") ?? ""
-        if (expr && !Object.hasOwn(measuredPixelsRef.current, expr)) {
-          return true
-        }
-      }
-      for (const el of node.querySelectorAll("[data-length]")) {
-        const expr = el.getAttribute("data-length") ?? ""
-        if (expr && !Object.hasOwn(measuredPixelsRef.current, expr)) {
-          return true
-        }
-      }
-      return false
-    }
-    const observer = new MutationObserver((records) => {
-      for (const record of records) {
-        for (const node of record.addedNodes) {
-          if (hasUnmeasuredLength(node)) {
-            measureCurrentPreviewLengths()
-            return
-          }
-        }
-      }
-    })
-    observer.observe(aside, { childList: true, subtree: true })
-    return () => observer.disconnect()
-  }, [])
-
   const closeDrawer = useCallback((restoreFocus = false) => {
     hide(true)
     if (restoreFocus) {
@@ -749,7 +579,6 @@ export function Studio() {
 
   useStudioShortcuts({
     frame,
-    host,
     loadTick,
     hasModalOpen: exportOpen || importOpen,
     inspecting,
@@ -757,8 +586,8 @@ export function Studio() {
     hidden,
     browsing,
     expanded,
-    undo: handleUndo,
-    redo: handleRedo,
+    undo,
+    redo,
     onExitInspect: () => setInspecting(false),
     onCloseSearch: closeSearch,
     onCloseDrawer: () => closeDrawer(true),
@@ -767,41 +596,43 @@ export function Studio() {
       if (browsing) returnToDemo()
       if (expanded) enlarge(false)
       if (hidden) hide(false)
-      setSearchOpen(true)
-      requestAnimationFrame(() => {
+      if (searchOpen) {
         const input = document.querySelector<HTMLInputElement>(
           '[data-studio-search="true"]'
         )
         input?.focus()
         input?.select()
-      })
+      } else {
+        setSearchOpen(true)
+      }
     },
     onAnnounce: announce,
   })
 
-  const handleInspectSelect = useCallback((match: InspectMatch) => {
-    setInspecting(false)
-    setSearchOpen(false)
-    search("")
-    setModifiedOnly(false)
-    hide(false)
-    enlarge(false)
-    setInspectorTab("components")
-    setComponentFamily(match.family)
-    if (match.family === "buttons" && match.size) {
-      setButtonSize(match.size)
-    }
-    if (match.family === "inputs") {
-      if (match.inputKind) setInputKind(match.inputKind)
-      if (
-        match.inputKind === "Select" &&
-        (match.size === "sm" || match.size === "default")
-      ) {
-        setSelectSize(match.size)
+  const handleInspectSelect = useCallback(
+    (match: InspectMatch) => {
+      setInspecting(false)
+      closeSearch()
+      hide(false)
+      enlarge(false)
+      setInspectorTab("components")
+      setComponentFamily(match.family)
+      if (match.family === "buttons" && match.size) {
+        setButtonSize(match.size)
       }
-    }
-    announce(`Inspecting ${match.label}.`)
-  }, [])
+      if (match.family === "inputs") {
+        if (match.inputKind) setInputKind(match.inputKind)
+        if (
+          match.inputKind === "Select" &&
+          (match.size === "sm" || match.size === "default")
+        ) {
+          setSelectSize(match.size)
+        }
+      }
+      announce(`Inspecting ${match.label}.`)
+    },
+    [closeSearch]
+  )
 
   const handleInspectCancel = useCallback(() => {
     setInspecting(false)
@@ -824,7 +655,6 @@ export function Studio() {
       return
     }
     if (!Object.hasOwn(themeCatalog, next)) ensureThemeCatalog()
-    compare(false)
     const applied: Draft = {
       ...emptyDraft(),
       mode,
@@ -902,317 +732,90 @@ export function Studio() {
         {statusMessage}
       </div>
 
-      <header className="top">
-        <div className="top-left">
-          <a
-            href={homeHref}
-            className="brand"
-            aria-label="Themattic — Overview"
-            onClick={(e) => {
-              if (
-                e.button !== 0 ||
-                e.metaKey ||
-                e.ctrlKey ||
-                e.shiftKey ||
-                e.altKey
-              ) {
-                return
-              }
-              e.preventDefault()
-              navigate("Overview")
-            }}
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 26 26"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path d="M2 5 13 1l11 4-11 5Z" fill="var(--studio-brand-top)" />
-              <path
-                d="m2 9 11 5 11-5v5l-11 5-11-5Z"
-                fill="var(--studio-brand-mid)"
-              />
-              <path
-                d="m2 17 11 5 11-5v4l-11 5-11-5Z"
-                fill="var(--studio-brand-bot)"
-              />
-            </svg>
-            <strong>Themattic</strong>
-          </a>
-          <Picker
-            label="Theme"
-            value={themeLabel}
-            onChange={changeTheme}
-            triggerRef={themeTriggerRef}
-            className="themePick"
-            items={themeChoices}
-          >
-            <i
-              aria-hidden="true"
-              data-edited={count > 0 || undefined}
-              style={{ background: actual.primary }}
-            />
-          </Picker>
-          <Toggle
-            size="sm"
-            className="themes-toggle"
-            aria-label="Browse themes"
-            title="Browse all themes"
-            pressed={browsing}
-            onPressedChange={(open) => {
-              if (open) {
-                ensureThemeCatalog()
-                navigate("Themes")
-              } else {
-                returnToDemo()
-              }
-            }}
-          >
-            <LayoutGrid aria-hidden="true" />
-            <span className="themes-label">Themes</span>
-          </Toggle>
-          <ToggleGroup
-            size="sm"
-            className="mode"
-            aria-label="Color mode"
-            value={[mode]}
-            onValueChange={([next]) => {
-              if (next === "light" || next === "dark") {
-                setDraft((prev) => ({ ...prev, mode: next }))
-                announce(`Switched preview to ${next} mode.`)
-              }
-            }}
-          >
-            {MODES.map((m) => (
-              <ToggleGroupItem
-                key={m}
-                value={m}
-                title={m === "light" ? "Light preview" : "Dark preview"}
-                aria-label={m}
-              >
-                {m === "light" ? <Sun /> : <Moon />}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-
-        <div className="top-right">
-          <div className="history-tools">
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              className="icon"
-              aria-label="Undo"
-              title="Undo (⌘Z)"
-              onClick={() => {
-                if (handleUndo) {
-                  handleUndo()
-                  announce("Undid change.")
-                }
-              }}
-              disabled={!handleUndo}
-            >
-              <Undo2 />
-            </Button>
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              className="icon"
-              aria-label="Redo"
-              title="Redo (⇧⌘Z / Ctrl+Y)"
-              onClick={() => {
-                if (handleRedo) {
-                  handleRedo()
-                  announce("Redid change.")
-                }
-              }}
-              disabled={!handleRedo}
-            >
-              <Redo2 />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="reset-btn"
-              disabled={!count}
-              title="Reset edits"
-              onClick={() => {
-                compare(false)
-                setDraft((prev) => ({
-                  ...prev,
-                  edits: empty(),
-                  palette: "",
-                  recipes: undefined,
-                  links: undefined,
-                }))
-                announce("Reset edits to preset defaults.")
-              }}
-            >
-              <RotateCcw data-icon="inline-start" />
-              <span className="reset-label">Reset</span>
-              {count > 0 && <span className="edit-pill">{count}</span>}
-            </Button>
-          </div>
-
-          <span className="header-sep" aria-hidden="true" />
-
-          <StudioAppearanceMenu
-            studioThemePref={studioThemePref}
-            onChange={handleStudioThemePrefChange}
-          />
-
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="icon"
-            aria-label="Import theme CSS"
-            title="Import a CSS theme or Themattic JSON project"
-            onClick={() => setImportOpen(true)}
-          >
-            <FileUp />
-          </Button>
-          <Button
-            size="sm"
-            className="cta"
-            aria-label="Export"
-            title="Export"
-            onClick={() => {
-              setExportPanelTab("CSS")
-              setExportOpen(true)
-            }}
-          >
-            <CodeXml data-icon="inline-start" />
-            <span className="cta-label">Export</span>
-          </Button>
-          <Toggle
-            ref={toggleInspectorRef}
-            size="sm"
-            className="icon"
-            aria-label="Toggle inspector"
-            title="Toggle inspector"
-            disabled={browsing}
-            pressed={!hidden && !browsing}
-            onPressedChange={(visible) => hide(!visible)}
-          >
-            <PanelRight />
-          </Toggle>
-        </div>
-      </header>
+      <StudioHeader
+        homeHref={homeHref}
+        onNavigateHome={() => navigate("Overview")}
+        themeLabel={themeLabel}
+        themeChoices={themeChoices}
+        onThemeChange={changeTheme}
+        themeTriggerRef={themeTriggerRef}
+        primaryColor={actual.primary}
+        editCount={count}
+        browsing={browsing}
+        onToggleBrowsing={(open) => {
+          if (open) {
+            ensureThemeCatalog()
+            navigate("Themes")
+          } else {
+            returnToDemo()
+          }
+        }}
+        mode={mode}
+        onModeChange={(next) => {
+          setDraft((prev) => ({ ...prev, mode: next }))
+          announce(`Switched preview to ${next} mode.`)
+        }}
+        undo={undo}
+        redo={redo}
+        onUndo={() => {
+          if (undo) {
+            undo()
+            announce("Undid change.")
+          }
+        }}
+        onRedo={() => {
+          if (redo) {
+            redo()
+            announce("Redid change.")
+          }
+        }}
+        onReset={() => {
+          setDraft((prev) => ({
+            ...prev,
+            edits: empty(),
+            palette: "",
+            recipes: undefined,
+            links: undefined,
+          }))
+          announce("Reset edits to preset defaults.")
+        }}
+        studioThemePref={studioThemePref}
+        onStudioThemePrefChange={handleStudioThemePrefChange}
+        onOpenImport={() => setImportOpen(true)}
+        onOpenExport={() => setExportOpen(true)}
+        inspectorHidden={hidden}
+        onToggleInspector={(visible) => hide(!visible)}
+        toggleInspectorRef={toggleInspectorRef}
+      />
 
       <PreviewStage
         navigation={
           <DemoNavigation
             page={browsing ? "Themes" : page}
-            navigate={(next) => navigate(next)}
+            navigate={navigate}
           />
         }
         expanded={expanded}
         enlarge={enlarge}
         inspecting={inspecting}
         onToggleInspect={setInspecting}
-        canInspect={!browsing}
         notice={
-          <>
-            <div
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              className="studio-live-region"
-            >
-              {statusNotice && (
-                <div className="studio-notice studio-notice-status">
-                  <span className="studio-notice-text">{statusNotice}</span>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    type="button"
-                    className="studio-notice-dismiss"
-                    aria-label="Dismiss status notice"
-                    onClick={() => {
-                      setStatusNotice("")
-                      themeTriggerRef.current?.focus()
-                    }}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
-                </div>
-              )}
-              {switchNoticeDraft === draft && handleUndo && (
-                <div className="studio-notice studio-notice-status">
-                  <span className="studio-notice-text">
-                    {`Applied ${themeLabel}. Undo restores your previous edits.`}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    type="button"
-                    className="studio-notice-action"
-                    onClick={() => {
-                      handleUndo()
-                      announce("Restored your previous edits.")
-                      themeTriggerRef.current?.focus()
-                    }}
-                  >
-                    Restore edits
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    type="button"
-                    className="studio-notice-dismiss"
-                    aria-label="Dismiss Preset switch notice"
-                    onClick={() => {
-                      setSwitchNoticeDraft(null)
-                      themeTriggerRef.current?.focus()
-                    }}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
-                </div>
-              )}
-            </div>
-            <div
-              role="alert"
-              aria-live="assertive"
-              aria-atomic="true"
-              className="studio-live-region"
-            >
-              {error && (
-                <div className="studio-notice studio-notice-alert">
-                  <span className="studio-notice-text">{error}</span>
-                  {themesFailed && !browsing && error === themesError && (
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      type="button"
-                      className="studio-notice-action"
-                      onClick={() => {
-                        ensureThemeCatalog()
-                        themeTriggerRef.current?.focus()
-                      }}
-                    >
-                      Retry
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    type="button"
-                    className="studio-notice-dismiss"
-                    aria-label="Dismiss error notice"
-                    onClick={() => {
-                      warn("")
-                      themeTriggerRef.current?.focus()
-                    }}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
-                </div>
-              )}
-            </div>
-          </>
+          <StudioNotices
+            statusNotice={statusNotice}
+            onDismissStatus={() => setStatusNotice("")}
+            showSwitchNotice={switchNoticeDraft === draft && Boolean(undo)}
+            themeLabel={themeLabel}
+            onRestoreEdits={() => {
+              undo?.()
+              announce("Restored your previous edits.")
+            }}
+            onDismissSwitchNotice={() => setSwitchNoticeDraft(null)}
+            error={error}
+            showRetryThemes={themesFailed && !browsing && error === themesError}
+            onRetryThemes={() => ensureThemeCatalog()}
+            onDismissError={() => warn("")}
+            returnFocusRef={themeTriggerRef}
+          />
         }
         collection={
           browsing &&
@@ -1255,32 +858,7 @@ export function Studio() {
           key={previewKey}
           title="Live preview"
           ref={frame}
-          onLoad={(event) => {
-            syncPreviewStyle()
-            measurePreviewLengths()
-            sendPreviewFonts()
-            setLoadTick((n) => n + 1)
-            if (page === "Colors") {
-              const doc = event.currentTarget.contentDocument
-              const win = event.currentTarget.contentWindow
-              const root = doc?.getElementById("root") ?? null
-              if (root?.dataset.colorsReady === "true") {
-                mount(root)
-              } else if (root && win) {
-                win.addEventListener(
-                  "themattic:colors-ready",
-                  () => {
-                    if (frame.current?.contentDocument === doc) {
-                      mount(root)
-                    }
-                  },
-                  { once: true }
-                )
-              } else {
-                mount(null)
-              }
-            }
-          }}
+          onLoad={onFrameLoad}
           src={formatPreviewUrl(route)}
         />
         {page === "Colors" &&
@@ -1303,7 +881,7 @@ export function Studio() {
                 switchMode={() =>
                   setDraft((prev) => ({
                     ...prev,
-                    mode: prev.mode === "light" ? "dark" : "light",
+                    mode: flipMode(prev.mode),
                   }))
                 }
                 current={actual}
@@ -1338,7 +916,7 @@ export function Studio() {
         <div className="inspector">
           <Segments
             label="Inspector tabs"
-            items={["Foundations", "Components"]}
+            items={["Foundations", "Components"] as const}
             value={
               inspectorTab === "foundations" ? "Foundations" : "Components"
             }
@@ -1414,7 +992,6 @@ export function Studio() {
                   paletteNames,
                   onPaletteChange: (palette) => {
                     if (palette) ensurePaletteCatalog()
-                    compare(false)
                     setDraft((prev) => ({ ...prev, palette }))
                   },
                   enabled,
@@ -1476,19 +1053,7 @@ export function Studio() {
             </Suspense>
           )}
 
-          <footer className="studio-legal-footer inspector-footer">
-            <a href="/NOTICE" target="_blank" rel="noopener noreferrer">
-              Licenses &amp; Notices
-            </a>
-            <span aria-hidden="true">·</span>
-            <a
-              href="/dependencies.md"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Dependencies
-            </a>
-          </footer>
+          <LegalFooter className="inspector-footer" />
         </div>
       </aside>
 
@@ -1497,14 +1062,12 @@ export function Studio() {
           <ExportDialog
             open={exportOpen}
             onOpenChange={setExportOpen}
-            panel={exportPanelTab}
-            onPanelChange={setExportPanelTab}
+            draft={draft}
             theme={t}
             activeTokens={actual}
             plans={enabled ? plans : null}
             selectedZone={selection.zone}
-            projectJson={serializeProjectFile(draft)}
-            hasColorOverrides={MODES.some((m) =>
+            hasColorOverrides={modes.some((m) =>
               Object.keys(edits[m]).some(isColorToken)
             )}
             mode={mode}
@@ -1537,7 +1100,6 @@ export function Studio() {
                 ensurePaletteCatalog()
               }
               setDraft(incoming, { newStep: true })
-              compare(false)
               warn("")
               announce(`Imported project ${filename}.`)
               if (browsing) returnToDemo()
@@ -1577,7 +1139,6 @@ export function Studio() {
                   `Imported ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )
               }
-              compare(false)
               warn("")
               if (browsing) returnToDemo()
             }}

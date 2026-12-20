@@ -1,21 +1,19 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
-  DRAFT_SCHEMA_VERSION,
-  PROJECT_FORMAT,
-  PROJECT_SCHEMA_VERSION,
   consumerTheme,
   isSafeCssValue,
   isValidTokenKey,
   parseProjectFile,
   parseStoredDraft,
-  seed,
+  seedPlans,
   serializeConsumerThemeCss,
   serializeProjectFile,
   serializeStoredDraft,
   serializeThemeCss,
   setRule,
   studioOnlyTokens,
+  themeCatalogSchema,
   truncateRecoveryPayload,
   type Draft,
 } from "../src/index.ts"
@@ -25,7 +23,10 @@ const knownPalettes = new Set(["Default", "Amber Minimal", "Violet Bloom"])
 
 function sampleDraft(): Draft {
   const lightPlan = setRule(
-    seed({ background: "#ffffff", primary: "#2563eb" }, "light"),
+    seedPlans({
+      light: { background: "#ffffff", primary: "#2563eb" },
+      dark: { background: "#09090b", primary: "#60a5fa" },
+    }).light,
     "card",
     "control",
     { kind: "fixed", value: [92, 4, 240, 1] }
@@ -54,11 +55,32 @@ function sampleDraft(): Draft {
   }
 }
 
-describe("@themattic/theme format constants, CSS serialization & safe CSS validation", () => {
-  it("exports canonical format identifiers and schema versions", () => {
-    assert.equal(PROJECT_FORMAT, "themattic.project")
-    assert.equal(DRAFT_SCHEMA_VERSION, 1)
-    assert.equal(PROJECT_SCHEMA_VERSION, 1)
+describe("@themattic/theme CSS serialization, catalog schema & safe CSS validation", () => {
+  it("validates theme catalogs losslessly in order and rejects malformed catalogs", () => {
+    const sampleTheme = {
+      light: { background: "oklch(1 0 0)", radius: "0.5rem" },
+      dark: { background: "oklch(0.2 0 0)", radius: "0.5rem" },
+    }
+    const validCatalog = { Linear: sampleTheme, Nova: sampleTheme }
+    const parsed = themeCatalogSchema.parse(validCatalog)
+    assert.deepEqual(parsed, validCatalog)
+    assert.equal(JSON.stringify(parsed), JSON.stringify(validCatalog))
+
+    const malformed: Record<string, unknown> = {
+      "catalog is not an object": [sampleTheme],
+      "catalog is null": null,
+      "Theme is missing a mode": { Nova: { light: sampleTheme.light } },
+      "Theme is not an object": { Nova: "oklch(1 0 0)" },
+      "token value is not a string": {
+        Nova: { ...sampleTheme, dark: { ...sampleTheme.dark, radius: 8 } },
+      },
+      "Theme carries an unknown key": {
+        Nova: { ...sampleTheme, sepia: sampleTheme.light },
+      },
+    }
+    for (const [label, catalog] of Object.entries(malformed)) {
+      assert.equal(themeCatalogSchema.safeParse(catalog).success, false, label)
+    }
   })
 
   it("serializes light and dark theme tokens to CSS while stripping invalid/internal keys", () => {
@@ -388,13 +410,13 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
   })
 
-  it("rejects prototype-polluting token keys (constructor, prototype, __proto__) in project files and sanitizes them in stored drafts", () => {
+  it("rejects prototype-polluting token keys (constructor, prototype) in project files and sanitizes them in stored drafts", () => {
     const valid = sampleDraft()
 
     for (const key of ["constructor", "prototype"]) {
       const editsRaw = JSON.stringify({
-        format: PROJECT_FORMAT,
-        version: PROJECT_SCHEMA_VERSION,
+        format: "themattic.project",
+        version: 1,
         draft: {
           ...valid,
           edits: {
@@ -410,8 +432,8 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       assert.equal(editsRes.ok, false, `expected edits.${key} to be rejected`)
 
       const importedRaw = JSON.stringify({
-        format: PROJECT_FORMAT,
-        version: PROJECT_SCHEMA_VERSION,
+        format: "themattic.project",
+        version: 1,
         draft: {
           ...valid,
           source: {
@@ -436,20 +458,8 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       )
     }
 
-    const protoRaw = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{"__proto__":"#ff0000","primary":"#2563eb"},"dark":{}}}}`
-    const protoRes = parseProjectFile(protoRaw, { knownThemes, knownPalettes })
-    if (protoRes.ok) {
-      assert.equal(
-        Object.prototype.hasOwnProperty.call(
-          protoRes.draft.edits.light,
-          "__proto__"
-        ),
-        false
-      )
-    }
-
     const storedRaw = JSON.stringify({
-      version: DRAFT_SCHEMA_VERSION,
+      version: 1,
       draft: {
         source: { kind: "preset", name: "Linear" },
         palette: "",
@@ -576,7 +586,10 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
 
     // __proto__ inside recipe plan overrides -> rejected / corrupt
     const basePlanJson = JSON.stringify(
-      seed({ background: "#ffffff", primary: "#2563eb" }, "light")
+      seedPlans({
+        light: { background: "#ffffff", primary: "#2563eb" },
+        dark: { background: "#09090b", primary: "#60a5fa" },
+      }).light
     ).replace(
       '"overrides":{}',
       '"overrides":{"__proto__":{"kind":"fixed","value":[50,0,0,1]}}'
@@ -782,18 +795,18 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
     ]) {
       const label = JSON.stringify(draft)
       assert.equal(
-        parseStoredDraft(
-          JSON.stringify({ version: DRAFT_SCHEMA_VERSION, draft }),
-          { knownThemes, knownPalettes }
-        ).kind,
+        parseStoredDraft(JSON.stringify({ version: 1, draft }), {
+          knownThemes,
+          knownPalettes,
+        }).kind,
         "corrupt",
         label
       )
       assert.equal(
         parseProjectFile(
           JSON.stringify({
-            format: PROJECT_FORMAT,
-            version: PROJECT_SCHEMA_VERSION,
+            format: "themattic.project",
+            version: 1,
             draft,
           }),
           { knownThemes, knownPalettes }

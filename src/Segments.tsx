@@ -1,24 +1,25 @@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
-export function Segments({
+export function Segments<T extends string = string>({
   label,
   items,
   value,
   onChange,
 }: {
   label: string
-  items: readonly string[]
+  items: readonly T[]
   value: string
-  onChange: (item: string) => void
+  onChange: (item: T) => void
 }) {
   return (
     <ToggleGroup
       size="sm"
       className="segments"
       aria-label={label}
-      value={items.includes(value) ? [value] : []}
+      value={items.some((item) => item === value) ? [value] : []}
       onValueChange={([next]) => {
-        if (next) onChange(next)
+        const matched = items.find((item) => item === next)
+        if (matched) onChange(matched)
       }}
     >
       {items.map((item) => (

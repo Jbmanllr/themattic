@@ -1,0 +1,28 @@
+.volume {
+  display: flex;
+  gap: 1%;
+  align-items: end;
+  height: clamp(82px, 10vw, 130px);
+  margin: 10px 0;
+}
+.volume i {
+  flex: 1;
+  background-color: var(--primary);
+  background-image: var(--tm-chart-image, none);
+  border-radius: var(--tm-chart-radius, 3px 3px 1px 1px);
+}
+@container style(--tm-chart-image: repeating-linear-gradient(to bottom, var(--primary) 0 6px, transparent 6px 8px)) {
+  .volume i {
+    background-color: transparent;
+  }
+}
+.volume i:nth-child(7n),
+.volume i:nth-child(7n + 1) {
+  opacity: var(--tm-chart-alt-opacity, 46%);
+}
+@container style(--tm-chart-alt-fill) {
+  .volume i:nth-child(7n),
+  .volume i:nth-child(7n + 1) {
+    background: var(--tm-chart-alt-fill);
+  }
+}

@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs"
-import { expect, test } from "@playwright/test"
-import { attachErrorListeners } from "../helpers/studio.ts"
+import { expect, test } from "../helpers/fixtures.ts"
 
 const themesDir = new URL("../../packages/core/themes/", import.meta.url)
 const themeFiles = readdirSync(themesDir)
@@ -45,28 +44,21 @@ test("All 20 screens × 23 Presets × light/dark × 7 widths have <= 1px overflo
   page,
 }) => {
   test.setTimeout(360_000)
+  expect(themeFiles).toHaveLength(23)
 
-  const collector = attachErrorListeners(page)
   const failures: Array<{
     width: number
     screen: string
     result: unknown[]
   }> = []
 
-  for (const screen of screens) {
-    await page.goto(`/preview.html?${screen.toLowerCase()}`)
-    await page.locator(".demo-surface > :first-child").waitFor()
-    await page
-      .getByText("Loading…", { exact: true })
-      .waitFor({ state: "hidden" })
-    const styleTag = await page.addStyleTag({ content: "html{}" })
-
-    for (const width of widths) {
-      await page.setViewportSize({ width, height: 800 })
-      if (screen === "Rentals" && width === 320) {
-        await page.getByRole("button", { name: /^Map \(/ }).click()
-      }
-      const result = await styleTag.evaluate(async (tag, files) => {
+  const auditCurrentView = async (
+    styleTag: Awaited<ReturnType<typeof page.addStyleTag>>,
+    checkPins: boolean,
+    requireList: boolean
+  ) =>
+    styleTag.evaluate(
+      async (tag, { files, checkPins: requirePins, requireList: needList }) => {
         const root = document.documentElement
         const issues: unknown[] = []
         for (const [file, css] of files) {
@@ -75,22 +67,54 @@ test("All 20 screens × 23 Presets × light/dark × 7 widths have <= 1px overflo
           await document.fonts.ready
           for (const dark of [true, false]) {
             root.classList.toggle("dark", dark)
-            const pins = Array.from(
-              document.querySelectorAll(".rv-pin button,.rv-map-tools button"),
-              (el) => ({
-                label: (el as HTMLElement).ariaLabel,
-                rect: el.getBoundingClientRect(),
-              })
-            )
-            for (const [i, pin] of pins.entries()) {
-              const a = pin.rect
-              for (const other of pins.slice(i + 1)) {
-                const b = other.rect
-                if (
-                  Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
-                  Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
-                ) {
-                  issues.push([file, dark, pin.label, other.label])
+            if (needList) {
+              const listEl = document.querySelector(".rv-list")
+              if (!listEl || listEl.clientWidth <= 0) {
+                issues.push([
+                  file,
+                  dark,
+                  "expected visible .rv-list",
+                  listEl?.clientWidth ?? 0,
+                ])
+              }
+            }
+            if (requirePins) {
+              const readBoxes = (selector: string) =>
+                Array.from(document.querySelectorAll(selector), (el) => ({
+                  label: (el as HTMLElement).ariaLabel,
+                  rect: el.getBoundingClientRect(),
+                })).filter(
+                  (item) => item.rect.width > 0 && item.rect.height > 0
+                )
+              const visiblePins = readBoxes(".rv-pin button")
+              const visibleTools = readBoxes(".rv-map-tools button")
+              if (visiblePins.length < 2) {
+                issues.push([
+                  file,
+                  dark,
+                  "expected >= 2 visible Rove pins",
+                  visiblePins.length,
+                ])
+              }
+              if (visibleTools.length < 1) {
+                issues.push([
+                  file,
+                  dark,
+                  "expected >= 1 visible Rove map tool",
+                  visibleTools.length,
+                ])
+              }
+              const mapControls = [...visiblePins, ...visibleTools]
+              for (const [i, item] of mapControls.entries()) {
+                const a = item.rect
+                for (const other of mapControls.slice(i + 1)) {
+                  const b = other.rect
+                  if (
+                    Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
+                    Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
+                  ) {
+                    issues.push([file, dark, item.label, other.label])
+                  }
                 }
               }
             }
@@ -109,13 +133,46 @@ test("All 20 screens × 23 Presets × light/dark × 7 widths have <= 1px overflo
           }
         }
         return issues
-      }, themeFiles)
-      if (result.length > 0) {
-        failures.push({ width, screen, result })
+      },
+      { files: themeFiles, checkPins, requireList }
+    )
+
+  for (const screen of screens) {
+    await page.goto(`/preview.html?${screen.toLowerCase()}`)
+    await page.locator(".demo-surface > :first-child").waitFor()
+    await page
+      .getByText("Loading…", { exact: true })
+      .waitFor({ state: "hidden" })
+    const styleTag = await page.addStyleTag({ content: "html{}" })
+
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 })
+      if (screen === "Rentals" && width <= 640) {
+        // Mobile Rentals toggles a single button between "Map (N)" (List active)
+        // and "List (N)" (Map active). Audit List first, then switch to Map and back.
+        const listBtn = page.getByRole("button", { name: /^List \(/ })
+        if (await listBtn.isVisible()) {
+          await listBtn.click()
+        }
+        const listResult = await auditCurrentView(styleTag, false, true)
+        if (listResult.length > 0) {
+          failures.push({ width, screen: "Rentals (List)", result: listResult })
+        }
+        await page.getByRole("button", { name: /^Map \(/ }).click()
+        const mapResult = await auditCurrentView(styleTag, true, false)
+        if (mapResult.length > 0) {
+          failures.push({ width, screen: "Rentals (Map)", result: mapResult })
+        }
+        await listBtn.click()
+      } else {
+        const isRentals = screen === "Rentals"
+        const result = await auditCurrentView(styleTag, isRentals, isRentals)
+        if (result.length > 0) {
+          failures.push({ width, screen, result })
+        }
       }
     }
   }
 
   expect(failures).toEqual([])
-  collector.assertNoErrors()
 })

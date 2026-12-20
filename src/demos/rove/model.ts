@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { z } from "zod"
 import {
   addDays,
@@ -8,8 +7,9 @@ import {
   format,
 } from "date-fns"
 import type { RovePage } from "@/routeCodec"
-import { demoHref, navigateDemoRoute } from "../demoNav"
+import { demoHref, navigateDemoRoute } from "@/lib/navigation"
 import { mediaUrl } from "@/lib/media"
+import { useSessionState } from "../useSessionState"
 import p1 from "../assets/avatars/person-1.webp"
 import p2 from "../assets/avatars/person-2.webp"
 import p3 from "../assets/avatars/person-3.webp"
@@ -21,7 +21,7 @@ export const portraits = [p1, p2, p3, p4, p5, p6]
 export function photo(n: number) {
   return mediaUrl(`/screens/rove/${n}.webp`)
 }
-export function roveRoute(page: RovePage, slug?: string) {
+function roveRoute(page: RovePage, slug?: string) {
   return slug ? `${page}/${slug}` : page
 }
 
@@ -188,12 +188,12 @@ export const homes = [
 export type Home = (typeof homes)[number]
 export const homeById = (id: string) =>
   homes.find((h) => h.id === id) ?? homes[0]
-export const iso = (offset: number) =>
+const iso = (offset: number) =>
   formatISO(addDays(new Date(), offset), { representation: "date" })
 export const day = (date: string) => format(parseISO(date), "MMM d")
 export const money = (n: number) => "$" + n.toLocaleString("en-US")
 const dates = z.object({ start: z.iso.date(), end: z.iso.date() })
-export type Dates = z.infer<typeof dates>
+type Dates = z.infer<typeof dates>
 export const nights = (d: Dates) =>
   differenceInCalendarDays(parseISO(d.end), parseISO(d.start))
 export function price(h: Home, d: Dates) {
@@ -501,35 +501,15 @@ function initial(): Data {
   }
 }
 const key = "rove.preview.1"
-function load() {
-  try {
-    const raw = sessionStorage.getItem(key)
-    const data = raw ? store.parse(JSON.parse(raw)) : initial()
-    if (data.dates.start < iso(0)) data.dates = initial().dates
-    return { data, warning: "" }
-  } catch {
-    return {
-      data: initial(),
-      warning: "Could not restore this preview session.",
-    }
-  }
-}
 export function useRove() {
-  const [{ data, warning }, set] = useState(load)
-  function update(patch: Partial<Data>) {
-    const next = { ...data, ...patch }
-    try {
-      sessionStorage.setItem(key, JSON.stringify(next))
-      set({ data: next, warning: "" })
-      return true
-    } catch {
-      set({
-        data: next,
-        warning: "Storage unavailable. Changes last on this screen only.",
-      })
-      return false
-    }
-  }
+  const { data, warning, update } = useSessionState({
+    key,
+    schema: store,
+    fallback: initial,
+    normalize: (value) =>
+      value.dates.start < iso(0) ? { ...value, dates: initial().dates } : value,
+    readError: "Could not restore this preview session.",
+  })
   function changeTrip(t: Trip) {
     const home = homeById(t.home)
     const event: Notice = {

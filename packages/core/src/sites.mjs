@@ -151,7 +151,7 @@ export function sites(filename, text) {
 const JSX_UNSAFE_ATTR_RE =
   /[\r\n\u2028\u2029]|&(?:#\d+|#[xX][\da-fA-F]+|[a-zA-Z]\w*);/
 
-export function escapeLiteralContent(value, quote) {
+function escapeLiteralContent(value, quote) {
   if (quote === "`") {
     return value
       .replace(/\\/g, "\\\\")

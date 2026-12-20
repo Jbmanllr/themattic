@@ -1,4 +1,5 @@
 import { resolveVarExpr } from "./color.ts"
+import { glassFilter } from "./finishes.ts"
 import type { Tokens } from "./types.ts"
 
 // The inspector and the packaged CSS use the same parent chain.
@@ -71,7 +72,7 @@ function buttonStates(
   ]
 }
 
-export const paintTargets: PaintTarget[] = [
+export const paintTargets: readonly PaintTarget[] = [
   ...family("material", "All materials"),
   ...family("canvas", "Page canvas"),
   ...family("surface", "Panels & menus", [
@@ -191,16 +192,13 @@ export function glassScope(t: PaintTarget) {
   return {
     prefix,
     base,
-    frost:
-      "blur(var(--" +
-      prefix +
-      "blur, var(--" +
-      base +
-      "blur, 13px))) saturate(135%)",
+    frost: glassFilter(`var(--${prefix}blur, var(--${base}blur, 13px))`),
   }
 }
 
-export const paintTargetByKey = new Map(paintTargets.map((t) => [t.key, t]))
+export const paintTargetByKey: ReadonlyMap<string, PaintTarget> = new Map(
+  paintTargets.map((t) => [t.key, t])
+)
 
 export function requirePaintTarget(key: string): PaintTarget {
   const target = paintTargetByKey.get(key)

@@ -55,11 +55,26 @@ export function isStringArray(value) {
   return Array.isArray(value) && value.every((item) => typeof item === "string")
 }
 
-export function isReplaceMap(value) {
+function isReplaceMap(value) {
   if (!isPlainObject(value)) return false
   return Object.entries(value).every(
     ([k, v]) => typeof k === "string" && isStringArray(v)
   )
+}
+
+export function validateRuleFields(obj, label, createError) {
+  if (obj.match !== undefined && !isStringArray(obj.match)) {
+    throw createError(`invalid match in ${label}`)
+  }
+  if (obj.remove !== undefined && !isStringArray(obj.remove)) {
+    throw createError(`invalid remove in ${label}`)
+  }
+  if (obj.replace !== undefined && !isReplaceMap(obj.replace)) {
+    throw createError(`invalid replace in ${label}`)
+  }
+  if (obj.add !== undefined && !isStringArray(obj.add)) {
+    throw createError(`invalid add in ${label}`)
+  }
 }
 
 export function parseSemver(version) {
@@ -80,21 +95,21 @@ export function compareSemver(a, b) {
   return pa.major - pb.major || pa.minor - pb.minor || pa.patch - pb.patch
 }
 
-export function resolveVariant(rule, alternative = null) {
-  if (!alternative) {
-    return {
-      match: rule.match ?? [],
-      remove: rule.remove ?? [],
-      replace: rule.replace ?? {},
-      add: rule.add ?? [],
-    }
-  }
+function resolveVariant(rule, alternative = null) {
   return {
-    match: alternative.match ?? rule.match ?? [],
-    remove: alternative.remove ?? rule.remove ?? [],
-    replace: alternative.replace ?? rule.replace ?? {},
-    add: alternative.add ?? rule.add ?? [],
+    match: alternative?.match ?? rule.match ?? [],
+    remove: alternative?.remove ?? rule.remove ?? [],
+    replace: alternative?.replace ?? rule.replace ?? {},
+    add: alternative?.add ?? rule.add ?? [],
   }
+}
+
+function requiredTokens(variant) {
+  return [
+    ...(variant.match ?? []),
+    ...(variant.remove ?? []),
+    ...Object.keys(variant.replace ?? {}),
+  ]
 }
 
 function hasTokenOrLogical(tokenSet, required) {
@@ -103,16 +118,11 @@ function hasTokenOrLogical(tokenSet, required) {
   return logical !== required && tokenSet.has(logical)
 }
 
-export function evaluateVariant(tokens, variant) {
+function evaluateVariant(tokens, variant) {
   const tokenSet = new Set(tokens)
-  const required = [
-    ...(variant.match ?? []),
-    ...(variant.remove ?? []),
-    ...Object.keys(variant.replace ?? {}),
-  ]
   const missing = []
   const seen = new Set()
-  for (const req of required) {
+  for (const req of requiredTokens(variant)) {
     if (seen.has(req)) continue
     seen.add(req)
     if (!hasTokenOrLogical(tokenSet, req)) missing.push(req)
@@ -120,7 +130,7 @@ export function evaluateVariant(tokens, variant) {
   return { ok: missing.length === 0, missing }
 }
 
-export function applyVariant(tokens, variant) {
+function applyVariant(tokens, variant) {
   const tokenSet = new Set(tokens)
   const removeExact = new Set(variant.remove ?? [])
   const removeLogical = new Set()
@@ -181,11 +191,7 @@ function formatMismatchDiff(filename, ruleKey, primary, candidates) {
   scored.sort((a, b) => a.missing.length - b.missing.length)
   const best = scored[0]
   const requiredSet = new Set()
-  for (const req of [
-    ...(primary.match ?? []),
-    ...(primary.remove ?? []),
-    ...Object.keys(primary.replace ?? {}),
-  ]) {
+  for (const req of requiredTokens(primary)) {
     requiredSet.add(req)
     requiredSet.add(toLogicalToken(req))
   }

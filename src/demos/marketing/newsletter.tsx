@@ -8,8 +8,9 @@ import { TextField } from "../fields"
 import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "sonner"
-const schema = z.object({ email: z.email("Enter a demo email") })
 import { MailIcon } from "lucide-react"
+
+const schema = z.object({ email: z.email("Enter a demo email") })
 
 export function Newsletter() {
   const form = useForm({
@@ -26,7 +27,6 @@ export function Newsletter() {
           body="Get insights, product updates, and productivity tips straight to your inbox."
         />
 
-        {/* Newsletter form */}
         <div className="flex flex-col gap-2 @2xl:self-end @4xl:gap-3">
           <FormProvider {...form}>
             <form

@@ -1,24 +1,20 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
-import {
-  Crosshair,
-  Laptop,
-  Maximize2,
-  Minimize2,
-  Monitor,
-  Smartphone,
-  Tablet,
-} from "lucide-react"
+import { Crosshair, Maximize2, Minimize2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { ScreenSettingsPopover, type StageSize } from "./ScreenSettingsPopover"
+import {
+  ScreenSettingsPopover,
+  VIEWPORT_PRESETS,
+  applyViewportPreset,
+  matchViewportPreset,
+  type StageSize,
+} from "./ScreenSettingsPopover"
 
-const quickPresets = [
-  { key: "Auto", label: "Auto", width: undefined, Icon: Monitor },
-  { key: "Mobile", label: "Mobile", width: 390, Icon: Smartphone },
-  { key: "Tablet", label: "Tablet", width: 768, Icon: Tablet },
-  { key: "Desktop", label: "Desktop", width: 1280, Icon: Laptop },
-] as const
+const quickPresets = VIEWPORT_PRESETS.filter(
+  (preset): preset is typeof preset & { readonly quickLabel: string } =>
+    Boolean(preset.quickLabel)
+)
 
 function ScreenPicker({
   size,
@@ -36,9 +32,7 @@ function ScreenPicker({
   scale: number
 }) {
   const [open, setOpen] = useState(false)
-  const quickPreset = size.height
-    ? undefined
-    : quickPresets.find((p) => p.width === size.width)
+  const quickPreset = matchViewportPreset(size, quickPresets)
 
   return (
     <div className="screen-picker">
@@ -47,31 +41,31 @@ function ScreenPicker({
           aria-label="Quick viewport presets"
           className="screen-quick"
           size="sm"
-          value={quickPreset ? [quickPreset.key] : []}
+          value={quickPreset?.quickLabel ? [quickPreset.quickLabel] : []}
           onValueChange={([next]) => {
-            const choice = quickPresets.find((p) => p.key === next)
-            if (choice) {
-              change({
-                width: choice.width,
-                actualSize: choice.width ? size.actualSize : false,
-              })
-            }
+            const choice = quickPresets.find((p) => p.quickLabel === next)
+            if (choice) change(applyViewportPreset(choice, size))
           }}
         >
-          {quickPresets.map(({ key, label, width: presetW, Icon }) => (
-            <ToggleGroupItem
-              key={key}
-              value={key}
-              aria-label={"Viewport " + label}
-              title={
-                presetW
-                  ? label + " · " + presetW + " px"
-                  : "Auto · Fill available space"
-              }
-            >
-              <Icon aria-hidden="true" />
-            </ToggleGroupItem>
-          ))}
+          {quickPresets.map(
+            ({ quickLabel, width: presetW, Icon, QuickIcon }) => {
+              const Glyph = QuickIcon ?? Icon
+              return (
+                <ToggleGroupItem
+                  key={quickLabel}
+                  value={quickLabel}
+                  aria-label={"Viewport " + quickLabel}
+                  title={
+                    presetW
+                      ? quickLabel + " · " + presetW + " px"
+                      : "Auto · Fill available space"
+                  }
+                >
+                  <Glyph aria-hidden="true" />
+                </ToggleGroupItem>
+              )
+            }
+          )}
         </ToggleGroup>
       )}
       <ScreenSettingsPopover
@@ -93,7 +87,6 @@ export function PreviewStage({
   enlarge,
   inspecting,
   onToggleInspect,
-  canInspect,
   collection,
   notice,
   children,
@@ -103,7 +96,6 @@ export function PreviewStage({
   enlarge: (value: boolean) => void
   inspecting: boolean
   onToggleInspect: (next: boolean) => void
-  canInspect: boolean
   collection: ReactNode
   notice: ReactNode
   children: ReactNode
@@ -152,7 +144,6 @@ export function PreviewStage({
                     ? "Exit inspect mode (Esc)"
                     : "Inspect element in preview"
                 }
-                disabled={!canInspect}
                 pressed={inspecting}
                 onPressedChange={onToggleInspect}
               >

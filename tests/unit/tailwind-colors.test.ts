@@ -7,8 +7,7 @@ import { formatHex, parse } from "culori"
 import {
   findTailwindMatch,
   tailwindFamilies,
-  tailwindSwatches,
-} from "../../src/tailwindColors.ts"
+} from "../../src/inspector/tailwindColors.ts"
 
 const require = createRequire(import.meta.url)
 
@@ -25,10 +24,10 @@ describe("Tailwind v4 color palette catalog", () => {
     official.set("white", "#ffffff")
     official.set("black", "#000000")
 
-    assert.equal(tailwindSwatches.length, official.size)
-    assert.equal(tailwindFamilies.length, 27)
+    const swatches = tailwindFamilies.flatMap((f) => f.swatches)
+    assert.equal(swatches.length, official.size)
 
-    for (const swatch of tailwindSwatches) {
+    for (const swatch of swatches) {
       assert.equal(
         swatch.oklch,
         official.get(swatch.name),

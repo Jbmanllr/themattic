@@ -13,8 +13,3 @@
 @source "./primitives";
 @source "./Overrides.tsx";
 @source "./preview.tsx";
-@custom-variant compact {
-  @media (width >= 48rem) and (pointer: fine) {
-    @slot;
-  }
-}

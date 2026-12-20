@@ -5,7 +5,7 @@ import { displayFontIds } from "./fontCatalog.ts"
 const controlSizeSchema = z.enum(sizes)
 const displayFontIdSchema = z.enum(displayFontIds)
 
-export const previewToStudioMessageSchema = z.discriminatedUnion("kind", [
+const previewToStudioMessageSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("navigate"),
     route: z.string().min(1),
@@ -20,11 +20,9 @@ export const previewToStudioMessageSchema = z.discriminatedUnion("kind", [
   }),
 ])
 
-export type PreviewToStudioMessage = z.infer<
-  typeof previewToStudioMessageSchema
->
+type PreviewToStudioMessage = z.infer<typeof previewToStudioMessageSchema>
 
-export const studioToPreviewMessageSchema = z.discriminatedUnion("kind", [
+const studioToPreviewMessageSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("load-fonts"),
     fonts: z.array(displayFontIdSchema),
@@ -35,11 +33,11 @@ export type StudioToPreviewMessage = z.infer<
   typeof studioToPreviewMessageSchema
 >
 
-export type MessageTarget = {
+type MessageTarget = {
   postMessage(message: unknown, targetOrigin: string): void
 }
 
-export type PreviewFrameTarget = {
+type PreviewFrameTarget = {
   readonly contentWindow: MessageTarget | null
 }
 
@@ -84,20 +82,18 @@ export function parseStudioToPreviewMessage(
   return parsed.success ? parsed.data : null
 }
 
-export function postToStudio(
-  message: PreviewToStudioMessage,
-  target: MessageTarget | null = defaultParentTarget(),
-  targetOrigin: string | null = defaultOrigin()
-): void {
-  if (!target || !targetOrigin) return
-  target.postMessage(message, targetOrigin)
+export function postToStudio(message: PreviewToStudioMessage): void {
+  const target = defaultParentTarget()
+  const origin = defaultOrigin()
+  if (!target || !origin) return
+  target.postMessage(message, origin)
 }
 
 export function postToPreview(
   frame: PreviewFrameTarget | null,
-  message: StudioToPreviewMessage,
-  targetOrigin: string | null = defaultOrigin()
+  message: StudioToPreviewMessage
 ): void {
-  if (!frame?.contentWindow || !targetOrigin) return
-  frame.contentWindow.postMessage(message, targetOrigin)
+  const origin = defaultOrigin()
+  if (!frame?.contentWindow || !origin) return
+  frame.contentWindow.postMessage(message, origin)
 }

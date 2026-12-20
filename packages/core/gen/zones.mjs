@@ -1,12 +1,9 @@
-import { roles as chromaRoles, zoneRoles, zones } from "@themattic/theme"
-
-/**
- * Convert a camelCase chroma role name (e.g. `fieldEdge`) into its CSS token
- * segment (`field-edge`), matching `@themattic/theme`'s `zoneKey`.
- *
- * @param {string} role
- */
-const toKebab = (role) => role.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())
+import {
+  roleToKebab,
+  roles as chromaRoles,
+  zoneRoles,
+  zones,
+} from "@themattic/theme"
 
 // These are component boundaries, not ancestor selectors. A portalled menu
 // starts its own context just like a menu nested directly in a card.
@@ -42,14 +39,14 @@ const SURFACE_SLOTS = {
 
 // CSS-only role outside @themattic/theme's computed chroma rows, allowing
 // outline borders to override a surface edge before falling back to --_tm-zone-border.
-export const EXTRA_CSS_ROLES = ["outline-edge"]
+const EXTRA_CSS_ROLES = ["outline-edge"]
 
-export const zoneNames = [...zones, "custom"]
+const zoneNames = [...zones, "custom"]
 
-export const zoneRoleNames = [
+const zoneRoleNames = [
   ...new Set([
     ...Object.values(zoneRoles),
-    ...chromaRoles.map(toKebab),
+    ...chromaRoles.map(roleToKebab),
     ...EXTRA_CSS_ROLES,
   ]),
 ]
@@ -113,7 +110,7 @@ export function zoneCss() {
  * @param {string | undefined} role
  * @param {string} fallback
  */
-export function zone(role, fallback) {
+function zone(role, fallback) {
   return role ? "var(--_tm-zone-" + role + "," + fallback + ")" : fallback
 }
 

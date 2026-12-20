@@ -35,7 +35,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.color-panel .cp-seed[aria-expanded="true"] svg {
+.color-panel .cp-seed[aria-expanded="true"] > svg {
   transform: rotate(90deg);
 }
 
@@ -66,8 +66,7 @@
 
 .color-panel .cp-setting,
 .color-panel .cp-measure,
-.color-panel .cp-css,
-.color-panel .cp-pair {
+.color-panel .cp-css {
   display: grid;
   gap: 6px;
   align-items: center;
@@ -106,44 +105,9 @@
   grid-template-columns: 28px minmax(0, 1fr) auto;
 }
 
-.color-panel .cp-css-pill {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 4px;
-  border-radius: 6px;
-  background: var(--studio-control-bg);
-  border: 1px solid var(--studio-control-border);
-  min-width: 0;
-  transition: border-color 140ms var(--ease-studio);
-}
-
-.color-panel .cp-css-pill:focus-within {
-  border-color: var(--studio-accent);
-  box-shadow: 0 0 0 2px var(--studio-accent-soft);
-}
-
-.color-panel .cp-css-pill .color-text-input {
-  flex: 1;
+.color-panel .cp-css .color-pill {
   width: auto;
-  min-width: 0;
-  height: 22px;
-  margin: 0;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  font: 11px/1.4 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--studio-ink-primary);
-  text-overflow: ellipsis;
-}
-
-.color-panel .cp-css-pill .color-text-input:focus-visible {
-  outline: none;
-  box-shadow: none;
-  border: 0;
+  margin-left: 0;
 }
 
 .color-panel .cp-seed-swatch {
@@ -158,9 +122,6 @@
   font-variant-numeric: tabular-nums;
   color: var(--studio-ink-primary);
   text-overflow: ellipsis;
-}
-
-.color-panel .cp-measure input {
   text-align: right;
 }
 
@@ -193,15 +154,13 @@
 }
 
 .color-panel [data-slot="field-error"],
-.color-panel .cp-warning,
-.color-panel .cp-pair [data-low="true"] {
+.color-panel .cp-warning {
   grid-column: 1 / -1;
   font-size: 11px;
   color: var(--studio-danger);
   overflow-wrap: anywhere;
 }
 
-.color-panel .cp-pair,
 .color-panel .cp-trace {
   color: var(--studio-ink-secondary);
   font-size: 11px;
@@ -211,14 +170,6 @@
 .color-panel .cp-trace code {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.color-panel .cp-pair {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-
-.color-panel .cp-pair [data-low="true"] {
-  grid-column: auto;
 }
 
 .color-panel .cp-list {

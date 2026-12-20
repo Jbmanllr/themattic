@@ -49,7 +49,6 @@ export function Benefits() {
           body="Acme Inc. eliminates the work and gives you a clear picture of what matters."
         />
 
-        {/* Benefits */}
         <div className="grid w-full gap-5 @2xl:grid-cols-[1fr_auto_1fr] @2xl:border-b @4xl:gap-9">
           <BenefitCard
             title="Intelligent Prioritization"
@@ -70,7 +69,6 @@ export function Benefits() {
           />
         </div>
 
-        {/* Sub features */}
         <div className="grid gap-5 @2xl:grid-cols-2 @4xl:grid-cols-4 @4xl:gap-9">
           {subFeatures.map((feature) => (
             <div key={feature.title} className="flex max-w-xl flex-col gap-3">

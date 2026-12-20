@@ -49,7 +49,6 @@ export function Hero() {
           </div>
         </div>
 
-        {/* Media showcase container */}
         <div className="relative aspect-[5/3] w-full overflow-hidden rounded-xl bg-muted">
           <img
             src={hero}

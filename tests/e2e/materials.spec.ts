@@ -5,7 +5,9 @@ import {
   importFileViaDialog,
   openComponent,
   openFoundations,
+  openRawCss,
   previewFrame,
+  primaryPreviewButton,
   settleFrames,
 } from "../helpers/studio.ts"
 
@@ -44,14 +46,9 @@ test("Material presets, nine paint targets, glass tint/blur, mode isolation, CSS
       await pick(page, "Paint target", target)
     }
   }
-  const openRawCss = async () => {
-    const trigger = page.locator(".material-paint .raw-css-trigger")
-    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await trigger.click()
-    }
-  }
-  const loc = (selector: string): Locator => f.locator(selector).first()
-  const style = (sel: string, key: keyof CSSStyleDeclaration) =>
+  const loc = (selector: string | Locator): Locator =>
+    typeof selector === "string" ? f.locator(selector).first() : selector
+  const style = (sel: string | Locator, key: keyof CSSStyleDeclaration) =>
     loc(sel).evaluate((el, k) => String(getComputedStyle(el)[k]), key)
   const enter = async (k: string, v: string) => {
     const el = page.locator("#tm-" + k)
@@ -59,9 +56,9 @@ test("Material presets, nine paint targets, glass tint/blur, mode isolation, CSS
     await el.press("Enter")
     await settleFrames(page)
   }
-  const image = (sel: string) => style(sel, "backgroundImage")
+  const image = (sel: string | Locator) => style(sel, "backgroundImage")
   const card = ".tm-card"
-  const primary = "[data-test=primary]"
+  const primary = primaryPreviewButton(f)
   const field = "#workspace"
   const track = ".tm-switch"
 
@@ -83,7 +80,9 @@ test("Material presets, nine paint targets, glass tint/blur, mode isolation, CSS
         "[aria-pressed=true]",
       ]) {
         await expect
-          .poll(() => image(el), { message: `${name} ${mode} ${el}` })
+          .poll(() => image(el), {
+            message: `${name} ${mode} ${typeof el === "string" ? el : "Invite"}`,
+          })
           .toMatch(/gradient\(/)
       }
       const isGlass = ["Glass", "Liquid"].includes(name)
@@ -166,7 +165,7 @@ test("Material presets, nine paint targets, glass tint/blur, mode isolation, CSS
   expect(await style(track, "backgroundColor")).toBe("rgb(255, 0, 255)")
 
   await openPaint("Panels & menus")
-  await openRawCss()
+  await openRawCss(page, page.locator(".material-paint"))
   await enter("surface-image", "linear-gradient(47deg, red, blue)")
   expect(await image(card)).toMatch(/47deg/)
   await enter("surface-blur", "6")

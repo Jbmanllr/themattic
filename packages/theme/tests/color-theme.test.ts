@@ -2,15 +2,14 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   backdropRules,
-  directTokens,
   flatten,
-  fromCss,
   planSchema,
   resolveTheme,
   roles,
   seedPlans,
   setRule,
   shouldStripZoneDefault,
+  zones,
   type Theme,
 } from "../src/index.ts"
 
@@ -114,25 +113,18 @@ describe("@themattic/theme colorTheme", () => {
       false
     )
     assert.equal(
+      shouldStripZoneDefault("tm-field-fill", {
+        "tm-field-fill": "initial",
+      }),
+      false
+    )
+    assert.equal(
       shouldStripZoneDefault("background", { background: "#ffffff" }),
       false
     )
   })
 
-  it("directTokens fans out role edits across all 7 surfaces and maps surface overrides", () => {
-    const out = directTokens({
-      primary: "#10b981",
-      card: "#f5f5f5",
-      "tm-dialog-fill": "#eeeeee",
-    })
-    assert.equal(out["tm-zone-page-primary"], "#10b981")
-    assert.equal(out["tm-zone-card-primary"], "#10b981")
-    assert.equal(out["tm-zone-tooltip-primary"], "#10b981")
-    assert.equal(out["tm-zone-card-surface"], "#f5f5f5")
-    assert.equal(out["tm-zone-dialog-surface"], "#eeeeee")
-  })
-
-  it("resolveTheme compiles generated plans, honors direct edits, and isolates mode leaks", () => {
+  it("resolveTheme compiles generated plans, fans out direct role and surface edits across all 7 surfaces, and isolates mode leaks", () => {
     const plans = seedPlans(sampleBase)
     const customPlans = {
       light: setRule(plans.light, "card", "border", {
@@ -143,11 +135,24 @@ describe("@themattic/theme colorTheme", () => {
     }
     const resolved = resolveTheme(
       sampleBase,
-      { light: { "accent-foreground": "#003399" }, dark: {} },
+      {
+        light: {
+          primary: "#10b981",
+          card: "#f5f5f5",
+          "tm-dialog-fill": "#eeeeee",
+          "accent-foreground": "#003399",
+        },
+        dark: {},
+      },
       customPlans
     )
     assert.equal(resolved.light["tm-card-border"], "var(--tm-zone-card-border)")
     assert.equal(resolved.dark["tm-card-border"], "initial")
+    for (const z of zones) {
+      assert.equal(resolved.light[`tm-zone-${z}-primary`], "#10b981")
+    }
+    assert.equal(resolved.light["tm-zone-card-surface"], "#f5f5f5")
+    assert.equal(resolved.light["tm-zone-dialog-surface"], "#eeeeee")
     assert.equal(resolved.light["tm-zone-accent-foreground"], "#003399")
     assert.equal(resolved.dark["tm-zone-accent-foreground"], "initial")
   })
@@ -166,13 +171,15 @@ describe("@themattic/theme colorTheme", () => {
     }
   })
 
-  it("backdropRules emits [data-tm-backdrop] selectors for parseable color keys", () => {
+  it("backdropRules emits [data-tm-backdrop] selectors for parseable color keys and skips bare hex", () => {
     const plans = seedPlans(sampleBase)
-    const cssText = backdropRules(plans.dark, "dark", sampleBase.dark)
+    const cssText = backdropRules(plans.dark, "dark", {
+      ...sampleBase.dark,
+      "chart-1": "500",
+    })
     assert.ok(cssText.includes('[data-tm-backdrop="primary"]'))
     assert.ok(cssText.includes("--tm-zone-custom-surface:"))
-    assert.ok(fromCss("#2563eb"))
-    assert.equal(fromCss("500"), undefined)
+    assert.equal(cssText.includes('[data-tm-backdrop="chart-1"]'), false)
   })
 
   it("seedPlans with a palette profile emits Plan and reference keys in canonical planSchema order", () => {

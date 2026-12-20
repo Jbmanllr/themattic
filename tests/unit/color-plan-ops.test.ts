@@ -2,64 +2,51 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   compute,
-  difference,
   matrix,
   parent,
-  seed,
+  seedPlans,
   setRule,
   type Color,
   type Plan,
 } from "@themattic/theme"
 import {
   buildTransferPlan,
-  describeRule,
   diffColorPlans,
-  isRuleKindChoice,
   originColor,
   resolveOriginAndDelta,
   switchRuleKind,
-} from "../../src/colorPlanOps.ts"
+} from "../../src/inspector/colorPlanOps.ts"
+
+const sampleTheme = {
+  light: {
+    background: "#ffffff",
+    foreground: "#111827",
+    primary: "#2563eb",
+    card: "#f8fafc",
+    popover: "#ffffff",
+    sidebar: "#f1f5f9",
+    accent: "#e2e8f0",
+  },
+  dark: {
+    background: "#0f172a",
+    foreground: "#f8fafc",
+    primary: "#60a5fa",
+    card: "#1e293b",
+    popover: "#1e293b",
+    sidebar: "#0b1120",
+    accent: "#334155",
+  },
+}
 
 function sampleLightPlan(): Plan {
-  return seed(
-    {
-      background: "#ffffff",
-      foreground: "#111827",
-      primary: "#2563eb",
-      card: "#f8fafc",
-      popover: "#ffffff",
-      sidebar: "#f1f5f9",
-      accent: "#e2e8f0",
-    },
-    "light"
-  )
+  return seedPlans(sampleTheme).light
 }
 
 function sampleDarkPlan(): Plan {
-  return seed(
-    {
-      background: "#0f172a",
-      foreground: "#f8fafc",
-      primary: "#60a5fa",
-      card: "#1e293b",
-      popover: "#1e293b",
-      sidebar: "#0b1120",
-      accent: "#334155",
-    },
-    "dark"
-  )
+  return seedPlans(sampleTheme).dark
 }
 
-describe("isRuleKindChoice & originColor / resolveOriginAndDelta", () => {
-  it("narrows valid rule kind choices and rejects arbitrary strings", () => {
-    assert.equal(isRuleKindChoice("auto"), true)
-    assert.equal(isRuleKindChoice("fixed"), true)
-    assert.equal(isRuleKindChoice("relative"), true)
-    assert.equal(isRuleKindChoice("token"), true)
-    assert.equal(isRuleKindChoice("custom"), false)
-    assert.equal(isRuleKindChoice(""), false)
-  })
-
+describe("originColor & resolveOriginAndDelta", () => {
   it("resolves plan-level base/accent origins and row-level role origins", () => {
     const plan = sampleLightPlan()
     const rows = matrix(plan, "light")
@@ -68,20 +55,23 @@ describe("isRuleKindChoice & originColor / resolveOriginAndDelta", () => {
     assert.deepEqual(originColor(plan, rows.card, "surface"), rows.card.surface)
   })
 
-  it("computes effective origin and delta for auto, relative, token, and fixed rules", () => {
+  it("computes effective origin and reconstructible delta for auto and fixed rules", () => {
     const base = sampleLightPlan()
     const rows = matrix(base, "light")
 
     const autoTrace = resolveOriginAndDelta(base, rows.card, "card", "control")
     assert.equal(autoTrace.effective, undefined)
     assert.equal(autoTrace.origin, parent.control)
-    assert.deepEqual(
-      autoTrace.delta,
-      difference(
-        rows.card.control,
-        originColor(base, rows.card, parent.control)
-      )
-    )
+    assert.ok(autoTrace.delta)
+    const reconstructedPlan = setRule(base, "card", "control", {
+      kind: "relative",
+      from: autoTrace.origin,
+      value: autoTrace.delta,
+    })
+    const reconstructed = matrix(reconstructedPlan, "light").card.control
+    for (let i = 0; i < 4; i++) {
+      assert.ok(Math.abs(reconstructed[i] - rows.card.control[i]) < 1e-2)
+    }
 
     const fixedColor: Color = [50, 20, 240, 1]
     const withFixed = setRule(base, "card", "control", {
@@ -102,7 +92,7 @@ describe("isRuleKindChoice & originColor / resolveOriginAndDelta", () => {
 })
 
 describe("switchRuleKind", () => {
-  it("transitions between auto, token, fixed, and relative rules cleanly", () => {
+  it("transitions between auto, token, fixed, and relative rules while preserving rendered color", () => {
     const plan = sampleLightPlan()
     const row = matrix(plan, "light").page
 
@@ -150,11 +140,12 @@ describe("switchRuleKind", () => {
       local: false,
       nextKind: "relative",
     })
-    assert.deepEqual(relativeRule, {
-      kind: "relative",
-      from: parent.control,
-      value: difference(row.control, originColor(plan, row, parent.control)),
-    })
+    assert.equal(relativeRule?.kind, "relative")
+    const applied = setRule(plan, "page", "control", relativeRule)
+    const afterRow = matrix(applied, "light").page
+    for (let i = 0; i < 4; i++) {
+      assert.ok(Math.abs(afterRow.control[i] - row.control[i]) < 1e-2)
+    }
   })
 
   it("keeps a zone-specific exception out of the initial value when editing all surfaces", () => {
@@ -172,7 +163,6 @@ describe("switchRuleKind", () => {
       cardRow.surface
     )
 
-    // Editing all surfaces (!local) ignores card's fixed exception
     const allFixed = switchRuleKind({
       plan: withException,
       mode: "light",
@@ -184,7 +174,6 @@ describe("switchRuleKind", () => {
     })
     assert.deepEqual(allFixed, { kind: "fixed", value: expectedAllRow.control })
 
-    // Editing card only (local) uses the card exception's resolved color
     const localFixed = switchRuleKind({
       plan: withException,
       mode: "light",
@@ -230,7 +219,6 @@ describe("diffColorPlans", () => {
 
   it("reports affected surface/role cells and reflects degraded contrast counts via auditSurfaceRow", () => {
     const before = sampleLightPlan()
-    // Force page text to match page surface (white on white) so contrast fails
     const after = setRule(before, "page", "text", {
       kind: "fixed",
       value: before.base,
@@ -247,30 +235,37 @@ describe("diffColorPlans", () => {
   })
 })
 
-describe("buildTransferPlan & describeRule", () => {
-  it("describes inherited, fixed, token, and relative rules consistently", () => {
-    assert.equal(describeRule(undefined), "Inherited")
-    assert.equal(
-      describeRule({ kind: "token", from: "accent" }),
-      "Accent input"
+describe("buildTransferPlan", () => {
+  it("lists cross-mode differences with human-readable rule descriptions and returns undefined attempt when nothing is picked", () => {
+    const source = setRule(
+      setRule(
+        setRule(sampleLightPlan(), "all", "border", {
+          kind: "token",
+          from: "accent",
+        }),
+        "card",
+        "control",
+        { kind: "relative", from: "surface", value: [10, 0, 0, 0] }
+      ),
+      "page",
+      "text",
+      { kind: "fixed", value: [50, 20, 200, 1] }
     )
-    assert.equal(
-      describeRule({ kind: "relative", from: "surface", value: [10, 0, 0, 0] }),
-      "Surface Δ 10 0 0 0"
-    )
-    assert.match(
-      describeRule({ kind: "fixed", value: [50, 20, 200, 1] }),
-      /^lch\(/
-    )
-  })
-
-  it("lists cross-mode differences and returns undefined attempt when nothing is picked", () => {
-    const light = sampleLightPlan()
-    const dark = sampleDarkPlan()
-    const { items, attempt } = buildTransferPlan(light, dark, [])
+    const target = sampleDarkPlan()
+    const { items, attempt } = buildTransferPlan(source, target, [])
     assert.ok(items.some((item) => item.key === "base"))
     assert.ok(items.some((item) => item.key === "accent"))
     assert.equal(attempt, undefined)
+
+    const borderItem = items.find((item) => item.key === "all/border")
+    assert.equal(borderItem?.before, "Inherited")
+    assert.equal(borderItem?.after, "Accent input")
+
+    const controlItem = items.find((item) => item.key === "card/control")
+    assert.equal(controlItem?.after, "Surface Δ 10 0 0 0")
+
+    const textItem = items.find((item) => item.key === "page/text")
+    assert.match(textItem?.after ?? "", /^lch\(/)
   })
 
   it("applies only picked inputs and rules to the target plan and validates via planSchema", () => {
@@ -293,7 +288,6 @@ describe("buildTransferPlan & describeRule", () => {
       kind: "token",
       from: "accent",
     })
-    // Unselected inputs stay untouched
     assert.deepEqual(attempt.data.base, target.base)
     assert.deepEqual(attempt.data.accent, target.accent)
   })
@@ -309,6 +303,6 @@ describe("buildTransferPlan & describeRule", () => {
     })
     const { attempt } = buildTransferPlan(source, target, ["all/control"])
     assert.ok(attempt && !attempt.success, "expected cyclic transfer to fail")
-    assert.ok(attempt.error.issues[0].message.length > 0)
+    assert.match(attempt.error.issues[0].message, /cycle/i)
   })
 })

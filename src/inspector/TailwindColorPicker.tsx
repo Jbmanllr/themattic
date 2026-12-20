@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { Check, LayoutGrid, List, Search, X } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -6,7 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { STUDIO_PALETTE_VIEW_STORAGE_KEY } from "./storage"
+import { STUDIO_PALETTE_VIEW_STORAGE_KEY } from "../storage"
 import {
   findTailwindMatch,
   tailwindFamilies,
@@ -16,21 +22,37 @@ import "./tailwind-color-picker.css"
 
 type PaletteView = "list" | "grid"
 
-function loadView(): PaletteView {
+let cachedView: PaletteView | null = null
+const viewListeners = new Set<() => void>()
+
+function getPaletteView(): PaletteView {
+  if (cachedView !== null) return cachedView
   try {
-    return localStorage.getItem(STUDIO_PALETTE_VIEW_STORAGE_KEY) === "grid"
-      ? "grid"
-      : "list"
+    cachedView =
+      localStorage.getItem(STUDIO_PALETTE_VIEW_STORAGE_KEY) === "grid"
+        ? "grid"
+        : "list"
   } catch {
-    return "list"
+    cachedView = "list"
   }
+  return cachedView
 }
 
-function saveView(next: PaletteView) {
+function setPaletteView(next: PaletteView) {
+  if (cachedView === next) return
+  cachedView = next
   try {
     localStorage.setItem(STUDIO_PALETTE_VIEW_STORAGE_KEY, next)
   } catch {
     /* Storage is optional. */
+  }
+  for (const listener of viewListeners) listener()
+}
+
+function subscribePaletteView(listener: () => void) {
+  viewListeners.add(listener)
+  return () => {
+    viewListeners.delete(listener)
   }
 }
 
@@ -51,16 +73,14 @@ export function TailwindColorPicker({
   label,
   value,
   onSelect,
-  className,
 }: {
   label?: string
   value?: string
   onSelect: (swatch: TailwindSwatch) => void
-  className?: string
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
-  const [view, setView] = useState<PaletteView>(loadView)
+  const view = useSyncExternalStore(subscribePaletteView, getPaletteView)
   const [hovered, setHovered] = useState<TailwindSwatch | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -99,11 +119,6 @@ export function TailwindColorPicker({
     setHovered(null)
   }
 
-  function changeView(next: PaletteView) {
-    setView(next)
-    saveView(next)
-  }
-
   const triggerLabel = label
     ? `${label} Tailwind palette`
     : "Tailwind v4 palette"
@@ -113,24 +128,15 @@ export function TailwindColorPicker({
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (next) {
-          setView(loadView())
-          setHovered(null)
-        } else {
-          setQuery("")
-          setHovered(null)
-        }
+        if (!next) setQuery("")
+        setHovered(null)
       }}
     >
       <PopoverTrigger
         render={
           <button
             type="button"
-            className={cn(
-              "tw-palette-trigger",
-              active && "is-matched",
-              className
-            )}
+            className={cn("tw-palette-trigger", active && "is-matched")}
             aria-label={triggerLabel}
             title={
               active
@@ -164,7 +170,7 @@ export function TailwindColorPicker({
               aria-label="List view"
               aria-pressed={view === "list"}
               title="List view"
-              onClick={() => changeView("list")}
+              onClick={() => setPaletteView("list")}
             >
               <List />
             </button>
@@ -174,7 +180,7 @@ export function TailwindColorPicker({
               aria-label="Grid view"
               aria-pressed={view === "grid"}
               title="Grid view"
-              onClick={() => changeView("grid")}
+              onClick={() => setPaletteView("grid")}
             >
               <LayoutGrid />
             </button>

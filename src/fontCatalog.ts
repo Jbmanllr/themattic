@@ -6,22 +6,15 @@ export const FONT_TOKEN_KEYS = [
   "tm-action-font",
 ] as const
 
-export type FontTokenKey = (typeof FONT_TOKEN_KEYS)[number]
-
-export type FontCatalogEntry = {
+type FontCatalogEntry = {
   readonly id: string
   readonly label: string
   readonly match: RegExp
   readonly pkg: string
   readonly imports: readonly string[]
-  readonly displayCssFile?: string
 }
 
-export type DisplayFontCatalogEntry = FontCatalogEntry & {
-  readonly displayCssFile: string
-}
-
-export const baseFontCatalog = [
+const baseFontCatalog = [
   {
     id: "inter",
     label: "Inter",
@@ -52,14 +45,13 @@ export const baseFontCatalog = [
   },
 ] as const satisfies readonly FontCatalogEntry[]
 
-export const displayFontCatalog = [
+const displayFontCatalog = [
   {
     id: "space-grotesk",
     label: "Space Grotesk",
     match: /^space\s+grotesk(?:\s+variable)?$/i,
     pkg: "@fontsource-variable/space-grotesk",
     imports: ['@import "@fontsource-variable/space-grotesk";'],
-    displayCssFile: "space-grotesk.css",
   },
   {
     id: "newsreader",
@@ -67,7 +59,6 @@ export const displayFontCatalog = [
     match: /^newsreader(?:\s+variable)?$/i,
     pkg: "@fontsource-variable/newsreader",
     imports: ['@import "@fontsource-variable/newsreader";'],
-    displayCssFile: "newsreader.css",
   },
   {
     id: "source-sans-3",
@@ -75,7 +66,6 @@ export const displayFontCatalog = [
     match: /^source\s+sans\s+3(?:\s+variable)?$/i,
     pkg: "@fontsource-variable/source-sans-3",
     imports: ['@import "@fontsource-variable/source-sans-3";'],
-    displayCssFile: "source-sans-3.css",
   },
   {
     id: "archivo",
@@ -83,7 +73,6 @@ export const displayFontCatalog = [
     match: /^archivo(?:\s+variable)?$/i,
     pkg: "@fontsource-variable/archivo",
     imports: ['@import "@fontsource-variable/archivo";'],
-    displayCssFile: "archivo.css",
   },
   {
     id: "nunito",
@@ -91,7 +80,6 @@ export const displayFontCatalog = [
     match: /^nunito(?:\s+variable)?$/i,
     pkg: "@fontsource-variable/nunito",
     imports: ['@import "@fontsource-variable/nunito";'],
-    displayCssFile: "nunito.css",
   },
   {
     id: "barlow-condensed",
@@ -103,7 +91,6 @@ export const displayFontCatalog = [
       '@import "@fontsource/barlow-condensed/700.css";',
       '@import "@fontsource/barlow-condensed/800.css";',
     ],
-    displayCssFile: "barlow-condensed.css",
   },
   {
     id: "barlow",
@@ -116,7 +103,6 @@ export const displayFontCatalog = [
       '@import "@fontsource/barlow/600.css";',
       '@import "@fontsource/barlow/700.css";',
     ],
-    displayCssFile: "barlow.css",
   },
   {
     id: "ibm-plex-mono",
@@ -129,7 +115,6 @@ export const displayFontCatalog = [
       '@import "@fontsource/ibm-plex-mono/600.css";',
       '@import "@fontsource/ibm-plex-mono/700.css";',
     ],
-    displayCssFile: "ibm-plex-mono.css",
   },
   {
     id: "josefin-sans",
@@ -142,7 +127,6 @@ export const displayFontCatalog = [
       '@import "@fontsource/josefin-sans/600.css";',
       '@import "@fontsource/josefin-sans/700.css";',
     ],
-    displayCssFile: "josefin-sans.css",
   },
   {
     id: "jersey-10",
@@ -150,12 +134,8 @@ export const displayFontCatalog = [
     match: /^jersey\s+10$/i,
     pkg: "@fontsource/jersey-10",
     imports: ['@import "@fontsource/jersey-10/400.css";'],
-    displayCssFile: "jersey-10.css",
   },
-] as const satisfies readonly [
-  DisplayFontCatalogEntry,
-  ...DisplayFontCatalogEntry[],
-]
+] as const satisfies readonly [FontCatalogEntry, ...FontCatalogEntry[]]
 
 export type DisplayFontId = (typeof displayFontCatalog)[number]["id"]
 
@@ -166,20 +146,14 @@ export const displayFontIds: readonly [DisplayFontId, ...DisplayFontId[]] = [
   ...restDisplayFonts.map((entry) => entry.id),
 ]
 
-export const fontCatalog: readonly FontCatalogEntry[] = [
+const fontCatalog: readonly FontCatalogEntry[] = [
   ...baseFontCatalog,
   ...displayFontCatalog,
 ]
 
-export const displayFontById = new Map<DisplayFontId, DisplayFontCatalogEntry>(
+export const displayFontById = new Map<DisplayFontId, FontCatalogEntry>(
   displayFontCatalog.map((entry) => [entry.id, entry])
 )
-
-const displayFontIdSet = new Set<string>(displayFontIds)
-
-export function isDisplayFontId(value: unknown): value is DisplayFontId {
-  return typeof value === "string" && displayFontIdSet.has(value)
-}
 
 export function parseFontStack(raw: string | undefined): string[] {
   const trimmed = raw?.trim()

@@ -326,10 +326,7 @@ export default function Mail() {
     </Empty>
   )
   return (
-    <div
-      ref={root}
-      className="h-full min-h-[calc(26rem*var(--preview-scale,1))] overflow-hidden"
-    >
+    <div ref={root} className="h-full min-h-[26rem] overflow-hidden">
       {wide ? (
         <ResizablePanelGroup orientation="horizontal">
           <ResizablePanel id="folders" minSize={176} defaultSize="21%">

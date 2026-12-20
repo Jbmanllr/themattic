@@ -60,7 +60,7 @@ import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { SectionCards } from "./section-cards"
 import { ChartAreaInteractive } from "./chart-area-interactive"
-import { ChartBarMixed } from "./chart-bar-mixed"
+import { ChartBarMixed } from "../charts/registry/chart-bar-mixed"
 import { ChartPieDonut } from "./chart-pie-donut"
 import { Documents } from "./documents"
 import { CardsTeamMembers } from "../cards/team-members"
@@ -202,7 +202,7 @@ export default function Dashboard() {
       onOpenChange={setExpanded}
       style={
         {
-          "--sidebar-width": "calc(14rem * var(--preview-scale, 1))",
+          "--sidebar-width": "14rem",
         } as CSSProperties
       }
       className="relative h-full min-h-0 overflow-hidden bg-background"

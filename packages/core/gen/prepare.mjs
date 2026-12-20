@@ -10,16 +10,17 @@ import {
   splitTokens,
   toLogicalToken,
 } from "../src/tokens.mjs"
-import { actionClasses } from "./actions.mjs"
-import { parseColorToken, typed, v } from "./css-helpers.mjs"
+import { actionClasses, badgeClasses } from "./actions.mjs"
+import { hoverUtility, parseColorToken } from "./css-helpers.mjs"
 import { fieldClasses } from "./fields-rules.mjs"
 import { sha256Lf } from "./hash.mjs"
 import { isDirectRun, writeOrCheckOutputs } from "./io.mjs"
-import { gx, px, py, times, utilities } from "./spacing.mjs"
+import { utilities } from "./spacing.mjs"
 import { focusClasses, surfaceClasses } from "./surfaces.mjs"
 import { TokenPlan } from "./token-plan.mjs"
 import { attachTransitions, transitions } from "./transitions.mjs"
-import { hoverColor, semantic, zoneCss } from "./zones.mjs"
+import { COMMIT_SHA_RE, ISO_DATE_RE } from "./upstream-fetch.mjs"
+import { hoverColor, zoneCss } from "./zones.mjs"
 
 const defaultGenDir = import.meta.dirname
 const defaultCoreRoot = resolve(defaultGenDir, "..")
@@ -31,7 +32,7 @@ const defaultCoreRoot = resolve(defaultGenDir, "..")
  * @param {unknown} upstreamConfig
  * @param {unknown} pkg
  */
-export function validateUpstreamConfig(upstreamConfig, pkg) {
+function validateUpstreamConfig(upstreamConfig, pkg) {
   if (!isPlainObject(upstreamConfig)) {
     throw new Error("Invalid gen/upstream.json: expected a JSON object")
   }
@@ -54,12 +55,12 @@ export function validateUpstreamConfig(upstreamConfig, pkg) {
       `Invalid gen/upstream.json shadcnVersion: expected semver x.y.z (got ${JSON.stringify(cfg.shadcnVersion)})`
     )
   }
-  if (typeof cfg.commit !== "string" || !/^[0-9a-f]{40}$/.test(cfg.commit)) {
+  if (typeof cfg.commit !== "string" || !COMMIT_SHA_RE.test(cfg.commit)) {
     throw new Error(
       `Invalid gen/upstream.json commit: expected 40-char lowercase SHA (got ${JSON.stringify(cfg.commit)})`
     )
   }
-  if (typeof cfg.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(cfg.date)) {
+  if (typeof cfg.date !== "string" || !ISO_DATE_RE.test(cfg.date)) {
     throw new Error(
       `Invalid gen/upstream.json date: expected YYYY-MM-DD (got ${JSON.stringify(cfg.date)})`
     )
@@ -135,7 +136,7 @@ export function validateUpstreamConfig(upstreamConfig, pkg) {
  */
 function convert(file, key, s) {
   const plan = new TokenPlan(s)
-  const [owner, group, kind] = key.split("/")
+  const [, group, kind] = key.split("/")
   const role = file.replace(".tsx", "")
   const variant = kind === "default" ? "primary" : kind
 
@@ -150,102 +151,7 @@ function convert(file, key, s) {
   }
 
   surfaceClasses(file, key, plan)
-
-  if (owner === "sidebarMenuButtonVariants" && group === "base") {
-    plan.replace("gap-2", "gap-[var(--tm-sidebar-gap," + times(gx, 2) + ")]")
-    plan.replace(
-      "rounded-md",
-      "rounded-[var(--tm-sidebar-radius,var(--radius-md))]"
-    )
-    plan.replace("p-2", [
-      "px-[var(--tm-sidebar-padding," + times(px, 2) + ")]",
-      "py-2",
-    ])
-    plan.add("font-[number:var(--tm-sidebar-weight,inherit)]")
-  }
-  if (owner === "Checkbox") {
-    plan.replace(
-      "size-4",
-      "size-[var(--tm-checkbox-size,calc(var(--spacing)*4))]"
-    )
-    plan.replace(
-      /^(.*)border-input$/,
-      "$1border-[color:var(--tm-checkbox-border,var(--_tm-zone-field-edge,var(--input)))]"
-    )
-    plan.replace(
-      "dark:bg-input/30",
-      "dark:bg-[color:var(--tm-checkbox-fill,color-mix(in_oklab,var(--input)_30%,transparent))]"
-    )
-    plan.replace(
-      "rounded-[4px]",
-      "rounded-[var(--tm-checkbox-radius,min(4px,calc(var(--radius)*0.5)))]"
-    )
-  }
-  if (role === "badge") {
-    const r = v("badge-radius", "calc(var(--radius)*2.6)")
-    plan.replace(
-      /rounded-(([lrtb])-)?(lg|md|xl|4xl|full|\[min\(.*?\)\])$/,
-      (_, __, side = "") =>
-        "rounded-" + (side ? side + "-" : "") + "[" + r + "]"
-    )
-    plan.replace(
-      "text-xs",
-      typed(
-        v("badge-size", "var(--text-xs)"),
-        v("badge-leading", "var(--text-xs--line-height,1.33333)")
-      )
-    )
-    if (group === "base") {
-      plan.replace("h-5", "h-[var(--tm-badge-height,calc(var(--spacing)*5))]")
-      plan.replace("px-2", "px-[var(--tm-badge-padding,calc(" + px + "*2))]")
-      plan.replace("font-medium", "font-[number:var(--tm-badge-weight,500)]")
-      if (plan.has("border") && plan.has("border-transparent")) {
-        plan.replace("border", "border-[length:var(--tm-badge-edge,1px)]")
-      }
-      plan.replace("py-0.5", "py-[var(--tm-badge-inset,calc(" + py + "*0.5))]")
-      plan.replace("gap-1", "gap-[var(--tm-badge-gap," + gx + ")]")
-      plan.add(
-        "[text-transform:var(--tm-badge-case,none)]",
-        "tracking-[var(--tm-badge-tracking,normal)]"
-      )
-    }
-  }
-  if (role === "badge" && group === "variant") {
-    if (kind === "secondary")
-      plan.add("border-[color:var(--tm-badge-secondary-border,transparent)]")
-    if (kind === "outline")
-      plan.add("bg-[color:var(--tm-badge-outline-fill,transparent)]")
-    if (["default", "secondary", "destructive"].includes(kind)) {
-      plan.replace(
-        /^bg-([^\s]+)$/,
-        (_, bg) =>
-          "bg-[color:" +
-          v("badge-" + variant + "-fill", semantic(bg, parseColorToken(bg))) +
-          "]",
-        { firstOnly: true }
-      )
-      plan.replace(
-        "dark:bg-destructive/20",
-        "dark:bg-[color:" +
-          v("badge-destructive-fill", parseColorToken("destructive/20")) +
-          "]"
-      )
-    }
-    plan.replace(
-      /^text-([a-z-]+)$/,
-      (_, fg) =>
-        "text-[color:" +
-        v(
-          "badge-" + variant + "-foreground",
-          semantic(fg, parseColorToken(fg))
-        ) +
-        "]",
-      { firstOnly: true }
-    )
-    if (kind === "ghost")
-      plan.add("text-[color:var(--tm-badge-ghost-foreground,inherit)]")
-  }
-
+  if (role === "badge") badgeClasses(key, plan)
   fieldClasses(role, key, plan)
 
   plan.replace(
@@ -258,18 +164,10 @@ function convert(file, key, s) {
         main && !["outline", "ghost"].includes(variant)
           ? "action-" + variant
           : "action-neutral"
-      const tail = "-hover" + (prop === "text" ? "-foreground" : "")
       const fallback = main
         ? hoverColor(family.slice(7), prop, parseColorToken(value))
         : parseColorToken(value)
-      return (
-        prefix +
-        "hover:" +
-        prop +
-        "-[color:" +
-        v(id + tail, v(family + tail, fallback)) +
-        "]"
-      )
+      return hoverUtility(prefix, prop, id, family, fallback)
     }
   )
 
@@ -392,24 +290,12 @@ function paintCss() {
  * @param {object} [options]
  * @param {string} [options.coreRoot]
  * @param {boolean} [options.check]
- * @param {Record<string, unknown>} [options.pkg]
- * @param {Record<string, unknown>} [options.upstreamConfig]
- * @param {Record<string, Record<string, unknown[]>>} [options.transitionsRegistry]
  */
-export function runPrepare({
-  coreRoot = defaultCoreRoot,
-  check = false,
-  pkg,
-  upstreamConfig,
-  transitionsRegistry = /** @type {Record<string, Record<string, unknown[]>>} */ (
-    transitions
-  ),
-} = {}) {
-  const resolvedPkg =
-    pkg ?? JSON.parse(read(join(coreRoot, "package.json"), "utf8"))
-  const resolvedUpstream =
-    upstreamConfig ??
-    JSON.parse(read(join(coreRoot, "gen/upstream.json"), "utf8"))
+export function runPrepare({ coreRoot = defaultCoreRoot, check = false } = {}) {
+  const resolvedPkg = JSON.parse(read(join(coreRoot, "package.json"), "utf8"))
+  const resolvedUpstream = JSON.parse(
+    read(join(coreRoot, "gen/upstream.json"), "utf8")
+  )
 
   validateUpstreamConfig(resolvedUpstream, resolvedPkg)
 
@@ -455,7 +341,11 @@ export function runPrepare({
     if (fileRules.length > 0) files[file] = fileRules
   }
 
-  attachTransitions(files, transitionsRegistry, String(resolvedPkg.version))
+  attachTransitions(
+    files,
+    /** @type {Record<string, Record<string, unknown[]>>} */ (transitions),
+    String(resolvedPkg.version)
+  )
 
   // Verify every generated rule round-trips cleanly and unambiguously on stock.
   for (const file of stockFiles) {

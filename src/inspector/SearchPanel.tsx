@@ -7,6 +7,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Toggle } from "@/components/ui/toggle"
+import { otherMode } from "@themattic/theme"
 import { isColorToken } from "../editor"
 import generatedKeys from "../generated/keys.json"
 import { TokenField } from "./StudioField"
@@ -69,10 +70,10 @@ export function SearchPanel({
   }, [allKeys, modifiedKeys, modifiedOnly, query])
 
   const modifiedCount = modifiedKeys.size
-  const otherMode = helpers.mode === "light" ? "dark" : "light"
+  const alternateMode = otherMode(helpers.mode)
   const otherNotes = [
     otherModeModifiedCount > 0
-      ? `${otherModeModifiedCount} in ${otherMode} mode`
+      ? `${otherModeModifiedCount} in ${alternateMode} mode`
       : "",
     hasColorSystemEdits ? "color palette/recipe active" : "",
   ].filter(Boolean)

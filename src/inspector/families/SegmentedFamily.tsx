@@ -1,20 +1,12 @@
-import { Suspense, useMemo, useState } from "react"
+import { useState } from "react"
 import { Label } from "@/components/ui/label"
-import {
-  presetToken,
-  requirePaintTarget,
-  type PaintTarget,
-} from "@themattic/theme"
 import { Picker } from "../../Picker"
 import { COMPONENT_FAMILIES } from "../componentFamilies"
 import { SharedGlassControls, StudioSection, TokenField } from "../StudioField"
-import { paintSummary, shadowSummary } from "../summary"
 import type { InspectorHelpers } from "../types"
-import { MaterialPaint, ShadowEditor } from "./shared"
+import { FamilyMaterialSections } from "./shared"
 
 const spec = COMPONENT_FAMILIES.segmented
-const paintFamilies =
-  spec.paint.kind === "families" ? spec.paint.families : undefined
 
 const SCOPE_ITEMS = [
   { value: "", label: "All three" },
@@ -30,23 +22,11 @@ export function SegmentedFamily({
   helpers: InspectorHelpers
   themeName: string
 }) {
-  const { actual, base, mode, edit, write, reset } = helpers
-  const [segmentedPaint, setSegmentedPaint] = useState<PaintTarget>(() =>
-    requirePaintTarget(spec.paint.defaultTarget)
-  )
+  const { actual } = helpers
   const [segmentScope, setSegmentScope] = useState("")
 
-  const shadows = useMemo(
-    () => shadowSummary(actual, spec.shadowKeys),
-    [actual]
-  )
-  const paint = useMemo(
-    () => paintSummary(actual, spec.paintSummaryKeys, spec.glassPrefixes),
-    [actual]
-  )
-
   return (
-    <div className="inspector-sections">
+    <>
       <StudioSection title="Container & Selection" defaultOpen>
         <TokenField
           helpers={helpers}
@@ -120,59 +100,20 @@ export function SegmentedFamily({
         />
       </StudioSection>
 
-      <StudioSection
-        title="Shadows"
-        defaultOpen={false}
-        optional
-        badge={shadows.label}
-        active={shadows.active}
-      >
-        <Suspense
-          fallback={<small className="hint">Loading shadow editor…</small>}
-        >
-          <ShadowEditor
-            key={themeName + "-seg-shadows"}
-            tokens={actual}
-            base={base}
-            mode={mode}
-            edit={edit}
-            reset={reset}
-            allowedTargets={spec.shadowKeys}
-          />
-        </Suspense>
-      </StudioSection>
-
-      <StudioSection
-        title="Material & Glass"
-        defaultOpen={false}
-        optional
-        badge={paint.label}
-        active={paint.active}
-      >
-        <Suspense
-          fallback={<small className="hint">Loading paint editor…</small>}
-        >
-          <MaterialPaint
-            key={themeName + mode + "-seg-paint"}
-            target={segmentedPaint}
-            choose={setSegmentedPaint}
-            mode={mode}
-            write={write}
-            tokens={actual}
-            preset={presetToken(base, mode, segmentedPaint.key)}
-            edit={edit}
-            reset={reset(segmentedPaint.key)}
-            allowedFamilies={paintFamilies}
-          />
-        </Suspense>
-        <div className="studio-subgroup">
-          <small className="hint">
-            Menus and segmented choices share this backdrop. Lower Tint opacity
-            below 100% to see blur behind a solid fill.
-          </small>
-          <SharedGlassControls helpers={helpers} part="finish" />
-        </div>
-      </StudioSection>
-    </div>
+      <FamilyMaterialSections
+        helpers={helpers}
+        themeName={themeName}
+        spec={spec}
+        renderGlass={() => (
+          <div className="studio-subgroup">
+            <small className="hint">
+              Menus and segmented choices share this backdrop. Lower Tint
+              opacity below 100% to see blur behind a solid fill.
+            </small>
+            <SharedGlassControls helpers={helpers} part="finish" />
+          </div>
+        )}
+      />
+    </>
   )
 }

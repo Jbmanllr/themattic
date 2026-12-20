@@ -1,20 +1,25 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 import {
+  colorKeys,
+  formatExportColor,
   planSchema,
   themeCatalogSchema,
   type DraftRecipe,
   type Theme,
 } from "@themattic/theme"
+import { palettes } from "@themattic/theme/palettes"
+import { samePlan } from "../../src/editor.ts"
+import { formatConsumerThemeCss } from "../../src/exportColorFormat.ts"
 import themeCatalogRaw from "../../src/generated/themes.json" with { type: "json" }
+import { buildImportedBaseTheme, parseCssImport } from "../../src/importCss.ts"
 import {
-  applyRadiusAndPalette,
   catalogProfiles,
   diffRecipe,
   mergeImportedEdits,
   partitionPresetNames,
   resolveStudioTheme,
-  samePlan,
   tokenTargetMode,
 } from "../../src/shell/themeResolution.ts"
 
@@ -106,13 +111,16 @@ describe("themeResolution", () => {
     assert.equal(result.themeNameSet.has("Unknown"), false)
   })
 
-  it("applyRadiusAndPalette links literal preset radii when --radius is edited, except custom themes, var() chains, and tm-frame-radius", () => {
-    const linked = applyRadiusAndPalette({
+  it("resolveStudioTheme links literal preset radii when --radius is edited, except custom themes, var() chains, and tm-frame-radius", () => {
+    const linked = resolveStudioTheme({
       source: samplePreset,
       imported: false,
-      radiusEdit: "0.75rem",
+      edits: { light: { radius: "0.75rem" }, dark: {} },
       paletteColors: undefined,
-    })
+      profile: undefined,
+      recipe: undefined,
+      mode: "light",
+    }).base
     assert.equal(linked.light["tm-card-radius"], "var(--radius)")
     assert.equal(linked.light["tm-slider-radius"], "var(--radius)")
     assert.equal(linked.light["tm-button-radius"], "var(--tm-control-radius)")
@@ -121,23 +129,29 @@ describe("themeResolution", () => {
     assert.equal(samplePreset.light["tm-card-radius"], "12px")
     assert.equal(samplePreset.light["tm-slider-radius"], undefined)
 
-    const customTheme = applyRadiusAndPalette({
+    const customTheme = resolveStudioTheme({
       source: samplePreset,
       imported: true,
-      radiusEdit: "0.75rem",
+      edits: { light: { radius: "0.75rem" }, dark: {} },
       paletteColors: undefined,
-    })
+      profile: undefined,
+      recipe: undefined,
+      mode: "light",
+    }).base
     assert.equal(customTheme.light["tm-card-radius"], "12px")
     assert.equal(customTheme.light["tm-slider-radius"], undefined)
   })
 
-  it("applyRadiusAndPalette strips zone, literal color, and layer tokens before overlaying palette colors", () => {
-    const layered = applyRadiusAndPalette({
+  it("resolveStudioTheme strips zone, literal color, and layer tokens before overlaying palette colors", () => {
+    const layered = resolveStudioTheme({
       source: samplePreset,
       imported: false,
-      radiusEdit: undefined,
+      edits: { light: {}, dark: {} },
       paletteColors: samplePalette,
-    })
+      profile: undefined,
+      recipe: undefined,
+      mode: "light",
+    }).base
     // Stripped in both modes
     assert.equal(layered.light["tm-zone-page-control"], undefined)
     assert.equal(layered.dark["tm-zone-page-control"], undefined)
@@ -323,7 +337,7 @@ describe("themeResolution", () => {
     // Verify every palette-calibrated profile prunes its own planSchema-reparsed seeds cleanly.
     for (const [name, profile] of Object.entries(catalogProfiles)) {
       const preset = themeCatalog[name]
-      if (!preset) continue
+      assert.ok(preset, `${name} preset must exist in generated themes`)
       const { seeds: presetSeeds } = resolveStudioTheme({
         source: preset,
         imported: false,
@@ -451,5 +465,193 @@ describe("themeResolution", () => {
       tokenTargetMode("radius", "light", linearDark, distinctMerge.dark),
       "light"
     )
+  })
+
+  it("matches packaged @themattic/core/themes/*.css OKLCH exports and survives CSS reimport across all 23 Presets", () => {
+    const names = Object.keys(themeCatalog)
+    assert.equal(names.length, 23)
+
+    const parseDeclarations = (cssText: string, label: string) => {
+      const parsed = parseCssImport(cssText)
+      assert.equal(parsed.ok, true, `${label}: failed to parse CSS`)
+      if (!parsed.ok) throw new Error(label)
+      assert.equal(
+        parsed.skippedCount,
+        0,
+        `${label}: unexpected skipped declarations: ${JSON.stringify(parsed.skippedGroups)}`
+      )
+      return parsed.theme
+    }
+
+    for (const name of names) {
+      const resolved = resolveStudioTheme({
+        source: themeCatalog[name],
+        imported: false,
+        edits: { light: {}, dark: {} },
+        paletteColors: undefined,
+        profile: catalogProfiles[name],
+        recipe: undefined,
+        mode: "light",
+      })
+      const exportedSheet = formatConsumerThemeCss(
+        resolved.theme,
+        "oklch"
+      ).sheet
+      const exportedTokens = parseDeclarations(
+        exportedSheet,
+        `${name} exported`
+      )
+
+      const slug = name === "Écrin" ? "ecrin" : name.toLowerCase()
+      const packagedCss = readFileSync(
+        new URL(`../../packages/core/themes/${slug}.css`, import.meta.url),
+        "utf8"
+      )
+      const packagedRaw = parseDeclarations(packagedCss, `${name} packaged`)
+      const expected: Theme = {
+        light: Object.fromEntries(
+          Object.entries(packagedRaw.light).map(([k, v]) => [
+            k,
+            formatExportColor(v, "oklch").value,
+          ])
+        ),
+        dark: Object.fromEntries(
+          Object.entries(packagedRaw.dark).map(([k, v]) => [
+            k,
+            formatExportColor(v, "oklch").value,
+          ])
+        ),
+      }
+      assert.deepEqual(
+        exportedTokens,
+        expected,
+        `${name} exported CSS differs from packaged ${slug}.css`
+      )
+
+      // Reimporting the exported sheet must round-trip cleanly with identical output
+      const reimportedBase = buildImportedBaseTheme(exportedTokens)
+      const reimportedResolved = resolveStudioTheme({
+        source: reimportedBase,
+        imported: true,
+        edits: { light: {}, dark: {} },
+        paletteColors: undefined,
+        profile: undefined,
+        recipe: undefined,
+        mode: "light",
+      })
+      const reexported = parseDeclarations(
+        formatConsumerThemeCss(reimportedResolved.theme, "oklch").sheet,
+        `${name} reimported`
+      )
+      assert.deepEqual(
+        reexported,
+        expected,
+        `${name} tokens drifted after CSS reimport`
+      )
+    }
+  })
+
+  it("applies every color token across all 45 Palettes in both modes without altering non-color tokens", () => {
+    const paletteEntries = Object.entries(palettes)
+    assert.equal(paletteEntries.length, 45)
+
+    const paletteColorKeys = new Set<string>([
+      ...colorKeys,
+      "sidebar-border",
+      "sidebar-ring",
+    ])
+    const geometryOrTypeRe =
+      /^(?:radius|spacing|font-|text-)|(?:height|width|padding|radius|size|leading|weight|steps|scale|gap|space)(?:-|$)/
+    const linear = themeCatalog.Linear
+    const baseline = {
+      light: resolveStudioTheme({
+        source: linear,
+        imported: false,
+        edits: { light: {}, dark: {} },
+        paletteColors: undefined,
+        profile: undefined,
+        recipe: undefined,
+        mode: "light",
+      }).actual,
+      dark: resolveStudioTheme({
+        source: linear,
+        imported: false,
+        edits: { light: {}, dark: {} },
+        paletteColors: undefined,
+        profile: undefined,
+        recipe: undefined,
+        mode: "dark",
+      }).actual,
+    }
+    const geometryKeys = {
+      light: Object.keys(baseline.light).filter((k) =>
+        geometryOrTypeRe.test(k)
+      ),
+      dark: Object.keys(baseline.dark).filter((k) => geometryOrTypeRe.test(k)),
+    }
+    assert.ok(geometryKeys.light.length > 20)
+    assert.ok(geometryKeys.dark.length > 20)
+
+    const defaultOverlay = {
+      light: resolveStudioTheme({
+        source: linear,
+        imported: false,
+        edits: { light: {}, dark: {} },
+        paletteColors: palettes.Default,
+        profile: undefined,
+        recipe: undefined,
+        mode: "light",
+      }).actual,
+      dark: resolveStudioTheme({
+        source: linear,
+        imported: false,
+        edits: { light: {}, dark: {} },
+        paletteColors: palettes.Default,
+        profile: undefined,
+        recipe: undefined,
+        mode: "dark",
+      }).actual,
+    }
+
+    for (const [name, paletteColors] of paletteEntries) {
+      for (const mode of ["light", "dark"] as const) {
+        const paletteModeKeys = Object.keys(paletteColors[mode])
+        assert.ok(
+          paletteModeKeys.every((key) => paletteColorKeys.has(key)),
+          `${name} ${mode} contains non-color palette keys`
+        )
+        const resolved = resolveStudioTheme({
+          source: linear,
+          imported: false,
+          edits: { light: {}, dark: {} },
+          paletteColors,
+          profile: undefined,
+          recipe: undefined,
+          mode,
+        })
+        for (const [key, value] of Object.entries(paletteColors[mode])) {
+          assert.equal(resolved.actual[key], value, `${name} ${mode} --${key}`)
+        }
+        for (const key of geometryKeys[mode]) {
+          assert.equal(
+            resolved.actual[key],
+            baseline[mode][key],
+            `${name} ${mode} unexpectedly altered geometry/type token --${key}`
+          )
+        }
+        const allKeys = new Set([
+          ...Object.keys(defaultOverlay[mode]),
+          ...Object.keys(resolved.actual),
+        ])
+        for (const key of allKeys) {
+          if (paletteColorKeys.has(key)) continue
+          assert.equal(
+            resolved.actual[key],
+            defaultOverlay[mode][key],
+            `${name} ${mode} drifted on non-color token --${key}`
+          )
+        }
+      }
+    }
   })
 })

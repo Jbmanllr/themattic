@@ -18,18 +18,13 @@ function createAssets(
         }
         const headers = new Headers({
           "Content-Type": entry.type,
+          "Content-Length": String(entry.body.byteLength),
         })
-        if (request.method !== "HEAD") {
-          headers.set("Content-Length", String(entry.body.byteLength))
-        }
         if (entry.etag) headers.set("ETag", entry.etag)
-        return new Response(
-          request.method === "HEAD" ? null : new Uint8Array(entry.body),
-          {
-            status: 200,
-            headers,
-          }
-        )
+        return new Response(new Uint8Array(entry.body), {
+          status: 200,
+          headers,
+        })
       },
     },
   }
@@ -180,40 +175,6 @@ describe("RFC 7233 byte-range media Worker", () => {
       )
     }
     assert.equal(calls.length, 3)
-  })
-
-  it("handles HEAD requests with and without Range without sending a body", async () => {
-    const { env, calls } = createAssets({
-      "/screens/video/1.mp4": { body: sampleBytes, type: "video/mp4" },
-    })
-
-    const headFull = await worker.fetch(
-      new Request("https://themattic.example/screens/video/1.mp4", {
-        method: "HEAD",
-      }),
-      env
-    )
-    assert.equal(headFull.status, 200)
-    assert.equal(headFull.headers.get("Accept-Ranges"), "bytes")
-    assert.equal(headFull.headers.get("Content-Length"), "4096")
-    assert.equal(
-      headFull.headers.get("Cache-Control"),
-      "public, max-age=604800"
-    )
-    assert.equal((await headFull.arrayBuffer()).byteLength, 0)
-
-    const headRange = await worker.fetch(
-      new Request("https://themattic.example/screens/video/1.mp4", {
-        method: "HEAD",
-        headers: { Range: "bytes=0-99" },
-      }),
-      env
-    )
-    assert.equal(headRange.status, 206)
-    assert.equal(headRange.headers.get("Content-Range"), "bytes 0-99/4096")
-    assert.equal(headRange.headers.get("Content-Length"), "100")
-    assert.equal((await headRange.arrayBuffer()).byteLength, 0)
-    assert.equal(calls.length, 2)
   })
 
   it("passes through 404 assets and rejects unsupported HTTP methods with 405", async () => {

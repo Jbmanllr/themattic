@@ -9,27 +9,38 @@ const Travel = lazy(() => import("./Travel"))
 const Journal = lazy(() => import("./Journal"))
 const Account = lazy(() => import("./Account"))
 const Community = lazy(() => import("./Community"))
-const links = [
+const sections = [
   {
     page: "Rentals",
     name: "Stays",
     icon: Compass,
-    group: ["Rentals", "Rental"],
+    group: ["Rentals", "Rental"] as readonly RovePage[],
+    View: Travel,
   },
   {
     page: "Blog",
     name: "Journal",
     icon: Newspaper,
-    group: ["Blog", "Post", "Category"],
+    group: ["Blog", "Post", "Category"] as readonly RovePage[],
+    View: Journal,
   },
   {
     page: "Board",
     name: "Community",
     icon: MessagesSquare,
-    group: ["Board", "Thread"],
+    group: ["Board", "Thread"] as readonly RovePage[],
+    View: Community,
   },
-  { page: "Trips", name: "Trips", icon: Luggage, group: ["Trips"] },
+  {
+    page: "Trips",
+    name: "Trips",
+    icon: Luggage,
+    group: ["Trips"] as readonly RovePage[],
+    View: Travel,
+  },
 ] as const
+
+const ACCOUNT_PAGES: readonly RovePage[] = ["Settings", "Notifications"]
 export default function App({
   page,
   detail,
@@ -40,6 +51,9 @@ export default function App({
   const s = useRove()
   const unread = s.inbox.filter((n) => !n.read && !n.archived).length
   const props = { s, page, detail: detail ?? "" }
+  const View = ACCOUNT_PAGES.includes(page)
+    ? Account
+    : (sections.find((section) => section.group.includes(page))?.View ?? Travel)
   return (
     <div className="rove" data-page={page}>
       <header className="rove-top">
@@ -60,11 +74,11 @@ export default function App({
           rove
         </RoveLink>
         <nav aria-label="Rove">
-          {links.map(({ page: id, name, group, icon: Icon }) => (
+          {sections.map(({ page: id, name, group, icon: Icon }) => (
             <RoveLink
               key={id}
               page={id}
-              aria-current={group.some((p) => p === page) ? "page" : undefined}
+              aria-current={group.includes(page) ? "page" : undefined}
               aria-label={name}
             >
               <Icon size={17} />
@@ -92,15 +106,7 @@ export default function App({
         </Alert>
       )}
       <Suspense fallback="Loading…">
-        {page === "Board" || page === "Thread" ? (
-          <Community {...props} />
-        ) : page === "Settings" || page === "Notifications" ? (
-          <Account {...props} />
-        ) : page === "Blog" || page === "Category" || page === "Post" ? (
-          <Journal {...props} />
-        ) : (
-          <Travel {...props} />
-        )}
+        <View {...props} />
       </Suspense>
     </div>
   )

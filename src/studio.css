@@ -5,24 +5,14 @@
 @import "@themattic/core";
 @source "./components/ui";
 @source "./inspector";
+@source "./shell";
 @source "./index.tsx";
-@source "./PreviewStage.tsx";
-@source "./ScreenSettingsPopover.tsx";
-@source "./DemoNavigation.tsx";
 @source "./Collection.tsx";
 @source "./collectionCovers.tsx";
+@source "./LegalFooter.tsx";
 @source "./Picker.tsx";
 @source "./Segments.tsx";
-@source "./StudioAppearanceMenu.tsx";
 @source "./StudioControls.tsx";
-@source "./TailwindColorPicker.tsx";
-@source "./Sizing.tsx";
-@source "./Changes.tsx";
-@source "./ShadowEditor.tsx";
-@source "./MaterialPaint.tsx";
-@source "./GradientEditor.tsx";
-@source "./ColorPanel.tsx";
-@source "./ColorFiles.tsx";
 @source "./ContrastChecks.tsx";
 
 /* Clean-Room Neutral Studio Theme — Light Neutral default on :root.
@@ -33,7 +23,6 @@
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --ease-studio: cubic-bezier(0.23, 1, 0.32, 1);
 
-  /* Neutral Studio Light palette */
   --studio-chrome-bg: #f5f5f5;
   --studio-canvas-bg: #e5e5e5;
   --studio-control-bg: #ffffff;
@@ -54,7 +43,6 @@
   --studio-control-shadow:
     0 0.5px 1px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.09);
 
-  /* Supporting studio tokens */
   --studio-stroke: 1px;
   --studio-divider: var(--studio-stroke) solid var(--border);
   --studio-swatch-border: rgba(0, 0, 0, 0.24);
@@ -134,7 +122,6 @@
   --tm-thumb-fill: #ffffff;
 }
 
-/* Dark Neutral companion */
 [data-studio-theme="dark"] {
   color-scheme: dark;
   --studio-chrome-bg: #232323;
@@ -189,7 +176,6 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Skip links — hidden until keyboard :focus-visible */
 .skip-links {
   position: fixed;
   top: 6px;
@@ -236,7 +222,6 @@ body {
   box-shadow: var(--studio-menu-shadow);
 }
 
-/* 2-Pane Studio Grid */
 .shell {
   --studio-top-h: 40px;
   height: 100dvh;
@@ -252,7 +237,7 @@ body {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.browsing aside,
+.shell.browsing > aside,
 .browsing .preview-area,
 .browsing .drawer-scrim {
   display: none;
@@ -279,7 +264,7 @@ body {
 .top-right,
 .history-tools,
 .inspector,
-nav,
+.stage nav,
 .nav-pages,
 .nav-tabs,
 .line,
@@ -291,7 +276,6 @@ nav,
   align-items: center;
 }
 
-/* Row 1 — Global Header (40px) */
 .top {
   grid-column: 1 / -1;
   min-height: var(--studio-top-h);
@@ -519,7 +503,6 @@ nav,
   flex: 1;
 }
 
-/* Stage & Row 2 Toolbar (36px) */
 .stage {
   container-type: inline-size;
   min-height: 0;
@@ -645,7 +628,6 @@ nav,
   font-weight: 550;
 }
 
-/* Preview tools (Inspect, Viewport picker, Fullscreen) */
 .preview-tools,
 .screen-picker,
 .screen-summary,
@@ -846,7 +828,7 @@ nav,
   transform-origin: top left;
 }
 
-iframe {
+.preview-screen iframe {
   display: block;
   height: 100%;
   width: 100%;
@@ -854,8 +836,7 @@ iframe {
   border: 0;
 }
 
-/* Right Inspector (292px) */
-aside {
+.shell > aside {
   background: var(--studio-chrome-bg);
   border-left: var(--studio-divider);
   display: flex;
@@ -890,7 +871,7 @@ aside {
 }
 
 .stage:focus-visible,
-aside:focus-visible {
+.shell > aside:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -906,7 +887,6 @@ aside:focus-visible {
   min-height: 0;
 }
 
-/* Quiet legal notice links (appearance menu + inspector/gallery footers) */
 .studio-menu-link {
   text-decoration: none;
   color: inherit;
@@ -945,7 +925,6 @@ aside:focus-visible {
   color: var(--studio-ink-primary);
 }
 
-/* Inline Search Panel */
 .search-panel {
   display: flex;
   flex-direction: column;
@@ -1004,7 +983,6 @@ aside:focus-visible {
   margin: 0;
 }
 
-/* Component Selector Grid (2 x 3) */
 .component-picker-bar {
   padding: 8px 10px;
   border-bottom: var(--studio-divider);
@@ -1062,7 +1040,6 @@ aside:focus-visible {
   background: var(--studio-accent-ink);
 }
 
-/* Hairline Studio Sections */
 .studio-section {
   border-bottom: var(--studio-divider);
 }
@@ -1159,7 +1136,6 @@ aside:focus-visible {
   color: var(--studio-ink-primary);
 }
 
-/* Sub-disclosures inside sections (Advanced overrides, inline paints) */
 .sub-disclosure {
   border-top: var(--studio-divider);
   padding-top: 4px;
@@ -1237,7 +1213,6 @@ aside:focus-visible {
   min-width: 0;
 }
 
-/* Shared raw-CSS disclosure trigger (ShadowEditor & MaterialPaint) */
 .raw-css-trigger {
   width: 100%;
   justify-content: flex-start;
@@ -1271,7 +1246,6 @@ aside:focus-visible {
   max-width: 118px;
 }
 
-/* Property rows & micro-controls */
 .line {
   gap: 6px;
   min-width: 0;
@@ -1314,7 +1288,6 @@ aside:focus-visible {
   min-width: 34px;
 }
 
-/* Composite Color Pill: [16px swatch | hex text | optional reset] */
 .color-line label {
   flex: 1 1 auto;
   min-width: 0;
@@ -1363,6 +1336,11 @@ aside:focus-visible {
   flex: none;
   border-radius: 4px;
   overflow: hidden;
+}
+
+:where(:not(.color-pill)) > .color-swatch-wrap:has(:focus-visible) {
+  outline: 2px solid var(--studio-accent);
+  outline-offset: 2px;
 }
 
 .color-swatch-wrap.is-transparent {
@@ -1471,7 +1449,6 @@ code {
   line-height: 1.5;
 }
 
-/* Search raw token list */
 .raw {
   padding-top: 10px;
   gap: 10px;
@@ -1562,7 +1539,6 @@ code {
   grid-column: 3;
 }
 
-/* Spacing overrides */
 .spacing-heading {
   width: 100%;
   padding-inline: 0;
@@ -1609,14 +1585,12 @@ code {
   font-size: 11px;
 }
 
-/* Material glass filter wrapper (StudioField); MaterialPaint styles live in material-paint.css */
 .material-filter {
   display: grid;
   min-width: 0;
   gap: 8px;
 }
 
-/* Shared dialog container defaults (Export/Import dialog styles live in inspector/inspector-dialogs.css) */
 [data-slot="dialog-content"] {
   max-width: min(620px, calc(100vw - 16px));
   max-height: 88dvh;
@@ -1675,7 +1649,6 @@ code {
   color: var(--studio-accent-ink);
 }
 
-/* Closed / Fullscreen states */
 .closed,
 .full {
   grid-template-columns: minmax(0, 1fr);
@@ -1685,9 +1658,9 @@ code {
   grid-template-rows: 100dvh;
 }
 
-.closed aside,
+.shell.closed > aside,
 .closed .drawer-scrim,
-.full aside,
+.shell.full > aside,
 .full .drawer-scrim,
 .full .top,
 .mobileClose {
@@ -1719,7 +1692,7 @@ code {
     z-index: 35;
     background: rgba(0, 0, 0, 0.36);
   }
-  aside {
+  .shell > aside {
     position: fixed;
     top: 0;
     right: 0;
@@ -1770,7 +1743,7 @@ code {
   .with-colors .drawer-scrim {
     display: none;
   }
-  .with-colors aside {
+  .shell.with-colors > aside {
     position: static;
     width: auto;
     z-index: auto;
@@ -1876,33 +1849,31 @@ code {
     min-height: 44px;
     padding-block: 4px;
   }
-  aside button,
-  aside input[type="text"],
-  aside input[type="search"],
-  aside [data-slot="select-trigger"],
-  aside .color-pill,
-  aside .fold,
-  aside .sub-trigger,
-  aside .component-pill,
-  aside .segments button,
-  aside .modified-chip,
+  .shell > aside button,
+  .shell > aside input[type="text"],
+  .shell > aside input[type="search"],
+  .shell > aside [data-slot="select-trigger"],
+  .shell > aside .color-pill,
+  .shell > aside .fold,
+  .shell > aside .sub-trigger,
+  .shell > aside .component-pill,
+  .shell > aside .segments button,
+  .shell > aside .modified-chip,
   .color-panel button,
-  .color-panel input,
-  .color-panel .cp-css-pill,
+  .color-panel input:not([type="color"]),
   .color-panel [data-slot="select-trigger"] {
     min-height: 32px;
   }
-  aside .icon,
-  aside .revert,
-  aside .mobileClose,
-  aside .search-toggle,
-  aside .tw-palette-trigger {
+  .shell > aside .icon,
+  .shell > aside .revert,
+  .shell > aside .mobileClose,
+  .shell > aside .search-toggle,
+  .shell > aside .tw-palette-trigger {
     min-width: 32px;
     min-height: 32px;
   }
 }
 
-/* Assistive preferences */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1911,18 +1882,6 @@ code {
     animation-duration: 0s !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
-  }
-  .mode button,
-  .segments button,
-  .screen-quick button,
-  .component-pill,
-  .fold-chevron,
-  .fold-plus,
-  .sub-trigger svg,
-  .raw-css-trigger svg,
-  .color-pill,
-  .covers .cover {
-    transition: none;
   }
 }
 
@@ -1974,14 +1933,14 @@ code {
 @media (forced-colors: active) {
   .top,
   .stage nav,
-  aside,
+  .shell > aside,
   .studio-section,
   .studio-legal-footer {
     border-color: CanvasText;
   }
   .top button,
   .stage nav button,
-  aside button,
+  .shell > aside button,
   [data-slot="select-trigger"],
   [data-slot="dialog-content"],
   [data-slot="select-content"],
@@ -2005,8 +1964,9 @@ code {
   input:focus-visible,
   textarea:focus-visible,
   [data-slot="select-trigger"]:focus-visible,
+  .color-swatch-wrap:has(:focus-visible),
   .stage:focus-visible,
-  aside:focus-visible {
+  .shell > aside:focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }

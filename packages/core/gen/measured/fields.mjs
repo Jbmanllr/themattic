@@ -39,7 +39,7 @@ export function fieldTheme(name, light, dark) {
     set("select-base-radius-sm", "min(10px, " + md + ")")
   }
   if (name === "Mira" || name === "Vega") set("control-radius", md)
-  if (["Nova", "Vega", "Linear"].includes(name)) set("card-radius", xl)
+  if (["Nova", "Vega"].includes(name)) set("card-radius", xl)
   if (name === "Linear") {
     set("select-base-radius", "var(--radius)")
     set("toggle-radius", "var(--radius)")

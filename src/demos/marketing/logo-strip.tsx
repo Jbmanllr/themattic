@@ -28,10 +28,7 @@ export function LogoStrip() {
   )
 }
 
-export function LogoMark1({
-  className,
-  ...props
-}: React.SVGProps<SVGSVGElement>) {
+function LogoMark1({ className, ...props }: React.SVGProps<SVGSVGElement>) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -74,10 +71,7 @@ export function LogoMark2({
   )
 }
 
-export function LogoMark3({
-  className,
-  ...props
-}: React.SVGProps<SVGSVGElement>) {
+function LogoMark3({ className, ...props }: React.SVGProps<SVGSVGElement>) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -96,10 +90,7 @@ export function LogoMark3({
   )
 }
 
-export function LogoMark4({
-  className,
-  ...props
-}: React.SVGProps<SVGSVGElement>) {
+function LogoMark4({ className, ...props }: React.SVGProps<SVGSVGElement>) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"

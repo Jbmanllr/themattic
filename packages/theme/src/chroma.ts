@@ -1,6 +1,7 @@
 import { converter, formatHex, formatHex8, type Rgb, type Lch } from "culori"
 import { z } from "zod"
 import {
+  clamp,
   createVarResolver,
   isOutOfSrgbGamut,
   mapToSrgb,
@@ -158,15 +159,15 @@ export function setRule(
   else delete overrides[k]
   return { ...p, overrides }
 }
-const clamp = (x: number, max = 1) => Math.min(max, Math.max(0, x))
+const clampChannel = (x: number, max = 1) => clamp(x, 0, max)
 const round = (x: number) => +x.toFixed(6)
 const wrap = (h: number) => ((h % 360) + 360) % 360
-export function offset([l, c, h, a]: Color, [dl, dc, dh, da]: Color): Color {
+function offset([l, c, h, a]: Color, [dl, dc, dh, da]: Color): Color {
   return [
-    round(clamp(l + dl, 100)),
-    round(clamp(c + dc, 150)),
+    round(clampChannel(l + dl, 100)),
+    round(clampChannel(c + dc, 150)),
     round(wrap(h + dh)),
-    round(clamp(a + da)),
+    round(clampChannel(a + da)),
   ]
 }
 const toLch = converter("lch"),
@@ -181,10 +182,10 @@ export function fromCss(s: string): Color | undefined {
   const p = toLch(parsed)
   if (!p || ![p.l, p.c, p.h ?? 0, p.alpha ?? 1].every(Number.isFinite)) return
   return [
-    round(clamp(p.l, 100)),
-    round(clamp(p.c, 150)),
+    round(clampChannel(p.l, 100)),
+    round(clampChannel(p.c, 150)),
     round(wrap(p.h ?? 0)),
-    round(clamp(p.alpha ?? 1)),
+    round(clampChannel(p.alpha ?? 1)),
   ]
 }
 export function cssVal([l, c, h, a]: Color) {
@@ -205,7 +206,13 @@ export function oklch(c: Color) {
 }
 export function rgb(c: Color): Rgb {
   const { r, g, b } = toRgb(native(c))
-  return { mode: "rgb", r: clamp(r), g: clamp(g), b: clamp(b), alpha: c[3] }
+  return {
+    mode: "rgb",
+    r: clamp(r),
+    g: clamp(g),
+    b: clamp(b),
+    alpha: clamp(c[3]),
+  }
 }
 export const hex = (c: Color) =>
   c[3] === 1 ? formatHex(rgb(c)) : formatHex8(rgb(c))
@@ -235,6 +242,21 @@ export const parent: Record<Role, Origin> = {
 function dependency(p: Plan, zone: Surface | "all", role: Role) {
   const rule = getRule(p, zone, role)
   return !rule ? parent[role] : rule.kind === "fixed" ? undefined : rule.from
+}
+export function roleDependsOn(
+  p: Plan,
+  zone: Surface | "all",
+  start: Role,
+  target: Role
+): boolean {
+  const seen = new Set<Origin>()
+  let cur: Origin | undefined = start
+  while (cur && cur !== "base" && cur !== "accent" && !seen.has(cur)) {
+    if (cur === target) return true
+    seen.add(cur)
+    cur = dependency(p, zone, cur)
+  }
+  return false
 }
 function cycle(p: Plan) {
   for (const zone of ["all", ...zones] as const) {
@@ -449,8 +471,8 @@ function derive(
   const profile = curve[dark ? "dark" : "light"]
   const step = (dl: number, dc: number) => offset(color, [gain * dl, dc, 0, 0])
   const ink = (lightness: number, chroma: number): Color => [
-    round(clamp(color[0] + (lightness - color[0]) * gain, 100)),
-    round(clamp(color[1] + chroma, 150)),
+    round(clampChannel(color[0] + (lightness - color[0]) * gain, 100)),
+    round(clampChannel(color[1] + chroma, 150)),
     color[2],
     1,
   ]
@@ -554,13 +576,12 @@ export function matrix(p: Plan, mode: Mode): Record<Surface, Row> {
   }
 }
 
-export function zoneKey(zone: Surface | "custom", key: Role) {
-  return (
-    "tm-zone-" +
-    zone +
-    "-" +
-    key.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())
-  )
+export function roleToKebab(role: Role): string {
+  return role.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())
+}
+
+export function zoneKey(zone: Surface | "custom", key: Role): string {
+  return "tm-zone-" + zone + "-" + roleToKebab(key)
 }
 function zoneTokens(zone: Surface | "custom", row: Row): Tokens {
   return Object.fromEntries(
@@ -570,26 +591,40 @@ function zoneTokens(zone: Surface | "custom", row: Row): Tokens {
 export function custom(p: Plan, mode: Mode, bg: Color): Tokens {
   return zoneTokens("custom", compute(p, mode, "all", bg))
 }
+
+export const pageCompiledKeys: Partial<Record<Role, string>> = {
+  surface: "background",
+  text: "foreground",
+  primary: "primary",
+  onPrimary: "primary-foreground",
+  control: "secondary",
+  ink: "secondary-foreground",
+  muted: "muted-foreground",
+  border: "border",
+  ring: "ring",
+  active: "accent",
+  fieldEdge: "input",
+}
+
+const compiledSurfaceFillKeys: readonly [Surface, string][] = [
+  ["dialog", "tm-dialog-fill"],
+  ["menu", "popover"],
+  ["card", "card"],
+  ["sidebar", "sidebar"],
+  ["tooltip", "tm-tooltip-fill"],
+]
+
 export function compile(p: Plan, mode: Mode): Tokens {
   const rows = matrix(p, mode)
-  const { page, card, dialog, menu, sidebar, tooltip } = rows
-  const tokens: Tokens = {
-    background: cssVal(page.surface),
-    foreground: cssVal(page.text),
-    primary: cssVal(page.primary),
-    "primary-foreground": cssVal(page.onPrimary),
-    secondary: cssVal(page.control),
-    "secondary-foreground": cssVal(page.ink),
-    "muted-foreground": cssVal(page.muted),
-    border: cssVal(page.border),
-    ring: cssVal(page.ring),
-    accent: cssVal(page.active),
-    input: cssVal(page.fieldEdge),
-    "tm-dialog-fill": cssVal(dialog.surface),
-    popover: cssVal(menu.surface),
-    card: cssVal(card.surface),
-    sidebar: cssVal(sidebar.surface),
-    "tm-tooltip-fill": cssVal(tooltip.surface),
+  const tokens: Tokens = {}
+  for (const [role, token] of Object.entries(pageCompiledKeys) as [
+    Role,
+    string,
+  ][]) {
+    tokens[token] = cssVal(rows.page[role])
+  }
+  for (const [zone, token] of compiledSurfaceFillKeys) {
+    tokens[token] = cssVal(rows[zone].surface)
   }
   for (const zone of zones) Object.assign(tokens, zoneTokens(zone, rows[zone]))
   return tokens
@@ -598,9 +633,16 @@ export function compile(p: Plan, mode: Mode): Tokens {
 // The sRGB value an export writes. Colors outside sRGB are gamut-mapped in
 // OKLCH (`mapToSrgb`), exactly as the CSS export maps them.
 export function exportRgb(c: Color): Rgb {
-  if (!clipped(c)) return rgb(c)
-  const { r, g, b } = mapToSrgb(native(c))
-  return { mode: "rgb", r: clamp(r), g: clamp(g), b: clamp(b), alpha: c[3] }
+  const lch = native(c)
+  const raw = toRgb(lch)
+  const srgb = isOutOfSrgbGamut(raw) ? mapToSrgb(lch) : raw
+  return {
+    mode: "rgb",
+    r: clamp(srgb.r),
+    g: clamp(srgb.g),
+    b: clamp(srgb.b),
+    alpha: clamp(c[3]),
+  }
 }
 
 export function formatDtcgRows(rows: Record<Surface, Row>): string {
@@ -628,8 +670,4 @@ export function formatDtcgRows(rows: Record<Surface, Row>): string {
     ])
   )
   return JSON.stringify(groups, null, 2)
-}
-
-export function dtcg(p: Plan, mode: Mode): string {
-  return formatDtcgRows(matrix(p, mode))
 }

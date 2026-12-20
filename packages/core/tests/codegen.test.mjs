@@ -16,31 +16,16 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import {
+  roleToKebab,
   roles as chromaRoles,
   serializeConsumerThemeCss,
   studioOnlyTokens,
   zoneRoles,
-  zones,
 } from "@themattic/theme"
 import { palettes } from "@themattic/theme/palettes"
-import {
-  atomicWriteFile,
-  isDirectRun,
-  writeOrCheckOutputs,
-} from "../gen/io.mjs"
-import { runPrepare, validateUpstreamConfig } from "../gen/prepare.mjs"
-import {
-  runThemes,
-  themeFileName,
-  validateEmittedThemes,
-  validateMatrixEntry,
-} from "../gen/themes.mjs"
-import {
-  EXTRA_CSS_ROLES,
-  zoneCss,
-  zoneNames,
-  zoneRoleNames,
-} from "../gen/zones.mjs"
+import { atomicWriteFile, writeOrCheckOutputs } from "../gen/io.mjs"
+import { runPrepare } from "../gen/prepare.mjs"
+import { runThemes, validateEmittedThemes } from "../gen/themes.mjs"
 
 const coreRoot = resolve(import.meta.dirname, "..")
 const realPkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
@@ -220,7 +205,7 @@ describe("Codegen I/O harness (io.mjs)", () => {
     })
   })
 
-  it("executes CLI entry guards reliably when invoked through symlinks", () => {
+  it("executes CLI entry guards reliably through symlinks and skips auto-run on import without argv[1]", () => {
     withTempDir((dir) => {
       const realPrepare = join(coreRoot, "gen/prepare.mjs")
       const realThemes = join(coreRoot, "gen/themes.mjs")
@@ -229,14 +214,17 @@ describe("Codegen I/O harness (io.mjs)", () => {
       symlinkSync(realPrepare, linkedPrepare)
       symlinkSync(realThemes, linkedThemes)
 
-      assert.equal(
-        isDirectRun(pathToFileURL(realPrepare).href, linkedPrepare),
-        true
+      const evalImport = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `await import(${JSON.stringify(pathToFileURL(realPrepare).href)})`,
+        ],
+        { encoding: "utf8" }
       )
-      assert.equal(
-        isDirectRun(pathToFileURL(realPrepare).href, undefined),
-        false
-      )
+      assert.equal(evalImport.status, 0, evalImport.stderr)
+      assert.equal(evalImport.stdout.trim(), "")
 
       const prepRes = spawnSync(process.execPath, [linkedPrepare, "--check"], {
         encoding: "utf8",
@@ -255,38 +243,39 @@ describe("Codegen I/O harness (io.mjs)", () => {
 
 describe("Core prepare contracts (prepare.mjs)", () => {
   it("validates gen/upstream.json against package.json devDependencies.shadcn", () => {
-    assert.doesNotThrow(() => validateUpstreamConfig(realUpstream, realPkg))
+    const runWithConfigs = (upstreamObj, pkgObj) =>
+      withTempDir((dir) => {
+        mkdirSync(join(dir, "gen"), { recursive: true })
+        writeFileSync(join(dir, "package.json"), JSON.stringify(pkgObj))
+        writeFileSync(
+          join(dir, "gen/upstream.json"),
+          JSON.stringify(upstreamObj)
+        )
+        runPrepare({ coreRoot: dir, check: true })
+      })
 
     const mismatchedPkg = {
       ...realPkg,
       devDependencies: { ...realPkg.devDependencies, shadcn: "9.9.9" },
     }
     assert.throws(
-      () => validateUpstreamConfig(realUpstream, mismatchedPkg),
+      () => runWithConfigs(realUpstream, mismatchedPkg),
       /does not match package\.json devDependencies\.shadcn/
     )
 
     assert.throws(
-      () =>
-        validateUpstreamConfig(
-          { ...realUpstream, commit: "not-a-sha" },
-          realPkg
-        ),
+      () => runWithConfigs({ ...realUpstream, commit: "not-a-sha" }, realPkg),
       /40-char lowercase SHA/
     )
 
     assert.throws(
-      () =>
-        validateUpstreamConfig(
-          { ...realUpstream, date: "12/17/2026" },
-          realPkg
-        ),
+      () => runWithConfigs({ ...realUpstream, date: "12/17/2026" }, realPkg),
       /YYYY-MM-DD/
     )
 
     assert.throws(
       () =>
-        validateUpstreamConfig(
+        runWithConfigs(
           { ...realUpstream, config: { ...realUpstream.config, rsc: "false" } },
           realPkg
         ),
@@ -337,31 +326,49 @@ describe("Theme generation contracts (themes.mjs)", () => {
   }
 
   it("validates chromium-theme-matrix.json tuple shapes before positional indexing", () => {
-    assert.doesNotThrow(() => validateMatrixEntry("Sample", validEntry))
+    const runWithMatrix = (matrixObj) =>
+      withTempDir((dir) => {
+        mkdirSync(join(dir, "reference/editor/src/theme"), { recursive: true })
+        writeFileSync(
+          join(dir, "reference/chromium-theme-matrix.json"),
+          JSON.stringify(matrixObj)
+        )
+        writeFileSync(
+          join(dir, "reference/editor/src/theme/measures.json"),
+          "{}"
+        )
+        runThemes({ coreRoot: dir, check: true })
+      })
 
     assert.throws(
       () =>
-        validateMatrixEntry("Sample", {
-          ...validEntry,
-          button: [validTuple, validTuple],
+        runWithMatrix({
+          Sample: {
+            ...validEntry,
+            button: [validTuple, validTuple],
+          },
         }),
       /Sample\.button.*at least 4/
     )
 
     assert.throws(
       () =>
-        validateMatrixEntry("Sample", {
-          ...validEntry,
-          input: ["1px", "2px"],
+        runWithMatrix({
+          Sample: {
+            ...validEntry,
+            input: ["1px", "2px"],
+          },
         }),
       /Sample\.input.*14-string tuple/
     )
 
     assert.throws(
       () =>
-        validateMatrixEntry("Sample", {
-          ...validEntry,
-          card: [validTuple, [...validTuple.slice(0, 13), 42]],
+        runWithMatrix({
+          Sample: {
+            ...validEntry,
+            card: [validTuple, [...validTuple.slice(0, 13), 42]],
+          },
         }),
       /Sample\.card\[1\].*14-string tuple/
     )
@@ -418,8 +425,13 @@ describe("Theme generation contracts (themes.mjs)", () => {
     )
 
     // Reject NFD filename collisions (e.g. Écrin vs Ecrin)
-    assert.equal(themeFileName("Écrin"), "ecrin.css")
-    assert.equal(themeFileName("Ecrin"), "ecrin.css")
+    assert.equal(
+      validateEmittedThemes(
+        { Écrin: { light: { background: "#fff" }, dark: {} } },
+        {}
+      ).cssFiles[0][0],
+      "ecrin.css"
+    )
     assert.throws(
       () =>
         validateEmittedThemes(
@@ -435,9 +447,13 @@ describe("Theme generation contracts (themes.mjs)", () => {
     // Reject path traversal, empty, whitespace, and non-ASCII theme filenames
     for (const badName of ["../escaped", "", "   ", "foo bar", "ß"]) {
       assert.throws(
-        () => themeFileName(badName),
+        () =>
+          validateEmittedThemes(
+            { [badName]: { light: { background: "#fff" }, dark: {} } },
+            {}
+          ),
         /Invalid theme name/,
-        `Expected themeFileName(${JSON.stringify(badName)}) to fail`
+        `Expected validateEmittedThemes(${JSON.stringify(badName)}) to fail`
       )
     }
 
@@ -542,32 +558,38 @@ describe("Theme generation contracts (themes.mjs)", () => {
   })
 })
 
-describe("Zones parity with @themattic/theme (zones.mjs)", () => {
-  it("derives surface zones and roles directly from @themattic/theme plus explicit CSS-only roles", () => {
-    assert.deepEqual(zoneNames, [...zones, "custom"])
+describe("Zones parity with @themattic/theme in emitted core.css", () => {
+  it("emits [data-tm-surface] selectors and private role bindings for every surface and role in core.css", () => {
+    const expectedZones = [
+      "page",
+      "dialog",
+      "menu",
+      "card",
+      "sidebar",
+      "selected",
+      "tooltip",
+      "custom",
+    ]
+    const expectedRoles = [
+      ...new Set([
+        ...Object.values(zoneRoles),
+        ...chromaRoles.map(roleToKebab),
+        "outline-edge",
+      ]),
+    ]
 
-    const toKebab = (/** @type {string} */ role) =>
-      role.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())
-    const expectedRoles = new Set([
-      ...Object.values(zoneRoles),
-      ...chromaRoles.map(toKebab),
-      ...EXTRA_CSS_ROLES,
-    ])
-    assert.equal(zoneRoleNames.length, expectedRoles.size)
-    assert.deepEqual(new Set(zoneRoleNames), expectedRoles)
-
-    const css = zoneCss()
-    for (const surface of zoneNames) {
+    const css = readFileSync(join(coreRoot, "core.css"), "utf8")
+    for (const surface of expectedZones) {
       assert.ok(
         css.includes(`[data-tm-surface="${surface}"]`),
-        `Expected zoneCss() to define [data-tm-surface="${surface}"]`
+        `Expected core.css to define [data-tm-surface="${surface}"]`
       )
-      for (const role of zoneRoleNames) {
+      for (const role of expectedRoles) {
         assert.ok(
           css.includes(
             `--_tm-zone-${role}: var(--tm-zone-${surface}-${role});`
           ),
-          `Expected zoneCss() to bind --_tm-zone-${role} for ${surface}`
+          `Expected core.css to bind --_tm-zone-${role} for ${surface}`
         )
       }
     }

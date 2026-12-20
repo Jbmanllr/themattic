@@ -97,7 +97,7 @@ export function Primitives({
   const [category, select] = useState("All")
   const [query, search] = useState("")
   const [measure, showMeasure] = useState(true)
-  const root = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const categories = ["All", ...Object.keys(groups)]
   const entries = Object.entries(groups).flatMap(([group, items]) => {
     if (category !== "All" && category !== group) return []
@@ -112,11 +112,11 @@ export function Primitives({
   function filter(next: string, term = "") {
     select(next)
     search(term)
-    const area = root.current?.querySelector(".primitive-list")?.parentElement
+    const area = listRef.current?.parentElement
     if (area) area.scrollTop = 0
   }
   const list = (
-    <div className="primitive-list">
+    <div ref={listRef} className="primitive-list">
       {entries.map(({ group, list }) => (
         <section
           key={group}
@@ -143,7 +143,7 @@ export function Primitives({
   )
   return (
     <Backdrops>
-      <div ref={root} className="primitive-catalogue" data-measure={measure}>
+      <div className="primitive-catalogue" data-measure={measure}>
         <Tabs
           value={category}
           onValueChange={(v) => filter(v)}

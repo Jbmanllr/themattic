@@ -26,7 +26,6 @@ const meter = (peak, signal) =>
 
 const panel = (p) =>
   expandPalette(p, (c) => ({
-    "chart-1": c.primary,
     "tm-field-hover-border": c.primary,
     "tm-dialog-fill": c.card,
     "tm-sidebar-hover": c["sidebar-accent"],

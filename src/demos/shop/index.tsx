@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { z } from "zod"
-import { demoHref, isPlainLeftClick } from "../demoNav"
+import { demoHref, isPlainLeftClick } from "@/lib/navigation"
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -50,6 +50,7 @@ import {
 import { Empty, EmptyTitle } from "@/components/ui/empty"
 import { Picker, choices } from "../../Picker"
 import { mediaUrl } from "@/lib/media"
+import { useSessionState } from "../useSessionState"
 import "./shop.css"
 
 const pieces = [
@@ -154,13 +155,6 @@ const shopState = z.object({
 type State = z.infer<typeof shopState>
 type Page = { onNavigate: (page: "Catalog" | "Product" | "FAQ") => void }
 const key = "themattic.shop.1"
-function read() {
-  try {
-    return shopState.parse(JSON.parse(sessionStorage.getItem(key) ?? "{}"))
-  } catch {
-    return shopState.parse({})
-  }
-}
 const photo = (id: number, finish = 0, view = 0) =>
   mediaUrl(`/screens/shop/${id}-${finish}-${view}.webp`)
 function finishes(id: number) {
@@ -168,17 +162,20 @@ function finishes(id: number) {
   return [paint, "Oat", paint === "Ink" ? "Moss" : "Ink"]
 }
 function useStore(onNavigate: Page["onNavigate"]) {
-  const [state, set] = useState(read)
+  const {
+    data: state,
+    warning,
+    update: patchState,
+  } = useSessionState({
+    key,
+    schema: shopState,
+    fallback: () => shopState.parse({}),
+    writeError:
+      "Browser storage is unavailable. Changes last on this page only.",
+  })
   const [open, bag] = useState(false)
-  const [volatile, warn] = useState(false)
   function update(change: Partial<State>, page?: "Catalog" | "Product") {
-    const next = { ...state, ...change }
-    set(next)
-    try {
-      sessionStorage.setItem(key, JSON.stringify(next))
-    } catch {
-      warn(true)
-    }
+    patchState(change)
     if (page) onNavigate(page)
   }
   function like(id: number) {
@@ -203,7 +200,7 @@ function useStore(onNavigate: Page["onNavigate"]) {
     })
     bag(true)
   }
-  return { state, update, like, add, bag, open, volatile, onNavigate }
+  return { state, update, like, add, bag, open, warning, onNavigate }
 }
 type Store = ReturnType<typeof useStore>
 
@@ -316,11 +313,7 @@ function ShopHeader({
           </Button>
         </div>
       </header>
-      {store.volatile && (
-        <small>
-          Browser storage is unavailable. Changes last on this page only.
-        </small>
-      )}
+      {store.warning && <small>{store.warning}</small>}
       <Sheet
         open={open}
         onOpenChange={(visible) => {

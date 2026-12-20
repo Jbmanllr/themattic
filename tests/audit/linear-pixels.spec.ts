@@ -1,5 +1,9 @@
 import { chromium, expect, test } from "@playwright/test"
-import { attachErrorListeners } from "../helpers/studio.ts"
+import {
+  attachErrorListeners,
+  getPreviewFrame,
+  previewFrame,
+} from "../helpers/studio.ts"
 
 // Local reproduction of measured CSS. No Linear credentials or workspace data.
 // Compares an isolated reference CSS recipe against a cloned Synced adapter at
@@ -31,13 +35,10 @@ test("Linear measured CSS vs Synced adapter matches paired width and <= 1/255 RG
     const collector = attachErrorListeners(page)
 
     await page.goto("/primitives")
-    await page
-      .frameLocator("iframe")
+    await previewFrame(page)
       .locator('[aria-label="Edit default button"]')
       .waitFor()
-    const previewFrame = page.frames()[1]
-    expect(previewFrame).toBeDefined()
-    const f = previewFrame!
+    const f = await getPreviewFrame(page)
 
     await f.evaluate(async () => {
       await document.fonts.ready

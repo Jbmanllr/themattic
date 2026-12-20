@@ -1,31 +1,26 @@
 import { converter, type Rgb } from "culori"
 import { createVarResolver, formatOklch, mapToSrgb } from "../color.ts"
-import { colorPairs, foregroundOf } from "../model.ts"
 import type { Mode, Tokens } from "../types.ts"
 import { auditTokensMode } from "./audit.ts"
 import {
+  buildTokensPairSpecs,
   clamp,
   compositeBackdrop,
   createEditAwareSlots,
   diffAffectedPairs,
   EDIT_SLOT,
-  hoverOverrideSpecs,
-  isActiveToken,
   parseMappedColor,
   parsePaintedColor,
   passesContrastNumeric,
-  quantizeRgb,
   resolveTokenColor,
   rgbToHex,
   scaleAlpha,
-  uiBorderPairs,
-  type ResolvedSlot,
+  type TokensPairSpec,
 } from "./resolve.ts"
 import type {
   ContrastUnsolvedItem,
   TokensContrastAudit,
   TokensContrastColorChange,
-  TokensContrastPairResult,
   TokensFixPreview,
 } from "./types.ts"
 
@@ -48,23 +43,16 @@ function formatMappedOklchCandidate(
     mode: "oklch",
     l: backToOk.l,
     c: backToOk.c,
-    h: backToOk.c < 1e-5 ? 0 : (backToOk.h ?? baseHue ?? 0),
+    h: backToOk.h ?? baseHue ?? 0,
     alpha: clampedAlpha,
   })
-}
-
-function targetEditableTokenForPair(pair: TokensContrastPairResult): string {
-  if (pair.id.startsWith("tokens:tm-")) return pair.bgToken
-  if (pair.id === "tokens:destructive-tint") return "destructive"
-  if (pair.id === "tokens:destructive-alert") return "destructive"
-  return pair.fgToken
 }
 
 type CandidateCheck = (candidate: Rgb, margin: number) => boolean
 
 function buildTokensAffectedChecks(
   tokens: Tokens,
-  mode: Mode,
+  specs: readonly TokensPairSpec[],
   editToken: string,
   beforeAudit: TokensContrastAudit,
   requiredPassIds: ReadonlySet<string>
@@ -73,40 +61,17 @@ function buildTokensAffectedChecks(
   const beforeStatus = new Map(beforeAudit.pairs.map((p) => [p.id, p.status]))
   const checks: CandidateCheck[] = []
 
-  const pageSlot = slot("background")
-  const sidebarSlot = slot("sidebar")
-  const staticBgPage =
-    pageSlot !== EDIT_SLOT && pageSlot !== undefined
-      ? quantizeRgb(pageSlot)
-      : undefined
-  const staticBgSidebar =
-    sidebarSlot !== EDIT_SLOT && pageSlot !== EDIT_SLOT
-      ? compositeBackdrop([sidebarSlot, pageSlot])
-      : undefined
-
-  const resolveBgPage = (cand: Rgb): Rgb | undefined =>
-    pageSlot === EDIT_SLOT ? cand : pageSlot
-  const resolveBgSidebar = (cand: Rgb): Rgb | undefined =>
-    sidebarSlot === EDIT_SLOT || pageSlot === EDIT_SLOT
-      ? compositeBackdrop([
-          sidebarSlot === EDIT_SLOT ? cand : sidebarSlot,
-          resolveBgPage(cand),
-        ])
-      : staticBgSidebar
-
-  const addSimplePair = (
-    id: string,
-    fgSlot: ResolvedSlot,
-    bgLayers: readonly ResolvedSlot[],
-    target: number,
-    fgAlphaScale = 1,
-    topBgAlphaScale = 1
-  ): boolean => {
-    if (!requiredPassIds.has(id)) return true
+  for (const spec of specs) {
+    if (!requiredPassIds.has(spec.id)) continue
+    const fgSlot = slot(spec.fgToken)
+    const bgLayers = spec.bgStack.map(slot)
+    const fgAlphaScale = spec.fgAlphaScale ?? 1
+    const topBgAlphaScale = spec.topBgAlphaScale ?? 1
     const touchesEdit =
       fgSlot === EDIT_SLOT || bgLayers.some((layer) => layer === EDIT_SLOT)
     if (!touchesEdit) {
-      return beforeStatus.get(id) === "pass"
+      if (beforeStatus.get(spec.id) !== "pass") return null
+      continue
     }
 
     const bgStatic = !bgLayers.some((l) => l === EDIT_SLOT)
@@ -145,113 +110,8 @@ function buildTokensAffectedChecks(
                   : resolved
               })
             )
-      return passesContrastNumeric(fgRgb, bgRgb, target, margin)
+      return passesContrastNumeric(fgRgb, bgRgb, spec.target, margin)
     })
-    return true
-  }
-
-  // 1. 11 standard shadcn foreground/background pairs @ 4.5:1
-  for (const surfaceKey of colorPairs) {
-    const fgKey = foregroundOf(surfaceKey)
-    const id = `tokens:${fgKey}`
-    if (!requiredPassIds.has(id)) continue
-    const fgSlot = slot(fgKey)
-    if (surfaceKey === "background") {
-      if (!addSimplePair(id, fgSlot, [pageSlot], 4.5)) return null
-    } else if (
-      surfaceKey === "sidebar-primary" ||
-      surfaceKey === "sidebar-accent"
-    ) {
-      const surfSlot = slot(surfaceKey)
-      const touchesEdit =
-        fgSlot === EDIT_SLOT ||
-        surfSlot === EDIT_SLOT ||
-        sidebarSlot === EDIT_SLOT ||
-        pageSlot === EDIT_SLOT
-      if (!touchesEdit) {
-        if (beforeStatus.get(id) !== "pass") return null
-      } else {
-        const bgStatic =
-          surfSlot !== EDIT_SLOT &&
-          sidebarSlot !== EDIT_SLOT &&
-          pageSlot !== EDIT_SLOT
-            ? compositeBackdrop([surfSlot, staticBgSidebar])
-            : undefined
-        checks.push((cand, margin) => {
-          const fgRgb = fgSlot === EDIT_SLOT ? cand : fgSlot
-          const bgRgb =
-            bgStatic !== undefined
-              ? bgStatic
-              : compositeBackdrop([
-                  surfSlot === EDIT_SLOT ? cand : surfSlot,
-                  resolveBgSidebar(cand),
-                ])
-          return passesContrastNumeric(fgRgb, bgRgb, 4.5, margin)
-        })
-      }
-    } else {
-      if (!addSimplePair(id, fgSlot, [slot(surfaceKey), pageSlot], 4.5))
-        return null
-    }
-  }
-
-  // 2. Two Base Nova destructive pairs @ 4.5:1
-  const destructiveSlot = slot("destructive")
-  const tintAlpha = mode === "dark" ? 0.2 : 0.1
-  if (
-    !addSimplePair(
-      "tokens:destructive-tint",
-      destructiveSlot,
-      [destructiveSlot, pageSlot],
-      4.5,
-      1,
-      tintAlpha
-    )
-  ) {
-    return null
-  }
-  if (
-    !addSimplePair(
-      "tokens:destructive-alert",
-      destructiveSlot,
-      [slot("card"), pageSlot],
-      4.5,
-      0.9,
-      1
-    )
-  ) {
-    return null
-  }
-
-  // 3. Active hover-override pairs @ 4.5:1
-  for (const spec of hoverOverrideSpecs) {
-    if (!isActiveToken(tokens, spec.bgToken)) continue
-    const id = `tokens:${spec.bgToken}`
-    if (!requiredPassIds.has(id)) continue
-    const fgToken =
-      spec.fgCandidates.find((k) => isActiveToken(tokens, k)) ??
-      spec.fgCandidates[spec.fgCandidates.length - 1]
-    if (!addSimplePair(id, slot(fgToken), [slot(spec.bgToken), pageSlot], 4.5))
-      return null
-  }
-
-  // 4. Five UI border/focus pairs @ 3:1
-  for (const spec of uiBorderPairs) {
-    if (!requiredPassIds.has(spec.id)) continue
-    const bgLayers: ResolvedSlot[] = spec.backdrop
-      ? [slot(spec.bgToken), pageSlot]
-      : [pageSlot]
-    if (
-      !spec.backdrop &&
-      pageSlot !== EDIT_SLOT &&
-      slot(spec.fgToken) === EDIT_SLOT
-    ) {
-      checks.push((cand, margin) =>
-        passesContrastNumeric(cand, staticBgPage, 3, margin)
-      )
-    } else if (!addSimplePair(spec.id, slot(spec.fgToken), bgLayers, 3)) {
-      return null
-    }
   }
 
   return checks
@@ -259,11 +119,10 @@ function buildTokensAffectedChecks(
 
 function searchOklchLightness(
   tokens: Tokens,
-  mode: Mode,
+  specs: readonly TokensPairSpec[],
   editToken: string,
   beforeAudit: TokensContrastAudit,
-  requiredPassIds: ReadonlySet<string>,
-  allowOpaqueFallback: boolean
+  requiredPassIds: ReadonlySet<string>
 ): string | undefined {
   // A Fix writes a color inside sRGB, so its search starts from the token as
   // an export would write it (gamut-mapped), not as the browser clips it.
@@ -276,7 +135,7 @@ function searchOklchLightness(
 
   const affectedChecks = buildTokensAffectedChecks(
     tokens,
-    mode,
+    specs,
     editToken,
     beforeAudit,
     requiredPassIds
@@ -287,10 +146,7 @@ function searchOklchLightness(
   const baseC = Math.max(0, baseOk.c)
   const baseH = baseOk.h ?? 0
   const originalAlpha = clamp(resolved.alpha ?? 1)
-  const alphas =
-    allowOpaqueFallback && originalAlpha < 1 - 1e-6
-      ? [originalAlpha, 1]
-      : [originalAlpha]
+  const alphas = originalAlpha < 1 - 1e-6 ? [originalAlpha, 1] : [originalAlpha]
 
   // Generous 0.15 margin avoids skipping a 1/255 quantization boundary before
   // formatting and verifying the exact rounded OKLCH string.
@@ -298,7 +154,6 @@ function searchOklchLightness(
   const exactCheck = (rgb: Rgb) => affectedChecks.every((fn) => fn(rgb, 0))
 
   for (const alpha of alphas) {
-    // 400 steps of 0.0025 covers [0, 1] outward from startL for minimum |ΔL|
     for (let step = 1; step <= 400; step++) {
       const delta = step * 0.0025
       for (const candidateL of [startL - delta, startL + delta]) {
@@ -323,7 +178,6 @@ function searchOklchLightness(
         if (exactRgb && exactCheck(exactRgb)) return css
       }
     }
-    // Check neutral black/white endpoints as last resort at same alpha
     for (const extremeL of [0, 1]) {
       const css = formatOklch({
         mode: "oklch",
@@ -361,12 +215,14 @@ function buildTokenChange(
 function solveTokensPairFixWithAudit(
   tokens: Tokens,
   mode: Mode,
+  specs: readonly TokensPairSpec[],
   pairId: string,
   beforeAudit: TokensContrastAudit,
   includeAfterAudit: boolean
 ): TokensFixPreview {
   const targetPair = beforeAudit.pairs.find((p) => p.id === pairId)
-  if (!targetPair) {
+  const targetSpec = specs.find((s) => s.id === pairId)
+  if (!targetPair || !targetSpec) {
     return {
       ok: false,
       reason: "Selected contrast pair is not present in the active theme.",
@@ -397,7 +253,7 @@ function solveTokensPairFixWithAudit(
     }
   }
 
-  const editToken = targetEditableTokenForPair(targetPair)
+  const editToken = targetSpec.editToken
   const previouslyPassing = new Set(
     beforeAudit.pairs.filter((p) => p.status === "pass").map((p) => p.id)
   )
@@ -407,11 +263,10 @@ function solveTokensPairFixWithAudit(
 
   const fixedCss = searchOklchLightness(
     tokens,
-    mode,
+    specs,
     editToken,
     beforeAudit,
-    requiredPrimary,
-    true
+    requiredPrimary
   )
 
   if (fixedCss) {
@@ -439,11 +294,10 @@ function solveTokensPairFixWithAudit(
 
     const destructiveCss = searchOklchLightness(
       tokens,
-      mode,
+      specs,
       "destructive",
       beforeAudit,
-      requiredDestructive,
-      true
+      requiredDestructive
     )
     if (destructiveCss) {
       const midTokens = { ...tokens, destructive: destructiveCss }
@@ -458,11 +312,10 @@ function solveTokensPairFixWithAudit(
         requiredFg.add("tokens:destructive-foreground")
         const fgFix = searchOklchLightness(
           midTokens,
-          mode,
+          buildTokensPairSpecs(midTokens, mode),
           "destructive-foreground",
           midAudit,
-          requiredFg,
-          true
+          requiredFg
         )
         if (fgFix) edits["destructive-foreground"] = fgFix
       }
@@ -498,21 +351,22 @@ function solveTokensPairFixWithAudit(
   }
 }
 
-/**
- * Compute a minimum-delta OKLCH lightness Fix preview for one Tokens-mode pair.
- */
 export function solveTokensPairFix(
   tokens: Tokens,
   mode: Mode,
   pairId: string
 ): TokensFixPreview {
   const beforeAudit = auditTokensMode(tokens, mode)
-  return solveTokensPairFixWithAudit(tokens, mode, pairId, beforeAudit, true)
+  return solveTokensPairFixWithAudit(
+    tokens,
+    mode,
+    buildTokensPairSpecs(tokens, mode),
+    pairId,
+    beforeAudit,
+    true
+  )
 }
 
-/**
- * Compute an atomic batch `Fix all` preview for every failing Tokens-mode pair.
- */
 export function solveTokensFixAll(
   tokens: Tokens,
   mode: Mode
@@ -527,15 +381,13 @@ export function solveTokensFixAll(
     }
   }
 
+  const initialSpecs = buildTokensPairSpecs(tokens, mode)
+  const priorityById = new Map(initialSpecs.map((s) => [s.id, s.priority]))
   // Order fixes so shared fills (destructive) run before destructive-foreground
   // and base foregrounds run before hover overrides.
-  const priority = (pair: TokensContrastPairResult) => {
-    if (pair.id === "tokens:destructive-tint") return 0
-    if (pair.id === "tokens:destructive-alert") return 1
-    if (pair.id.startsWith("tokens:tm-")) return 3
-    return 2
-  }
-  const ordered = [...failing].sort((a, b) => priority(a) - priority(b))
+  const ordered = [...failing].sort(
+    (a, b) => (priorityById.get(a.id) ?? 2) - (priorityById.get(b.id) ?? 2)
+  )
 
   const working: Tokens = { ...tokens }
   const edits: Tokens = {}
@@ -548,6 +400,7 @@ export function solveTokensFixAll(
     const step = solveTokensPairFixWithAudit(
       working,
       mode,
+      buildTokensPairSpecs(working, mode),
       pair.id,
       currentAudit,
       false

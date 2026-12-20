@@ -3,26 +3,27 @@ import { describe, it } from "node:test"
 import { themeCatalogSchema } from "@themattic/theme"
 import {
   angleDegrees,
+  buildStopRail,
+  changeGradientKind,
   encodeLayers,
+  insertMidpointStop,
+  layerCss,
   makeGradient,
   parseLayers,
-  positionExtent,
   positionUnit,
-  stopPositions,
+  stripVarForValidation,
+  tintStopColor,
   type Gradient,
   type Kind,
-  type Layer,
-} from "../../src/gradients.ts"
+  type Stop,
+} from "../../src/inspector/gradients.ts"
 import themesJson from "../../src/generated/themes.json" with { type: "json" }
 
 const themes = themeCatalogSchema.parse(themesJson)
 
-function expectGradient(layer: Layer | undefined): Gradient {
-  assert.ok(layer, "Expected gradient layer")
-  assert.notEqual(layer.kind, "raw", "Expected editable gradient layer")
-  if (layer.kind === "raw") {
-    assert.fail("Expected editable gradient layer, got raw")
-  }
+function parseGradient(css: string): Gradient {
+  const [layer] = parseLayers(css)
+  assert.ok(layer && layer.kind !== "raw", `expected parsed gradient: ${css}`)
   return layer
 }
 
@@ -100,40 +101,31 @@ describe("gradients parser and encoder", () => {
     assert.equal(encodeLayers([]), "none")
   })
 
-  it("computes implicit stops, ranges, units, and default layer creation", () => {
-    const custom =
+  it("resolves units, angles, and round-trips default layers", () => {
+    const custom = parseGradient(
       "linear-gradient(to right, var(--primary, rgb(0, 20, 0)) 0 4px, color-mix(in oklab, var(--accent) 24%, transparent) 4px 6px)"
-    const fallback = "linear-gradient(in oklch, red, 30%, blue)"
-    const customLayer = expectGradient(parseLayers(`${custom}, ${fallback}`)[0])
-    const conicLayer = expectGradient(
-      parseLayers(
-        "repeating-conic-gradient(from .125turn at -1% 120%, rgba(0, 0, 0, 0.5) 0 40deg, #ddd 180deg)"
-      )[0]
     )
-    const fade = expectGradient(
-      parseLayers(
-        "linear-gradient(white, red 30% 50%, gold, green, black 110%)"
-      )[0]
+    const dial = parseGradient(
+      "repeating-conic-gradient(from .125turn at -1% 120%, rgba(0, 0, 0, 0.5) 0 40deg, #ddd 180deg)"
+    )
+    const fade = parseGradient(
+      "linear-gradient(white, red 30% 50%, gold, green, black 110%)"
     )
 
-    assert.deepEqual(stopPositions(fade), [0, 30, 70, 90, 110])
     assert.equal(positionUnit(fade), "%")
-    assert.equal(positionUnit(customLayer), "px")
-    assert.deepEqual(stopPositions(customLayer), [0, 4])
-    assert.equal(positionUnit(conicLayer), "deg")
-    assert.deepEqual(stopPositions(conicLayer), [0, 180])
-    assert.deepEqual(
-      stopPositions(
-        expectGradient(parseLayers("linear-gradient(red -25%, green, blue)")[0])
-      ),
-      [-25, 37.5, 100]
-    )
+    assert.equal(positionUnit(custom), "px")
+    assert.equal(positionUnit(dial), "deg")
     assert.equal(
-      positionUnit(
-        expectGradient(parseLayers("linear-gradient(red 2px, blue 100%)")[0])
-      ),
+      positionUnit(parseGradient("linear-gradient(red 2px, blue 100%)")),
       undefined
     )
+
+    assert.equal(angleDegrees(dial), 45)
+    assert.equal(angleDegrees(custom), 90)
+    assert.equal(angleDegrees(fade), 180)
+    if (fade.kind !== "linear") assert.fail("Expected linear layer")
+    assert.equal(angleDegrees({ ...fade, angle: "-100grad" }), 270)
+    assert.equal(angleDegrees({ ...fade, angle: "to top right" }), undefined)
 
     const kinds: readonly Kind[] = ["linear", "radial", "conic"]
     for (const kind of kinds) {
@@ -153,32 +145,221 @@ describe("gradients parser and encoder", () => {
       assert.equal(encodeLayers(parseLayers(css)), css)
     }
   })
+})
 
-  it("resolves angle controls and conic/unit extents", () => {
-    const custom = expectGradient(
-      parseLayers(
+describe("changeGradientKind", () => {
+  it("returns the same gradient reference when the target kind is unchanged", () => {
+    const g = makeGradient("linear")
+    assert.equal(changeGradientKind(g, "linear"), g)
+  })
+
+  it("preserves numeric angles between linear and conic, but resets keyword directions", () => {
+    const angled = parseGradient("linear-gradient(45deg, red 0%, blue 100%)")
+    const conic = changeGradientKind(angled, "conic")
+    assert.equal(conic.kind, "conic")
+    assert.equal(conic.angle, "45deg")
+    assert.equal(conic.x, "50%")
+    assert.equal(conic.y, "50%")
+
+    const keyword = parseGradient(
+      "linear-gradient(to right, red 0%, blue 100%)"
+    )
+    const conicFromKeyword = changeGradientKind(keyword, "conic")
+    assert.equal(conicFromKeyword.kind, "conic")
+    assert.equal(conicFromKeyword.angle, "0deg")
+  })
+
+  it("preserves center coordinates between radial and conic and repeating flag across all kinds", () => {
+    const radial = parseGradient(
+      "repeating-radial-gradient(circle at 25% 75%, red 0%, blue 50%)"
+    )
+    const conic = changeGradientKind(radial, "conic")
+    assert.equal(conic.kind, "conic")
+    assert.equal(conic.repeating, true)
+    assert.equal(conic.x, "25%")
+    assert.equal(conic.y, "75%")
+
+    const backToRadial = changeGradientKind(conic, "radial")
+    assert.equal(backToRadial.kind, "radial")
+    assert.equal(backToRadial.repeating, true)
+    assert.equal(backToRadial.x, "25%")
+    assert.equal(backToRadial.y, "75%")
+  })
+
+  it("converts px stop positions to percentages when switching to conic and conic angles to percentages when switching to linear", () => {
+    const linearPx = parseGradient(
+      "linear-gradient(90deg, red 0px 50px, blue 200px)"
+    )
+    const conic = changeGradientKind(linearPx, "conic")
+    assert.equal(conic.kind, "conic")
+    assert.deepEqual(conic.stops, [
+      { color: "red", position: "0%", end: "25%" },
+      { color: "blue", position: "100%", end: "" },
+    ])
+
+    const conicDeg = parseGradient(
+      "conic-gradient(from 90deg at 20% 80%, red 0deg 90deg, blue 180deg)"
+    )
+    const linear = changeGradientKind(conicDeg, "linear")
+    assert.equal(linear.kind, "linear")
+    assert.equal(linear.angle, "90deg")
+    assert.deepEqual(linear.stops, [
+      { color: "red", position: "0%", end: "25%" },
+      { color: "blue", position: "50%", end: "" },
+    ])
+
+    const radial = changeGradientKind(linearPx, "radial")
+    assert.equal(radial.kind, "radial")
+    assert.deepEqual(radial.stops, linearPx.stops)
+  })
+})
+
+describe("tintStopColor", () => {
+  it("formats opaque, translucent, and clamped opacities and rejects bare hex or invalid inputs", () => {
+    assert.equal(tintStopColor("#2563eb", 100), "#2563eb")
+    assert.equal(tintStopColor("#ffffff", 32), "rgb(255 255 255 / 32%)")
+    assert.equal(tintStopColor("#000000", 0), "rgb(0 0 0 / 0%)")
+    assert.equal(tintStopColor("#112233", 50.5), "rgb(17 34 51 / 50.5%)")
+    assert.equal(tintStopColor("#ff0000", -15), "rgb(255 0 0 / 0%)")
+    assert.equal(tintStopColor("#ff0000", 125), "#ff0000")
+
+    assert.equal(tintStopColor("500", 50), undefined)
+    assert.equal(tintStopColor("1000", 50), undefined)
+    assert.equal(tintStopColor("not-a-color", 50), undefined)
+    assert.equal(tintStopColor("#2563eb", Number.NaN), undefined)
+  })
+})
+
+describe("insertMidpointStop", () => {
+  it("interpolates premultiplied-alpha RGB colors, respects end positions, and handles token/mixed stops", () => {
+    const transparentStops: Stop[] = [
+      { color: "#ffffff", position: "0%", end: "" },
+      { color: "transparent", position: "100%", end: "" },
+    ]
+    const mid = insertMidpointStop(transparentStops, 0)
+    assert.equal(mid.index, 1)
+    assert.equal(mid.stops.length, 3)
+    assert.deepEqual(mid.stop, {
+      position: "50%",
+      color: "rgba(255, 255, 255, 0.5)",
+      end: "",
+    })
+
+    const withEnd: Stop[] = [
+      { color: "#ff0000", position: "10%", end: "40%" },
+      { color: "#0000ff", position: "80%", end: "" },
+    ]
+    const afterEnd = insertMidpointStop(withEnd, 0)
+    assert.equal(afterEnd.stop?.position, "60%")
+    assert.equal(afterEnd.stop?.color, "rgb(128, 0, 128)")
+
+    const tokenStops: Stop[] = [
+      { color: "var(--primary)", position: "0%", end: "" },
+      { color: "#ffffff", position: "100%", end: "" },
+    ]
+    const mixedToken = insertMidpointStop(tokenStops, 0)
+    assert.equal(
+      mixedToken.stop?.color,
+      "color-mix(in srgb, var(--primary), #ffffff)"
+    )
+
+    const threeStops: Stop[] = [
+      { color: "red", position: "0%", end: "" },
+      { color: "green", position: "50%", end: "" },
+      { color: "blue", position: "100%", end: "" },
+    ]
+    const beforeLast = insertMidpointStop(threeStops, 2)
+    assert.equal(beforeLast.index, 2)
+    assert.equal(beforeLast.stop?.position, "75%")
+
+    const mixedUnits: Stop[] = [
+      { color: "#ff0000", position: "10px", end: "" },
+      { color: "#0000ff", position: "100%", end: "" },
+    ]
+    const omittedPos = insertMidpointStop(mixedUnits, 0)
+    assert.equal(omittedPos.stop?.position, "")
+    assert.equal(omittedPos.stop?.color, "rgb(128, 0, 128)")
+  })
+})
+
+describe("buildStopRail", () => {
+  it("distributes omitted stops, normalizes px/deg/negative offsets, and returns empty ramp on mixed units", () => {
+    const fade = parseGradient(
+      "linear-gradient(white, red 30% 50%, gold, green, black 110%)"
+    )
+    const fadeRail = buildStopRail(fade.stops)
+    assert.equal(fadeRail.unit, "%")
+    assert.deepEqual(fadeRail.positions, [0, 30, 70, 90, 110])
+    assert.equal(fadeRail.min, 0)
+    assert.equal(fadeRail.max, 110)
+    assert.equal(
+      fadeRail.ramp,
+      "linear-gradient(to right, white 0%, red 27.273% 45.455%, gold 63.636%, green 81.818%, black 100%)"
+    )
+
+    const pxRail = buildStopRail(
+      parseGradient(
         "linear-gradient(to right, var(--primary, rgb(0, 20, 0)) 0 4px, color-mix(in oklab, var(--accent) 24%, transparent) 4px 6px)"
-      )[0]
+      ).stops
     )
-    const dial = expectGradient(
-      parseLayers(
-        "repeating-conic-gradient(from .125turn at -1% 120%, rgba(0, 0, 0, 0.5) 0 40deg, #ddd 180deg)"
-      )[0]
-    )
-    const fade = expectGradient(
-      parseLayers(
-        "linear-gradient(white, red 30% 50%, gold, green, black 110%)"
-      )[0]
-    )
-    assert.equal(fade.kind, "linear")
-    if (fade.kind !== "linear") assert.fail("Expected linear layer")
+    assert.equal(pxRail.unit, "px")
+    assert.deepEqual(pxRail.positions, [0, 4])
 
-    assert.equal(angleDegrees(dial), 45)
-    assert.equal(angleDegrees(custom), 90)
-    assert.equal(angleDegrees(fade), 180)
-    assert.equal(angleDegrees({ ...fade, angle: "-100grad" }), 270)
-    assert.equal(angleDegrees({ ...fade, angle: "to top right" }), undefined)
-    assert.equal(positionExtent("deg"), 360)
-    assert.equal(positionExtent("px"), undefined)
+    const conicRail = buildStopRail(
+      parseGradient(
+        "repeating-conic-gradient(from .125turn at -1% 120%, rgba(0, 0, 0, 0.5) 0 40deg, #ddd 180deg)"
+      ).stops
+    )
+    assert.equal(conicRail.unit, "deg")
+    assert.deepEqual(conicRail.positions, [0, 180])
+
+    const glowRail = buildStopRail(
+      parseGradient("linear-gradient(red -25%, green, blue)").stops
+    )
+    assert.equal(glowRail.unit, "%")
+    assert.deepEqual(glowRail.positions, [-25, 37.5, 100])
+    assert.equal(glowRail.min, -25)
+    assert.equal(glowRail.max, 100)
+    assert.equal(
+      glowRail.ramp,
+      "linear-gradient(to right, red 0%, green 50%, blue 100%)"
+    )
+
+    const mixedRail = buildStopRail(
+      parseGradient("linear-gradient(red 2px, blue 100%)").stops
+    )
+    assert.equal(mixedRail.unit, undefined)
+    assert.deepEqual(mixedRail.positions, [])
+    assert.equal(mixedRail.ramp, "")
+  })
+})
+
+describe("stripVarForValidation", () => {
+  it("replaces var() and color-mix() stop colors with black while preserving linear, radial, and conic geometry", () => {
+    const g = parseGradient(
+      "repeating-linear-gradient(to right, var(--primary, rgb(0, 20, 0)) 0 4px, color-mix(in oklab, var(--accent) 24%, transparent) 4px 6px)"
+    )
+    const stripped = stripVarForValidation(g)
+    assert.equal(
+      stripped,
+      "repeating-linear-gradient(to right, black 0 4px, black 4px 6px)"
+    )
+    assert.ok(layerCss(g).includes("var(--primary"))
+
+    const radial = parseGradient(
+      "radial-gradient(circle at 30% 20%, var(--primary) 0%, color-mix(in oklab, var(--accent) 20%, transparent) 70%)"
+    )
+    assert.equal(
+      stripVarForValidation(radial),
+      "radial-gradient(circle at 30% 20%, black 0%, black 70%)"
+    )
+
+    const conic = parseGradient(
+      "conic-gradient(from .25turn at 20% 80%, var(--primary) 0deg, var(--accent) 180deg)"
+    )
+    assert.equal(
+      stripVarForValidation(conic),
+      "conic-gradient(from .25turn at 20% 80%, black 0deg, black 180deg)"
+    )
   })
 })

@@ -4,6 +4,7 @@ import {
   paintTargets,
   type PaintTarget,
 } from "@themattic/theme"
+import { glassTokenKeys } from "../editor.ts"
 import type { ComponentFamily } from "./types.ts"
 
 export type GlassScope = NonNullable<ReturnType<typeof glassScope>>
@@ -18,9 +19,7 @@ export function requireGlassScope(target: PaintTarget): GlassScope {
   return scope
 }
 
-export function glassPrefixesForTargets(
-  targetKeys: readonly string[]
-): string[] {
+function glassPrefixesForTargets(targetKeys: readonly string[]): string[] {
   const prefixes: string[] = []
   for (const key of targetKeys) {
     const target = paintTargetByKey.get(key)
@@ -68,8 +67,6 @@ export type ComponentFamilySpec = {
   readonly allTokens: readonly string[]
 }
 
-const GLASS_SUFFIXES = ["filter", "blur", "opacity"] as const
-
 function resolvePaintSummaryKeys(paint: PaintSelectionSpec): readonly string[] {
   if (paint.kind === "targets") {
     return paint.targets
@@ -89,9 +86,7 @@ function buildFamilySpec(def: FamilyDefinition): ComponentFamilySpec {
       (prefix) => !derivedGlassPrefixes.includes(prefix)
     ),
   ]
-  const glassTokens = glassPrefixes.flatMap((prefix) =>
-    GLASS_SUFFIXES.map((suffix) => prefix + suffix)
-  )
+  const glassTokens = glassPrefixes.flatMap(glassTokenKeys)
   const ornamentTokens = def.ornamentTokens ?? []
   const allTokens = [
     ...new Set([
@@ -117,7 +112,7 @@ function buildFamilySpec(def: FamilyDefinition): ComponentFamilySpec {
   }
 }
 
-export const SHARED_SHADOW_TARGETS: Readonly<Record<string, string>> = {
+const SHARED_SHADOW_TARGETS: Readonly<Record<string, string>> = {
   "tm-surface-shadow": "Shared panels",
   "tm-control-shadow": "Shared controls",
 }
@@ -126,13 +121,25 @@ export const SHARED_SHADOW_KEYS: readonly string[] = Object.keys(
   SHARED_SHADOW_TARGETS
 )
 
-export const COMPONENT_FAMILY_ORDER: readonly ComponentFamily[] = [
+const COMPONENT_FAMILY_ORDER: readonly ComponentFamily[] = [
   "buttons",
   "inputs",
   "cards",
   "menus",
   "segmented",
   "switches",
+] as const
+
+const FRAME_STYLE_TOKENS = [
+  "tm-frame-shape",
+  "tm-frame-radius",
+  "tm-finish-cut",
+  "tm-finish-inset",
+  "tm-finish-width",
+  "tm-frame-style",
+  "tm-frame-color",
+  "tm-frame-opacity",
+  "tm-frame-image",
 ] as const
 
 export const COMPONENT_FAMILIES: Readonly<
@@ -218,15 +225,7 @@ export const COMPONENT_FAMILIES: Readonly<
     ornamentTokens: [
       "tm-finish-frame",
       "tm-card-frame",
-      "tm-frame-shape",
-      "tm-frame-radius",
-      "tm-finish-cut",
-      "tm-finish-inset",
-      "tm-finish-width",
-      "tm-frame-style",
-      "tm-frame-color",
-      "tm-frame-opacity",
-      "tm-frame-image",
+      ...FRAME_STYLE_TOKENS,
       "tm-card-rule",
       "tm-finish-color",
       "tm-title-rule-height",
@@ -249,7 +248,12 @@ export const COMPONENT_FAMILIES: Readonly<
       targets: ["tm-menu-image", "tm-dialog-image"],
       defaultTarget: "tm-menu-image",
     },
-    ornamentTokens: ["tm-dialog-frame", "tm-dialog-rule", "tm-finish-color"],
+    ornamentTokens: [
+      "tm-dialog-frame",
+      ...FRAME_STYLE_TOKENS,
+      "tm-dialog-rule",
+      "tm-finish-color",
+    ],
   }),
   segmented: buildFamilySpec({
     id: "segmented",
