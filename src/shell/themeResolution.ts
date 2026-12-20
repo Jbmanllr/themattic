@@ -4,15 +4,16 @@ import {
   otherMode,
   profilesSchema,
   resolveTheme,
+  samePlan,
   seedPlans,
   shouldStripZoneDefault,
   type DraftRecipe,
   type Mode,
-  type Plans,
+  type SurfacePlans,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { needsMode, samePlan } from "../editor.ts"
+import { needsMode } from "../editor.ts"
 import profileData from "../generated/profiles.json" with { type: "json" }
 import { collectionNames, type CollectionThemeName } from "../collectionMeta.ts"
 
@@ -97,8 +98,8 @@ function applyRadiusAndPalette({
 
 export type ResolvedStudioTheme = {
   readonly base: Theme
-  readonly seeds: Plans
-  readonly plans: Plans
+  readonly seeds: SurfacePlans
+  readonly plans: SurfacePlans
   readonly contextual: boolean
   readonly enabled: boolean
   readonly theme: Theme
@@ -130,7 +131,7 @@ export function resolveStudioTheme({
     paletteColors,
   })
   const seeds = seedPlans(base, profile)
-  const plans: Plans = {
+  const plans: SurfacePlans = {
     light: { ...seeds.light, ...recipe?.light },
     dark: { ...seeds.dark, ...recipe?.dark },
   }
@@ -217,7 +218,7 @@ export function diffRecipe({
   palette: string
   changes: Partial<DraftRecipe>
   contextual: boolean
-  seeds: Plans
+  seeds: SurfacePlans
 }): Record<string, DraftRecipe> | undefined {
   const recipeId = palette || DEFAULT_RECIPE_ID
   const prevRecipe = prevRecipes?.[recipeId]

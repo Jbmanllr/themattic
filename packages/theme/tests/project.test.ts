@@ -11,10 +11,10 @@ import {
   serializeProjectFile,
   serializeStoredDraft,
   serializeThemeCss,
-  setRule,
   studioOnlyTokens,
   themeCatalogSchema,
   truncateRecoveryPayload,
+  updatePlanRule,
   type Draft,
 } from "../src/index.ts"
 
@@ -22,7 +22,7 @@ const knownThemes = new Set(["Linear", "Nova", "Glass"])
 const knownPalettes = new Set(["Default", "Amber Minimal", "Violet Bloom"])
 
 function sampleDraft(): Draft {
-  const lightPlan = setRule(
+  const lightPlanRes = updatePlanRule(
     seedPlans({
       light: { background: "#ffffff", primary: "#2563eb" },
       dark: { background: "#09090b", primary: "#60a5fa" },
@@ -31,6 +31,8 @@ function sampleDraft(): Draft {
     "control",
     { kind: "fixed", value: [92, 4, 240, 1] }
   )
+  assert.equal(lightPlanRes.ok, true, lightPlanRes.ok ? "" : lightPlanRes.error)
+  const lightPlan = lightPlanRes.plan
   return {
     source: { kind: "preset", name: "Linear" },
     palette: "Amber Minimal",

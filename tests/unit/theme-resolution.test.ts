@@ -4,13 +4,16 @@ import { describe, it } from "node:test"
 import {
   colorKeys,
   formatExportColor,
-  planSchema,
+  parseProjectFile,
+  samePlan,
+  serializeProjectFile,
   themeCatalogSchema,
   type DraftRecipe,
+  type Mode,
+  type SurfacePlan,
   type Theme,
 } from "@themattic/theme"
 import { palettes } from "@themattic/theme/palettes"
-import { samePlan } from "../../src/editor.ts"
 import { formatConsumerThemeCss } from "../../src/exportColorFormat.ts"
 import themeCatalogRaw from "../../src/generated/themes.json" with { type: "json" }
 import { buildImportedBaseTheme, parseCssImport } from "../../src/importCss.ts"
@@ -318,10 +321,27 @@ describe("themeResolution", () => {
       "Clay seed should carry a palette reference"
     )
 
-    // planSchema.parse emits keys in schema order ({ reference, base, ... } and
-    // { page, opposite, surfaces }), whereas withPalette emits { base, ..., reference }
-    // and { page, surfaces, opposite }.
-    const reparsed = planSchema.parse(seeds.dark)
+    const reparsePlan = (plan: SurfacePlan, mode: Mode): SurfacePlan => {
+      const serialized = serializeProjectFile({
+        source: { kind: "preset", name: "Linear" },
+        palette: "",
+        mode,
+        edits: { light: {}, dark: {} },
+        recipes: { default: { enabled: true, [mode]: plan } },
+      })
+      const parsed = parseProjectFile(serialized, {
+        knownThemes: new Set(["Linear"]),
+        knownPalettes: new Set(),
+      })
+      assert.equal(parsed.ok, true, parsed.ok ? "" : parsed.error)
+      const recovered = parsed.draft.recipes?.default?.[mode]
+      assert.ok(recovered)
+      return recovered
+    }
+
+    // Persisted project parsing emits keys in schema order ({ reference, base, ... }
+    // and { page, opposite, surfaces }), while samePlan ignores key order.
+    const reparsed = reparsePlan(seeds.dark, "dark")
     assert.equal(samePlan(seeds.dark, reparsed), true)
     assert.equal(
       diffRecipe({
@@ -334,7 +354,7 @@ describe("themeResolution", () => {
       undefined
     )
 
-    // Verify every palette-calibrated profile prunes its own planSchema-reparsed seeds cleanly.
+    // Verify every palette-calibrated profile prunes its own reparsed seeds cleanly.
     for (const [name, profile] of Object.entries(catalogProfiles)) {
       const preset = themeCatalog[name]
       assert.ok(preset, `${name} preset must exist in generated themes`)
@@ -348,7 +368,7 @@ describe("themeResolution", () => {
         mode: "dark",
       })
       for (const m of ["light", "dark"] as const) {
-        const parsedMode = planSchema.parse(presetSeeds[m])
+        const parsedMode = reparsePlan(presetSeeds[m], m)
         assert.equal(
           samePlan(presetSeeds[m], parsedMode),
           true,

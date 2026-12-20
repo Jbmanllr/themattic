@@ -25,9 +25,9 @@ import {
   type ControlSize,
   type Draft,
   type DraftRecipe,
-  type Plan,
   type Role,
   type Surface,
+  type SurfacePlan,
   type Tokens,
 } from "@themattic/theme"
 import {
@@ -561,7 +561,7 @@ export function Studio() {
   )
 
   function handleApplyContrastPlan(
-    nextPlan: Plan,
+    nextPlan: SurfacePlan,
     focusRole: Role | undefined,
     summary: string
   ) {

@@ -10,7 +10,7 @@ import {
   solveTokensFixAll,
   solveTokensPairFix,
   zones,
-  type Plan,
+  type SurfacePlan,
   type Theme,
   type Tokens,
 } from "../src/index.ts"
@@ -640,7 +640,7 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
   })
 
   it("never regresses ring:surface when onPrimary fallback nudges primary", () => {
-    const plan: Plan = {
+    const plan: SurfacePlan = {
       base: [20, 0, 0, 1],
       accent: [51, 30, 0, 1],
       contrast: 140,
@@ -699,7 +699,7 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
   })
 
   it("protects passing pairs that depend on an edited role via plan overrides", () => {
-    const plan: Plan = {
+    const plan: SurfacePlan = {
       base: [99.75, 54.95, 358.66, 1],
       accent: [95.6, 42.08, 158.18, 1],
       contrast: 76.2,
@@ -753,7 +753,7 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
 
   it("protects passing pairs referenced via same-zone and cross-zone direct var() edits", () => {
     // Cross-zone: card text references var(--tm-zone-page-muted)
-    const crossPlan: Plan = {
+    const crossPlan: SurfacePlan = {
       base: [95, 0, 0, 1],
       accent: [30, 0, 0, 1],
       contrast: 100,
@@ -817,7 +817,7 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
     )
 
     // Same-zone: tm-field-fill references var(--tm-zone-page-muted)
-    const samePlan: Plan = {
+    const samePlan: SurfacePlan = {
       base: [95, 0, 0, 1],
       accent: [20, 0, 0, 1],
       contrast: 100,
@@ -879,7 +879,7 @@ describe("@themattic/theme unified Generated-mode contrast audit & solver", () =
       dark: { ...baseDarkTokens },
     }
     const plans = seedPlans(theme)
-    const crossPlan: Plan = {
+    const crossPlan: SurfacePlan = {
       ...plans.light,
       card: [-80, 0, 0, 0],
       overrides: {

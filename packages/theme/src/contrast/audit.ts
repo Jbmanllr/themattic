@@ -11,10 +11,10 @@ import {
   matrix,
   roles,
   zones,
-  type Plan,
   type Role,
   type Row,
   type Surface,
+  type SurfacePlan,
 } from "../chroma.ts"
 import { directTokens } from "../colorTheme.ts"
 import type { Mode, Tokens } from "../types.ts"
@@ -169,7 +169,7 @@ export function auditSurfaceRow(
 }
 
 export function auditSingleSurface(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   zone: Surface,
   direct: Tokens,
@@ -190,7 +190,7 @@ export type GeneratedAuditContext = {
 }
 
 export function auditGeneratedModeWithContext(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   edits: Tokens,
   resolvedModeTokens?: Tokens
@@ -249,7 +249,7 @@ export function auditGeneratedModeWithContext(
 }
 
 export function auditGeneratedMode(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   edits: Tokens,
   resolvedModeTokens?: Tokens
@@ -269,13 +269,13 @@ type DtcgColorEntry = {
 }
 
 /**
- * Serialize a Generated `Plan` to W3C DTCG JSON alongside the count of tokens
+ * Serialize a Generated `SurfacePlan` to W3C DTCG JSON alongside the count of tokens
  * gamut-mapped to sRGB and unified quantized WCAG contrast counts across all
  * 7 Surfaces × 15 roles from a single `toExportedSrgb` pass per Role. The
  * contrast counts read the sRGB colors the file contains, so an out-of-sRGB
  * color counts as it was gamut-mapped.
  */
-export function summarizeDtcg(plan: Plan, mode: Mode): DtcgSummary {
+export function summarizeDtcg(plan: SurfacePlan, mode: Mode): DtcgSummary {
   const rows = matrix(plan, mode)
   let gamutMappedCount = 0
   let belowTarget = 0

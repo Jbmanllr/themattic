@@ -3,13 +3,15 @@ import { describe, it } from "node:test"
 import {
   backdropRules,
   flatten,
-  planSchema,
+  parseProjectFile,
   resolveTheme,
   roles,
   seedPlans,
-  setRule,
+  serializeProjectFile,
   shouldStripZoneDefault,
+  updatePlanRule,
   zones,
+  type SurfacePlan,
   type Theme,
 } from "../src/index.ts"
 
@@ -126,11 +128,13 @@ describe("@themattic/theme colorTheme", () => {
 
   it("resolveTheme compiles generated plans, fans out direct role and surface edits across all 7 surfaces, and isolates mode leaks", () => {
     const plans = seedPlans(sampleBase)
+    const updatedLight = updatePlanRule(plans.light, "card", "border", {
+      kind: "fixed",
+      value: [60, 40, 260, 1],
+    })
+    assert.equal(updatedLight.ok, true)
     const customPlans = {
-      light: setRule(plans.light, "card", "border", {
-        kind: "fixed",
-        value: [60, 40, 260, 1],
-      }),
+      light: updatedLight.plan,
       dark: plans.dark,
     }
     const resolved = resolveTheme(
@@ -182,19 +186,35 @@ describe("@themattic/theme colorTheme", () => {
     assert.equal(cssText.includes('[data-tm-backdrop="chart-1"]'), false)
   })
 
-  it("seedPlans with a palette profile emits Plan and reference keys in canonical planSchema order", () => {
+  it("seedPlans with a palette profile emits SurfacePlan and reference keys in canonical schema order", () => {
     const paletteTheme: Theme = {
       light: { ...sampleBase.light, "tm-field-hover-border": "#a1a1aa" },
       dark: { ...sampleBase.dark, "tm-field-hover-border": "#3f3f46" },
     }
     const plans = seedPlans(paletteTheme, "palette")
+    const serialized = serializeProjectFile({
+      source: { kind: "preset", name: "Linear" },
+      palette: "",
+      mode: "light",
+      edits: { light: {}, dark: {} },
+      recipes: {
+        default: { enabled: true, light: plans.light, dark: plans.dark },
+      },
+    })
+    const reparsed = parseProjectFile(serialized, {
+      knownThemes: new Set(["Linear"]),
+      knownPalettes: new Set(),
+    })
+    assert.equal(reparsed.ok, true)
     for (const mode of ["light", "dark"] as const) {
       const plan = plans[mode]
-      const parsed = planSchema.parse(plan)
+      const parsed: SurfacePlan | undefined =
+        reparsed.draft.recipes?.default?.[mode]
+      assert.ok(parsed, `expected parsed ${mode} SurfacePlan`)
       assert.equal(
         JSON.stringify(plan),
         JSON.stringify(parsed),
-        `${mode} palette Plan JSON must match planSchema key order`
+        `${mode} palette SurfacePlan JSON must match canonical schema key order`
       )
       assert.deepEqual(Object.keys(plan), Object.keys(parsed))
       assert.ok(plan.reference && parsed.reference)

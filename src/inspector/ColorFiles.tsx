@@ -6,8 +6,8 @@ import {
   summarizeDtcg,
   surfaces,
   zones,
-  type Plans,
   type Surface,
+  type SurfacePlans,
   type Theme,
 } from "@themattic/theme"
 import { formatThemeColors, type ExportColorFormat } from "../exportColorFormat"
@@ -24,7 +24,7 @@ export function ColorFiles({
   onColorFormatChange,
 }: {
   theme: Theme
-  plans: Plans | null
+  plans: SurfacePlans | null
   selected: Surface
   project: string
   overrides: boolean

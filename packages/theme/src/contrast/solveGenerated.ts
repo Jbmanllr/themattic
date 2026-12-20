@@ -10,6 +10,7 @@ import {
   compile,
   compute,
   cssVal,
+  diffMatrixRows,
   labels,
   matrix,
   pageCompiledKeys,
@@ -19,10 +20,10 @@ import {
   surfaces,
   zoneKey,
   zones,
-  type Plan,
   type Role,
   type Row,
   type Surface,
+  type SurfacePlan,
 } from "../chroma.ts"
 import type { Color, Mode, Tokens } from "../types.ts"
 import {
@@ -172,7 +173,7 @@ function checkCrossZonePairs(
 }
 
 function buildRoleGuards(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   editZone: Surface,
   editRole: Role,
@@ -330,7 +331,7 @@ function buildRoleGuards(
 }
 
 function adjustGeneratedRole(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   zone: Surface,
   role: Role,
@@ -339,7 +340,7 @@ function adjustGeneratedRole(
   baseRow?: Row,
   dynamicOverrides?: DynamicRoleOverrides,
   crossZoneChecks: readonly CrossZoneCheck[] = []
-): Plan | undefined {
+): SurfacePlan | undefined {
   const row = baseRow ?? compute(plan, mode, zone)
   const [l, c, h] = row[role]
 
@@ -441,7 +442,7 @@ function adjustGeneratedRole(
 
   const overrideKey = `${zone}/${role}`
   const scratchOverrides = { ...plan.overrides }
-  const scratchPlan: Plan = { ...plan, overrides: scratchOverrides }
+  const scratchPlan: SurfacePlan = { ...plan, overrides: scratchOverrides }
   return findOutwardLightness(l, (lightness) => {
     const l = +clamp(lightness, 0, 100).toFixed(6)
     const rawCandidate: Color = [l, c, h, 1]
@@ -467,7 +468,7 @@ function adjustGeneratedRole(
 }
 
 function solveGeneratedRoleInPlan(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   direct: Tokens,
   resolve: VarResolver<Rgb>,
@@ -476,7 +477,7 @@ function solveGeneratedRoleInPlan(
   fgRole: Role,
   allSurfaces: Record<Surface, SurfaceContrastSummary>,
   resolvedModeTokens?: Tokens
-): Plan | undefined {
+): SurfacePlan | undefined {
   const row = compute(plan, mode, zone)
   const surfaceSummary = allSurfaces[zone]
   const zoneState = resolveZoneDirectState(zone, direct, resolve)
@@ -640,34 +641,26 @@ function solveGeneratedRoleInPlan(
 
 function diffGeneratedChanges(
   prior: Record<Surface, Row>,
-  after: Plan,
+  after: SurfacePlan,
   mode: Mode
 ): GeneratedContrastColorChange[] {
-  const next = matrix(after, mode)
-  const changes: GeneratedContrastColorChange[] = []
-  for (const zone of zones) {
-    for (const role of roles) {
-      const from = prior[zone][role]
-      const to = next[zone][role]
-      if (cssVal(from) === cssVal(to)) continue
-      changes.push({
-        kind: "generated",
-        id: `generated:${zone}/${role}`,
-        label: `${surfaces[zone]} · ${labels[role]}`,
-        zone,
-        role,
-        beforeCss: cssVal(from),
-        afterCss: cssVal(to),
-        beforeHex: formatPaintedHex(from),
-        afterHex: formatPaintedHex(to),
-      })
-    }
-  }
-  return changes
+  return diffMatrixRows(prior, matrix(after, mode)).map(
+    ({ zone, role, from, to }) => ({
+      kind: "generated",
+      id: `generated:${zone}/${role}`,
+      label: `${surfaces[zone]} · ${labels[role]}`,
+      zone,
+      role,
+      beforeCss: cssVal(from),
+      afterCss: cssVal(to),
+      beforeHex: formatPaintedHex(from),
+      afterHex: formatPaintedHex(to),
+    })
+  )
 }
 
 export function solveGeneratedPairFix(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   edits: Tokens,
   pairId: string,
@@ -752,7 +745,7 @@ export function solveGeneratedPairFix(
 }
 
 export function solveGeneratedFixAll(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   edits: Tokens,
   zone?: Surface,

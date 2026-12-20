@@ -9,7 +9,6 @@ import {
   parseCssColor,
   type DraftSource,
   type Mode,
-  type Plan,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
@@ -19,40 +18,6 @@ export const IMPORTED_THEME_LABEL = "Imported"
 /** Display name of what a **Draft** starts from: its **Preset**, or the imported **Theme**. */
 export function draftThemeLabel(source: DraftSource): string {
   return source.kind === "preset" ? source.name : IMPORTED_THEME_LABEL
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a === b) return true
-  if (typeof a === "number" && typeof b === "number") {
-    return Number.isNaN(a) && Number.isNaN(b)
-  }
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, i) => sameValue(item, b[i]))
-    )
-  }
-  if (!isPlainObject(a) || !isPlainObject(b)) return false
-  const keysA = Object.keys(a).filter((k) => a[k] !== undefined)
-  const keysB = Object.keys(b).filter((k) => b[k] !== undefined)
-  if (keysA.length !== keysB.length) return false
-  return keysA.every((k) => Object.hasOwn(b, k) && sameValue(a[k], b[k]))
-}
-
-/**
- * Structural equality for two **Surface** color plans, independent of plain
- * object key order and ignoring derived `curve` metadata.
- */
-export function samePlan(a: Plan, b: Plan): boolean {
-  const { curve: _a, ...restA } = a
-  const { curve: _b, ...restB } = b
-  return sameValue(restA, restB)
 }
 
 export const empty = (): Theme => ({ light: {}, dark: {} })

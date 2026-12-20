@@ -11,9 +11,9 @@ import {
   compile,
   roles,
   zoneKey,
-  type Plan,
   type Role,
   type Surface,
+  type SurfacePlan,
 } from "../chroma.ts"
 import { colorPairs, foregroundOf, titleOf } from "../model.ts"
 import type { Mode, Tokens } from "../types.ts"
@@ -529,7 +529,7 @@ export function directHasVarRef(direct: Tokens): boolean {
 }
 
 export function createGeneratedResolver(
-  plan: Plan,
+  plan: SurfacePlan,
   mode: Mode,
   direct: Tokens,
   resolvedModeTokens?: Tokens,
