@@ -21,20 +21,13 @@ import {
 } from "@themattic/theme"
 import { ColorSwatchInput } from "./ColorSwatchInput"
 import type { InspectorHelpers } from "./types"
+import { useValueEntry } from "./useValueEntry"
 
 const TailwindColorPicker = lazy(() =>
   import("./TailwindColorPicker").then((m) => ({
     default: m.TailwindColorPicker,
   }))
 )
-
-function syncUnfocusedInput(display: string) {
-  return (input: HTMLInputElement | null) => {
-    if (input && input !== document.activeElement && input.value !== display) {
-      input.value = display
-    }
-  }
-}
 
 export function TokenField({
   helpers,
@@ -91,31 +84,16 @@ export function TokenField({
       }
     : undefined
 
-  const textInputProps = {
-    type: "text" as const,
-    id: token,
-    defaultValue: display,
-    ref: syncUnfocusedInput(display),
-    placeholder: shared && resolved ? resolved : fallback || "inherit",
-    onFocus: (e: React.FocusEvent<HTMLInputElement>) => {
-      e.currentTarget.value = actual[token] || ""
-      e.currentTarget.select()
+  const committed = actual[token] ?? ""
+  const { inputProps } = useValueEntry<HTMLInputElement>({
+    value: display,
+    editValue: committed,
+    resetKey: JSON.stringify([token, committed, mode]),
+    onCommit: (next) => {
+      edit(token, next)
     },
-    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter") e.currentTarget.blur()
-      if (e.key === "Escape") {
-        e.preventDefault()
-        e.stopPropagation()
-        e.currentTarget.value = actual[token] || ""
-        e.currentTarget.blur()
-      }
-    },
-    onBlur: (e: React.FocusEvent<HTMLInputElement>) => {
-      const value = e.target.value.trim()
-      e.target.value = display
-      if (value !== (actual[token] || "")) edit(token, value)
-    },
-  }
+  })
+  const placeholder = shared && resolved ? resolved : fallback || "inherit"
 
   if (kind === "color") {
     const resolvedColor =
@@ -141,9 +119,11 @@ export function TokenField({
             onChange={(hex) => edit(token, hex)}
           />
           <Input
-            key={JSON.stringify([token, raw, mode])}
+            type="text"
+            id={token}
             className="color-text-input"
-            {...textInputProps}
+            placeholder={placeholder}
+            {...inputProps}
           />
           <Suspense fallback={null}>
             <TailwindColorPicker
@@ -189,9 +169,11 @@ export function TokenField({
         />
       )}
       <Input
-        key={JSON.stringify([token, raw, mode])}
+        type="text"
+        id={token}
         className={slider ? "number" : undefined}
-        {...textInputProps}
+        placeholder={placeholder}
+        {...inputProps}
       />
     </div>
   )

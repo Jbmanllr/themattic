@@ -11,6 +11,7 @@ import { Picker } from "../Picker"
 import { cssSupportsProperty, safe } from "../editor"
 import { ColorSwatchInput } from "./ColorSwatchInput"
 import { TailwindColorPicker } from "./TailwindColorPicker"
+import { useValueEntry } from "./useValueEntry"
 import {
   angleDegrees,
   buildStopRail,
@@ -57,32 +58,19 @@ function Value({
   placeholder?: string
   change: (css: string) => void
 }) {
-  const [draft, setDraft] = useState<string>()
+  const { inputProps } = useValueEntry<HTMLInputElement>({
+    value,
+    onCommit: (text) => {
+      change(/^-?(?:\d*\.)?\d+$/.test(text) ? text + unit : text)
+    },
+  })
   return (
     <Input
       aria-label={label}
       title={label}
       spellCheck={false}
-      value={draft ?? value}
       placeholder={placeholder}
-      onFocus={(e) => e.target.select()}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={(e) => {
-        const text = e.target.value.trim()
-        setDraft(undefined)
-        if (text === value) return
-        change(/^-?(?:\d*\.)?\d+$/.test(text) ? text + unit : text)
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.preventDefault()
-          e.stopPropagation()
-          setDraft(undefined)
-          e.currentTarget.value = value
-          e.currentTarget.blur()
-        }
-        if (e.key === "Enter") e.currentTarget.blur()
-      }}
+      {...inputProps}
     />
   )
 }
