@@ -1,13 +1,9 @@
-import { converter, formatHex, formatHex8, type Rgb, type Lch } from "culori"
+import { converter } from "culori"
 import { z } from "zod"
-import {
-  clamp,
-  createVarResolver,
-  isOutOfSrgbGamut,
-  mapToSrgb,
-  parseCssColor,
-} from "./color.ts"
-import type { Mode, Tokens } from "./types.ts"
+import { clamp, createVarResolver, parseCssColor } from "./color.ts"
+import type { Color, Mode, Tokens } from "./types.ts"
+
+export type { Color }
 
 export const zones = [
   "page",
@@ -76,7 +72,6 @@ export const sources = (key: Role) =>
 const n = (lo: number, hi: number) => z.number().min(lo).max(hi)
 const colorSchema = z.tuple([n(0, 100), n(0, 150), n(0, 360), n(0, 1)])
 const delta = z.tuple([n(-100, 100), n(-150, 150), n(-360, 360), n(-1, 1)])
-export type Color = z.infer<typeof colorSchema>
 export type Row = Record<Role, Color>
 const ruleSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("fixed"), value: colorSchema }),
@@ -170,12 +165,7 @@ function offset([l, c, h, a]: Color, [dl, dc, dh, da]: Color): Color {
     round(clampChannel(a + da)),
   ]
 }
-const toLch = converter("lch"),
-  toRgb = converter("rgb"),
-  toOk = converter("oklch")
-function native([l, c, h, alpha]: Color): Lch {
-  return { mode: "lch", l, c, h, alpha }
-}
+const toLch = converter("lch")
 export function fromCss(s: string): Color | undefined {
   const parsed = parseCssColor(s)
   if (!parsed) return undefined
@@ -190,34 +180,6 @@ export function fromCss(s: string): Color | undefined {
 }
 export function cssVal([l, c, h, a]: Color) {
   return "lch(" + l + "% " + c + " " + h + (a === 1 ? "" : " / " + a) + ")"
-}
-export function oklch(c: Color) {
-  const o = toOk(native(c))
-  return (
-    "oklch(" +
-    round(o.l) +
-    " " +
-    round(o.c) +
-    " " +
-    round(o.c < 1e-6 ? 0 : (o.h ?? 0)) +
-    (c[3] === 1 ? "" : " / " + c[3]) +
-    ")"
-  )
-}
-export function rgb(c: Color): Rgb {
-  const { r, g, b } = toRgb(native(c))
-  return {
-    mode: "rgb",
-    r: clamp(r),
-    g: clamp(g),
-    b: clamp(b),
-    alpha: clamp(c[3]),
-  }
-}
-export const hex = (c: Color) =>
-  c[3] === 1 ? formatHex(rgb(c)) : formatHex8(rgb(c))
-export function clipped(c: Color) {
-  return isOutOfSrgbGamut(toRgb(native(c)))
 }
 
 // Default relationships also participate in the dependency graph. A token
@@ -628,46 +590,4 @@ export function compile(p: Plan, mode: Mode): Tokens {
   }
   for (const zone of zones) Object.assign(tokens, zoneTokens(zone, rows[zone]))
   return tokens
-}
-
-// The sRGB value an export writes. Colors outside sRGB are gamut-mapped in
-// OKLCH (`mapToSrgb`), exactly as the CSS export maps them.
-export function exportRgb(c: Color): Rgb {
-  const lch = native(c)
-  const raw = toRgb(lch)
-  const srgb = isOutOfSrgbGamut(raw) ? mapToSrgb(lch) : raw
-  return {
-    mode: "rgb",
-    r: clamp(srgb.r),
-    g: clamp(srgb.g),
-    b: clamp(srgb.b),
-    alpha: clamp(c[3]),
-  }
-}
-
-export function formatDtcgRows(rows: Record<Surface, Row>): string {
-  const groups = Object.fromEntries(
-    zones.map((zone) => [
-      zone,
-      Object.fromEntries(
-        roles.map((key) => {
-          const value = rows[zone][key]
-          const { r, g, b } = exportRgb(value)
-          return [
-            key,
-            {
-              $type: "color",
-              $value: {
-                colorSpace: "srgb",
-                components: [r, g, b],
-                alpha: value[3],
-                hex: formatHex({ mode: "rgb", r, g, b }),
-              },
-            },
-          ]
-        })
-      ),
-    ])
-  )
-  return JSON.stringify(groups, null, 2)
 }

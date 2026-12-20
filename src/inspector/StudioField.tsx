@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Picker } from "../Picker"
 import { Scale } from "../StudioControls"
 import {
-  formatHexSafe,
+  formatPaintedHex,
   frost,
   glass,
   parseCssColor,
@@ -120,7 +120,7 @@ export function TokenField({
   if (kind === "color") {
     const resolvedColor =
       resolveVarExpr(raw, actual, { initialStack: [token] }) ?? raw
-    const swatchHex = formatHexSafe(resolvedColor)
+    const swatchHex = formatPaintedHex(resolvedColor, { alpha: false })
     const parsedColor = parseCssColor(resolvedColor)
     const isTransparent = Boolean(parsedColor && (parsedColor.alpha ?? 1) === 0)
     return (

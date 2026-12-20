@@ -1,4 +1,4 @@
-import { NO_SHADOW, formatHexSafe } from "@themattic/theme"
+import { NO_SHADOW, formatPaintedHex } from "@themattic/theme"
 import { cssSupportsProperty, safe } from "../editor.ts"
 
 export const layerLimit = 5
@@ -41,7 +41,7 @@ export function layer(y = 4, blur = 12, alpha = 12, spread = 0): Layer {
 }
 
 function rgbChannels(color: string): string {
-  const hex = formatHexSafe(color, "#000000")
+  const hex = formatPaintedHex(color, { alpha: false, fallback: "#000000" })
   const r = Number.parseInt(hex.slice(1, 3), 16)
   const g = Number.parseInt(hex.slice(3, 5), 16)
   const b = Number.parseInt(hex.slice(5, 7), 16)

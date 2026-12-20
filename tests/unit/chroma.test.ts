@@ -121,7 +121,7 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
           ]
           for (const [color, token] of tokenChecks) {
             assert.equal(
-              engine.hex(color),
+              engine.formatPaintedHex(color),
               source[token],
               `${name} ${mode} ${token}`
             )
@@ -142,10 +142,13 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
               )
               checked++
             }
-            assert.notEqual(engine.hex(row.control), engine.hex(row.hover))
             assert.notEqual(
-              engine.hex(row.primary),
-              engine.hex(row.actionHover)
+              engine.formatPaintedHex(row.control),
+              engine.formatPaintedHex(row.hover)
+            )
+            assert.notEqual(
+              engine.formatPaintedHex(row.primary),
+              engine.formatPaintedHex(row.actionHover)
             )
           }
           const changed = engine.setRule(palette, "dialog", "control", {
@@ -245,18 +248,26 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       JSON.parse(engine.summarizeDtcg(relative, "dark").data)
     ).menu.control.$value
     assert.equal(stored.alpha, 0.5)
-    assert.equal(stored.hex, engine.hex(customColor).slice(0, 7))
+    assert.equal(
+      stored.hex,
+      engine.formatPaintedHex(customColor, { alpha: false })
+    )
     assert.deepEqual(engine.fromCss(engine.cssVal(customColor)), customColor)
     const parsedHex8 = engine.fromCss("#33445580")
     assert.ok(parsedHex8)
-    assert.equal(engine.hex(parsedHex8), "#33445580")
-    const parsedOklch = engine.fromCss(engine.oklch(customColor))
+    assert.equal(engine.formatPaintedHex(parsedHex8), "#33445580")
+    const oklchCss = engine.formatOklch(customColor)
+    assert.ok(oklchCss)
+    const parsedOklch = engine.fromCss(oklchCss)
     assert.ok(parsedOklch)
-    assert.equal(engine.hex(parsedOklch), engine.hex(customColor))
+    assert.equal(
+      engine.formatPaintedHex(parsedOklch),
+      engine.formatPaintedHex(customColor)
+    )
     assert.equal(engine.fromCss("var(--primary)"), undefined)
     assert.equal(engine.fromCss("red; color: black"), undefined)
-    assert.equal(engine.clipped([50, 150, 240, 1]), true)
-    assert.equal(engine.clipped([100, 0, 0, 1]), false)
+    assert.equal(engine.isOutOfSrgbGamut([50, 150, 240, 1]), true)
+    assert.equal(engine.isOutOfSrgbGamut([100, 0, 0, 1]), false)
     assert.deepEqual(
       engine.difference([30, 35, 350, 1], [40, 40, 5, 0.5]),
       [-10, -5, -15, 0.5]
@@ -358,8 +369,8 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
   it("gamut-maps out-of-sRGB colors in DTCG with OKLCH chroma reduction and leaves in-gamut tokens untouched", () => {
     const customColor: engine.Color = [27.25, 12.5, 340, 0.5]
     const vivid: engine.Color = [50, 150, 240, 0.3]
-    assert.equal(engine.clipped(vivid), true)
-    assert.equal(engine.clipped(customColor), false)
+    assert.equal(engine.isOutOfSrgbGamut(vivid), true)
+    assert.equal(engine.isOutOfSrgbGamut(customColor), false)
 
     const fixed = (value: engine.Color): engine.Rule => ({
       kind: "fixed",
@@ -401,7 +412,10 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     assert.ok(
       mapped.components.every((channel) => channel >= 0 && channel <= 1)
     )
-    assert.notEqual(mapped.hex, engine.hex(vivid).slice(0, 7))
+    assert.notEqual(
+      mapped.hex,
+      engine.formatPaintedHex(vivid, { alpha: false })
+    )
     assert.equal(vividExport.card.control.$value.hex, "#ffffff")
     assert.equal(vividExport.sidebar.control.$value.hex, "#000000")
     assert.deepEqual(engine.matrix(vividPlan, "dark").menu.control, vivid)

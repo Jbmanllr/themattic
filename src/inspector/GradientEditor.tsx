@@ -29,7 +29,7 @@ import {
   type Stop,
 } from "./gradients"
 import {
-  formatHexSafe,
+  formatPaintedHex,
   parseCssColor,
   resolveVarExpr,
   swatch,
@@ -335,7 +335,10 @@ function Stops({
       <div className="grad-row grad-color">
         <ColorSwatchInput
           ariaLabel="Stop color picker"
-          value={formatHexSafe(pickerColor, "#ffffff")}
+          value={formatPaintedHex(pickerColor, {
+            alpha: false,
+            fallback: "#ffffff",
+          })}
           transparent={Boolean(pickerColor && (pickerColor.alpha ?? 1) === 0)}
           onChange={(hex) => tint(hex, opacity || 100)}
         />
@@ -343,7 +346,7 @@ function Stops({
           label="Stop color"
           value={
             pickerColor && (pickerColor.alpha ?? 1) >= 0.999
-              ? formatHexSafe(pickerColor, "")
+              ? formatPaintedHex(pickerColor, { alpha: false, fallback: "" })
               : undefined
           }
           onSelect={(swatch) => tint(swatch.hex, opacity || 100)}
@@ -383,7 +386,7 @@ function Stops({
             value={opacity}
             step={1}
             max={100}
-            onChange={(n) => tint(formatHexSafe(color), n)}
+            onChange={(n) => tint(formatPaintedHex(color, { alpha: false }), n)}
           />
           <Value
             label="Stop opacity"
@@ -392,7 +395,7 @@ function Stops({
             change={(text) => {
               const n = parseFloat(text)
               if (/^\d*\.?\d+%$/.test(text) && n >= 0 && n <= 100)
-                tint(formatHexSafe(color), n)
+                tint(formatPaintedHex(color, { alpha: false }), n)
             }}
           />
         </div>

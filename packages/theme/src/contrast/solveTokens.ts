@@ -1,5 +1,11 @@
-import { converter, type Rgb } from "culori"
-import { createVarResolver, formatOklch, mapToSrgb } from "../color.ts"
+import type { Rgb } from "culori"
+import {
+  createVarResolver,
+  formatOklch,
+  formatPaintedHex,
+  toExportedSrgb,
+  toOklch,
+} from "../color.ts"
 import type { Mode, Tokens } from "../types.ts"
 import { auditTokensMode } from "./audit.ts"
 import {
@@ -13,7 +19,6 @@ import {
   parsePaintedColor,
   passesContrastNumeric,
   resolveTokenColor,
-  rgbToHex,
   scaleAlpha,
   type TokensPairSpec,
 } from "./resolve.ts"
@@ -23,30 +28,6 @@ import type {
   TokensContrastColorChange,
   TokensFixPreview,
 } from "./types.ts"
-
-const toOklch = converter("oklch")
-
-function formatMappedOklchCandidate(
-  mappedRgb: Rgb,
-  baseHue: number | undefined,
-  alpha: number
-): string {
-  const clampedAlpha = clamp(alpha)
-  const backToOk = toOklch({
-    mode: "rgb",
-    r: clamp(mappedRgb.r),
-    g: clamp(mappedRgb.g),
-    b: clamp(mappedRgb.b),
-    alpha: clampedAlpha,
-  })
-  return formatOklch({
-    mode: "oklch",
-    l: backToOk.l,
-    c: backToOk.c,
-    h: backToOk.h ?? baseHue ?? 0,
-    alpha: clampedAlpha,
-  })
-}
 
 type CandidateCheck = (candidate: Rgb, margin: number) => boolean
 
@@ -158,22 +139,17 @@ function searchOklchLightness(
       const delta = step * 0.0025
       for (const candidateL of [startL - delta, startL + delta]) {
         if (candidateL < -0.0025 || candidateL > 1.0025) continue
-        const mappedRgb = mapToSrgb({
+        const exported = toExportedSrgb({
           mode: "oklch",
           l: clamp(candidateL),
           c: baseC,
           h: baseH,
           alpha,
         })
-        const approxRgb: Rgb = {
-          mode: "rgb",
-          r: clamp(mappedRgb.r),
-          g: clamp(mappedRgb.g),
-          b: clamp(mappedRgb.b),
-          alpha,
-        }
-        if (!fastCheck(approxRgb)) continue
-        const css = formatMappedOklchCandidate(mappedRgb, baseOk.h, alpha)
+        if (!exported) continue
+        if (!fastCheck(exported.rgb)) continue
+        const css = formatOklch(exported.rgb)
+        if (!css) continue
         const exactRgb = parsePaintedColor(css)
         if (exactRgb && exactCheck(exactRgb)) return css
       }
@@ -186,6 +162,7 @@ function searchOklchLightness(
         h: 0,
         alpha,
       })
+      if (!css) continue
       const exactRgb = parsePaintedColor(css)
       if (exactRgb && exactCheck(exactRgb)) return css
     }
@@ -207,8 +184,8 @@ function buildTokenChange(
     token,
     beforeCss: tokens[token] ?? "",
     afterCss,
-    beforeHex: beforeRgb ? rgbToHex(beforeRgb) : "#808080",
-    afterHex: afterRgb ? rgbToHex(afterRgb) : "#808080",
+    beforeHex: formatPaintedHex(beforeRgb),
+    afterHex: formatPaintedHex(afterRgb),
   }
 }
 

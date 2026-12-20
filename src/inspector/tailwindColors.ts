@@ -1,4 +1,4 @@
-import { formatHexSafe, parseCssColor } from "@themattic/theme"
+import { formatPaintedHex, parseCssColor } from "@themattic/theme"
 
 export type TailwindSwatch = {
   readonly name: string
@@ -451,7 +451,12 @@ function makeSwatch(
   family: string,
   oklch: string
 ): TailwindSwatch {
-  return { name, family, oklch, hex: formatHexSafe(oklch, "") }
+  return {
+    name,
+    family,
+    oklch,
+    hex: formatPaintedHex(oklch, { alpha: false, fallback: "" }),
+  }
 }
 
 export const tailwindFamilies: readonly TailwindFamily[] = [
@@ -488,6 +493,6 @@ export function findTailwindMatch(
   if (!cssColor) return undefined
   const parsed = parseCssColor(cssColor)
   if (!parsed || (parsed.alpha ?? 1) < 0.999) return undefined
-  const normalized = formatHexSafe(parsed, "")
+  const normalized = formatPaintedHex(parsed, { alpha: false, fallback: "" })
   return normalized ? swatchByHex.get(normalized.toLowerCase()) : undefined
 }
