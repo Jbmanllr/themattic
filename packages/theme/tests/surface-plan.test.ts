@@ -14,6 +14,7 @@ import {
   originColor,
   planTransfer,
   previewPlanTokenChanges,
+  profilesSchema,
   resetSurface,
   resolveOriginAndDelta,
   samePlan,
@@ -21,6 +22,7 @@ import {
   setSurfaceColor,
   setSurfaceOffset,
   switchPlanRuleKind,
+  themeCatalogSchema,
   updatePlanRule,
   type Color,
   type PlanMutationResult,
@@ -792,7 +794,37 @@ describe("@themattic/theme SurfacePlan overrides, diffs, transfers, and token pr
     const basePlan = seedPlans(sampleTheme, "palette").light
     assert.equal(planSchema.safeParse(basePlan).success, true)
 
+    const sampleCurve = {
+      light: {
+        control: [-1, 0] as [number, number],
+        hover: [-2, 0] as [number, number],
+        ink: [15, 0] as [number, number],
+        muted: [40, 0] as [number, number],
+        border: [-8, 0] as [number, number],
+        actionHover: [-6, 0] as [number, number],
+        field: [2, 0] as [number, number],
+        fieldEdge: [-12, 0] as [number, number],
+        fieldHover: [-8, 0] as [number, number],
+        active: [-3, 0] as [number, number],
+      },
+      dark: {
+        control: [5, 0] as [number, number],
+        hover: [5, 0] as [number, number],
+        ink: [90, 0] as [number, number],
+        muted: [65, 0] as [number, number],
+        border: [8, 0] as [number, number],
+        actionHover: [5, 0] as [number, number],
+        field: [7, 0] as [number, number],
+        fieldEdge: [16, 0] as [number, number],
+        fieldHover: [6, 0] as [number, number],
+        active: [15, 0] as [number, number],
+      },
+    }
+    const curvedPlan: SurfacePlan = { ...basePlan, curve: sampleCurve }
+    assert.equal(planSchema.safeParse(curvedPlan).success, true)
+
     const json = JSON.stringify(basePlan)
+    const curvedJson = JSON.stringify(curvedPlan)
     const cases: Record<string, unknown> = {
       "root __proto__": JSON.parse(json.replace("{", '{"__proto__":{},')),
       "overrides __proto__": JSON.parse(
@@ -813,6 +845,12 @@ describe("@themattic/theme SurfacePlan overrides, diffs, transfers, and token pr
       "reference.surfaces.card __proto__": JSON.parse(
         json.replace('"card":{', '"card":{"__proto__":[50,0,0,1],')
       ),
+      "curve __proto__": JSON.parse(
+        curvedJson.replace('"curve":{', '"curve":{"__proto__":{},')
+      ),
+      "curve.light __proto__": JSON.parse(
+        curvedJson.replace('"light":{', '"light":{"__proto__":[0,0],')
+      ),
     }
 
     for (const [label, candidate] of Object.entries(cases)) {
@@ -821,6 +859,34 @@ describe("@themattic/theme SurfacePlan overrides, diffs, transfers, and token pr
         false,
         `planSchema must reject ${label}`
       )
+    }
+  })
+
+  it("rejectOwnProto schemas return { success: false } on cyclic JS objects and arrays without overflowing the stack", () => {
+    const cyclicObj: Record<string, unknown> = {}
+    cyclicObj.self = cyclicObj
+
+    const cyclicWithProto = JSON.parse('{"nested":{"__proto__":{}}}') as Record<
+      string,
+      unknown
+    >
+    cyclicWithProto.self = cyclicWithProto
+
+    const cyclicArr: unknown[] = []
+    cyclicArr.push(cyclicArr)
+
+    const basePlan = seedPlans(sampleTheme, "palette").light
+    const cyclicPlanOverrides = { ...basePlan, overrides: cyclicObj }
+
+    for (const input of [
+      cyclicObj,
+      cyclicWithProto,
+      cyclicArr,
+      cyclicPlanOverrides,
+    ]) {
+      assert.equal(planSchema.safeParse(input).success, false)
+      assert.equal(profilesSchema.safeParse(input).success, false)
+      assert.equal(themeCatalogSchema.safeParse(input).success, false)
     }
   })
 })

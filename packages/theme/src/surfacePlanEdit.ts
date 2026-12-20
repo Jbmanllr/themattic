@@ -29,40 +29,6 @@ import {
 } from "./surfaceSpec.ts"
 import type { Color, Mode, Tokens } from "./types.ts"
 
-export const surfaces: Record<Surface, string> = {
-  page: "Page",
-  dialog: "Dialog",
-  menu: "Menu",
-  card: "Card",
-  sidebar: "Sidebar",
-  selected: "Selection",
-  tooltip: "Tooltip",
-}
-
-export const labels: Record<Role, string> = {
-  surface: "Surface",
-  control: "Control",
-  hover: "Control hover",
-  ink: "Control foreground",
-  muted: "Muted foreground",
-  border: "Border",
-  primary: "Primary",
-  actionHover: "Primary hover",
-  onPrimary: "Primary foreground",
-  text: "Foreground",
-  field: "Field",
-  fieldEdge: "Field border",
-  fieldHover: "Field border on hover",
-  ring: "Ring",
-  active: "Accent",
-}
-
-export const origins: Record<Origin, string> = {
-  base: "Page base",
-  accent: "Accent input",
-  ...labels,
-}
-
 function sameRule(a: Rule | undefined, b: Rule | undefined): boolean {
   if (a === b) return true
   if (!a || !b || a.kind !== b.kind) return false

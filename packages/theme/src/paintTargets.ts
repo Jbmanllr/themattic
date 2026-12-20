@@ -196,7 +196,7 @@ export function glassScope(t: PaintTarget) {
   }
 }
 
-export const GLASS_SUFFIXES = ["filter", "blur", "opacity"] as const
+const GLASS_SUFFIXES = ["filter", "blur", "opacity"] as const
 
 export function glassTokenKeys(prefix: string): readonly string[] {
   return GLASS_SUFFIXES.map((part) => prefix + part)

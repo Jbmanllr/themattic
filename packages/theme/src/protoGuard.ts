@@ -18,14 +18,25 @@ export function getOwnProtoEntry(
   }
 }
 
-export function hasOwnProtoKey(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(hasOwnProtoKey)
+function walkOwnProtoKey(value: unknown, seen: Set<object>): boolean {
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return false
+    seen.add(value)
+    return value.some((item) => walkOwnProtoKey(item, seen))
+  }
   if (!isPlainRecord(value)) return false
+  if (seen.has(value)) return false
+  seen.add(value)
   if (Object.hasOwn(value, "__proto__")) return true
   for (const key of Object.keys(value)) {
-    if (hasOwnProtoKey(value[key])) return true
+    if (walkOwnProtoKey(value[key], seen)) return true
   }
   return false
+}
+
+function hasOwnProtoKey(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false
+  return walkOwnProtoKey(value, new Set<object>())
 }
 
 /**

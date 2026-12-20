@@ -1,7 +1,6 @@
 import { wcagContrast, type Rgb } from "culori"
 import { clamp, formatPaintedHex, OPAQUE_ALPHA } from "../color.ts"
-import { labels } from "../surfacePlanEdit.ts"
-import type { Role, Surface } from "../surfaceSpec.ts"
+import { labels, type Role, type Surface } from "../surfaceSpec.ts"
 import type {
   ContrastCategory,
   ContrastPairResult,
@@ -33,7 +32,7 @@ function quantizeRgb(color: Rgb): Rgb {
  * color Chromium and WebKit each round differently and paint up to 2 channel
  * steps apart from each other.
  */
-export function quantizedOver(front: Rgb, back: Rgb): Rgb {
+function quantizedOver(front: Rgb, back: Rgb): Rgb {
   const af = toByte(front.alpha ?? 1)
   const backWeight = toByte(back.alpha ?? 1) * (255 - af)
   // Alpha out, in units of 1/255²: integer math leaves no rounding ties.
@@ -134,12 +133,7 @@ export function summarizePairs(pairs: readonly ContrastPairResult[]) {
   return { passed, failed, unknown }
 }
 
-export const generatedPairSpecs: readonly [
-  Role,
-  Role,
-  number,
-  ContrastCategory,
-][] = [
+const generatedPairSpecs: readonly [Role, Role, number, ContrastCategory][] = [
   ["text", "surface", 4.5, "text"],
   ["muted", "surface", 4.5, "text"],
   ["text", "field", 4.5, "text"],

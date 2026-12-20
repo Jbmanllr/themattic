@@ -11,7 +11,6 @@ export {
 } from "./types.ts"
 export { defaultPalette } from "./defaultPalette.ts"
 export {
-  GLASS_SUFFIXES,
   glassScope,
   glassTokenKeys,
   hasActiveGlass,
@@ -55,10 +54,14 @@ export {
 } from "./color.ts"
 export {
   EXTRA_ZONE_ROLES,
+  backdropSurfaceByToken,
   derivedZones,
+  labels,
+  origins,
   roleToKebab,
   roles,
   surfaceByToken,
+  surfaces,
   zoneRoleNames,
   zoneRoles,
   zones,
@@ -81,8 +84,6 @@ export {
   countPlanOverrides,
   diffPlanColors,
   hasPlanOverride,
-  labels,
-  origins,
   planTransfer,
   previewPlanTokenChanges,
   resetSurface,
@@ -90,7 +91,6 @@ export {
   samePlan,
   setSurfaceColor,
   setSurfaceOffset,
-  surfaces,
   switchPlanRuleKind,
   updatePlanRule,
   type PlanColorChange,

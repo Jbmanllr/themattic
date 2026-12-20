@@ -7,7 +7,6 @@ import {
 } from "./draft.ts"
 import {
   getOwnProtoEntry,
-  hasOwnProtoKey,
   isPlainRecord,
   rejectOwnProto,
 } from "./protoGuard.ts"
@@ -133,19 +132,10 @@ function inspectRawDraftProtoKeys(rawJson: unknown): RawDraftProtoReport {
     if (!isPlainRecord(rawDraft.surfacePlans)) return { kind: "schema-invalid" }
     const surfacePlansProto = getOwnProtoEntry(rawDraft.surfacePlans)
     if (surfacePlansProto.present) {
-      if (
-        !draftSurfacePlansSchema.safeParse(surfacePlansProto.value).success ||
-        hasOwnProtoKey(surfacePlansProto.value)
-      ) {
+      if (!draftSurfacePlansSchema.safeParse(surfacePlansProto.value).success) {
         return { kind: "schema-invalid" }
       }
       hasSurfacePlansProto = true
-    }
-    for (const key of Object.keys(rawDraft.surfacePlans)) {
-      if (key === "__proto__") continue
-      if (hasOwnProtoKey(rawDraft.surfacePlans[key])) {
-        return { kind: "schema-invalid" }
-      }
     }
   }
 

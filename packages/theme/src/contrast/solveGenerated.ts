@@ -16,10 +16,12 @@ import {
   type Row,
   type SurfacePlan,
 } from "../surfacePlan.ts"
-import { diffMatrixRows, labels, surfaces } from "../surfacePlanEdit.ts"
+import { diffMatrixRows } from "../surfacePlanEdit.ts"
 import {
+  labels,
   pageCompiledKeys,
   roles,
+  surfaces,
   zoneKey,
   zones,
   type Role,

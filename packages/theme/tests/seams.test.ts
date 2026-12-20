@@ -6,10 +6,10 @@ import * as contrastEntry from "../src/contrast/index.ts"
 import * as themeEntry from "../src/index.ts"
 import {
   EXTRA_ZONE_ROLES,
-  GLASS_SUFFIXES,
   SPACING_AXIS_KEYS,
   SPACING_GROUPS,
   arc,
+  backdropSurfaceByToken,
   bars,
   colorKeys,
   defaultPalette,
@@ -119,6 +119,7 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       "needsMode",
       "DEFAULT_RECIPE_ID",
       "diffRecipe",
+      "GLASS_SUFFIXES",
     ]) {
       assert.equal(
         internal in themeEntry,
@@ -303,6 +304,10 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       "tm-menu-fill": "menu",
       "tm-tooltip-fill": "tooltip",
     })
+    assert.deepEqual(backdropSurfaceByToken, {
+      ...surfaceByToken,
+      accent: "selected",
+    })
   })
 
   it("enforces paintTargets graph invariants (unique keys, valid parent/family, acyclic, topological order) and glass/spacing helpers", () => {
@@ -348,7 +353,6 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       }
     }
 
-    assert.deepEqual(GLASS_SUFFIXES, ["filter", "blur", "opacity"])
     assert.deepEqual(glassTokenKeys("tm-card-"), [
       "tm-card-filter",
       "tm-card-blur",

@@ -38,6 +38,40 @@ export type Role = (typeof roles)[number]
 export const originNames = ["base", "accent", ...roles] as const
 export type Origin = (typeof originNames)[number]
 
+export const surfaces: Record<Surface, string> = {
+  page: "Page",
+  dialog: "Dialog",
+  menu: "Menu",
+  card: "Card",
+  sidebar: "Sidebar",
+  selected: "Selection",
+  tooltip: "Tooltip",
+}
+
+export const labels: Record<Role, string> = {
+  surface: "Surface",
+  control: "Control",
+  hover: "Control hover",
+  ink: "Control foreground",
+  muted: "Muted foreground",
+  border: "Border",
+  primary: "Primary",
+  actionHover: "Primary hover",
+  onPrimary: "Primary foreground",
+  text: "Foreground",
+  field: "Field",
+  fieldEdge: "Field border",
+  fieldHover: "Field border on hover",
+  ring: "Ring",
+  active: "Accent",
+}
+
+export const origins: Record<Origin, string> = {
+  base: "Page base",
+  accent: "Accent input",
+  ...labels,
+}
+
 export function roleToKebab(role: Role): string {
   return role.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())
 }
@@ -98,9 +132,19 @@ export const surfaceByToken: Readonly<Record<string, Surface>> =
     })
   )
 
+/**
+ * Map from backdrop token names to their canonical `Surface` name for
+ * contextual surface adaptation (`surfaceByToken` plus `accent` -> `selected`).
+ */
+export const backdropSurfaceByToken: Readonly<Record<string, Surface>> = {
+  ...surfaceByToken,
+  accent: "selected",
+}
+
 const primaryTokenBySurface = new Map<Surface, string>()
 for (const [token, zone] of Object.entries(surfaceByToken)) {
-  if (!primaryTokenBySurface.has(zone)) {
+  const existing = primaryTokenBySurface.get(zone)
+  if (!existing || (existing.startsWith("tm-") && !token.startsWith("tm-"))) {
     primaryTokenBySurface.set(zone, token)
   }
 }
