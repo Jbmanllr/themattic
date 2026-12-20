@@ -146,6 +146,7 @@ export function ImportDialog({
     text: string
   } | null>(null)
   const [fileError, setFileError] = useState("")
+  const [readingFile, setReadingFile] = useState(false)
 
   const [dryRunState, setDryRunState] = useState<{
     source: string
@@ -153,6 +154,7 @@ export function ImportDialog({
   }>({ source: "", result: null })
   const dryRunTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isOpenRef = useRef(open)
+  const readSeqRef = useRef(0)
 
   const projectValidation = useMemo(
     () =>
@@ -191,14 +193,20 @@ export function ImportDialog({
 
   useEffect(() => {
     isOpenRef.current = open
-    if (!open) cancelDryRun()
+    if (!open) {
+      readSeqRef.current += 1
+      cancelDryRun()
+    }
     return () => {
       isOpenRef.current = false
+      readSeqRef.current += 1
       cancelDryRun()
     }
   }, [open])
 
   function resetAll() {
+    readSeqRef.current += 1
+    setReadingFile(false)
     cancelDryRun()
     setDragging(false)
     setCssText("")
@@ -215,17 +223,22 @@ export function ImportDialog({
   }
 
   async function ingestFile(f: File) {
+    const seq = ++readSeqRef.current
     setFileError("")
     const lower = f.name.toLowerCase()
     if (!lower.endsWith(".css") && !lower.endsWith(".json")) {
+      setReadingFile(false)
       setFileError(
         `Unsupported file “${f.name}”. Choose a .css stylesheet or themattic.json Project file.`
       )
       return
     }
+    setReadingFile(true)
     try {
       const text = await f.text()
-      if (!isOpenRef.current) return
+      if (!isOpenRef.current || seq !== readSeqRef.current) return
+      setReadingFile(false)
+      setFileError("")
       if (lower.endsWith(".json")) {
         cancelDryRun()
         setDryRunState({ source: "", result: null })
@@ -239,7 +252,9 @@ export function ImportDialog({
         scheduleDryRun(text)
       }
     } catch {
-      if (isOpenRef.current) setFileError(`Could not read “${f.name}”.`)
+      if (!isOpenRef.current || seq !== readSeqRef.current) return
+      setReadingFile(false)
+      setFileError(`Could not read “${f.name}”.`)
     }
   }
 
@@ -257,13 +272,14 @@ export function ImportDialog({
   const isDryRunPending = hasCss && !isDryRunFresh
 
   const canSubmitProject = Boolean(
-    isProjectMode && projectValidation && projectValidation.ok
+    !readingFile && isProjectMode && projectValidation && projectValidation.ok
   )
   const canSubmitCss = Boolean(
-    !isProjectMode && activeDryRun && activeDryRun.ok
+    !readingFile && !isProjectMode && activeDryRun && activeDryRun.ok
   )
 
   function handleSubmit() {
+    if (readingFile) return
     if (isProjectMode) {
       if (!projectValidation || !projectValidation.ok) return
       const draft = projectValidation.draft
@@ -359,6 +375,8 @@ export function ImportDialog({
                 type="button"
                 aria-label="Clear selected project file"
                 onClick={() => {
+                  readSeqRef.current += 1
+                  setReadingFile(false)
                   setProjectInput(null)
                   setFileError("")
                 }}
@@ -401,9 +419,12 @@ export function ImportDialog({
                     variant="ghost"
                     type="button"
                     onClick={() => {
+                      readSeqRef.current += 1
+                      setReadingFile(false)
                       cancelDryRun()
                       setCssText("")
                       setCssFilename("")
+                      setFileError("")
                       setDryRunState({ source: "", result: null })
                     }}
                   >
@@ -421,6 +442,8 @@ export function ImportDialog({
                 value={cssText}
                 onChange={(e) => {
                   const next = e.target.value
+                  readSeqRef.current += 1
+                  setReadingFile(false)
                   setFileError("")
                   setCssText(next)
                   scheduleDryRun(next)

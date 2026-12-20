@@ -229,12 +229,18 @@ describe("postcss + culori CSS import parser", () => {
       light: {
         background: "oklch(0.98 0 0)",
         foreground: "oklch(0.15 0 0)",
+        card: "oklch(1 0 0)",
+        primary: "oklch(0.5 0.2 260)",
+        border: "oklch(0.9 0 0)",
         radius: "2px",
         "tm-control-radius": "var(--radius)",
       },
       dark: {
         background: "oklch(0.12 0 0)",
         foreground: "oklch(0.96 0 0)",
+        card: "oklch(0.16 0 0)",
+        primary: "oklch(0.7 0.2 260)",
+        border: "oklch(0.26 0 0)",
         "tm-control-radius": "var(--radius)",
       },
     })
@@ -242,9 +248,9 @@ describe("postcss + culori CSS import parser", () => {
     assert.equal(imported.light["tm-control-radius"], "var(--radius)")
     assert.equal(imported.light["tm-action-radius-sm"], undefined)
     assert.equal(imported.light["tm-select-base-radius-sm"], undefined)
-    assert.equal(imported.light.primary, undefined)
+    assert.equal(imported.light.muted, undefined)
     assert.equal(imported.dark.background, "oklch(0.12 0 0)")
-    assert.equal(imported.dark.primary, undefined)
+    assert.equal(imported.dark.muted, undefined)
   })
 
   it("re-imports an exported theme.css with nothing skipped, and still accepts Studio-only tokens from hand-written CSS", () => {
@@ -252,24 +258,43 @@ describe("postcss + culori CSS import parser", () => {
       light: {
         background: "#ffffff",
         foreground: "#111111",
+        card: "#ffffff",
+        primary: "#2563eb",
+        border: "#e4e4e7",
         "tm-card-radius": "8px",
         "tm-chart-radius": "0",
         "tm-figure-size": "3rem",
       },
-      dark: { background: "#111111", "tm-region-gap": "24px" },
+      dark: {
+        background: "#111111",
+        foreground: "#fafafa",
+        card: "#18181b",
+        primary: "#60a5fa",
+        border: "#27272a",
+        "tm-region-gap": "24px",
+      },
     }
     const reimported = parseCssImport(serializeConsumerThemeCss(theme))
     assert.equal(reimported.ok, true)
     if (reimported.ok) {
       assert.equal(reimported.skippedCount, 0)
-      assert.equal(reimported.totalCount, 4)
+      assert.equal(reimported.totalCount, 11)
       assert.deepEqual(buildImportedBaseTheme(reimported.theme), {
         light: {
           background: "#ffffff",
           foreground: "#111111",
+          card: "#ffffff",
+          primary: "#2563eb",
+          border: "#e4e4e7",
           "tm-card-radius": "8px",
         },
-        dark: { background: "#111111" },
+        dark: {
+          background: "#111111",
+          foreground: "#fafafa",
+          card: "#18181b",
+          primary: "#60a5fa",
+          border: "#27272a",
+        },
       })
     }
 
@@ -356,5 +381,128 @@ describe("postcss + culori CSS import parser", () => {
       assert.equal(result.theme.light["tm-zone-page-outline-edge"], "#71717a")
       assert.equal(result.theme.light["tm-zone-bogus-surface"], undefined)
     }
+  })
+
+  it("normalizes internal whitespace in multiline gradients, font stacks, shadows, and bare HSL triplets while still rejecting unsafe values", () => {
+    const multilineCss = [
+      ":root {",
+      "  --background: 0",
+      "    0%",
+      "    100%;",
+      "  --foreground: oklch(0.145 0 0);",
+      "  --tm-card-image: linear-gradient(",
+      "    180deg,",
+      "    oklch(0.98 0 0),",
+      "    oklch(0.92 0 0)",
+      "  );",
+      "  --font-sans:",
+      '    "Inter Variable",',
+      "\t-apple-system,",
+      "    sans-serif;",
+      "  --shadow-md:",
+      "    0 4px 6px -1px rgb(0 0 0 / 0.1),",
+      "    0 2px 4px -2px rgb(0 0 0 / 0.1);",
+      "  --tm-page-image: url(",
+      "    https://evil.example/bg.png",
+      "  );",
+      "}",
+    ].join("\r\n")
+
+    const result = parseCssImport(multilineCss)
+    assert.equal(result.ok, true)
+    if (result.ok) {
+      assert.equal(result.lightCount, 5)
+      assert.equal(result.skippedCount, 1)
+      assert.equal(result.theme.light.background, "hsl(0 0% 100%)")
+      assert.equal(
+        result.theme.light["tm-card-image"],
+        "linear-gradient( 180deg, oklch(0.98 0 0), oklch(0.92 0 0) )"
+      )
+      assert.equal(
+        result.theme.light["font-sans"],
+        '"Inter Variable", -apple-system, sans-serif'
+      )
+      assert.equal(
+        result.theme.light["shadow-md"],
+        "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)"
+      )
+      assert.equal(result.theme.light["tm-page-image"], undefined)
+    }
+  })
+
+  it("matches :ROOT and @THEME case-insensitively like @media", () => {
+    const css = `
+      @THEME inline {
+        :ROOT {
+          --font-sans: var(--font-sans);
+          --background: #ff0000;
+        }
+      }
+      :ROOT {
+        --background: #ffffff;
+        --foreground: #111111;
+        --font-sans: "Inter Variable", sans-serif;
+      }
+      :ROOT.dark {
+        --background: #09090b;
+      }
+      :ROOT[DATA-THEME="dark"] {
+        --foreground: #fafafa;
+      }
+      @MEDIA (prefers-color-scheme: dark) {
+        HTML:NOT(.light) {
+          --primary: #60a5fa;
+        }
+      }
+    `
+    const result = parseCssImport(css)
+    assert.equal(result.ok, true)
+    if (result.ok) {
+      assert.equal(result.skippedCount, 0)
+      assert.equal(result.theme.light.background, "#ffffff")
+      assert.equal(result.theme.light.foreground, "#111111")
+      assert.equal(
+        result.theme.light["font-sans"],
+        '"Inter Variable", sans-serif'
+      )
+      assert.equal(result.theme.dark.background, "#09090b")
+      assert.equal(result.theme.dark.foreground, "#fafafa")
+      assert.equal(result.theme.dark.primary, "#60a5fa")
+    }
+  })
+
+  it("merges foundation and defaultPalette for partial snippets with background, foreground, and a --tm-* token missing core palette tokens", () => {
+    const lightOnlyPartial = buildImportedBaseTheme({
+      light: {
+        background: "oklch(1 0 0)",
+        foreground: "oklch(0.145 0 0)",
+        "tm-button-radius": "8px",
+      },
+      dark: {},
+    })
+    assert.equal(lightOnlyPartial.light["tm-button-radius"], "8px")
+    assert.ok(lightOnlyPartial.light.primary)
+    assert.ok(lightOnlyPartial.light.card)
+    assert.ok(lightOnlyPartial.light.border)
+    assert.ok(lightOnlyPartial.light.radius)
+    assert.ok(lightOnlyPartial.dark.background)
+    assert.ok(lightOnlyPartial.dark.primary)
+
+    const partialWithDarkBg = buildImportedBaseTheme({
+      light: {
+        background: "#ffffff",
+        foreground: "#111111",
+        "tm-button-radius": "8px",
+      },
+      dark: {
+        background: "#09090b",
+      },
+    })
+    assert.equal(partialWithDarkBg.light["tm-button-radius"], "8px")
+    assert.ok(partialWithDarkBg.light.primary)
+    assert.ok(partialWithDarkBg.light.card)
+    assert.ok(partialWithDarkBg.light.border)
+    assert.equal(partialWithDarkBg.dark.background, "#09090b")
+    assert.ok(partialWithDarkBg.dark.primary)
   })
 })
