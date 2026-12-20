@@ -39,8 +39,7 @@ export function parseRawShadow(
 ): RawShadow {
   if (!text || text === "initial") return { kind: "auto" }
   if (text === "none") return { kind: "none" }
-  return isSafeCssValue(text) &&
-    (!/['"()[\]]/.test(text) || browserCheck.probeDeclaration(text)) &&
+  return isSafeCssValue(text, browserCheck) &&
     browserCheck.supportsProperty("box-shadow", text)
     ? { kind: "css", value: text }
     : { kind: "invalid" }

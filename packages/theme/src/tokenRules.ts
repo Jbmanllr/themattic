@@ -123,14 +123,25 @@ export function isValidTokenKey(key: string): boolean {
   )
 }
 
+export type CssBrowserCheck = {
+  readonly probeDeclaration: (value: string) => boolean
+  readonly supportsProperty: (prop: string, value: string) => boolean
+}
+
+const DELIMITER_PROBE_RE = /['"()[\]]/
+
 /**
- * Pure-JS safe CSS declaration value check (zero DOM globals).
+ * Safe CSS declaration value check (zero DOM globals).
  * Rejects declaration breaks, blocks, at-rules, comments, `url()`,
  * `image-set()`, `src()`, `expression()`, `!important`, escapes, control
  * characters, and unbalanced quotes/brackets/parentheses that could leak into
- * following declarations.
+ * following declarations. When `browserCheck` is provided, values containing
+ * quotes, parentheses, or brackets are also probed via `probeDeclaration`.
  */
-export function isSafeCssValue(raw: string): boolean {
+export function isSafeCssValue(
+  raw: string,
+  browserCheck?: Pick<CssBrowserCheck, "probeDeclaration">
+): boolean {
   const value = raw.trim()
   if (!value) return false
   if (
@@ -160,7 +171,15 @@ export function isSafeCssValue(raw: string): boolean {
       if (stack.pop() !== "[") return false
     }
   }
-  return quote === null && stack.length === 0
+  if (quote !== null || stack.length !== 0) return false
+  if (
+    browserCheck &&
+    DELIMITER_PROBE_RE.test(value) &&
+    !browserCheck.probeDeclaration(value)
+  ) {
+    return false
+  }
+  return true
 }
 
 export function isAxis(key: string): boolean {
@@ -302,17 +321,10 @@ function isCssColorExpression(value: string): boolean {
   return parseCssColor(value) !== undefined
 }
 
-export type CssBrowserCheck = {
-  readonly probeDeclaration: (value: string) => boolean
-  readonly supportsProperty: (prop: string, value: string) => boolean
-}
-
 export type ValidateTokenOptions = {
   readonly fromField?: boolean
   readonly browserCheck?: CssBrowserCheck
 }
-
-const DELIMITER_PROBE_RE = /['"()[\]]/
 
 /**
  * Pure semantic CSS token value validation with optional browser capability
@@ -324,16 +336,11 @@ export function validateTokenValue(
   raw: string,
   options?: ValidateTokenOptions
 ): string | undefined {
-  if (!isValidTokenKey(key) || !isSafeCssValue(raw)) return undefined
-  let v = raw.trim()
   const browserCheck = options?.browserCheck
-  if (
-    browserCheck &&
-    DELIMITER_PROBE_RE.test(v) &&
-    !browserCheck.probeDeclaration(v)
-  ) {
+  if (!isValidTokenKey(key) || !isSafeCssValue(raw, browserCheck)) {
     return undefined
   }
+  let v = raw.trim()
   const fromField = options?.fromField ?? false
   const prop = propertyOf(key)
 

@@ -12,9 +12,9 @@ import {
   presetToken,
   requirePaintTarget,
   type PaintTarget,
+  type SpacingGroup,
   type Tokens,
 } from "@themattic/theme"
-import type { SpacingGroup } from "../editor"
 import { ContrastChecks } from "../ContrastChecks"
 import { useContrastAudit } from "../colorWorkbench"
 import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"

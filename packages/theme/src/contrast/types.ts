@@ -9,8 +9,6 @@ export type TokensContrastTarget = {
   readonly colorMode: "tokens"
   readonly mode: Mode
   readonly resolvedTokens: Tokens
-  readonly edits?: Tokens
-  readonly material?: boolean
 }
 
 export type GeneratedContrastTarget = {
@@ -19,7 +17,6 @@ export type GeneratedContrastTarget = {
   readonly plan: SurfacePlan
   readonly edits?: Tokens
   readonly resolvedTokens?: Tokens
-  readonly material?: boolean
 }
 
 export type ContrastTarget = TokensContrastTarget | GeneratedContrastTarget

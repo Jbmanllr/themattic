@@ -59,9 +59,6 @@ import {
   useWorkspaceNavigation,
   useWorkspaceNavigationState,
 } from "./shell/workspaceAdapters"
-import type { ColorSelection } from "./shell/workspaceNavigation"
-
-export type Selection = ColorSelection
 
 const icons = {
   page: PanelTop,

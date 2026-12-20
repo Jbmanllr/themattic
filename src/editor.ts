@@ -9,8 +9,6 @@ import {
   type Tokens,
 } from "@themattic/theme"
 
-export { SPACING_GROUPS, type SpacingGroup }
-
 export const IMPORTED_THEME_LABEL = "Imported"
 
 /** Display name of what a **Draft** starts from: its **Preset**, or the imported **Theme**. */

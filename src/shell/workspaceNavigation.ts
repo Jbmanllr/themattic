@@ -845,21 +845,14 @@ export function createWorkspaceNavigation(
   }
 }
 
-export type ShortcutDraftController =
-  | {
-      readonly getSnapshot: () => {
-        readonly canUndo: boolean
-        readonly canRedo: boolean
-      }
-      readonly undo: () => boolean | void
-      readonly redo: () => boolean | void
-    }
-  | {
-      readonly canUndo: boolean
-      readonly canRedo: boolean
-      readonly undo: () => boolean | void
-      readonly redo: () => boolean | void
-    }
+export type ShortcutDraftController = {
+  readonly getSnapshot: () => {
+    readonly canUndo: boolean
+    readonly canRedo: boolean
+  }
+  readonly undo: () => boolean | void
+  readonly redo: () => boolean | void
+}
 
 export type ShortcutKeyEvent = {
   readonly key: string
@@ -878,14 +871,6 @@ export type ShortcutOutcome =
   | { readonly kind: "opened-search"; readonly alreadyOpen: boolean }
   | { readonly kind: "undid"; readonly announcement: string }
   | { readonly kind: "redid"; readonly announcement: string }
-
-function canUndoDraft(draft: ShortcutDraftController): boolean {
-  return "getSnapshot" in draft ? draft.getSnapshot().canUndo : draft.canUndo
-}
-
-function canRedoDraft(draft: ShortcutDraftController): boolean {
-  return "getSnapshot" in draft ? draft.getSnapshot().canRedo : draft.canRedo
-}
 
 export function dispatchWorkspaceShortcut(
   event: ShortcutKeyEvent,
@@ -920,19 +905,19 @@ export function dispatchWorkspaceShortcut(
   if (lower === "z") {
     event.preventDefault()
     if (event.shiftKey) {
-      if (canRedoDraft(draft) && draft.redo() !== false) {
+      if (draft.getSnapshot().canRedo && draft.redo() !== false) {
         return { kind: "redid", announcement: "Redid change." }
       }
       return { kind: "ignored" }
     }
-    if (canUndoDraft(draft) && draft.undo() !== false) {
+    if (draft.getSnapshot().canUndo && draft.undo() !== false) {
       return { kind: "undid", announcement: "Undid change." }
     }
     return { kind: "ignored" }
   }
   if (event.ctrlKey && !event.metaKey && !event.shiftKey && lower === "y") {
     event.preventDefault()
-    if (canRedoDraft(draft) && draft.redo() !== false) {
+    if (draft.getSnapshot().canRedo && draft.redo() !== false) {
       return { kind: "redid", announcement: "Redid change." }
     }
     return { kind: "ignored" }

@@ -9,13 +9,13 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Toggle } from "@/components/ui/toggle"
-import { SCALE_BOUNDS, type Tokens } from "@themattic/theme"
 import {
+  SCALE_BOUNDS,
   SPACING_GROUPS,
-  spacingAxisKey,
-  type SpacingAxis,
   type SpacingGroup,
-} from "../editor"
+  type Tokens,
+} from "@themattic/theme"
+import { spacingAxisKey, type SpacingAxis } from "../editor"
 import { Scale } from "../StudioControls"
 import { useValueEntry } from "./useValueEntry"
 
