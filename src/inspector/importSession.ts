@@ -140,23 +140,42 @@ export function importSessionReducer(
         activeReadSeq: action.seq,
         fileError: "",
       }
-    case "finishFileRead":
+    case "finishFileRead": {
       if (state.activeReadSeq !== action.seq) return state
+      if (action.kind === "project") {
+        return {
+          ...state,
+          activeReadSeq: null,
+          fileError: "",
+          input: {
+            kind: "project",
+            filename: action.filename,
+            text: action.text,
+          },
+        }
+      }
+      const reusedDryRun =
+        state.input.kind === "css" &&
+        state.input.text === action.text &&
+        state.input.dryRunSource === action.text &&
+        state.input.dryRunResult !== null
+          ? {
+              dryRunSource: state.input.dryRunSource,
+              dryRunResult: state.input.dryRunResult,
+            }
+          : { dryRunSource: "", dryRunResult: null }
       return {
         ...state,
         activeReadSeq: null,
         fileError: "",
-        input:
-          action.kind === "project"
-            ? { kind: "project", filename: action.filename, text: action.text }
-            : {
-                kind: "css",
-                filename: action.filename,
-                text: action.text,
-                dryRunSource: "",
-                dryRunResult: null,
-              },
+        input: {
+          kind: "css",
+          filename: action.filename,
+          text: action.text,
+          ...reusedDryRun,
+        },
       }
+    }
     case "failFileRead":
       if (state.activeReadSeq !== action.seq) return state
       return {

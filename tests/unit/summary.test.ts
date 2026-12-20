@@ -217,4 +217,27 @@ describe("inspector summary", () => {
       { label: "Off", active: false }
     )
   })
+
+  it("treats zero border-width units as inactive while keeping multi-side non-zero edge rules active", () => {
+    for (const zero of ["0", "0px", "0rem", "0em", "0 0 0 0", "0px 0rem"]) {
+      assert.deepEqual(
+        ornamentsSummary({ "tm-card-rule": zero }, "card"),
+        { label: "Off", active: false },
+        `expected "${zero}" card rule to be inactive`
+      )
+      assert.deepEqual(
+        ornamentsSummary({ "tm-dialog-rule": zero }, "dialog"),
+        { label: "Off", active: false },
+        `expected "${zero}" dialog rule to be inactive`
+      )
+    }
+
+    for (const active of ["3px 0 0", "0 0 0 3px", "0 0 3px", "0.125rem"]) {
+      assert.deepEqual(
+        ornamentsSummary({ "tm-card-rule": active }, "card"),
+        { label: "Edge", active: true },
+        `expected "${active}" card rule to be active`
+      )
+    }
+  })
 })

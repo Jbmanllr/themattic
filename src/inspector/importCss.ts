@@ -59,7 +59,7 @@ function isRecognizedTokenKey(key: string): boolean {
 // Tailwind v3 shadcn CSS emits bare HSL triplets such as `222.2 84% 4.9%`,
 // `214.3 31.8% 91.4% / 0.5`, or comma-separated `222.2, 84%, 4.9%`.
 const bareHslPattern =
-  /^([+-]?(?:\d+\.?\d*|\.\d+)(?:deg|rad|grad|turn)?)\s*,?\s*([+-]?(?:\d+\.?\d*|\.\d+)%)\s*,?\s*([+-]?(?:\d+\.?\d*|\.\d+)%)(?:\s*(?:\/|,)\s*([+-]?(?:\d+\.?\d*|\.\d+)%?))?$/i
+  /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:deg|rad|grad|turn)?)(?:\s*,\s*|\s+)([+-]?(?:\d+(?:\.\d+)?|\.\d+)%)(?:\s*,\s*|\s+)([+-]?(?:\d+(?:\.\d+)?|\.\d+)%)(?:\s*(?:\/|,)\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)%?))?$/i
 
 function normalizeDeclarationWhitespace(raw: string): string {
   const trimmed = raw.trim()
@@ -98,6 +98,11 @@ function normalizeImportedColorValue(key: string, raw: string): string {
   return parseCssColor(candidate) ? candidate : normalized
 }
 
+const DARK_SELECTOR_RE =
+  /^(?:(?::root|html)?\.dark|\.dark:root|(?::root|html)?\[\s*data-theme\s*=\s*(?:"dark"|'dark'|dark)\s*\])$/
+const LIGHT_SELECTOR_RE =
+  /^(?:(?::root|html)?\.light|\.light:root|(?::root|html)?\[\s*data-theme\s*=\s*(?:"light"|'light'|light)\s*\])$/
+
 function classifySelectorModes(
   selector: string,
   mediaMode: Mode | null = null
@@ -111,26 +116,9 @@ function classifySelectorModes(
         m.toLowerCase()
       )
     if (!normalized) continue
-    if (
-      normalized === ".dark" ||
-      normalized === ":root.dark" ||
-      normalized === ".dark:root" ||
-      normalized === "html.dark" ||
-      normalized === '[data-theme="dark"]' ||
-      normalized === "[data-theme='dark']" ||
-      normalized === ':root[data-theme="dark"]' ||
-      normalized === ":root[data-theme='dark']"
-    ) {
+    if (DARK_SELECTOR_RE.test(normalized)) {
       result.add("dark")
-    } else if (
-      normalized === ".light" ||
-      normalized === ":root.light" ||
-      normalized === "html.light" ||
-      normalized === '[data-theme="light"]' ||
-      normalized === "[data-theme='light']" ||
-      normalized === ':root[data-theme="light"]' ||
-      normalized === ":root[data-theme='light']"
-    ) {
+    } else if (LIGHT_SELECTOR_RE.test(normalized)) {
       result.add("light")
     } else if (
       normalized === ":root" ||
@@ -150,6 +138,15 @@ function isAtRuleNode(node: postcss.Node): node is AtRule {
   return node.type === "atrule"
 }
 
+function isInsideRule(node: Rule): boolean {
+  let parent: postcss.Node | undefined = node.parent
+  while (parent) {
+    if (parent.type === "rule") return true
+    parent = parent.parent
+  }
+  return false
+}
+
 function isInsideAtRule(node: Rule | Declaration, name: string): boolean {
   const target = name.toLowerCase()
   let parent: postcss.Node | undefined = node.parent
@@ -165,25 +162,53 @@ function isInsideAtRule(node: Rule | Declaration, name: string): boolean {
 const colorSchemeMediaPattern =
   /^(?:(?:all|screen)\s+and\s+)?\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)$/
 
-type MediaContext =
-  | { kind: "ok"; mediaMode: Mode | null }
-  | { kind: "unsupported"; params: string }
+const UNSUPPORTED_CONDITIONAL_AT_RULES = new Set([
+  "supports",
+  "container",
+  "scope",
+  "starting-style",
+])
 
-function inspectMediaContext(node: Rule): MediaContext {
+type AtRuleContext =
+  | { kind: "ok"; mediaMode: Mode | null }
+  | { kind: "unsupported"; atRule: string; params: string }
+
+function inspectAtRuleContext(node: Rule): AtRuleContext {
   let mediaMode: Mode | null = null
   let parent: postcss.Node | undefined = node.parent
   while (parent) {
-    if (isAtRuleNode(parent) && parent.name.toLowerCase() === "media") {
-      const normalized = parent.params.trim().toLowerCase().replace(/\s+/g, " ")
-      const match = colorSchemeMediaPattern.exec(normalized)
-      if (!match) {
-        return { kind: "unsupported", params: parent.params.trim() }
+    if (isAtRuleNode(parent)) {
+      const name = parent.name.toLowerCase()
+      if (UNSUPPORTED_CONDITIONAL_AT_RULES.has(name)) {
+        return {
+          kind: "unsupported",
+          atRule: name,
+          params: parent.params.trim(),
+        }
       }
-      const nextMode: Mode = match[1] === "dark" ? "dark" : "light"
-      if (mediaMode && mediaMode !== nextMode) {
-        return { kind: "unsupported", params: parent.params.trim() }
+      if (name === "media") {
+        const normalized = parent.params
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, " ")
+        const match = colorSchemeMediaPattern.exec(normalized)
+        if (!match) {
+          return {
+            kind: "unsupported",
+            atRule: "media",
+            params: parent.params.trim(),
+          }
+        }
+        const nextMode: Mode = match[1] === "dark" ? "dark" : "light"
+        if (mediaMode && mediaMode !== nextMode) {
+          return {
+            kind: "unsupported",
+            atRule: "media",
+            params: parent.params.trim(),
+          }
+        }
+        mediaMode = nextMode
       }
-      mediaMode = nextMode
     }
     parent = parent.parent
   }
@@ -315,22 +340,39 @@ export function parseCssImport(
     // self-referencing aliases (e.g. --font-sans: var(--font-sans)) never leak.
     if (isInsideAtRule(rule, "theme")) return
 
-    const media = inspectMediaContext(rule)
-    if (media.kind === "unsupported") {
+    if (isInsideRule(rule)) {
       rule.each((node) => {
         if (node.type === "decl" && node.prop.startsWith("--")) {
           skipped.push({
             property: node.prop,
             value: node.value,
             mode: "other",
-            reason: `Unsupported @media rule (@media ${media.params})`,
+            reason: `Unsupported nested rule (${rule.selector.trim()})`,
           })
         }
       })
       return
     }
 
-    const targets = classifySelectorModes(rule.selector, media.mediaMode)
+    const atRule = inspectAtRuleContext(rule)
+    if (atRule.kind === "unsupported") {
+      const reason = atRule.params
+        ? `Unsupported @${atRule.atRule} rule (@${atRule.atRule} ${atRule.params})`
+        : `Unsupported @${atRule.atRule} rule`
+      rule.each((node) => {
+        if (node.type === "decl" && node.prop.startsWith("--")) {
+          skipped.push({
+            property: node.prop,
+            value: node.value,
+            mode: "other",
+            reason,
+          })
+        }
+      })
+      return
+    }
+
+    const targets = classifySelectorModes(rule.selector, atRule.mediaMode)
     if (targets.length === 0) {
       // Only flag skipped custom properties on unsupported selectors; ignore
       // standard element reset rules like `* { @apply ... }` or `body { ... }`.

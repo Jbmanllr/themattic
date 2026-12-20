@@ -727,4 +727,48 @@ describe("valueEntry normalization, numeric parsing, and ArrowUp/ArrowDown stepp
     )
     assert.deepEqual(nonNumeric.effects, {})
   })
+
+  it("preserves precision for very small ArrowUp/ArrowDown steps without rounding back to zero", () => {
+    const microConfig: ValueEntryConfig = {
+      value: "0",
+      numeric: { value: 0, min: -1, max: 1, step: 1e-6 },
+    }
+    assert.deepEqual(
+      stepValueEntry(
+        INITIAL_VALUE_ENTRY_STATE,
+        { type: "keydown", key: "ArrowUp" },
+        microConfig
+      ).effects,
+      { preventDefault: true, commitNumber: 1e-6 }
+    )
+    assert.deepEqual(
+      stepValueEntry(
+        INITIAL_VALUE_ENTRY_STATE,
+        { type: "keydown", key: "ArrowDown" },
+        microConfig
+      ).effects,
+      { preventDefault: true, commitNumber: -1e-6 }
+    )
+    assert.deepEqual(
+      stepValueEntry(
+        INITIAL_VALUE_ENTRY_STATE,
+        { type: "keydown", key: "ArrowUp", altKey: true },
+        microConfig
+      ).effects,
+      { preventDefault: true, commitNumber: 1e-7 }
+    )
+
+    const tinyStepConfig: ValueEntryConfig = {
+      value: "0.1",
+      numeric: { value: 0.1, min: 0, max: 1, step: 1e-8 },
+    }
+    assert.deepEqual(
+      stepValueEntry(
+        INITIAL_VALUE_ENTRY_STATE,
+        { type: "keydown", key: "ArrowUp" },
+        tinyStepConfig
+      ).effects,
+      { preventDefault: true, commitNumber: 0.10000001 }
+    )
+  })
 })

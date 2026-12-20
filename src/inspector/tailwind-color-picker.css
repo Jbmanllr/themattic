@@ -11,6 +11,9 @@
 .tw-palette-popover {
   width: 272px;
   max-width: calc(100vw - 16px);
+  max-height: min(371px, calc(var(--available-height, 100dvh) - 8px));
+  display: flex;
+  flex-direction: column;
   padding: 0;
   gap: 0;
   overflow: hidden;
@@ -23,6 +26,7 @@
 }
 
 .tw-palette-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -88,6 +92,7 @@
 }
 
 .tw-palette-search {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -148,7 +153,8 @@
 }
 
 .tw-palette-body {
-  max-height: 296px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px;
@@ -292,6 +298,7 @@
 }
 
 .tw-palette-foot {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 7px;

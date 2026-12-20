@@ -162,8 +162,11 @@ export function ImportDialog({
     [projectInput, knownThemes, knownPalettes]
   )
 
+  const isProjectMode = projectInput !== null
+  const { activeDryRun, isDryRunPending } = deriveCssDryRunState(state)
+
   useEffect(() => {
-    if (!open || state.input.kind !== "css" || !cssText.trim()) return
+    if (!open || !isDryRunPending) return
     const timer = setTimeout(() => {
       dispatch({
         type: "finishDryRun",
@@ -172,7 +175,7 @@ export function ImportDialog({
       })
     }, DRY_RUN_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [open, state.input.kind, cssText])
+  }, [open, isDryRunPending, cssText])
 
   function handleOpenChange(next: boolean) {
     if (!next) dispatch({ type: "reset" })
@@ -201,9 +204,6 @@ export function ImportDialog({
     const dropped = e.dataTransfer.files?.[0]
     if (dropped) void ingestFile(dropped)
   }
-
-  const isProjectMode = projectInput !== null
-  const { activeDryRun, isDryRunPending } = deriveCssDryRunState(state)
 
   const canSubmitProject = Boolean(
     !readingFile && isProjectMode && projectValidation && projectValidation.ok
@@ -257,7 +257,11 @@ export function ImportDialog({
             dispatch({ type: "setDragging", dragging: true })
           }}
           onDragLeave={(e) => {
-            if (e.currentTarget === e.target) {
+            if (
+              !e.currentTarget.contains(
+                e.relatedTarget instanceof Node ? e.relatedTarget : null
+              )
+            ) {
               dispatch({ type: "setDragging", dragging: false })
             }
           }}

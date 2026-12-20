@@ -73,7 +73,11 @@ export function TailwindColorPickerPopover({
   onSelect: (swatch: TailwindSwatch) => void
 }) {
   const [query, setQuery] = useState("")
-  const view = useSyncExternalStore(subscribePaletteView, getPaletteView)
+  const view = useSyncExternalStore(
+    subscribePaletteView,
+    getPaletteView,
+    getPaletteView
+  )
   const [hovered, setHovered] = useState<TailwindSwatch | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 

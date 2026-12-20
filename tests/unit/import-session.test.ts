@@ -143,4 +143,57 @@ describe("importSession reducer and selectors", () => {
     const reset = importSessionReducer(state, { type: "reset" })
     assert.equal(reset, INITIAL_IMPORT_SESSION_STATE)
   })
+
+  it("preserves fresh dry-run results when uploading a .css file with text identical to existing CSS input", () => {
+    const css = ":root { --primary: #2563eb; }"
+    const parsed = parseCssImport(css)
+    let state = importSessionReducer(INITIAL_IMPORT_SESSION_STATE, {
+      type: "editCss",
+      text: css,
+    })
+    state = importSessionReducer(state, {
+      type: "finishDryRun",
+      source: css,
+      result: parsed,
+    })
+    assert.equal(deriveCssDryRunState(state).isDryRunPending, false)
+    assert.equal(deriveCssDryRunState(state).activeDryRun, parsed)
+
+    // Uploading a .css file whose contents match the already-checked text must
+    // preserve the fresh dry-run result instead of resetting into pending state.
+    const seq = nextImportReadSeq()
+    state = importSessionReducer(state, { type: "startFileRead", seq })
+    state = importSessionReducer(state, {
+      type: "finishFileRead",
+      seq,
+      filename: "same.css",
+      kind: "css",
+      text: css,
+    })
+    assert.equal(state.input.kind, "css")
+    if (state.input.kind === "css") {
+      assert.equal(state.input.filename, "same.css")
+      assert.equal(state.input.text, css)
+    }
+    assert.deepEqual(deriveCssDryRunState(state), {
+      activeDryRun: parsed,
+      isDryRunPending: false,
+    })
+
+    // Uploading a .css file with different text still invalidates the prior dry-run.
+    const nextCss = ":root { --primary: #16a34a; }"
+    const seq2 = nextImportReadSeq()
+    state = importSessionReducer(state, { type: "startFileRead", seq: seq2 })
+    state = importSessionReducer(state, {
+      type: "finishFileRead",
+      seq: seq2,
+      filename: "other.css",
+      kind: "css",
+      text: nextCss,
+    })
+    assert.deepEqual(deriveCssDryRunState(state), {
+      activeDryRun: null,
+      isDryRunPending: true,
+    })
+  })
 })

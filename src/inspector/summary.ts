@@ -101,15 +101,23 @@ export function paintSummary(
   return { label: "Auto", active: false }
 }
 
+function hasActiveBorderWidth(raw: string | undefined): boolean {
+  if (!raw) return false
+  const trimmed = raw.trim()
+  const lower = trimmed.toLowerCase()
+  if (!lower || lower === "none" || lower === "initial") return false
+  return trimmed.split(/\s+/).some((part) => {
+    const n = parseFloat(part)
+    return Number.isNaN(n) ? true : n > 0
+  })
+}
+
 export function ornamentsSummary(
   tokens: Tokens,
   kind: "card" | "dialog"
 ): { label: string; active: boolean } {
   const frameOn = isFrameEnabled(tokens, kind)
-  const edgeVal = tokens[`tm-${kind}-rule`]
-  const edgeOn = Boolean(
-    edgeVal && edgeVal !== "0px" && edgeVal !== "none" && edgeVal !== "initial"
-  )
+  const edgeOn = hasActiveBorderWidth(tokens[`tm-${kind}-rule`])
   if (kind === "card") {
     const titleOn = Boolean(
       tokens["tm-title-rule-height"] &&

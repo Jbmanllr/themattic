@@ -145,6 +145,50 @@ describe("gradients parser and encoder", () => {
       assert.equal(encodeLayers(parseLayers(css)), css)
     }
   })
+
+  it("parses uppercase gradient functions case-insensitively and rejects invalid geometry back to raw", () => {
+    const upperLinear = parseGradient(
+      "LINEAR-GRADIENT(45deg, red 0%, blue 100%)"
+    )
+    assert.equal(upperLinear.kind, "linear")
+    assert.equal(upperLinear.angle, "45deg")
+    assert.equal(upperLinear.stops.length, 2)
+
+    const upperRadial = parseGradient(
+      "RADIAL-GRADIENT(circle at 50% 50%, red, blue)"
+    )
+    assert.equal(upperRadial.kind, "radial")
+    assert.equal(upperRadial.shape, "circle")
+
+    const upperConic = parseGradient(
+      "REPEATING-CONIC-GRADIENT(from 90deg at 20% 80%, red 0deg, blue 180deg)"
+    )
+    assert.equal(upperConic.kind, "conic")
+    assert.equal(upperConic.repeating, true)
+    assert.equal(upperConic.angle, "90deg")
+
+    const tomato = parseGradient("linear-gradient(tomato, blue)")
+    assert.equal(tomato.kind, "linear")
+    assert.equal(tomato.angle, "")
+    assert.equal(tomato.stops[0]?.color, "tomato")
+
+    for (const invalid of [
+      "linear-gradient(to top top, red, blue)",
+      "linear-gradient(to top bottom, red, blue)",
+      "linear-gradient(to bottom top, red, blue)",
+      "linear-gradient(to left right, red, blue)",
+      "linear-gradient(to right left, red, blue)",
+      "radial-gradient(circle 50px 50px, red, blue)",
+      "radial-gradient(closest-side 50px, red, blue)",
+      "radial-gradient(ellipse farthest-corner 40%, red, blue)",
+    ]) {
+      assert.deepEqual(
+        parseLayers(invalid),
+        [{ kind: "raw", css: invalid }],
+        `expected invalid geometry to fall back to raw: ${invalid}`
+      )
+    }
+  })
 })
 
 describe("changeGradientKind", () => {
@@ -212,6 +256,16 @@ describe("changeGradientKind", () => {
     assert.equal(radial.kind, "radial")
     assert.deepEqual(radial.stops, linearPx.stops)
   })
+
+  it("normalizes negative-only length stops cleanly when converting to conic without emitting -10000%", () => {
+    const negLinear = parseGradient("linear-gradient(red -100px, blue -50px)")
+    const conic = changeGradientKind(negLinear, "conic")
+    assert.equal(conic.kind, "conic")
+    assert.deepEqual(conic.stops, [
+      { color: "red", position: "-100%", end: "" },
+      { color: "blue", position: "-50%", end: "" },
+    ])
+  })
 })
 
 describe("tintStopColor", () => {
@@ -244,6 +298,13 @@ describe("tintStopColor", () => {
     assert.equal(channels[0], 0)
     assert.equal(channels[2], 255)
     assert.equal(tintStopColor("lch(50% 150 240)", 100), "lch(50% 150 240)")
+  })
+
+  it("strips alpha when tinting translucent colors to 100% opacity", () => {
+    assert.equal(tintStopColor("rgba(255, 0, 0, 0.5)", 100), "rgb(255 0 0)")
+    assert.equal(tintStopColor("#ff000080", 100), "rgb(255 0 0)")
+    assert.equal(tintStopColor("transparent", 100), "rgb(0 0 0)")
+    assert.equal(tintStopColor("rgba(255, 0, 0, 1)", 100), "rgba(255, 0, 0, 1)")
   })
 })
 
@@ -304,6 +365,29 @@ describe("insertMidpointStop", () => {
     const wideMid = insertMidpointStop(wideStops, 0)
     assert.equal(wideMid.stop?.color, "rgb(128, 206, 255)")
   })
+
+  it("normalizes NaN, non-integer, and out-of-range indices without throwing", () => {
+    const stops: Stop[] = [
+      { color: "#ff0000", position: "0%", end: "" },
+      { color: "#00ff00", position: "50%", end: "" },
+      { color: "#0000ff", position: "100%", end: "" },
+    ]
+    const fromNaN = insertMidpointStop(stops, Number.NaN)
+    assert.equal(fromNaN.index, 1)
+    assert.equal(fromNaN.stop?.position, "25%")
+
+    const fromFloat = insertMidpointStop(stops, 1.7)
+    assert.equal(fromFloat.index, 2)
+    assert.equal(fromFloat.stop?.position, "75%")
+
+    const fromInf = insertMidpointStop(stops, Number.POSITIVE_INFINITY)
+    assert.equal(fromInf.index, 1)
+    assert.equal(fromInf.stop?.position, "25%")
+
+    const fromNeg = insertMidpointStop(stops, -5)
+    assert.equal(fromNeg.index, 1)
+    assert.equal(fromNeg.stop?.position, "25%")
+  })
 })
 
 describe("buildStopRail", () => {
@@ -355,6 +439,28 @@ describe("buildStopRail", () => {
     assert.equal(mixedRail.unit, undefined)
     assert.deepEqual(mixedRail.positions, [])
     assert.equal(mixedRail.ramp, "")
+  })
+
+  it("rejects non-finite overflow stop positions across positionUnit, buildStopRail, insertMidpointStop, and changeGradientKind", () => {
+    const huge = "9".repeat(310) + "px"
+    const overflow = parseGradient(`linear-gradient(red 0px, blue ${huge})`)
+    assert.equal(positionUnit(overflow), undefined)
+
+    const rail = buildStopRail(overflow.stops)
+    assert.equal(rail.unit, undefined)
+    assert.deepEqual(rail.positions, [])
+    assert.equal(rail.ramp, "")
+    assert.equal(Number.isFinite(rail.min), true)
+    assert.equal(Number.isFinite(rail.max), true)
+
+    const inserted = insertMidpointStop(overflow.stops, 0)
+    assert.equal(inserted.stop?.position, "")
+
+    const conic = changeGradientKind(overflow, "conic")
+    for (const stop of conic.stops) {
+      assert.doesNotMatch(stop.position, /NaN|Infinity/)
+      assert.doesNotMatch(stop.end, /NaN|Infinity/)
+    }
   })
 })
 

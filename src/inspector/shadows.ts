@@ -37,11 +37,13 @@ export function parseRawShadow(
   text: string,
   browserCheck: CssBrowserCheck = browserCssCheck
 ): RawShadow {
-  if (!text || text === "initial") return { kind: "auto" }
-  if (text === "none") return { kind: "none" }
-  return isSafeCssValue(text, browserCheck) &&
-    browserCheck.supportsProperty("box-shadow", text)
-    ? { kind: "css", value: text }
+  const trimmed = text.trim()
+  const lower = trimmed.toLowerCase()
+  if (!trimmed || lower === "initial") return { kind: "auto" }
+  if (lower === "none") return { kind: "none" }
+  return isSafeCssValue(trimmed, browserCheck) &&
+    browserCheck.supportsProperty("box-shadow", trimmed)
+    ? { kind: "css", value: trimmed }
     : { kind: "invalid" }
 }
 
@@ -57,11 +59,18 @@ function rgbChannels(color: string): string {
     .join(" ")
 }
 
+function formatShadowNumber(n: number): string {
+  if (!Number.isFinite(n)) return "0"
+  const rounded = Number(n.toFixed(4))
+  if (rounded === 0) return "0"
+  return rounded.toFixed(4).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1")
+}
+
 export function encodeLayers(list: Layer[]) {
   return list
     .map(({ x, y, blur, spread, color, alpha, inset }) => {
       const rgb = rgbChannels(color)
-      return `${inset ? "inset " : ""}${x}px ${y}px ${blur}px ${spread}px rgb(${rgb} / ${alpha}%)`
+      return `${inset ? "inset " : ""}${formatShadowNumber(x)}px ${formatShadowNumber(y)}px ${formatShadowNumber(blur)}px ${formatShadowNumber(spread)}px rgb(${rgb} / ${formatShadowNumber(alpha)}%)`
     })
     .join(", ")
 }

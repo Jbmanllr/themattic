@@ -162,4 +162,52 @@ describe("shadow raw CSS commit", () => {
       "0 1px 2px rgb(bad-probe)",
     ])
   })
+
+  it("trims and case-folds none/initial in parseRawShadow and encodes non-finite or scientific-notation numbers for clean round-tripping", () => {
+    assert.deepEqual(parseRawShadow("   "), { kind: "auto" })
+    assert.deepEqual(parseRawShadow("  INITIAL  "), { kind: "auto" })
+    assert.deepEqual(parseRawShadow("  None  "), { kind: "none" })
+    assert.deepEqual(parseRawShadow("NONE"), { kind: "none" })
+
+    const encodedTiny = encodeLayers([
+      {
+        x: 1e-7,
+        y: -1e-7,
+        blur: 1e-7,
+        spread: 0,
+        alpha: 1e-7,
+        color: "#000000",
+        inset: false,
+      },
+    ])
+    assert.doesNotMatch(encodedTiny, /e[+-]?\d/i)
+    assert.ok(
+      layers(encodedTiny),
+      `expected layers() to round-trip tiny values: ${encodedTiny}`
+    )
+
+    const encodedNonFinite = encodeLayers([
+      {
+        x: Number.NaN,
+        y: Number.POSITIVE_INFINITY,
+        blur: Number.NEGATIVE_INFINITY,
+        spread: Number.NaN,
+        alpha: Number.POSITIVE_INFINITY,
+        color: "#112233",
+        inset: false,
+      },
+    ])
+    assert.equal(encodedNonFinite, "0px 0px 0px 0px rgb(17 34 51 / 0%)")
+    assert.deepEqual(layers(encodedNonFinite), [
+      {
+        x: 0,
+        y: 0,
+        blur: 0,
+        spread: 0,
+        alpha: 0,
+        color: "#112233",
+        inset: false,
+      },
+    ])
+  })
 })

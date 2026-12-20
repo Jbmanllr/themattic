@@ -73,21 +73,23 @@ const measure = /^[+-]?(?:\d*\.)?\d+([a-z]+|%)$/i
 const angle = /^(?:[+-]?(?:\d*\.)?\d+(?:deg|grad|turn|rad)|0)$/i
 const length = (s: string) => s === "0" || measure.test(s)
 const centerWord = (s: string) =>
-  length(s) || /^(?:top|left|center|right|bottom)$/.test(s)
+  length(s) || /^(?:top|left|center|right|bottom)$/i.test(s)
+const linearDirection =
+  /^to\s+(?:(?:top|bottom)(?:\s+(?:left|right))?|(?:left|right)(?:\s+(?:top|bottom))?)$/i
+const extentKeyword = /^(?:closest|farthest)-(?:corner|side)$/i
 
 function geometry(kind: Kind, parts: string[]): Geometry | undefined {
   const first = parts[0]
   if (kind === "linear") {
-    const directed =
-      angle.test(first) ||
-      /^to (?:top|left|bottom|right)(?: (?:top|left|bottom|right))?$/.test(
-        first
-      )
-    return { kind, angle: directed ? (parts.shift() ?? "") : "" }
+    if (/^to(?:\s|$)/i.test(first)) {
+      if (!linearDirection.test(first)) return
+      return { kind, angle: parts.shift() ?? "" }
+    }
+    return { kind, angle: angle.test(first) ? (parts.shift() ?? "") : "" }
   }
   const words = split(first, " ")
   if (!words) return
-  const at = words.indexOf("at")
+  const at = words.findIndex((w) => w.toLowerCase() === "at")
   const center = at === -1 ? [] : words.splice(at).slice(1)
   if (
     at >= 0 &&
@@ -96,21 +98,24 @@ function geometry(kind: Kind, parts: string[]): Geometry | undefined {
     return
   const [x = "", y = ""] = center
   if (kind === "conic") {
-    const from = words[0] === "from"
+    const from = words[0]?.toLowerCase() === "from"
     if (from && (words.length !== 2 || !angle.test(words[1]))) return
     if (at >= 0 && !from && words.length) return
     if (from || at >= 0) parts.shift()
     return { kind, angle: from ? words[1] : "", x, y }
   }
-  const shape = words[0] === "ellipse" || words[0] === "circle" ? words[0] : ""
+  const rawShape = words[0]?.toLowerCase()
+  const shape = rawShape === "ellipse" || rawShape === "circle" ? rawShape : ""
   if (shape) words.shift()
-  const sized =
-    words.length > 0 &&
-    (length(words[0]) || /^(closest|farthest)-(corner|side)$/.test(words[0]))
+  const isExtent = words.length > 0 && extentKeyword.test(words[0])
+  const sized = words.length > 0 && (length(words[0]) || isExtent)
   if (!shape && !sized && at === -1) return { kind, shape, size: "", x, y }
   if (
     words.length > 2 ||
-    (words.length && (!sized || (words.length === 2 && !length(words[1]))))
+    (words.length && !sized) ||
+    (isExtent && words.length > 1) ||
+    (shape === "circle" && words.length > 1) ||
+    (words.length === 2 && !length(words[1]))
   )
     return
   parts.shift()
@@ -124,9 +129,10 @@ const colorToken =
 function parseLayer(css: string): Layer {
   const raw: Layer = { kind: "raw", css }
   const match =
-    /^(repeating-)?(linear|radial|conic)-gradient\(([\s\S]*)\)$/.exec(css)
+    /^(repeating-)?(linear|radial|conic)-gradient\(([\s\S]*)\)$/i.exec(css)
   if (!match) return raw
-  const [, repeat, kind, body] = match
+  const [, repeat, rawKind, body] = match
+  const kind = rawKind.toLowerCase()
   if (kind !== "linear" && kind !== "radial" && kind !== "conic") return raw
   const parts = split(body, ",")
   if (!parts || parts.some((p) => !p)) return raw
@@ -146,7 +152,8 @@ function parseLayer(css: string): Layer {
 
 export function parseLayers(css: string): Layer[] {
   const value = css.trim()
-  if (!value || value === "none" || value === "initial") return []
+  const lower = value.toLowerCase()
+  if (!value || lower === "none" || lower === "initial") return []
   const parts = split(value, ",")
   return parts?.every(Boolean)
     ? parts.map(parseLayer)
@@ -228,7 +235,8 @@ export function positionUnit({
     for (const point of [position, end]) {
       if (!point || point === "0") continue
       const suffix = measure.exec(point)?.[1].toLowerCase()
-      if (!suffix || (unit && unit !== suffix)) return
+      if (!suffix || !Number.isFinite(parseFloat(point))) return
+      if (unit && unit !== suffix) return
       unit = suffix
     }
   }
@@ -251,12 +259,18 @@ function stopPositions(gradient: { stops: readonly Stop[] }): number[] {
       : index === 0
         ? 0
         : extent[unit]
+    if (!Number.isFinite(start)) return []
     const fixed = Math.max(previous, start)
     const span = index - positions.length + 1
-    for (let i = 1; i < span; i++)
-      positions.push(previous + ((fixed - previous) * i) / span)
+    for (let i = 1; i < span; i++) {
+      const interp = previous + ((fixed - previous) * i) / span
+      if (!Number.isFinite(interp)) return []
+      positions.push(interp)
+    }
     positions.push(fixed)
-    previous = stop.end ? Math.max(fixed, parseFloat(stop.end)) : fixed
+    const endNum = stop.end ? parseFloat(stop.end) : fixed
+    if (!Number.isFinite(endNum)) return []
+    previous = Math.max(fixed, endNum)
   }
   return positions
 }
@@ -270,7 +284,7 @@ export function changeGradientKind(
   if (
     gradient.kind !== "radial" &&
     next.kind !== "radial" &&
-    !gradient.angle.startsWith("to ")
+    !/^to\s/i.test(gradient.angle)
   ) {
     next.angle = gradient.angle
   }
@@ -286,15 +300,17 @@ export function changeGradientKind(
     Boolean(unit) &&
     unit !== "%" &&
     positions.length > 0
+  const values = [
+    ...positions,
+    ...gradient.stops.map((stop) => {
+      const n = parseFloat(stop.end)
+      return Number.isFinite(n) ? n : 0
+    }),
+  ]
   const max =
-    (unit && positionExtent(unit)) ||
-    Math.max(
-      1,
-      ...positions,
-      ...gradient.stops.map((stop) => parseFloat(stop.end) || 0)
-    )
+    (unit && positionExtent(unit)) || Math.max(1, ...values.map(Math.abs))
   const percent = (text: string) =>
-    text ? round((parseFloat(text) * 100) / max) + "%" : ""
+    text ? round((parseFloat(text) / max) * 100) + "%" : ""
   return {
     ...next,
     repeating: gradient.repeating,
@@ -313,14 +329,11 @@ export function tintStopColor(hex: string, alpha: number): string | undefined {
   const c = toPaintedSrgb(hex)
   if (!c) return undefined
   const clamped = Math.min(100, Math.max(0, alpha))
-  if (clamped === 100) return hex.trim()
-  return (
-    "rgb(" +
-    [c.r, c.g, c.b].map((v) => round(v * 255)).join(" ") +
-    " / " +
-    round(clamped) +
-    "%)"
-  )
+  const channels = [c.r, c.g, c.b].map((v) => round(v * 255)).join(" ")
+  if (clamped === 100) {
+    return (c.alpha ?? 1) >= 0.999999 ? hex.trim() : `rgb(${channels})`
+  }
+  return `rgb(${channels} / ${round(clamped)}%)`
 }
 
 type InsertedStopResult = {
@@ -340,7 +353,8 @@ export function insertMidpointStop(
       stop: stops[0],
     }
   }
-  const clampedIndex = Math.max(0, Math.min(index, stops.length - 1))
+  const normalizedIndex = Number.isFinite(index) ? Math.trunc(index) : 0
+  const clampedIndex = Math.max(0, Math.min(normalizedIndex, stops.length - 1))
   const at = Math.min(clampedIndex + 1, stops.length - 1)
   const unit = positionUnit({ stops })
   const coords = stopPositions({ stops })
@@ -349,9 +363,10 @@ export function insertMidpointStop(
   const start = prevStop.end
     ? Math.max(parseFloat(prevStop.end), coords[at - 1])
     : coords[at - 1]
+  const midPos = start + (coords[at] - start) / 2
   const position =
-    unit && coords.length === stops.length
-      ? round((start + coords[at]) / 2) + unit
+    unit && coords.length === stops.length && Number.isFinite(midPos)
+      ? round(midPos) + unit
       : ""
   const before = prevStop.color
   const after = nextStop.color
@@ -381,12 +396,20 @@ export function buildStopRail(stops: readonly Stop[]): StopRail {
   const max = Math.max(
     (unit && positionExtent(unit)) || 1,
     ...positions,
-    ...stops.map((stop) => parseFloat(stop.end) || 0)
+    ...stops.map((stop) => {
+      const n = parseFloat(stop.end)
+      return Number.isFinite(n) ? n : 0
+    })
   )
-  if (!unit || positions.length !== stops.length) {
+  if (
+    !unit ||
+    positions.length !== stops.length ||
+    !Number.isFinite(max - min) ||
+    max === min
+  ) {
     return { unit, positions, min, max, ramp: "" }
   }
-  const loc = (n: number) => round(((n - min) * 100) / (max - min)) + "%"
+  const loc = (n: number) => round(((n - min) / (max - min)) * 100) + "%"
   const ramp =
     "linear-gradient(to right, " +
     stops
