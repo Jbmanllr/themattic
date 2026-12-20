@@ -93,7 +93,7 @@ export function Pricing() {
           />
 
           <ToggleGroup
-            className="mx-auto"
+            className="mx-auto max-w-full flex-wrap justify-center"
             variant="outline"
             spacing={0}
             value={[billingPeriod]}

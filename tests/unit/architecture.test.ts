@@ -1573,4 +1573,32 @@ describe("architecture invariants", () => {
       )
     }
   })
+
+  it("bans internal --_tm-* Core CSS custom properties across non-generated Studio source files", () => {
+    const internalTmVarRe = /(?<![\w-])--_tm-[\w-]*/g
+    const studioSourceFiles = walkFiles(join(ROOT, "src"), {
+      extensions: new Set([".ts", ".tsx", ".css"]),
+      excludePrefixes: ["src/components/ui", "src/generated"],
+    })
+    assert.ok(
+      studioSourceFiles.length > 0,
+      "Expected non-generated Studio source files under src/"
+    )
+
+    const violations: string[] = []
+    for (const relPath of studioSourceFiles) {
+      const lines = readFileSync(join(ROOT, relPath), "utf8").split(/\r?\n/)
+      for (const [index, line] of lines.entries()) {
+        for (const match of line.matchAll(internalTmVarRe)) {
+          violations.push(`${relPath}:${index + 1}: ${match[0]}`)
+        }
+      }
+    }
+
+    assert.deepEqual(
+      violations,
+      [],
+      `Internal Core --_tm-* custom properties must not appear in Studio, demos, or primitives (use public Core tokens or data-tm-surface="custom"):\n  - ${violations.join("\n  - ")}`
+    )
+  })
 })

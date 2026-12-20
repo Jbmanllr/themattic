@@ -32,6 +32,27 @@ const rows = [
     "Local height, padding, weight and corners.",
   ],
 ]
+const scopedPairs: ReadonlyArray<{
+  readonly id: string
+  readonly surface?: "custom"
+  readonly className: string
+}> = [
+  {
+    id: "default",
+    className: "flex flex-wrap items-center gap-2",
+  },
+  {
+    id: "custom-surface",
+    surface: "custom",
+    className:
+      "flex flex-wrap items-center gap-2.5 [--tm-zone-custom-primary:#007e68] [--tm-zone-custom-on-primary:#ffffff] [--tm-action-primary-hover:#005441]",
+  },
+  {
+    id: "button-hover",
+    className:
+      "flex flex-wrap items-center gap-2 [--tm-button-primary-hover:#d45220]",
+  },
+]
 export function Overrides() {
   return (
     <main className="mx-auto grid max-w-3xl gap-5 p-5">
@@ -73,16 +94,14 @@ export function Overrides() {
         </CardHeader>
         <CardContent>
           <div className="flex flex-wrap gap-6">
-            {[
-              "",
-              "[--_tm-zone-primary:initial] [--primary:#007e68] [--tm-action-primary-hover:#005441]",
-              "[--tm-button-primary-hover:#d45220]",
-            ].map((cls, i) => (
-              <div className={cls} key={i}>
-                <div className="flex items-center gap-2">
-                  <Button>Button</Button>
-                  <Badge render={<a href="#badge" />}>Badge</Badge>
-                </div>
+            {scopedPairs.map((pair) => (
+              <div
+                className={pair.className}
+                data-tm-surface={pair.surface}
+                key={pair.id}
+              >
+                <Button>Button</Button>
+                <Badge render={<a href="#badge" />}>Badge</Badge>
               </div>
             ))}
           </div>
