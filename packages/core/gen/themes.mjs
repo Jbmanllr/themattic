@@ -128,14 +128,23 @@ function validateMeasure(name, rawMeasure) {
     )
   }
   const record = /** @type {Record<string, unknown>} */ (rawMeasure)
-  if (typeof record.focus !== "number" || !Number.isFinite(record.focus)) {
+  if (
+    typeof record.focus !== "number" ||
+    !Number.isFinite(record.focus) ||
+    record.focus < 0
+  ) {
     throw new Error(
-      `Invalid measures.json entry for "${name}.focus": expected a finite number`
+      `Invalid measures.json entry for "${name}.focus": expected a finite number >= 0`
     )
   }
-  if (typeof record.alpha !== "number" || !Number.isFinite(record.alpha)) {
+  if (
+    typeof record.alpha !== "number" ||
+    !Number.isFinite(record.alpha) ||
+    record.alpha < 0 ||
+    record.alpha > 100
+  ) {
     throw new Error(
-      `Invalid measures.json entry for "${name}.alpha": expected a finite number`
+      `Invalid measures.json entry for "${name}.alpha": expected a finite number in [0, 100]`
     )
   }
   return { focus: record.focus, alpha: record.alpha }

@@ -793,6 +793,7 @@ const EAGER_BOOT_FORBIDDEN_SPECIFIERS = new Set([
 const EAGER_BOOT_FORBIDDEN_SPECIFIER_PREFIXES = ["postcss/"] as const
 const EAGER_BOOT_FORBIDDEN_RAW_TARGETS = new Set([
   "src/generated/themes.json",
+  "src/generated/collection.json",
   "packages/theme/src/palettes.json",
 ])
 const LAZY_SUBPATH_TARGETS = new Set([
@@ -1460,6 +1461,8 @@ describe("architecture invariants", () => {
     const lazyOnlyTargets = new Set([
       ...LAZY_SUBPATH_TARGETS,
       "src/collection/Collection.tsx",
+      "src/shell/StudioAppearanceDropdown.tsx",
+      "src/shell/ScreenSettingsPopover.tsx",
       "src/inspector/FoundationsTab.tsx",
       "src/inspector/ComponentsTab.tsx",
       "src/inspector/SearchPanel.tsx",

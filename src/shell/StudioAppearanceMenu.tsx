@@ -44,15 +44,13 @@ export function StudioAppearanceMenu({
   studioThemePref: StudioThemePref
   onChange: (next: StudioThemePref) => void
 }) {
-  const [loaded, setLoaded] = useState(false)
+  const [openIntent, setOpenIntent] = useState<
+    "pointer" | "first" | "last" | null
+  >(null)
   const active =
     STUDIO_THEME_OPTIONS.find((option) => option.value === studioThemePref) ??
     STUDIO_THEME_OPTIONS[0]
   const StudioThemeIcon = active.Icon
-
-  function openMenu() {
-    setLoaded(true)
-  }
 
   const triggerButton = (
     <Button
@@ -65,11 +63,13 @@ export function StudioAppearanceMenu({
       title={"Studio theme: " + active.label}
       onPointerEnter={warmStudioAppearanceDropdown}
       onFocus={warmStudioAppearanceDropdown}
-      onClick={openMenu}
+      onClick={(event) => {
+        setOpenIntent(event.detail === 0 ? "first" : "pointer")
+      }}
       onKeyDown={(event) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault()
-          openMenu()
+          setOpenIntent(event.key === "ArrowUp" ? "last" : "first")
         }
       }}
     >
@@ -77,7 +77,7 @@ export function StudioAppearanceMenu({
     </Button>
   )
 
-  if (!loaded) return triggerButton
+  if (!openIntent) return triggerButton
 
   return (
     <Suspense fallback={triggerButton}>
@@ -87,7 +87,7 @@ export function StudioAppearanceMenu({
         activeLabel={active.label}
         ActiveIcon={StudioThemeIcon}
         options={STUDIO_THEME_OPTIONS}
-        defaultOpen
+        initialOpenIntent={openIntent}
       />
     </Suspense>
   )

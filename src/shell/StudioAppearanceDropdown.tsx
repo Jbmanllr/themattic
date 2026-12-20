@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react"
 import { ArrowUpRight, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -14,10 +15,12 @@ import {
 import { LEGAL_LINKS } from "./LegalFooter"
 import { studioThemePrefSchema, type StudioThemePref } from "./storage"
 
-export type StudioThemeOption = {
+type StudioThemeOption = {
   readonly value: StudioThemePref
   readonly label: string
 }
+
+type OpenIntent = "pointer" | "first" | "last"
 
 export function StudioAppearanceDropdown({
   studioThemePref,
@@ -25,18 +28,42 @@ export function StudioAppearanceDropdown({
   activeLabel,
   ActiveIcon,
   options,
-  defaultOpen = false,
+  initialOpenIntent = "pointer",
 }: {
   studioThemePref: StudioThemePref
   onChange: (next: StudioThemePref) => void
   activeLabel: string
   ActiveIcon: LucideIcon
   options: readonly StudioThemeOption[]
-  defaultOpen?: boolean
+  initialOpenIntent?: OpenIntent
 }) {
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const didReplayKeyRef = useRef(false)
+
+  useEffect(() => {
+    if (
+      didReplayKeyRef.current ||
+      (initialOpenIntent !== "first" && initialOpenIntent !== "last")
+    ) {
+      return
+    }
+    const trigger = triggerRef.current
+    if (!trigger) return
+    didReplayKeyRef.current = true
+    trigger.focus()
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: initialOpenIntent === "last" ? "ArrowUp" : "ArrowDown",
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+  }, [initialOpenIntent])
+
   return (
-    <DropdownMenu defaultOpen={defaultOpen}>
+    <DropdownMenu defaultOpen={initialOpenIntent === "pointer"}>
       <DropdownMenuTrigger
+        ref={triggerRef}
         render={
           <Button
             size="icon-sm"

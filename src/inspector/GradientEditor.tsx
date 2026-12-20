@@ -411,6 +411,9 @@ export function GradientEditor({
 }: Preview & { value: string; commit: (value: string) => void }) {
   const [selected, select] = useState(0)
   const [invalidValue, setInvalidValue] = useState<string | null>(null)
+  if (invalidValue !== null && invalidValue !== value) {
+    setInvalidValue(null)
+  }
   const invalid = invalidValue === value
   const list = parseLayers(value)
   const index = Math.min(selected, list.length - 1)

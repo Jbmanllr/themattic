@@ -9,7 +9,7 @@ export type QuickViewportIconName =
 
 export type ViewportIconName = QuickViewportIconName | "tablet-smartphone"
 
-export type ViewportPreset = {
+type ViewportPreset = {
   readonly label: string
   readonly width: number | undefined
   readonly icon: ViewportIconName
@@ -17,7 +17,7 @@ export type ViewportPreset = {
   readonly quickIcon?: QuickViewportIconName
 }
 
-export type QuickViewportPreset = ViewportPreset & {
+type QuickViewportPreset = ViewportPreset & {
   readonly quickLabel: string
   readonly icon: QuickViewportIconName
 }

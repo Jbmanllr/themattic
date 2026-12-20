@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import {
   cpSync,
   existsSync,
@@ -176,5 +177,25 @@ describe("Unified root codegen driver (scripts/gen.ts)", () => {
       })
       assert.equal(syncCheckAfter.ok, true, syncCheckAfter.report)
     })
+  })
+
+  it("exits with code 2 and usage text on invalid CLI flags or positional arguments", () => {
+    for (const script of ["scripts/gen.ts", "scripts/gen-keys.ts"]) {
+      const badFlag = spawnSync(process.execPath, [script, "--unknown-flag"], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+      })
+      assert.equal(badFlag.status, 2, `${script} --unknown-flag should exit 2`)
+      assert.match(badFlag.stderr, /FAIL:/)
+      assert.match(badFlag.stderr, /Usage:/)
+
+      const badPos = spawnSync(process.execPath, [script, "extra-arg"], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+      })
+      assert.equal(badPos.status, 2, `${script} extra-arg should exit 2`)
+      assert.match(badPos.stderr, /FAIL:/)
+      assert.match(badPos.stderr, /Usage:/)
+    }
   })
 })

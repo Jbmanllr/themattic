@@ -32,8 +32,10 @@ export type ColorInput = string | CuloriColor | Readonly<Color>
  */
 const bareHexPattern = /^[0-9a-f]{3,8}$/i
 
-// Register standard CSS Color 4 spaces (plus linear sRGB for WCAG luminance)
-// while omitting non-CSS spaces (cubehelix, din99o, yiq, okhsl, etc.).
+// Register the CSS Color 4 spaces used by Themattic (plus linear sRGB for WCAG
+// luminance) while omitting non-CSS spaces (cubehelix, din99o, yiq, okhsl, etc.)
+// and the three rarely used wide-RGB CSS spaces (a98-rgb, prophoto-rgb, rec2020)
+// to keep the eager Studio bundle lean.
 const toRgb = useMode(modeRgb)
 const toOklchConverter = useMode(modeOklch)
 const toLchConverter = useMode(modeLch)
