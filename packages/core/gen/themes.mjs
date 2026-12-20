@@ -11,7 +11,7 @@ import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { isPlainObject } from "../src/validate.mjs"
 import clay from "./clay.mjs"
-import { spacedStep, x2 } from "./css-helpers.mjs"
+import { x2 } from "./css-helpers.mjs"
 import directions from "./directions.mjs"
 import editorial from "./editorial.mjs"
 import glass from "./glass.mjs"
@@ -20,6 +20,7 @@ import liquid from "./liquid.mjs"
 import { applyMeasuredPasses } from "./measured/index.mjs"
 import printSport from "./print-sport.mjs"
 import relief from "./relief.mjs"
+import { cssSpacing } from "./spacing.mjs"
 import studio from "./studio.mjs"
 import tactile from "./tactile.mjs"
 
@@ -326,7 +327,7 @@ export function runThemes({
         ) &&
         parseFloat(value) > 0
       ) {
-        value = spacedStep(parseFloat(value) / spacing)
+        value = cssSpacing(parseFloat(value) / spacing)
       }
       shared["tm-" + key] = value
     }
@@ -339,7 +340,7 @@ export function runThemes({
     add("action-padding", a[1])
     add("control-radius", a[2])
     add("field-padding", f[1])
-    add("input-gap", spacedStep(1.5))
+    add("input-gap", cssSpacing(1.5))
     add("field-size", f[3])
     add("field-leading", f[5])
     add("input-weight", f[4], "400")
@@ -389,7 +390,7 @@ export function runThemes({
     if (name === "Rhea") shared["tm-switch-radius"] = x2
     for (const [i, suffix] of ["-sm", ""].entries()) {
       /** @param {string} px */
-      const length = (px) => spacedStep(parseFloat(px) / spacing)
+      const length = (px) => cssSpacing(parseFloat(px) / spacing)
       const width = m.switch[i][11],
         height = m.switch[i][0]
       add("switch-width" + suffix, scaledTrack ? length(width) : width)

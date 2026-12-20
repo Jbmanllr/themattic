@@ -1,11 +1,5 @@
-import {
-  NO_SHADOW_UTILITY,
-  shadowUtility,
-  typed,
-  unit,
-  v,
-} from "./css-helpers.mjs"
-import { gx, gy, px, py, times } from "./spacing.mjs"
+import { NO_SHADOW_UTILITY, shadowUtility, typed, v } from "./css-helpers.mjs"
+import { gx, gy, px, py, twSpacing, twTimes } from "./spacing.mjs"
 import { surfaceHostByOwner } from "./zones.mjs"
 
 // Maintenance only. Keep the original utility modifiers and let cn merge local classes.
@@ -289,17 +283,17 @@ function tabs(owner, plan) {
     "tracking-[" + v("tab-tracking", "normal") + "]",
     "[text-transform:" + v("tab-case", "none") + "]",
   ])
-  plan.replace("gap-1.5", "gap-[" + v("tab-gap", times(gx, 1.5)) + "]")
+  plan.replace("gap-1.5", "gap-[" + v("tab-gap", twTimes(gx, 1.5)) + "]")
   plan.replace(
     "px-1.5",
-    "px-[var(--_tm-tab-x," + v("tab-padding", times(px, 1.5)) + ")]"
+    "px-[var(--_tm-tab-x," + v("tab-padding", twTimes(px, 1.5)) + ")]"
   )
   plan.replace(
     "py-0.5",
-    "py-[var(--_tm-tab-y," + v("tab-inset", times(py, 0.5)) + ")]"
+    "py-[var(--_tm-tab-y," + v("tab-inset", twTimes(py, 0.5)) + ")]"
   )
   plan.replace(/:(pl|pr)-1$/, ":$1-[" + v("tab-icon-padding", px) + "]")
-  plan.replace(/:size-4$/, ":size-[" + v("tab-icon-size", unit(4)) + "]")
+  plan.replace(/:size-4$/, ":size-[" + v("tab-icon-size", twSpacing(4)) + "]")
   plan.replace(
     /^(.*)data-active:shadow-sm$/,
     "$1data-active:" +
@@ -386,7 +380,7 @@ function card(owner, plan) {
       const suffix = n === "3" ? "-sm" : ""
       const size = v("card-steps" + suffix, n)
       /** @param {string} axis */
-      const length = (axis) => v("card-space" + suffix, times(axis, size))
+      const length = (axis) => v("card-space" + suffix, twTimes(axis, size))
       return [
         prefix + "[--card-spacing:" + length(py) + "]",
         prefix + "[--card-inline:" + length(px) + "]",
@@ -396,9 +390,9 @@ function card(owner, plan) {
   )
   plan.replace(
     /^(.*)has-data-\[slot=card-footer\]:pb-0$/,
-    "$1has-data-[slot=card-footer]:pb-[calc(var(--card-spacing)*" +
-      v("card-bottom-factor", "0") +
-      ")]"
+    "$1has-data-[slot=card-footer]:pb-[" +
+      twTimes("var(--card-spacing)", v("card-bottom-factor", "0")) +
+      "]"
   )
 }
 
@@ -447,13 +441,13 @@ export function surfaceClasses(site, plan) {
     return
   }
   if (key === "sidebarMenuButtonVariants/base") {
-    plan.replace("gap-2", "gap-[" + v("sidebar-gap", times(gx, 2)) + "]")
+    plan.replace("gap-2", "gap-[" + v("sidebar-gap", twTimes(gx, 2)) + "]")
     plan.replace(
       "rounded-md",
       "rounded-[" + v("sidebar-radius", "var(--radius-md)") + "]"
     )
     plan.replace("p-2", [
-      "px-[" + v("sidebar-padding", times(px, 2)) + "]",
+      "px-[" + v("sidebar-padding", twTimes(px, 2)) + "]",
       "py-2",
     ])
     plan.add("font-[number:" + v("sidebar-weight", "inherit") + "]")
@@ -526,10 +520,13 @@ export function surfaceClasses(site, plan) {
       "rounded-md",
       "rounded-[" + v("menu-item-radius", "var(--radius-md)") + "]"
     )
-    plan.replace("gap-1.5", "gap-[" + v("menu-item-gap", times(gx, 1.5)) + "]")
+    plan.replace(
+      "gap-1.5",
+      "gap-[" + v("menu-item-gap", twTimes(gx, 1.5)) + "]"
+    )
     plan.replace(
       /^(pl|px)-1\.5$/,
-      "$1-[" + v("menu-item-padding", times(px, 1.5)) + "]"
+      "$1-[" + v("menu-item-padding", twTimes(px, 1.5)) + "]"
     )
     plan.add(
       "min-h-[" + v("menu-item-height", "0px") + "]",
@@ -604,10 +601,7 @@ export function surfaceClasses(site, plan) {
         ) +
         "]"
     )
-    plan.replace(
-      "h-8!",
-      "h-[" + v("command-input-height", "calc(var(--spacing)*8)") + "]!"
-    )
+    plan.replace("h-8!", "h-[" + v("command-input-height", twSpacing(8)) + "]!")
     return
   }
   if (owner === "Command") {
@@ -696,7 +690,7 @@ export function surfaceClasses(site, plan) {
     /^p-(1|2\.5|4)$/,
     (_, n) =>
       "p-[" +
-      v(paddingToken + "-padding", times(py, n) + "_" + times(px, n)) +
+      v(paddingToken + "-padding", twTimes(py, n) + "_" + twTimes(px, n)) +
       "]",
     { firstOnly: true }
   )

@@ -4,10 +4,9 @@ import {
   parseColorToken,
   shadowUtility,
   typed,
-  unit,
   v,
 } from "./css-helpers.mjs"
-import { gx, gy, px, py, times } from "./spacing.mjs"
+import { gx, gy, px, py, twSpacing, twTimes } from "./spacing.mjs"
 import { hoverColor, semantic } from "./zones.mjs"
 
 // Prepared once for the pinned Base stock. The consumer sees ordinary utilities.
@@ -96,7 +95,7 @@ function actionSize(role, kind, plan) {
   const iconKind = icon ? "icon" : role
   const iconSize = v(
     iconKind + "-svg" + suffix,
-    unit(
+    twSpacing(
       icon
         ? size === "xs"
           ? 3
@@ -128,7 +127,7 @@ function actionSize(role, kind, plan) {
       v(role + "-base-padding", family("padding", v("action-padding")))
     )
   )
-  const cut = v("action-inset" + suffix, times(px, size === "sm" ? 1 : 0.5))
+  const cut = v("action-inset" + suffix, twTimes(px, size === "sm" ? 1 : 0.5))
   const edge = "max(0px,calc(" + pad + "_-_" + cut + "))"
 
   plan.replaceOrAdd(/^px-[\d.]+$/, "px-[" + pad + "]")
@@ -145,7 +144,7 @@ function actionSize(role, kind, plan) {
     if (!compact) {
       plan.replaceOrAdd(
         /^gap-[\d.]+$/,
-        "gap-[" + v("button-gap", times(gx, 1.5)) + "]"
+        "gap-[" + v("button-gap", twTimes(gx, 1.5)) + "]"
       )
     } else if (!plan.has("gap-1")) {
       plan.add("gap-1")
@@ -156,7 +155,7 @@ function actionSize(role, kind, plan) {
       "[--_tm-joined-padding:" +
         select(
           "padding",
-          v("toggle-padding", v("toggle-group-padding", times(px, 2)))
+          v("toggle-padding", v("toggle-group-padding", twTimes(px, 2)))
         ) +
         "]"
     )
@@ -212,7 +211,7 @@ function groupClasses(role, key, plan) {
       "font-medium",
       "font-[number:" + v("action-weight", "500") + "]"
     )
-    plan.replace(svg + "4", svg + "[" + v("button-svg", unit(4)) + "]")
+    plan.replace(svg + "4", svg + "[" + v("button-svg", twSpacing(4)) + "]")
     plan.add(
       "[text-transform:" + v("action-case", "none") + "]",
       "border-[color:" +
@@ -233,9 +232,9 @@ function groupClasses(role, key, plan) {
     plan.replace(
       "gap-[--spacing(var(--gap))]",
       "gap-[var(--_tm-segment-gap," +
-        times(gy, "var(--gap)") +
+        twTimes(gy, "var(--gap)") +
         "_" +
-        times(gx, "var(--gap)") +
+        twTimes(gx, "var(--gap)") +
         ")]"
     )
     plan.replace("rounded-lg", ["tm-toggle-group", "rounded-[" + rest + "]"])
@@ -254,7 +253,7 @@ function groupClasses(role, key, plan) {
   if (key === "ToggleGroupItem/cn") {
     const edge =
       "max(0px,calc(var(--_tm-joined-padding)_-_" +
-      v("toggle-group-inset", times(px, 0.5)) +
+      v("toggle-group-inset", twTimes(px, 0.5)) +
       "))"
     plan.replace(/:px-2$/, ":px-[var(--_tm-joined-padding)]")
     plan.replace(/:(pl|pr)-1\.5$/, ":$1-[" + edge + "]")
@@ -621,14 +620,8 @@ export function badgeClasses(site, plan) {
     )
   )
   if (group === "base") {
-    plan.replace(
-      "h-5",
-      "h-[" + v("badge-height", "calc(var(--spacing)*5)") + "]"
-    )
-    plan.replace(
-      "px-2",
-      "px-[" + v("badge-padding", "calc(" + px + "*2)") + "]"
-    )
+    plan.replace("h-5", "h-[" + v("badge-height", twSpacing(5)) + "]")
+    plan.replace("px-2", "px-[" + v("badge-padding", twTimes(px, 2)) + "]")
     plan.replace(
       "font-medium",
       "font-[number:" + v("badge-weight", "500") + "]"
@@ -636,10 +629,7 @@ export function badgeClasses(site, plan) {
     if (plan.has("border") && plan.has("border-transparent")) {
       plan.replace("border", "border-[length:" + v("badge-edge", "1px") + "]")
     }
-    plan.replace(
-      "py-0.5",
-      "py-[" + v("badge-inset", "calc(" + py + "*0.5)") + "]"
-    )
+    plan.replace("py-0.5", "py-[" + v("badge-inset", twTimes(py, 0.5)) + "]")
     plan.replace("gap-1", "gap-[" + v("badge-gap", gx) + "]")
     plan.add(
       "[text-transform:" + v("badge-case", "none") + "]",

@@ -31,6 +31,7 @@ import {
 import { palettes } from "@themattic/theme/palettes"
 import { atomicWriteFile, writeOrCheckOutputs } from "../gen/io.mjs"
 import { runPrepare } from "../gen/prepare.mjs"
+import { cssSpacing, cssTimes, twSpacing, twTimes } from "../gen/spacing.mjs"
 import { expandPalette } from "../gen/theme-kit.mjs"
 import { runThemes, validateEmittedThemes } from "../gen/themes.mjs"
 
@@ -800,6 +801,62 @@ describe("Theme generation contracts (themes.mjs)", () => {
       ),
     ].sort()
     assert.deepEqual(documented, generatedThemeFiles)
+  })
+
+  it("emits spaced calc() multiplication across every generated packages/core/themes/*.css sheet", () => {
+    assert.equal(cssSpacing(4), "calc(var(--spacing) * 4)")
+    assert.equal(
+      cssTimes("var(--tm-padding-x)", 1.5),
+      "calc(var(--tm-padding-x) * 1.5)"
+    )
+    assert.equal(twSpacing(4), "calc(var(--spacing)*4)")
+    assert.equal(
+      twTimes("var(--tm-padding-x)", 1.5),
+      "calc(var(--tm-padding-x)*1.5)"
+    )
+
+    /** @param {string} css */
+    const findCompactCalcMultiplications = (css) =>
+      css
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .split("\n")
+        .filter(
+          (line) =>
+            line.includes("calc(") &&
+            (/\)\*/.test(line) || /(?<!\s)\*|\*(?!\s)/.test(line))
+        )
+        .map((line) => line.trim())
+
+    assert.deepEqual(
+      findCompactCalcMultiplications(
+        [
+          ":root {",
+          "  --tm-compact: calc(var(--spacing)*4);",
+          "  --tm-spaced: calc(var(--spacing) * 4);",
+          "  --tm-nested: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*1.5);",
+          "}",
+        ].join("\n")
+      ),
+      [
+        "--tm-compact: calc(var(--spacing)*4);",
+        "--tm-nested: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*1.5);",
+      ]
+    )
+
+    assert.ok(generatedThemeFiles.length > 0, "Expected generated theme sheets")
+    /** @type {string[]} */
+    const violations = []
+    for (const file of generatedThemeFiles) {
+      const css = readFileSync(join(coreRoot, "themes", file), "utf8")
+      for (const line of findCompactCalcMultiplications(css)) {
+        violations.push(`${file}: ${line}`)
+      }
+    }
+    assert.deepEqual(
+      violations,
+      [],
+      `Found compact calc() multiplication in generated themes:\n${violations.slice(0, 10).join("\n")}`
+    )
   })
 
   it("keeps validation helpers decoupled from @babel/parser and src/tokens.mjs", () => {

@@ -49,22 +49,6 @@ export function hoverUtility(prefix, prop, id, family, fallback) {
 export const colorMix = (colorExpr, percent) =>
   "color-mix(in oklab, " + colorExpr + " " + percent + "%, transparent)"
 
-/**
- * Compact spacing multiple (`calc(var(--spacing)*n)`), safe inside Tailwind
- * arbitrary utilities and used by action/surface measured-theme metrics.
- *
- * @param {number} n
- */
-export const unit = (n) => "calc(var(--spacing)*" + n + ")"
-
-/**
- * Spaced spacing multiple (`calc(var(--spacing) * n)`) used in measured
- * field/base theme declarations.
- *
- * @param {number} n
- */
-export const spacedStep = (n) => "calc(var(--spacing) * " + n + ")"
-
 export const NO_SHADOW_UTILITY = "0_0_#0000"
 
 /**

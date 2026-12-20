@@ -1,11 +1,5 @@
-import { control, gx, gy, py, times } from "./spacing.mjs"
-import {
-  expandPalette,
-  fadedAction,
-  grid,
-  inset,
-  shared,
-} from "./theme-kit.mjs"
+import { control, cssSpacing, cssTimes, gx, gy, py } from "./spacing.mjs"
+import { expandPalette, fadedAction, inset, shared } from "./theme-kit.mjs"
 
 // The short, uneven grain catches the same light on every faceplate.
 const satin =
@@ -108,16 +102,16 @@ const Studio = {
     "tm-input-radius": "var(--radius)",
     "tm-select-base-radius": "var(--radius)",
     "tm-group-radius": "var(--radius)",
-    "tm-region-gap": times(gy, 5.5) + " " + times(gx, 5.5),
+    "tm-region-gap": cssTimes(gy, 5.5) + " " + cssTimes(gx, 5.5),
     "tm-card-steps": "5",
     "tm-card-steps-sm": "4",
-    "tm-card-footer-inset": times(py, 4),
+    "tm-card-footer-inset": cssTimes(py, 4),
     "tm-card-footer-width": "1px",
     "tm-card-footer-fill": "transparent",
-    "tm-control-height-xs": times(control, 6.5),
-    "tm-control-height-sm": times(control, 8),
-    "tm-control-base-height": times(control, 9.5),
-    "tm-control-height-lg": times(control, 11),
+    "tm-control-height-xs": cssTimes(control, 6.5),
+    "tm-control-height-sm": cssTimes(control, 8),
+    "tm-control-base-height": cssTimes(control, 9.5),
+    "tm-control-height-lg": cssTimes(control, 11),
     "tm-menu-padding": inset(1.25),
     "tm-duration": "115ms",
     "tm-control-easing": "cubic-bezier(0.2,0.7,0.3,1)",
@@ -195,8 +189,8 @@ const Studio = {
     "tm-button-secondary-border": "var(--border)",
     "tm-button-secondary-hover-border": "var(--input)",
     "tm-toggle-active-shadow": "var(--tm-pressed-shadow)",
-    "tm-segment-gap": times(gx, 0.75),
-    "tm-segment-padding": grid(1),
+    "tm-segment-gap": cssTimes(gx, 0.75),
+    "tm-segment-padding": cssSpacing(1),
     "tm-segment-radius": "var(--radius)",
     "tm-segment-fill": "#c3c6c5",
     "tm-segment-shadow": "var(--tm-field-shadow)",
@@ -215,19 +209,19 @@ const Studio = {
     "tm-tab-active-foreground": "var(--accent-foreground)",
     "tm-tab-active-border": "var(--input)",
     "tm-tabs-padding": inset(1),
-    "tm-tab-list-gap": times(gx, 0.75),
+    "tm-tab-list-gap": cssTimes(gx, 0.75),
     "tm-tab-shadow": "var(--tm-control-shadow)",
 
     // The two sizes keep a 2px channel around the molded rocker.
     "tm-switch-radius": "calc(var(--radius) * 0.67)",
-    "tm-switch-width": grid(11),
-    "tm-switch-height": grid(6),
-    "tm-switch-width-sm": grid(9),
-    "tm-switch-height-sm": grid(5),
-    "tm-thumb": grid(5),
-    "tm-thumb-width": grid(5.5),
-    "tm-thumb-sm": grid(4),
-    "tm-thumb-width-sm": grid(4.5),
+    "tm-switch-width": cssSpacing(11),
+    "tm-switch-height": cssSpacing(6),
+    "tm-switch-width-sm": cssSpacing(9),
+    "tm-switch-height-sm": cssSpacing(5),
+    "tm-thumb": cssSpacing(5),
+    "tm-thumb-width": cssSpacing(5.5),
+    "tm-thumb-sm": cssSpacing(4),
+    "tm-thumb-width-sm": cssSpacing(4.5),
     "tm-switch-on-fill": "#371a14",
     "tm-switch-off-fill": "#2b3034",
     "tm-switch-off-border": "#303538",
@@ -243,12 +237,12 @@ const Studio = {
     "tm-thumb-shadow":
       "inset 0px 1px 0px 0px rgb(255 224 186 / 61%), inset 0px -1px 0px 0px rgb(94 6 0 / 56%), 0px 0px 0px 1px rgb(49 9 2 / 84%), 0px 2px 3px 0px rgb(10 9 7 / 56%)",
     "tm-slider-radius": "calc(var(--radius) * 0.5)",
-    "tm-slider-thumb-width": grid(4),
-    "tm-slider-thumb-height": grid(5),
+    "tm-slider-thumb-width": cssSpacing(4),
+    "tm-slider-thumb-height": cssSpacing(5),
     "tm-slider-edge": "1px",
     "tm-slider-fill": "#d1d4d5",
     "tm-slider-border": "#41474a",
-    "tm-slider-track-thickness": grid(1.5),
+    "tm-slider-track-thickness": cssSpacing(1.5),
     "tm-slider-shadow":
       "inset 0px 1px 0px 0px rgb(255 255 255 / 97%), inset 0px -1px 0px 0px rgb(10 14 17 / 42%), 0px 1px 1px 0px rgb(15 19 22 / 63%), 1px 3px 4px 0px rgb(11 16 21 / 32%)",
     "tm-slider-thumb-image":

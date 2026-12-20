@@ -1,5 +1,5 @@
 import { NO_SHADOW_UTILITY, typed, v } from "./css-helpers.mjs"
-import { gx, px, py } from "./spacing.mjs"
+import { gx, px, py, twSpacing, twTimes } from "./spacing.mjs"
 
 /** @param {string} field */
 const fieldInset = (field) => v(field + "-padding", v("field-padding"))
@@ -20,20 +20,14 @@ export function fieldClasses(site, plan) {
   const { role, owner, group, kind } = site
 
   if (owner === "SelectTrigger" && group === "className") {
-    plan.replace(
-      "size-4",
-      "size-[" + v("select-icon-size", "calc(var(--spacing)*4)") + "]"
-    )
+    plan.replace("size-4", "size-[" + v("select-icon-size", twSpacing(4)) + "]")
   }
   if (
     owner === "NativeSelect" &&
     group === "className" &&
     plan.startsWith("pointer-events-none")
   ) {
-    plan.replace(
-      "size-4",
-      "size-[" + v("select-icon-size", "calc(var(--spacing)*4)") + "]"
-    )
+    plan.replace("size-4", "size-[" + v("select-icon-size", twSpacing(4)) + "]")
   }
   if (FIELD_OWNERS.includes(owner) && plan.has("border-input")) {
     const select = owner.includes("Select")
@@ -93,7 +87,7 @@ export function fieldClasses(site, plan) {
       plan.replace(
         /^pr-(?:2|8)$/,
         native
-          ? "pr-[" + v("native-select-inset", "calc(" + px + "*8)") + "]"
+          ? "pr-[" + v("native-select-inset", twTimes(px, 8)) + "]"
           : "pr-[var(--_tm-select-end)]"
       )
       plan.replace(/^py-(?:1|2)$/, "py-[var(--_tm-select-y)]")
@@ -133,7 +127,7 @@ export function fieldClasses(site, plan) {
       plan.replace("py-1", "py-[" + v("input-padding-y", py) + "]")
       plan.replace(
         "py-2",
-        "py-[" + v("textarea-padding-y", "calc(" + py + "*2)") + "]"
+        "py-[" + v("textarea-padding-y", twTimes(py, 2)) + "]"
       )
       plan.replace(
         "text-base",
@@ -145,7 +139,7 @@ export function fieldClasses(site, plan) {
       if (owner === "InputGroup") {
         plan.replace(
           /^(.*)(pl|pr)-1\.5$/,
-          "$1$2-[" + v("input-gap", "calc(" + gx + "*1.5)") + "]"
+          "$1$2-[" + v("input-gap", twTimes(gx, 1.5)) + "]"
         )
         plan.add("bg-[color:var(--_tm-fill)]")
       } else {
@@ -169,22 +163,19 @@ export function fieldClasses(site, plan) {
       "text-sm",
       typed(v("field-size", "var(--text-sm)"), v("field-leading", "20px"))
     )
-    plan.replace("gap-2", "gap-[" + v("addon-gap", "calc(" + gx + "*2)") + "]")
-    plan.replace(
-      "py-1.5",
-      "py-[" + v("addon-inset", "calc(" + py + "*1.5)") + "]"
-    )
+    plan.replace("gap-2", "gap-[" + v("addon-gap", twTimes(gx, 2)) + "]")
+    plan.replace("py-1.5", "py-[" + v("addon-inset", twTimes(py, 1.5)) + "]")
   }
   if (owner === "InputGroupTextarea") {
     plan.replace(
       "py-2",
-      "py-[" + v("group-textarea-inset", "calc(" + py + "*2)") + "]"
+      "py-[" + v("group-textarea-inset", twTimes(py, 2)) + "]"
     )
   }
   if (owner === "inputGroupAddonVariants" && group === "align") {
     plan.replace(
       /^(.*)(pt|pb)-2$/,
-      "$1$2-[" + v("addon-padding-y", "calc(" + py + "*2)") + "]"
+      "$1$2-[" + v("addon-padding-y", twTimes(py, 2)) + "]"
     )
     plan.replace(/^(pl|pr|px)-2(?:\.5)?$/, "$1-[" + fieldInset("input") + "]", {
       firstOnly: true,
@@ -226,10 +217,7 @@ export function fieldClasses(site, plan) {
     )
   }
   if (owner === "Checkbox") {
-    plan.replace(
-      "size-4",
-      "size-[" + v("checkbox-size", "calc(var(--spacing)*4)") + "]"
-    )
+    plan.replace("size-4", "size-[" + v("checkbox-size", twSpacing(4)) + "]")
     plan.replace(
       /^(.*)border-input$/,
       "$1border-[color:" +

@@ -13,10 +13,36 @@ export const gx = step("gap", "x"),
   gy = step("gap", "y")
 export const control = "var(--_tm-control-unit)"
 /**
+ * Spaced CSS `calc()` multiplication for theme and stylesheet declarations.
+ *
  * @param {string} unit
  * @param {string | number} n
  */
-export const times = (unit, n) => "calc(" + unit + "*" + n + ")"
+export const cssTimes = (unit, n) => `calc(${unit} * ${n})`
+
+/**
+ * Spaced CSS `--spacing` multiple for theme and stylesheet declarations.
+ *
+ * @param {string | number} n
+ */
+export const cssSpacing = (n) => cssTimes("var(--spacing)", n)
+
+/**
+ * Compact `calc()` multiplication (zero spaces) for Tailwind arbitrary utility
+ * values in `rules.json` only.
+ *
+ * @param {string} unit
+ * @param {string | number} n
+ */
+export const twTimes = (unit, n) => `calc(${unit}*${n})`
+
+/**
+ * Compact `--spacing` multiple (zero spaces) for Tailwind arbitrary utility
+ * values in `rules.json` only.
+ *
+ * @param {string | number} n
+ */
+export const twSpacing = (n) => twTimes("var(--spacing)", n)
 
 /**
  * Preset generators express their measurements as multiples of the stock step.

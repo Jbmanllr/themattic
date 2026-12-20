@@ -1,5 +1,6 @@
 import { NO_SHADOW } from "@themattic/theme"
-import { colorMix, md, unit, x2, x3, x4, xl } from "../css-helpers.mjs"
+import { colorMix, md, x2, x3, x4, xl } from "../css-helpers.mjs"
+import { cssSpacing } from "../spacing.mjs"
 
 /** @param {number} opacity */
 const border = (opacity) => colorMix("var(--foreground)", opacity)
@@ -61,8 +62,10 @@ export function surfaceTheme(name, light, dark, { setAll: set, traits }) {
           : xl,
     "attachment-focus-width": "1px",
   })
-  if (!standard) set({ "dialog-padding": unit(6), "popover-padding": unit(4) })
-  if (name === "Luma" || name === "Sera") set({ "menu-padding": unit(1.5) })
+  if (!standard)
+    set({ "dialog-padding": cssSpacing(6), "popover-padding": cssSpacing(4) })
+  if (name === "Luma" || name === "Sera")
+    set({ "menu-padding": cssSpacing(1.5) })
   if (broad) {
     set({ "menu-border": border(5), "dialog-border": border(5) })
     if (soft) {
@@ -151,17 +154,17 @@ export function surfaceTheme(name, light, dark, { setAll: set, traits }) {
     })
   if (broad || name === "Vega")
     set({
-      "slider-thumb-height": unit(4),
-      "slider-thumb-width": unit(name === "Luma" ? 6 : 4),
+      "slider-thumb-height": cssSpacing(4),
+      "slider-thumb-width": cssSpacing(name === "Luma" ? 6 : 4),
       "slider-shadow": soft ? SHADOWS.md : SHADOWS.sm,
       "slider-border": "var(--primary)",
     })
   if (broad || name === "Sera")
-    set({ "card-header-gap": unit(name === "Maia" ? 2 : 1.5) })
+    set({ "card-header-gap": cssSpacing(name === "Maia" ? 2 : 1.5) })
   /** @type {Record<string, number>} */
   const trackSteps = { Vega: 1.5, Luma: 2, Maia: 3, Sera: 0.5 }
   if (trackSteps[name])
-    set({ "slider-track-thickness": unit(trackSteps[name]) })
+    set({ "slider-track-thickness": cssSpacing(trackSteps[name]) })
   if (soft || name === "Sera")
     set({
       "slider-track-fill": colorMix("var(--input)", soft ? 90 : 50),
@@ -177,13 +180,14 @@ export function surfaceTheme(name, light, dark, { setAll: set, traits }) {
       "field-focus-width": flat,
     })
   if (sharp) set({ "slider-radius": flat, "tab-radius": flat })
-  if (name === "Mira") set({ "slider-radius": md, "tabs-height": unit(8) })
+  if (name === "Mira")
+    set({ "slider-radius": md, "tabs-height": cssSpacing(8) })
   if (name === "Rhea") set({ "slider-radius": x2, "tab-radius": x2 })
   if (name === "Maia")
     set({ "slider-radius": x4, "tab-radius": x4, "tab-trigger-radius": xl })
   if (name === "Luma") set({ "tab-radius": pill })
   if (name === "Luma" || name === "Sera")
-    set({ "tabs-padding": "var(--spacing)", "tab-gap": unit(2) })
+    set({ "tabs-padding": "var(--spacing)", "tab-gap": cssSpacing(2) })
   if (compact || name === "Sera")
     set({
       "tab-size": compactSize,
@@ -191,40 +195,41 @@ export function surfaceTheme(name, light, dark, { setAll: set, traits }) {
     })
   if (name === "Vega" || name === "Maia")
     set({
-      "tab-padding": unit(2),
+      "tab-padding": cssSpacing(2),
       "tab-inset": "var(--spacing)",
-      "tab-icon-padding": unit(1.5),
+      "tab-icon-padding": cssSpacing(1.5),
     })
   if (name === "Luma")
     set({
-      "tab-padding": unit(3),
+      "tab-padding": cssSpacing(3),
       "tab-inset": "var(--spacing)",
-      "tab-icon-padding": unit(2),
+      "tab-icon-padding": cssSpacing(2),
     })
   if (name === "Sera")
     set({
-      "tab-padding": unit(4),
-      "tab-inset": unit(1.5),
-      "tab-icon-padding": unit(2.5),
+      "tab-padding": cssSpacing(4),
+      "tab-inset": cssSpacing(1.5),
+      "tab-icon-padding": cssSpacing(2.5),
       "tab-weight": "600",
       "tab-case": "uppercase",
       "tab-tracking": "0.05em",
     })
-  if (name === "Mira" || name === "Sera") set({ "tab-icon-size": unit(3.5) })
+  if (name === "Mira" || name === "Sera")
+    set({ "tab-icon-size": cssSpacing(3.5) })
   if (name !== "Nova" && name !== "Vega") set({ "tab-shadow": NO_SHADOW })
-  if (compact) set({ "tab-vertical-inset": unit(1.25) })
-  if (soft) set({ "tab-vertical-padding": unit(3) })
+  if (compact) set({ "tab-vertical-inset": cssSpacing(1.25) })
+  if (soft) set({ "tab-vertical-padding": cssSpacing(3) })
   if (name === "Rhea")
     set({
       "tabs-vertical-padding": "var(--spacing)",
-      "tab-icon-padding": unit(1.5),
+      "tab-icon-padding": cssSpacing(1.5),
     })
   if (name === "Luma") set({ "tab-vertical-radius": x2 })
   if (name === "Maia")
-    set({ "tab-vertical-padding": unit(2.5), "tabs-vertical-radius": x2 })
+    set({ "tab-vertical-padding": cssSpacing(2.5), "tabs-vertical-radius": x2 })
   if (name === "Maia" || name === "Luma")
-    set({ "tab-vertical-inset": unit(1.5) })
-  if (name === "Sera") set({ "tab-vertical-inset": unit(2) })
+    set({ "tab-vertical-inset": cssSpacing(1.5) })
+  if (name === "Sera") set({ "tab-vertical-inset": cssSpacing(2) })
   if (name === "Lyra") set({ "menu-padding": flat })
   if (name === "Vega") set({ "dialog-title-size": small })
   if (light["tm-focus-width"] !== "3px")
