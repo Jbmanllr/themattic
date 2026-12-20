@@ -1,0 +1,68 @@
+.component-picker-bar {
+  padding: 8px 10px;
+  border-bottom: var(--studio-divider);
+}
+
+.component-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  padding: 2px;
+  background: var(--studio-well-bg);
+  border-radius: 7px;
+}
+
+.component-pill {
+  position: relative;
+  justify-content: flex-start;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 480;
+  border-radius: 5px;
+  color: var(--studio-ink-secondary);
+  min-width: 0;
+  overflow: hidden;
+  transition:
+    background-color 140ms var(--ease-studio),
+    color 140ms var(--ease-studio);
+}
+
+.component-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.component-pill[aria-pressed="true"] {
+  background: var(--studio-control-bg);
+  color: var(--studio-ink-primary);
+  font-weight: 550;
+}
+
+.component-pill[aria-pressed="true"]:not(:focus-visible) {
+  box-shadow: var(--studio-control-shadow);
+}
+
+.override-dot {
+  margin-left: auto;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--studio-accent-ink);
+}
+
+@media (pointer: coarse) {
+  .shell > aside .component-pill {
+    min-height: 32px;
+  }
+}
+
+@media (forced-colors: active) {
+  .component-grid {
+    border: 1px solid ButtonText;
+  }
+}

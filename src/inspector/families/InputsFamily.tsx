@@ -2,7 +2,8 @@ import { useState } from "react"
 import { glassScope } from "@themattic/theme"
 import { Segments } from "../../Segments"
 import { COMPONENT_FAMILIES } from "../componentFamilies"
-import { LocalGlassControls, StudioSection, TokenField } from "../StudioField"
+import { LocalGlassControls } from "../GlassControls"
+import { StudioSection, TokenField } from "../StudioField"
 import type { InspectorHelpers } from "../types"
 import { FamilyMaterialSections } from "./shared"
 
@@ -129,6 +130,7 @@ export function InputsFamily({
             fallback="calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * 1.5)"
             kind="length"
             limit={24}
+            step={0.25}
           />
         )}
         <small className="hint">

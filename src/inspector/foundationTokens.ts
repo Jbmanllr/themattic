@@ -20,13 +20,13 @@ export const CHART_DOT_KEYS = [
   "chart-5",
 ] as const
 
-export type ColorTokenSpec = {
+type ColorTokenSpec = {
   readonly label: string
   readonly token: string
   readonly fallback?: (actual: Tokens) => string
 }
 
-export type ColorTokenGroup = {
+type ColorTokenGroup = {
   readonly title: string
   readonly showChartDots?: boolean
   readonly items: readonly ColorTokenSpec[]
@@ -209,11 +209,6 @@ export const directOverrideTokens: readonly ColorTokenSpec[] = pickTokenSpecs([
   "background",
   "foreground",
 ])
-
-export const DEFAULT_SERIF_STACK =
-  'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif'
-export const DEFAULT_MONO_STACK =
-  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'
 
 export function fontChoices(stacks: readonly string[]) {
   const seen = new Set<string>()

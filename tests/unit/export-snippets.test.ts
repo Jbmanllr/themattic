@@ -1,9 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import {
-  adapterCoverageStats,
-  buildActiveThemeFontSetup,
-} from "../../src/inspector/exportSnippets.ts"
+import { adapterCoverageStats } from "../../src/inspector/adapterCoverage.ts"
+import { buildActiveThemeFontSetup } from "../../src/inspector/exportSnippets.ts"
 
 describe("exportSnippets", () => {
   it("derives sorted adapter coverage statistics from @themattic/core/rules.json", () => {

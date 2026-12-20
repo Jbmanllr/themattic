@@ -1122,4 +1122,87 @@ describe("architecture invariants", () => {
       `Direct .contentDocument / .contentWindow access is restricted to PreviewSession and previewProtocol (ADR 0004):\n  - ${violations.join("\n  - ")}`
     )
   })
+
+  it("keeps lazy-feature CSS class prefixes out of eager src/studio.css and keeps lazy Studio features off initial boot", () => {
+    const studioCss = readFileSync(
+      join(ROOT, "src/studio.css"),
+      "utf8"
+    ).replace(/\/\*[\s\S]*?\*\//g, "")
+    const forbiddenPrefixes = [
+      ".cp-",
+      ".grad-",
+      ".tw-",
+      ".cc-",
+      ".shadow-",
+      ".paint-",
+      ".export-",
+      ".import-",
+      ".inks",
+    ] as const
+    const cssViolations: string[] = []
+    for (const prefix of forbiddenPrefixes) {
+      const escaped = prefix.replace(".", "\\.")
+      const pattern = prefix.endsWith("-")
+        ? new RegExp(`(?:^|[^\\w-])${escaped}[\\w-]+`, "g")
+        : new RegExp(`(?:^|[^\\w-])${escaped}\\b`, "g")
+      for (const match of studioCss.matchAll(pattern)) {
+        cssViolations.push(
+          `src/studio.css: forbidden lazy selector "${match[0].trim()}"`
+        )
+      }
+    }
+    assert.deepEqual(
+      cssViolations,
+      [],
+      `Lazy-feature CSS selectors must live in owning lazy stylesheets, not src/studio.css:\n  - ${cssViolations.join("\n  - ")}`
+    )
+
+    const byPath = new Map(graphModules.map((m) => [m.relPath, m]))
+    const lazyOnlyTargets = new Set([
+      "src/inspector/FoundationsTab.tsx",
+      "src/inspector/ColorPanel.tsx",
+      "src/ColorDemo.tsx",
+      "src/ContrastChecks.tsx",
+      "src/inspector/ExportDialog.tsx",
+      "src/inspector/ImportDialog.tsx",
+      "src/inspector/TailwindColorPickerPopover.tsx",
+      "src/inspector/StockClassesTab.tsx",
+      "src/colorWorkbench.ts",
+      "packages/theme/src/contrast/index.ts",
+      "packages/theme/src/export.ts",
+    ])
+    const visited = new Set<string>()
+    const queue = ["src/index.tsx"]
+    const bootViolations: string[] = []
+    while (queue.length > 0) {
+      const current = queue.shift()!
+      if (visited.has(current)) continue
+      visited.add(current)
+      const mod = byPath.get(current)
+      if (!mod) continue
+      for (const ref of mod.references) {
+        if (ref.isTypeOnly || ref.kind === "dynamic-import") continue
+        const target = resolveWorkspaceTarget(
+          current,
+          ref.specifier,
+          knownGraphFiles
+        )
+        if (!target) continue
+        if (lazyOnlyTargets.has(target)) {
+          bootViolations.push(
+            `${current}: eager Studio boot path statically reaches lazy module "${target}"`
+          )
+          continue
+        }
+        if (target.startsWith("src/")) {
+          queue.push(target)
+        }
+      }
+    }
+    assert.deepEqual(
+      bootViolations,
+      [],
+      `Lazy-boot isolation violations from src/index.tsx:\n  - ${bootViolations.join("\n  - ")}`
+    )
+  })
 })

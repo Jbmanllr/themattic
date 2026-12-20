@@ -19,7 +19,10 @@ import { auditContrast } from "../src/contrast/index.ts"
 import {
   EXPORT_COLOR_FORMATS,
   consumerTheme,
+  exportDtcgFiles,
   exportProjectFile,
+  exportShadcnCss,
+  exportThemeCss,
   exportThemeFiles,
   formatExportColor,
   serializeConsumerThemeCss,
@@ -632,5 +635,39 @@ describe("@themattic/theme/export exportThemeFiles — shadcn.css flattening & s
     assert.equal(darkDoc.menu.control.$value.alpha, 0.3)
     assert.equal(dtcg.dark.gamutMappedCount, expectedGamutMapped)
     assert.ok(dtcg.dark.gamutMappedCount >= 1)
+  })
+
+  it("keeps exportThemeCss, exportShadcnCss, and exportDtcgFiles in exact parity with exportThemeFiles", () => {
+    const base: Theme = {
+      light: {
+        background: "#ffffff",
+        foreground: "#111111",
+        primary: "oklch(0.6 0.25 250)",
+        "tm-axis-border": "#999999",
+      },
+      dark: {
+        background: "#09090b",
+        foreground: "#fafafa",
+        primary: "oklch(0.75 0.22 250)",
+      },
+    }
+    const plans = seedPlans(base)
+    const theme = resolveTheme(base, { light: {}, dark: {} }, plans)
+    const combined = exportThemeFiles({
+      theme,
+      plans,
+      format: "hex",
+      surface: "card",
+    })
+    assert.deepEqual(
+      exportThemeCss({ theme, format: "hex" }),
+      combined.themeCss
+    )
+    assert.deepEqual(
+      exportShadcnCss({ theme, plans, format: "hex", surface: "card" }),
+      combined.shadcnCss
+    )
+    assert.deepEqual(exportDtcgFiles(plans), combined.dtcg)
+    assert.equal(exportDtcgFiles(null), null)
   })
 })

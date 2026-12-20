@@ -15,7 +15,7 @@ type Geometry =
   | ({ kind: "conic"; angle: string } & Center)
 export type Kind = Geometry["kind"]
 export type Gradient = Geometry & { repeating: boolean; stops: Stop[] }
-export type Layer = Gradient | { kind: "raw"; css: string }
+type Layer = Gradient | { kind: "raw"; css: string }
 
 export function makeGradient(kind: Kind = "linear"): Gradient {
   const base = {
@@ -323,7 +323,7 @@ export function tintStopColor(hex: string, alpha: number): string | undefined {
   )
 }
 
-export type InsertedStopResult = {
+type InsertedStopResult = {
   stops: Stop[]
   index: number
   stop: Stop | undefined
@@ -366,7 +366,7 @@ export function insertMidpointStop(
   }
 }
 
-export type StopRail = {
+type StopRail = {
   unit: string | undefined
   positions: number[]
   min: number

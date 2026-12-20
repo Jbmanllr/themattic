@@ -124,7 +124,11 @@ export function InlinePaintDisclosure({
 }) {
   const target = requirePaintTarget(targetKey)
   const { actual, base, mode, edit, write, reset } = helpers
-  const active = Boolean(actual[targetKey] && actual[targetKey] !== "none")
+  const active = Boolean(
+    actual[targetKey] &&
+    actual[targetKey] !== "none" &&
+    actual[targetKey] !== "initial"
+  )
   const preset = presetToken(base, mode, targetKey)
   return (
     <StudioSubsection
@@ -173,8 +177,11 @@ export function FrameStyleControls({
   const { actual } = helpers
   const defaultFrameShape = actual["tm-finish-cut"] ? "cut" : "auto"
   const frameShape = actual["tm-frame-shape"] ?? defaultFrameShape
-  const gradientFrame =
-    Boolean(actual["tm-frame-image"]) && actual["tm-frame-image"] !== "none"
+  const gradientFrame = Boolean(
+    actual["tm-frame-image"] &&
+    actual["tm-frame-image"] !== "none" &&
+    actual["tm-frame-image"] !== "initial"
+  )
 
   return (
     <>

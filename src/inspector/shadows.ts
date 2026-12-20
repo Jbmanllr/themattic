@@ -27,7 +27,7 @@ export type Layer = {
   inset?: boolean
 }
 
-export type RawShadow =
+type RawShadow =
   | { kind: "auto" }
   | { kind: "none" }
   | { kind: "css"; value: string }

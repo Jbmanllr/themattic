@@ -1,6 +1,6 @@
 /* Unified Contrast checks workbench styles.
-   Themed via --cc-* custom properties mapped on .cc-inspector (studio.css)
-   and .cc-stage (color-demo.css) so this sheet stays free of host chrome tokens. */
+   Themed via --cc-* custom properties mapped on .cc-inspector (below)
+   and .cc-stage (color-demo.css). */
 .contrast-checks {
   display: var(--cc-root-display, grid);
   gap: var(--cc-root-gap, 6px);
@@ -296,4 +296,43 @@
   .cc-pair-jump:focus-visible {
     outline-color: Highlight;
   }
+}
+
+.contrast-checks.cc-inspector {
+  --cc-border: var(--studio-divider);
+  --cc-fg: var(--studio-ink-primary);
+  --cc-secondary: var(--studio-ink-secondary);
+  --cc-muted: var(--studio-ink-muted);
+  --cc-jump-fg: var(--studio-ink-secondary);
+  --cc-hover: var(--studio-hover-bg);
+  --cc-well-bg: var(--studio-well-bg);
+  --cc-banner-bg: var(--studio-well-bg);
+  --cc-error-bg: var(--studio-well-bg);
+  --cc-preview-bg: var(--studio-control-bg);
+  --cc-swatch-border: var(--studio-swatch-border);
+  --cc-danger: var(--studio-danger);
+  --cc-ok: var(--studio-diff-add);
+  --cc-focus-ring: var(--ring);
+  --cc-ease: var(--ease-studio);
+  --cc-preview-max-h: 140px;
+  --cc-preview-overflow: auto;
+}
+
+.cc-inspector .cc-surface-pill {
+  font-size: 10.5px;
+}
+
+.cc-inspector .cc-issues-toggle {
+  height: 22px;
+  padding-inline: 8px;
+  font-size: 11px;
+  border-radius: 999px;
+  border-color: var(--studio-control-border);
+  color: var(--studio-ink-secondary);
+}
+
+.cc-inspector .cc-issues-toggle[aria-pressed="true"] {
+  background: var(--studio-accent-soft);
+  border-color: var(--studio-selected-border);
+  color: var(--studio-accent-ink);
 }

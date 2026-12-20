@@ -47,6 +47,7 @@ import {
   type Row,
   type Surface,
   type SurfacePlan,
+  type Tokens,
 } from "@themattic/theme"
 import {
   auditContrast,
@@ -71,6 +72,7 @@ const icons = {
   tooltip: MessageSquare,
 }
 const primaryZones = zones.slice(0, 3)
+const BREAKPOINT_COLORS_SPLIT = 600
 
 type CompareColumn = {
   readonly z: Surface
@@ -83,14 +85,103 @@ type CompareColumn = {
   readonly pinned?: boolean
 }
 
-function simulatedHover(zone: Surface): CSSProperties {
+type PinnedSnapshot = {
+  readonly plan: SurfacePlan
+  readonly mode: Mode
+  readonly seed: SurfacePlan
+}
+
+function buildCompareColumns({
+  both,
+  zone,
+  mode,
+  visible,
+  plan,
+  initial,
+  other,
+  otherSeed,
+  colors,
+  otherColors,
+  pinnedColors,
+  pin,
+  activePlanAudit,
+  otherAudit,
+  pinnedAudit,
+}: {
+  readonly both: boolean
+  readonly zone: Surface
+  readonly mode: Mode
+  readonly visible: readonly Surface[]
+  readonly plan: SurfacePlan
+  readonly initial: SurfacePlan
+  readonly other: SurfacePlan
+  readonly otherSeed: SurfacePlan
+  readonly colors: Record<Surface, Row>
+  readonly otherColors: Record<Surface, Row> | null
+  readonly pinnedColors: Record<Surface, Row> | null
+  readonly pin: PinnedSnapshot | null
+  readonly activePlanAudit: GeneratedContrastAudit | null
+  readonly otherAudit: GeneratedContrastAudit | null
+  readonly pinnedAudit: GeneratedContrastAudit | null
+}): CompareColumn[] {
+  if (!both) {
+    return visible.map((z) => ({
+      z,
+      title: surfaces[z],
+      seed: initial,
+      rows: colors,
+      plan,
+      audit: activePlanAudit,
+      alternate: false,
+    }))
+  }
+  return [
+    {
+      z: zone,
+      title: "Light",
+      seed: mode === "light" ? initial : otherSeed,
+      plan: mode === "light" ? plan : other,
+      rows: mode === "light" ? colors : (otherColors ?? colors),
+      audit: mode === "light" ? activePlanAudit : otherAudit,
+      alternate: mode === "dark",
+    },
+    {
+      z: zone,
+      title: "Dark",
+      seed: mode === "dark" ? initial : otherSeed,
+      plan: mode === "dark" ? plan : other,
+      rows: mode === "dark" ? colors : (otherColors ?? colors),
+      audit: mode === "dark" ? activePlanAudit : otherAudit,
+      alternate: mode === "light",
+    },
+    ...(pin && pinnedColors
+      ? [
+          {
+            z: zone,
+            title: "Pinned · " + pin.mode,
+            plan: pin.plan,
+            seed: pin.seed,
+            rows: pinnedColors,
+            audit: pinnedAudit,
+            alternate: false,
+            pinned: true,
+          },
+        ]
+      : []),
+  ]
+}
+
+function simulatedHover(zone: Surface, resolvedTokens: Tokens): CSSProperties {
   const prefix = "--tm-zone-" + zone + "-"
+  const hoverBorder = resolvedTokens["tm-button-secondary-hover-border"]
   return {
     "--tm-button-secondary-fill":
       "var(--tm-button-secondary-hover,var(--tm-action-secondary-hover,var(" +
       prefix +
       "hover)))",
-    "--_tm-button-secondary-border": "var(--tm-button-secondary-hover-border)",
+    ...(hoverBorder && hoverBorder !== "initial"
+      ? { "--tm-button-secondary-border": hoverBorder }
+      : {}),
     "--tm-button-primary":
       "var(--tm-button-primary-hover,var(--tm-action-primary-hover,var(" +
       prefix +
@@ -142,7 +233,7 @@ export function ColorDemo() {
       return
     }
     lastScrolledJumpIdRef.current = pendingJump.id
-    if (window.innerWidth > 600) return
+    if (window.innerWidth > BREAKPOINT_COLORS_SPLIT) return
     const targetZone = pendingJump.zone
     surfaceCardRefs.current.get(targetZone)?.scrollIntoView({ block: "center" })
     cancelAnimationFrame(scrollRafRef.current)
@@ -170,11 +261,7 @@ export function ColorDemo() {
   const [filter, setFilter] = useState("")
   const [view, setView] = useState("")
   const [both, setBoth] = useState(false)
-  const [pin, setPin] = useState<{
-    plan: SurfacePlan
-    mode: Mode
-    seed: SurfacePlan
-  } | null>(null)
+  const [pin, setPin] = useState<PinnedSnapshot | null>(null)
 
   const { zone } = selection
   const visible = all
@@ -236,50 +323,23 @@ export function ColorDemo() {
     })
   }, [contrastFilterActive, both, pin])
 
-  const columns: CompareColumn[] = both
-    ? [
-        {
-          z: zone,
-          title: "Light",
-          seed: mode === "light" ? initial : otherSeed,
-          plan: mode === "light" ? plan : other,
-          rows: mode === "light" ? colors : (otherColors ?? colors),
-          audit: mode === "light" ? activePlanAudit : otherAudit,
-          alternate: mode === "dark",
-        },
-        {
-          z: zone,
-          title: "Dark",
-          seed: mode === "dark" ? initial : otherSeed,
-          plan: mode === "dark" ? plan : other,
-          rows: mode === "dark" ? colors : (otherColors ?? colors),
-          audit: mode === "dark" ? activePlanAudit : otherAudit,
-          alternate: mode === "light",
-        },
-        ...(pin && pinnedColors
-          ? [
-              {
-                z: zone,
-                title: "Pinned · " + pin.mode,
-                plan: pin.plan,
-                seed: pin.seed,
-                rows: pinnedColors,
-                audit: pinnedAudit,
-                alternate: false,
-                pinned: true,
-              },
-            ]
-          : []),
-      ]
-    : visible.map((z) => ({
-        z,
-        title: surfaces[z],
-        seed: initial,
-        rows: colors,
-        plan,
-        audit: activePlanAudit,
-        alternate: false,
-      }))
+  const columns = buildCompareColumns({
+    both,
+    zone,
+    mode,
+    visible,
+    plan,
+    initial,
+    other,
+    otherSeed,
+    colors,
+    otherColors,
+    pinnedColors,
+    pin,
+    activePlanAudit,
+    otherAudit,
+    pinnedAudit,
+  })
 
   const matching = roles.filter(
     (k) =>
@@ -364,7 +424,7 @@ export function ColorDemo() {
                 }}
                 data-tm-surface={z}
                 className="cd-sample"
-                style={hover ? simulatedHover(z) : undefined}
+                style={hover ? simulatedHover(z, resolvedTokens) : undefined}
               >
                 <Button
                   variant="ghost"

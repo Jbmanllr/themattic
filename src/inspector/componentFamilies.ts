@@ -7,7 +7,7 @@ import {
 } from "@themattic/theme"
 import type { ComponentFamily } from "./types.ts"
 
-export type GlassScope = NonNullable<ReturnType<typeof glassScope>>
+type GlassScope = NonNullable<ReturnType<typeof glassScope>>
 
 export function requireGlassScope(target: PaintTarget): GlassScope {
   const scope = glassScope(target)

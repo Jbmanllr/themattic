@@ -8,7 +8,8 @@ import {
 } from "@themattic/theme"
 import { Segments } from "../../Segments"
 import { COMPONENT_FAMILIES, requireGlassScope } from "../componentFamilies"
-import { LocalGlassControls, StudioSection, TokenField } from "../StudioField"
+import { LocalGlassControls } from "../GlassControls"
+import { StudioSection, TokenField } from "../StudioField"
 import type { InspectorHelpers } from "../types"
 import { FamilyMaterialSections } from "./shared"
 

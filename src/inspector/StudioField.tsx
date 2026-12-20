@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode, type Ref } from "react"
+import type { ReactNode, Ref } from "react"
 import { ChevronRight, Plus } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
@@ -9,26 +9,19 @@ import {
 } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Picker } from "../Picker"
-import { Scale } from "../StudioControls"
 import {
   formatPaintedHex,
-  frost,
-  glass,
   isTokenModeOwned,
   parseCssColor,
   presetToken,
   resolveVarExpr,
 } from "@themattic/theme"
-import { ColorSwatchInput } from "./ColorSwatchInput"
+import { Picker } from "../Picker"
+import { Scale } from "../StudioControls"
+import { ColorPill } from "./ColorPill"
 import type { InspectorHelpers } from "./types"
 import { useValueEntry } from "./useValueEntry"
-
-const TailwindColorPicker = lazy(() =>
-  import("./TailwindColorPicker").then((m) => ({
-    default: m.TailwindColorPicker,
-  }))
-)
+import "./inspector-fields.css"
 
 export function TokenField({
   helpers,
@@ -37,6 +30,7 @@ export function TokenField({
   fallback = "",
   kind = "length",
   limit = 64,
+  step,
   onActivate,
 }: {
   helpers: InspectorHelpers
@@ -45,6 +39,7 @@ export function TokenField({
   fallback?: string
   kind?: "color" | "length" | "text"
   limit?: number
+  step?: number
   onActivate?: (token: string) => void
 }) {
   const { actual, source, edits, mode, pixels, edit, reset } = helpers
@@ -114,13 +109,16 @@ export function TokenField({
             </span>
           )}
         </Label>
-        <div className="color-pill">
-          <ColorSwatchInput
-            ariaLabel={label + " picker"}
-            value={swatchHex}
-            transparent={isTransparent}
-            onChange={(hex) => edit(token, hex)}
-          />
+        <ColorPill
+          swatchAriaLabel={label + " picker"}
+          swatchValue={swatchHex}
+          transparent={isTransparent}
+          onSwatchChange={(hex) => edit(token, hex)}
+          pickerLabel={label}
+          pickerValue={resolvedColor}
+          onPickTailwind={(swatch) => edit(token, swatch.oklch)}
+          trailing={reset(token)}
+        >
           <Input
             type="text"
             id={token}
@@ -128,15 +126,7 @@ export function TokenField({
             placeholder={placeholder}
             {...inputProps}
           />
-          <Suspense fallback={null}>
-            <TailwindColorPicker
-              label={label}
-              value={resolvedColor}
-              onSelect={(swatch) => edit(token, swatch.oklch)}
-            />
-          </Suspense>
-          {reset(token)}
-        </div>
+        </ColorPill>
       </div>
     )
   }
@@ -166,7 +156,7 @@ export function TokenField({
         <Scale
           label={label}
           max={Math.max(limit, Math.ceil(number))}
-          step={token === "tm-input-gap" || (number * 2) % 1 !== 0 ? 0.25 : 0.5}
+          step={step ?? ((number * 2) % 1 !== 0 ? 0.25 : 0.5)}
           value={number}
           onChange={(v) => edit(token, v + unit)}
         />
@@ -220,140 +210,6 @@ export function ChoiceField({
             (preset ? v === preset : v === fallback)
           edit(token, matchesDefault ? "" : v)
         }}
-      />
-    </div>
-  )
-}
-
-export function LocalGlassControls({
-  helpers,
-  label,
-  prefix,
-  base,
-  frostValue,
-}: {
-  helpers: InspectorHelpers
-  label: string
-  prefix: string
-  base: string
-  frostValue: string
-}) {
-  const { actual } = helpers
-  const isFrosted = actual[prefix + "filter"]?.includes(
-    "var(--" + prefix + "blur"
-  )
-  return (
-    <div className="material-filter">
-      <ChoiceField
-        helpers={helpers}
-        label={label + " glass"}
-        token={prefix + "filter"}
-        options={{
-          Inherit: "initial",
-          Off: "none",
-          Frosted: frostValue,
-        }}
-        fallback="initial"
-      />
-      {isFrosted && (
-        <TokenField
-          helpers={helpers}
-          label={label + " blur"}
-          token={prefix + "blur"}
-          fallback={actual[base + "blur"] ?? "13px"}
-          kind="length"
-          limit={40}
-        />
-      )}
-      <TokenField
-        helpers={helpers}
-        label={label + " tint"}
-        token={prefix + "opacity"}
-        fallback={actual[base + "opacity"] ?? "100%"}
-        kind="length"
-        limit={100}
-      />
-      <small className="hint">
-        Follows{" "}
-        {base === "tm-finish-"
-          ? "Segmented backdrop"
-          : base === "tm-surface-"
-            ? "Panel glass"
-            : "Control glass"}
-        . Choose Frosted to adjust local blur.
-      </small>
-    </div>
-  )
-}
-
-const SHARED_GLASS_CONFIG = {
-  surface: {
-    glassLabel: "Panel glass",
-    blurLabel: "Panel blur",
-    tintLabel: "Panel tint",
-    blurLimit: 40,
-    frostValue: frost.surface,
-    isFrosted: (filter: string | undefined) =>
-      Boolean(filter?.includes("var(--tm-surface-blur")),
-  },
-  control: {
-    glassLabel: "Control glass",
-    blurLabel: "Control blur",
-    tintLabel: "Control tint",
-    blurLimit: 40,
-    frostValue: frost.control,
-    isFrosted: (filter: string | undefined) =>
-      Boolean(filter?.includes("var(--tm-control-blur")),
-  },
-  finish: {
-    glassLabel: "Backdrop",
-    blurLabel: "Blur",
-    tintLabel: "Tint opacity",
-    blurLimit: 32,
-    frostValue: glass,
-    isFrosted: (filter: string | undefined) =>
-      Boolean(filter && filter !== "none"),
-  },
-} as const
-
-export function SharedGlassControls({
-  helpers,
-  part,
-}: {
-  helpers: InspectorHelpers
-  part: keyof typeof SHARED_GLASS_CONFIG
-}) {
-  const { actual } = helpers
-  const prefix = "tm-" + part + "-"
-  const config = SHARED_GLASS_CONFIG[part]
-  return (
-    <div className="material-filter">
-      <ChoiceField
-        helpers={helpers}
-        label={config.glassLabel}
-        token={prefix + "filter"}
-        options={{
-          Off: "none",
-          Frosted: config.frostValue,
-        }}
-      />
-      {config.isFrosted(actual[prefix + "filter"]) && (
-        <TokenField
-          helpers={helpers}
-          label={config.blurLabel}
-          token={prefix + "blur"}
-          fallback="13px"
-          kind="length"
-          limit={config.blurLimit}
-        />
-      )}
-      <TokenField
-        helpers={helpers}
-        label={config.tintLabel}
-        token={prefix + "opacity"}
-        fallback="100%"
-        kind="length"
-        limit={100}
       />
     </div>
   )
@@ -432,6 +288,7 @@ export function StudioSubsection({
   title,
   open,
   onOpenChange,
+  defaultOpen = false,
   count = 0,
   trailing,
   children,
@@ -439,6 +296,7 @@ export function StudioSubsection({
   title: string
   open?: boolean
   onOpenChange?: (next: boolean) => void
+  defaultOpen?: boolean
   count?: number
   trailing?: ReactNode
   children: ReactNode
@@ -446,7 +304,7 @@ export function StudioSubsection({
   return (
     <Collapsible
       open={open}
-      defaultOpen={open === undefined ? false : undefined}
+      defaultOpen={open === undefined ? defaultOpen : undefined}
       onOpenChange={onOpenChange}
       className="sub-disclosure"
     >

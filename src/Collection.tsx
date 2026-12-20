@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { ArrowUpRight, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import type { Mode, Theme } from "@themattic/theme"
+import { resolveVarExpr, type Mode, type Theme } from "@themattic/theme"
 import { Artwork } from "./collectionCovers"
 import collection from "./generated/collection.json"
 import { LegalFooter } from "./LegalFooter"
@@ -44,9 +44,8 @@ export function Collection({
             if (!theme) return null
             const { light, dark } = theme
             const ink = { ...light, ...(mode === "dark" ? dark : {}) }
-            const face = ink["tm-heading-font"]
-              .replace("var(--font-sans)", ink["font-sans"])
-              .replace("var(--font-serif)", ink["font-serif"])
+            const face =
+              resolveVarExpr(ink["tm-heading-font"], ink) ?? ink["font-sans"]
             const { style, intent } = collection[name]
             return (
               <Button

@@ -83,22 +83,16 @@
   overflow-wrap: anywhere;
 }
 
-.import-textarea {
+.import-panel .import-textarea {
+  field-sizing: fixed;
   width: 100%;
   min-height: 144px;
   max-height: 240px;
   resize: vertical;
   padding: 9px 10px;
   border-radius: 7px;
-  border: 1px solid var(--studio-control-border);
-  background: var(--studio-control-bg);
   color: var(--studio-ink-primary);
   font: 11.5px/1.5 var(--font-mono);
-}
-
-.import-textarea:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
 }
 
 .import-ready,

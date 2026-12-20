@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { isDirectRun, writeOrCheckOutputs } from "../packages/core/gen/io.mjs"
+import { FONT_TOKEN_KEYS } from "../src/fontCatalog.ts"
 
 const defaultRepoRoot = resolve(import.meta.dirname, "..")
 
@@ -31,6 +32,8 @@ export function runGenKeys({ repoRoot = defaultRepoRoot, check = false } = {}) {
     ...new Set([
       ...(corpus.match(/--tm-[\w-]+/g) ?? []).map((key) => key.slice(2)),
       ...studioOnlyTokens,
+      ...FONT_TOKEN_KEYS,
+      "tracking-normal",
     ]),
   ]
     .filter((key) => !key.startsWith("tm-zone-"))

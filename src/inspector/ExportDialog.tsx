@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { lazy, Suspense, useMemo, useState } from "react"
 import { ArrowUpRight, Check, Copy } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -11,14 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import type {
   Draft,
   Mode,
@@ -28,8 +20,10 @@ import type {
   Tokens,
 } from "@themattic/theme"
 import {
+  exportDtcgFiles,
   exportProjectFile,
-  exportThemeFiles,
+  exportShadcnCss,
+  exportThemeCss,
   type ExportColorFormat,
 } from "@themattic/theme/export"
 import { useClipboardCopy } from "../lib/clipboard"
@@ -38,29 +32,22 @@ import {
   getResolvedExportGate,
   type CatalogReadiness,
 } from "../shell/studioCatalogs"
-import { Changes } from "./Changes"
 import { ColorFiles } from "./ColorFiles"
 import {
   DownloadLink,
   ExportColorFormatRow,
   ExportGateNotice,
 } from "./ExportPrimitives"
-import { StudioSubsection } from "./StudioField"
 import {
-  adapterCoverageStats,
   buildActiveThemeFontSetup,
   cssImportOrder,
   installCommands,
 } from "./exportSnippets"
 import "./inspector-dialogs.css"
 
-const {
-  entries: coverageEntries,
-  totalStockFiles,
-  adaptedFileCount,
-  passThroughCount,
-  totalClassLists,
-} = adapterCoverageStats
+const StockClassesTab = lazy(() =>
+  import("./StockClassesTab").then((m) => ({ default: m.StockClassesTab }))
+)
 
 const tabs = ["CSS", "Files", "Install", "Stock classes"] as const
 type ExportTab = (typeof tabs)[number]
@@ -158,27 +145,46 @@ export function ExportDialog({
     [catalogReadiness]
   )
 
-  const projectJson = useMemo(() => exportProjectFile(draft), [draft])
-
-  const themeFiles = useMemo(
+  const themeCss = useMemo(
     () =>
-      resolvedGate.kind === "ready"
-        ? exportThemeFiles({
+      panel === "CSS" && resolvedGate.kind === "ready"
+        ? exportThemeCss({ theme, format: colorFormat })
+        : null,
+    [panel, resolvedGate.kind, theme, colorFormat]
+  )
+
+  const projectJson = useMemo(
+    () => (panel === "Files" ? exportProjectFile(draft) : ""),
+    [panel, draft]
+  )
+
+  const shadcnCss = useMemo(
+    () =>
+      panel === "Files" && resolvedGate.kind === "ready"
+        ? exportShadcnCss({
             theme,
             plans,
             format: colorFormat,
             surface: exportSurface,
           })
         : null,
-    [resolvedGate.kind, theme, plans, colorFormat, exportSurface]
+    [panel, resolvedGate.kind, theme, plans, colorFormat, exportSurface]
+  )
+
+  const dtcg = useMemo(
+    () =>
+      panel === "Files" && resolvedGate.kind === "ready"
+        ? exportDtcgFiles(plans)
+        : null,
+    [panel, resolvedGate.kind, plans]
   )
 
   const fontSetup = useMemo(
     () =>
-      presetGate.kind === "ready"
+      panel === "Install" && presetGate.kind === "ready"
         ? buildActiveThemeFontSetup(activeTokens)
         : null,
-    [presetGate.kind, activeTokens]
+    [panel, presetGate.kind, activeTokens]
   )
 
   return (
@@ -216,18 +222,16 @@ export function ExportDialog({
             {resolvedGate.kind !== "ready" ? (
               <ExportGateNotice gate={resolvedGate} />
             ) : (
-              themeFiles && (
+              themeCss && (
                 <>
                   <ExportColorFormatRow
                     label="CSS color format"
                     value={colorFormat}
                     onChange={setColorFormat}
-                    gamutMappedCount={themeFiles.themeCss.gamutMappedCount}
+                    gamutMappedCount={themeCss.gamutMappedCount}
                   />
                   <p>Both modes · CSS custom properties only</p>
-                  <pre className="export-css-preview">
-                    {themeFiles.themeCss.content}
-                  </pre>
+                  <pre className="export-css-preview">{themeCss.content}</pre>
                   <DialogFooter>
                     <span className="sr-only" aria-live="polite">
                       {copiedCss ? "Copied CSS to clipboard." : ""}
@@ -237,7 +241,7 @@ export function ExportDialog({
                       size="sm"
                       type="button"
                       onClick={() =>
-                        void copyCss(themeFiles.themeCss.content, () =>
+                        void copyCss(themeCss.content, () =>
                           onWarn("Select the CSS to copy manually.")
                         )
                       }
@@ -250,8 +254,8 @@ export function ExportDialog({
                       {copiedCss ? "Copied" : "Copy CSS"}
                     </Button>
                     <DownloadLink
-                      file={themeFiles.themeCss.file}
-                      data={themeFiles.themeCss.content}
+                      file={themeCss.file}
+                      data={themeCss.content}
                       variant="default"
                     />
                   </DialogFooter>
@@ -261,20 +265,22 @@ export function ExportDialog({
           </TabsContent>
 
           <TabsContent value="Files" className="export-tab-panel">
-            <ColorFiles
-              shadcnCss={themeFiles?.shadcnCss ?? null}
-              dtcg={themeFiles?.dtcg ?? null}
-              hasPlans={Boolean(plans)}
-              surface={exportSurface}
-              onSurfaceChange={(next) =>
-                setSurfaceOverride({ base: selectedZone, value: next })
-              }
-              project={projectJson}
-              overrides={hasColorOverrides}
-              colorFormat={colorFormat}
-              onColorFormatChange={setColorFormat}
-              resolvedGate={resolvedGate}
-            />
+            {panel === "Files" && (
+              <ColorFiles
+                shadcnCss={shadcnCss}
+                dtcg={dtcg}
+                hasPlans={Boolean(plans)}
+                surface={exportSurface}
+                onSurfaceChange={(next) =>
+                  setSurfaceOverride({ base: selectedZone, value: next })
+                }
+                project={projectJson}
+                overrides={hasColorOverrides}
+                colorFormat={colorFormat}
+                onColorFormatChange={setColorFormat}
+                resolvedGate={resolvedGate}
+              />
+            )}
           </TabsContent>
 
           <TabsContent value="Install" className="export-tab-panel">
@@ -324,40 +330,11 @@ export function ExportDialog({
           </TabsContent>
 
           <TabsContent value="Stock classes" className="export-tab-panel">
-            <Changes />
-            <StudioSubsection
-              title={`Adapter coverage · ${adaptedFileCount} adapted files`}
-            >
-              <p>
-                {totalStockFiles} Stock components · {adaptedFileCount} adapted
-                ({totalClassLists} class lists) · {passThroughCount}{" "}
-                pass-through
-              </p>
-              <div className="coverage-table-wrap">
-                <Table aria-label="Adapter coverage">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead scope="col">Stock component</TableHead>
-                      <TableHead scope="col" className="text-right">
-                        Adapted class lists
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {coverageEntries.map((entry) => (
-                      <TableRow key={entry.file}>
-                        <TableCell>
-                          <code>{entry.file}</code>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <code>{entry.count}</code>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </StudioSubsection>
+            {panel === "Stock classes" && (
+              <Suspense fallback={<p>Loading stock class transforms…</p>}>
+                <StockClassesTab />
+              </Suspense>
+            )}
           </TabsContent>
         </Tabs>
       </DialogContent>

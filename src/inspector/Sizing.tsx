@@ -1,11 +1,5 @@
 import type { ReactNode } from "react"
-import { ChevronRight, Link2, Unlink2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+import { Link2, Unlink2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Toggle } from "@/components/ui/toggle"
@@ -18,7 +12,9 @@ import {
   type Tokens,
 } from "@themattic/theme"
 import { Scale } from "../StudioControls"
+import { StudioSubsection } from "./StudioField"
 import { useValueEntry } from "./useValueEntry"
+import "./sizing.css"
 
 export type Links = Partial<Record<SpacingGroup, boolean>>
 
@@ -184,81 +180,79 @@ export function Spacing({
   return (
     <>
       {row("spacing", "Spacing", spacing, (v) => write({ spacing: v }))}
-      <Collapsible className="spacing-options" defaultOpen={!!active}>
-        <CollapsibleTrigger
-          render={
-            <Button size="sm" variant="ghost" className="spacing-heading" />
-          }
-        >
-          <ChevronRight data-icon="inline-start" /> Spacing overrides
-          <span className="ms-auto text-muted-foreground">
-            {active ? active + " active" : "Inherited"}
+      <StudioSubsection
+        title="Spacing overrides"
+        defaultOpen={active > 0}
+        trailing={
+          <span
+            className={active ? "fold-badge fold-badge-active" : "fold-badge"}
+          >
+            {active ? `${active} active` : "Inherited"}
           </span>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          {SPACING_GROUPS.map((group) => {
-            const title = GROUP_TITLES[group]
-            const linked = links[group] ?? true
-            // A linked drag must stay within the intersection of both rails.
-            const delta = linked
-              ? (effective(group, "y") - effective(group, "x")) / rem
-              : 0
-            function commit(axis: SpacingAxis, v: string) {
-              const key = spacingAxisKey(group, axis)
-              if (!v || !linked || !/^\d*\.?\d+(px|rem)$/.test(v)) {
-                write({ [key]: v })
-                return
-              }
-              const other: SpacingAxis = axis === "x" ? "y" : "x"
-              const factor = v.endsWith("rem") ? rem : 1
-              const suffix = v.endsWith("rem") ? "rem" : "px"
-              const offset =
-                (effective(group, other) - effective(group, axis)) / factor
-              const floor = group === "spacing" ? (0.15 * rem) / factor : 0
-              const number = Math.max(parseFloat(v), floor, floor - offset)
-              write({
-                [key]: round(number) + suffix,
-                [spacingAxisKey(group, other)]: round(number + offset) + suffix,
-              })
+        }
+      >
+        {SPACING_GROUPS.map((group) => {
+          const title = GROUP_TITLES[group]
+          const linked = links[group] ?? true
+          // A linked drag must stay within the intersection of both rails.
+          const delta = linked
+            ? (effective(group, "y") - effective(group, "x")) / rem
+            : 0
+          function commit(axis: SpacingAxis, v: string) {
+            const key = spacingAxisKey(group, axis)
+            if (!v || !linked || !/^\d*\.?\d+(px|rem)$/.test(v)) {
+              write({ [key]: v })
+              return
             }
-            return (
-              <div key={group} className="axis-pair">
-                <Toggle
-                  size="sm"
-                  aria-label={"Link " + group + " axes"}
-                  pressed={linked}
-                  onPressedChange={(next) => link(group, next)}
-                  title={
-                    linked
-                      ? "Unlink axes"
-                      : "Link axes and preserve their difference"
-                  }
-                >
-                  {linked ? <Link2 /> : <Unlink2 />}
-                </Toggle>
-                {row(
-                  spacingAxisKey(group, "x"),
-                  title + " X",
-                  effective(group, "x"),
-                  (v) => commit("x", v),
-                  delta
-                )}
-                {row(
-                  spacingAxisKey(group, "y"),
-                  title + " Y",
-                  effective(group, "y"),
-                  (v) => commit("y", v),
-                  -delta
-                )}
-              </div>
-            )
-          })}
-          <p>
-            X sets horizontal spacing. Y sets vertical spacing and control
-            height. Linked axes keep their difference. Reset an axis to inherit.
-          </p>
-        </CollapsibleContent>
-      </Collapsible>
+            const other: SpacingAxis = axis === "x" ? "y" : "x"
+            const factor = v.endsWith("rem") ? rem : 1
+            const suffix = v.endsWith("rem") ? "rem" : "px"
+            const offset =
+              (effective(group, other) - effective(group, axis)) / factor
+            const floor = group === "spacing" ? (0.15 * rem) / factor : 0
+            const number = Math.max(parseFloat(v), floor, floor - offset)
+            write({
+              [key]: round(number) + suffix,
+              [spacingAxisKey(group, other)]: round(number + offset) + suffix,
+            })
+          }
+          return (
+            <div key={group} className="axis-pair">
+              <Toggle
+                size="sm"
+                aria-label={"Link " + group + " axes"}
+                pressed={linked}
+                onPressedChange={(next) => link(group, next)}
+                title={
+                  linked
+                    ? "Unlink axes"
+                    : "Link axes and preserve their difference"
+                }
+              >
+                {linked ? <Link2 /> : <Unlink2 />}
+              </Toggle>
+              {row(
+                spacingAxisKey(group, "x"),
+                title + " X",
+                effective(group, "x"),
+                (v) => commit("x", v),
+                delta
+              )}
+              {row(
+                spacingAxisKey(group, "y"),
+                title + " Y",
+                effective(group, "y"),
+                (v) => commit("y", v),
+                -delta
+              )}
+            </div>
+          )
+        })}
+        <p className="sizing-note">
+          X sets horizontal spacing. Y sets vertical spacing and control height.
+          Linked axes keep their difference. Reset an axis to inherit.
+        </p>
+      </StudioSubsection>
     </>
   )
 }

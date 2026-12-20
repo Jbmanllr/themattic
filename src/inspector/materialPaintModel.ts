@@ -6,7 +6,7 @@ import {
   type Tokens,
 } from "@themattic/theme"
 
-export type PaintFinishPreset = {
+type PaintFinishPreset = {
   label: string
   value: string
 }
@@ -99,7 +99,7 @@ export function targetScope(t: PaintTarget): "Default" | "Family" | undefined {
   return undefined
 }
 
-export type PaintInheritanceState = {
+type PaintInheritanceState = {
   source: PaintTarget
   value: string
   reference: string | undefined

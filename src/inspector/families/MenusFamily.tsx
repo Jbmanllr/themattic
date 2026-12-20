@@ -1,13 +1,9 @@
 import { useMemo } from "react"
 import { glassScope } from "@themattic/theme"
 import { COMPONENT_FAMILIES } from "../componentFamilies"
-import {
-  ChoiceField,
-  LocalGlassControls,
-  StudioSection,
-  TokenField,
-} from "../StudioField"
-import { ornamentsSummary } from "../summary"
+import { LocalGlassControls } from "../GlassControls"
+import { ChoiceField, StudioSection, TokenField } from "../StudioField"
+import { isFrameEnabled, ornamentsSummary } from "../summary"
 import type { InspectorHelpers } from "../types"
 import { FamilyMaterialSections, FrameStyleControls } from "./shared"
 
@@ -23,8 +19,7 @@ export function MenusFamily({
   const { actual } = helpers
   const ornaments = useMemo(() => ornamentsSummary(actual, "dialog"), [actual])
 
-  const dialogFrameEnabled =
-    (actual["tm-dialog-frame"] ?? actual["tm-finish-frame"]) === "block"
+  const dialogFrameEnabled = isFrameEnabled(actual, "dialog")
 
   return (
     <>

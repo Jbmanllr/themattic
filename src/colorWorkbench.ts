@@ -37,7 +37,7 @@ function sameAuditTarget(a: ContrastTarget, b: ContrastTarget): boolean {
   return false
 }
 
-export type ContrastAuditCache = {
+type ContrastAuditCache = {
   get(target: TokensContrastTarget): TokensContrastAudit
   get(target: GeneratedContrastTarget): GeneratedContrastAudit
   get(target: ContrastTarget): ContrastAudit
@@ -77,7 +77,7 @@ export function createContrastAuditCache(
   }
 }
 
-export type SurfaceMatrixCache = {
+type SurfaceMatrixCache = {
   get(plan: SurfacePlan, mode: Mode): Record<Surface, Row>
   clear(): void
 }

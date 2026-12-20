@@ -14,6 +14,7 @@ import { SegmentedFamily } from "./families/SegmentedFamily"
 import { SwitchesFamily } from "./families/SwitchesFamily"
 import { familyOverrideMap } from "./summary"
 import type { InspectorHelpers } from "./types"
+import "./components-tab.css"
 
 export function ComponentsTab({
   helpers,

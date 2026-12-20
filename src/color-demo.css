@@ -1,6 +1,8 @@
 @import "./contrast-checks.css";
 
 .cd-canvas {
+  --cd-font-sans: "Inter Variable", sans-serif;
+  --cd-font-mono: "JetBrains Mono Variable", monospace;
   --cd-bg: #101013;
   --cd-fg: #eeeef2;
   --cd-note: #a5a5b0;
@@ -13,9 +15,7 @@
   --cd-ok: #86efac;
   background: var(--cd-bg);
   color: var(--cd-fg);
-  font:
-    13px/1.5 "Inter Variable",
-    sans-serif;
+  font: 13px/1.5 var(--cd-font-sans);
   height: 100dvh;
   overflow: auto;
   container-type: inline-size;
@@ -63,9 +63,7 @@
 .cd-title label {
   gap: 8px;
   color: var(--cd-note);
-  font:
-    500 12px "Inter Variable",
-    sans-serif;
+  font: 500 12px var(--cd-font-sans);
 }
 .cd-title [data-slot="switch"] {
   cursor: pointer;
@@ -94,9 +92,7 @@
   border: 0;
   box-shadow: none;
   text-align: left;
-  font:
-    510 13px/1.5 "Inter Variable",
-    sans-serif;
+  font: 510 13px/1.5 var(--cd-font-sans);
 }
 .cd-sample .cd-name:hover span {
   text-decoration: underline;
@@ -109,9 +105,7 @@
   stroke-width: 1.55;
 }
 .cd-canvas code {
-  font:
-    12px/1.5 "JetBrains Mono Variable",
-    monospace;
+  font: 12px/1.5 var(--cd-font-mono);
 }
 .cd-name code {
   display: block;
@@ -189,9 +183,7 @@
   padding: 6px 7px;
   gap: 8px;
   letter-spacing: normal;
-  font:
-    500 12px/1.5 "Inter Variable",
-    sans-serif;
+  font: 500 12px/1.5 var(--cd-font-sans);
   border: 0;
   border-radius: 6px;
 }
@@ -297,9 +289,7 @@
   max-width: 260px;
   min-width: 120px;
   flex: auto;
-  font:
-    12px "Inter Variable",
-    sans-serif;
+  font: 12px var(--cd-font-sans);
 }
 .cd-row-tools button,
 .cd-row-tools span {

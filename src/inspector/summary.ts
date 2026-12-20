@@ -8,7 +8,7 @@ import {
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { COMPONENT_FAMILIES } from "./componentFamilies.ts"
+import { componentFamilyList } from "./componentFamilies.ts"
 import { parseLayers } from "./gradients.ts"
 import { layers, off } from "./shadows.ts"
 import type { ComponentFamily } from "./types.ts"
@@ -19,16 +19,20 @@ export function familyOverrideMap(
   darkOwned?: Readonly<Tokens>
 ): Record<ComponentFamily, boolean> {
   const active = activeEditedKeys(edits, mode, darkOwned)
-  return {
-    buttons: COMPONENT_FAMILIES.buttons.allTokens.some((k) => active.has(k)),
-    inputs: COMPONENT_FAMILIES.inputs.allTokens.some((k) => active.has(k)),
-    cards: COMPONENT_FAMILIES.cards.allTokens.some((k) => active.has(k)),
-    menus: COMPONENT_FAMILIES.menus.allTokens.some((k) => active.has(k)),
-    segmented: COMPONENT_FAMILIES.segmented.allTokens.some((k) =>
-      active.has(k)
-    ),
-    switches: COMPONENT_FAMILIES.switches.allTokens.some((k) => active.has(k)),
+  const overrides = {} as Record<ComponentFamily, boolean>
+  for (const spec of componentFamilyList) {
+    overrides[spec.id] = spec.allTokens.some((k) => active.has(k))
   }
+  return overrides
+}
+
+export function isFrameEnabled(
+  tokens: Tokens,
+  kind: "card" | "dialog"
+): boolean {
+  const own = tokens[`tm-${kind}-frame`]
+  const effective = own && own !== "initial" ? own : tokens["tm-finish-frame"]
+  return effective === "block"
 }
 
 export function shadowSummary(
@@ -101,18 +105,18 @@ export function ornamentsSummary(
   tokens: Tokens,
   kind: "card" | "dialog"
 ): { label: string; active: boolean } {
-  const frameVal = tokens[`tm-${kind}-frame`] ?? tokens["tm-finish-frame"]
-  const frameOn = frameVal === "block"
+  const frameOn = isFrameEnabled(tokens, kind)
   const edgeVal = tokens[`tm-${kind}-rule`]
-  const edgeOn = Boolean(edgeVal && edgeVal !== "0px" && edgeVal !== "none")
+  const edgeOn = Boolean(
+    edgeVal && edgeVal !== "0px" && edgeVal !== "none" && edgeVal !== "initial"
+  )
   if (kind === "card") {
     const titleOn = Boolean(
       tokens["tm-title-rule-height"] &&
       parseFloat(tokens["tm-title-rule-height"]) > 0
     )
-    const artOn = Boolean(
-      tokens["tm-action-image"] && tokens["tm-action-image"] !== "none"
-    )
+    const artVal = tokens["tm-action-image"]
+    const artOn = Boolean(artVal && artVal !== "none" && artVal !== "initial")
     const activeParts = [
       frameOn ? "Frame" : "",
       edgeOn ? "Edge" : "",

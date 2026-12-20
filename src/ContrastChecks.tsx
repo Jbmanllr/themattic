@@ -23,7 +23,7 @@ import {
 } from "./shell/workspaceAdapters"
 import "./contrast-checks.css"
 
-export type ContrastChecksProps = {
+type ContrastChecksProps = {
   variant?: "inspector" | "stage"
 }
 

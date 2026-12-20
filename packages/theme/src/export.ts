@@ -316,6 +316,54 @@ function buildDtcgFile(mode: Mode, plan: SurfacePlan): ExportedDtcgFile {
   }
 }
 
+export function exportThemeCss({
+  theme,
+  format,
+}: {
+  readonly theme: Theme
+  readonly format: ExportColorFormat
+}): ExportedCssFile<"theme.css"> {
+  const formattedTheme = formatThemeColors(consumerTheme(theme), format)
+  return {
+    file: "theme.css",
+    content: serializeThemeCss(formattedTheme.theme),
+    gamutMappedCount: formattedTheme.gamutMappedCount,
+  }
+}
+
+export function exportShadcnCss({
+  theme,
+  plans = null,
+  format,
+  surface = "page",
+}: {
+  readonly theme: Theme
+  readonly plans?: SurfacePlans | null
+  readonly format: ExportColorFormat
+  readonly surface?: Surface
+}): ExportedCssFile<"shadcn.css"> {
+  const formattedShadcn = formatThemeColors(
+    flattenSurfaceTheme(theme, plans, surface),
+    format
+  )
+  return {
+    file: "shadcn.css",
+    content: serializeThemeCss(formattedShadcn.theme),
+    gamutMappedCount: formattedShadcn.gamutMappedCount,
+  }
+}
+
+export function exportDtcgFiles(
+  plans: SurfacePlans | null
+): Record<Mode, ExportedDtcgFile> | null {
+  return plans
+    ? {
+        light: buildDtcgFile("light", plans.light),
+        dark: buildDtcgFile("dark", plans.dark),
+      }
+    : null
+}
+
 export function exportThemeFiles({
   theme,
   plans = null,
@@ -331,27 +379,9 @@ export function exportThemeFiles({
   readonly shadcnCss: ExportedCssFile<"shadcn.css">
   readonly dtcg: Record<Mode, ExportedDtcgFile> | null
 } {
-  const formattedTheme = formatThemeColors(consumerTheme(theme), format)
-  const formattedShadcn = formatThemeColors(
-    flattenSurfaceTheme(theme, plans, surface),
-    format
-  )
   return {
-    themeCss: {
-      file: "theme.css",
-      content: serializeThemeCss(formattedTheme.theme),
-      gamutMappedCount: formattedTheme.gamutMappedCount,
-    },
-    shadcnCss: {
-      file: "shadcn.css",
-      content: serializeThemeCss(formattedShadcn.theme),
-      gamutMappedCount: formattedShadcn.gamutMappedCount,
-    },
-    dtcg: plans
-      ? {
-          light: buildDtcgFile("light", plans.light),
-          dark: buildDtcgFile("dark", plans.dark),
-        }
-      : null,
+    themeCss: exportThemeCss({ theme, format }),
+    shadcnCss: exportShadcnCss({ theme, plans, format, surface }),
+    dtcg: exportDtcgFiles(plans),
   }
 }

@@ -9,8 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Scale } from "../StudioControls"
 import { Picker } from "../Picker"
 import { browserCssCheck } from "../lib/browserCssCheck"
-import { ColorSwatchInput } from "./ColorSwatchInput"
-import { TailwindColorPicker } from "./TailwindColorPicker"
+import { ColorPill } from "./ColorPill"
 import { useValueEntry } from "./useValueEntry"
 import {
   angleDegrees,
@@ -51,12 +50,14 @@ function Value({
   value,
   unit = "",
   placeholder,
+  className,
   change,
 }: {
   label: string
   value: string
   unit?: string
   placeholder?: string
+  className?: string
   change: (css: string) => void
 }) {
   const { inputProps } = useValueEntry<HTMLInputElement>({
@@ -69,6 +70,7 @@ function Value({
     <Input
       aria-label={label}
       title={label}
+      className={className}
       spellCheck={false}
       placeholder={placeholder}
       {...inputProps}
@@ -322,35 +324,36 @@ function Stops({
         </small>
       )}
       <div className="grad-row grad-color">
-        <ColorSwatchInput
-          ariaLabel="Stop color picker"
-          value={formatPaintedHex(pickerColor, {
+        <ColorPill
+          className="grad-color-pill"
+          swatchAriaLabel="Stop color picker"
+          swatchValue={formatPaintedHex(pickerColor, {
             alpha: false,
             fallback: "#ffffff",
           })}
           transparent={Boolean(pickerColor && (pickerColor.alpha ?? 1) === 0)}
-          onChange={(hex) => tint(hex, opacity || 100)}
-        />
-        <TailwindColorPicker
-          label="Stop color"
-          value={
+          onSwatchChange={(hex) => tint(hex, opacity || 100)}
+          pickerLabel="Stop color"
+          pickerValue={
             pickerColor && (pickerColor.alpha ?? 1) >= 0.999
               ? formatPaintedHex(pickerColor, { alpha: false, fallback: "" })
               : undefined
           }
-          onSelect={(swatch) => tint(swatch.hex, opacity || 100)}
-        />
-        <Value
-          label="Stop color"
-          value={s.color}
-          change={(color) => {
-            if (
-              isSafeCssValue(color, browserCssCheck) &&
-              browserCssCheck.supportsProperty("color", color)
-            )
-              patch({ color })
-          }}
-        />
+          onPickTailwind={(swatch) => tint(swatch.hex, opacity || 100)}
+        >
+          <Value
+            label="Stop color"
+            className="color-text-input"
+            value={s.color}
+            change={(color) => {
+              if (
+                isSafeCssValue(color, browserCssCheck) &&
+                browserCssCheck.supportsProperty("color", color)
+              )
+                patch({ color })
+            }}
+          />
+        </ColorPill>
         <Value
           label="Stop position"
           value={s.position}

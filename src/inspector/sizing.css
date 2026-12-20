@@ -1,0 +1,61 @@
+.line.metric {
+  display: grid;
+  grid-template-columns: 74px 18px minmax(0, 1fr) 74px;
+  gap: 5px;
+  align-items: center;
+}
+
+.line.metric input[type="text"] {
+  width: 74px;
+  flex: none;
+  text-align: right;
+  padding-inline: 5px;
+}
+
+.line.metric .revert {
+  width: 18px;
+  height: 18px;
+}
+
+.line.metric [data-slot="slider"] {
+  grid-column: 3;
+}
+
+.axis-pair {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  padding-block: 8px;
+  border-top: var(--studio-divider);
+}
+
+.axis-pair:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.axis-pair > button {
+  grid-row: span 2;
+  min-width: 0;
+  padding: 0;
+}
+
+.axis-pair .metric label {
+  min-width: 56px;
+  font-size: 11px;
+}
+
+.axis-pair .metric {
+  grid-template-columns: 56px 16px minmax(0, 1fr) 72px;
+  gap: 4px;
+}
+
+.axis-pair .metric .revert {
+  width: 16px;
+}
+
+.sizing-note {
+  padding-top: 2px;
+  font-size: 11px;
+}

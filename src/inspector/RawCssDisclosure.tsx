@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/collapsible"
 import { Textarea } from "@/components/ui/textarea"
 import { useValueEntry } from "./useValueEntry"
+import "./raw-css-disclosure.css"
 
 type RawCssFieldProps = {
   id?: string

@@ -14,7 +14,7 @@ import {
 import { Picker } from "../Picker"
 import { Segments } from "../Segments"
 import { Scale } from "../StudioControls"
-import { ColorSwatchInput } from "./ColorSwatchInput"
+import { ColorPill } from "./ColorPill"
 import { SHADOW_TARGET_LABELS } from "./componentFamilies"
 import { RawCssDisclosure } from "./RawCssDisclosure"
 import { useNumericEntry } from "./useValueEntry"
@@ -28,7 +28,6 @@ import {
   parseRawShadow,
   type Layer,
 } from "./shadows"
-import { TailwindColorPicker } from "./TailwindColorPicker"
 import "./shadow-editor.css"
 
 const axes = ["x", "y", "blur", "spread"] as const
@@ -238,20 +237,18 @@ function Stack({
             <div className="line">
               <div className="shadow-color-field">
                 <Label htmlFor={colorId}>Color</Label>
-                <span className="shadow-color-pill">
-                  <ColorSwatchInput
-                    id={colorId}
-                    ariaLabel="Shadow color"
-                    value={current.color}
-                    onChange={(color) => patch({ color })}
-                  />
+                <ColorPill
+                  className="shadow-color-pill"
+                  swatchId={colorId}
+                  swatchAriaLabel="Shadow color"
+                  swatchValue={current.color}
+                  onSwatchChange={(color) => patch({ color })}
+                  pickerLabel="Shadow color"
+                  pickerValue={current.color}
+                  onPickTailwind={(swatch) => patch({ color: swatch.hex })}
+                >
                   <code>{current.color}</code>
-                  <TailwindColorPicker
-                    label="Shadow color"
-                    value={current.color}
-                    onSelect={(swatch) => patch({ color: swatch.hex })}
-                  />
-                </span>
+                </ColorPill>
               </div>
               <Label className="shadow-inset-toggle">
                 <Checkbox

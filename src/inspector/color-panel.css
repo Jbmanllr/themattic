@@ -223,3 +223,17 @@
   gap: 6px;
   margin-top: 5px;
 }
+
+@media (pointer: coarse) {
+  .color-panel button,
+  .color-panel input:not([type="color"]),
+  .color-panel [data-slot="select-trigger"] {
+    min-height: 32px;
+  }
+}
+
+@media (forced-colors: active) {
+  .cp-swatch {
+    forced-color-adjust: none;
+  }
+}

@@ -46,7 +46,7 @@ export type ValueEntryEvent =
   | { readonly type: "reset" }
   | { readonly type: "clear" }
 
-export type ValueEntryEffects = {
+type ValueEntryEffects = {
   readonly preventDefault?: boolean
   readonly stopPropagation?: boolean
   readonly blur?: boolean
@@ -55,12 +55,12 @@ export type ValueEntryEffects = {
   readonly commitNumber?: number
 }
 
-export type ValueEntryTransition = {
+type ValueEntryTransition = {
   readonly state: ValueEntryState
   readonly effects: ValueEntryEffects
 }
 
-export type ValueEntryView = {
+type ValueEntryView = {
   readonly displayValue: string
   readonly invalid: boolean
   readonly ariaInvalid: true | undefined

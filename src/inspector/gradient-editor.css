@@ -79,18 +79,11 @@
   margin-left: auto;
 }
 
-.grad-color .color-swatch-wrap,
-.grad-color .color-swatch-input {
-  width: 24px;
-  height: 24px;
-}
-
-.grad-color .tw-palette-trigger {
-  width: 24px;
+.grad-color .grad-color-pill {
+  flex: 1;
+  width: auto;
+  margin-left: 0;
   height: 25px;
-  border: 1px solid var(--studio-control-border);
-  background: var(--studio-control-bg);
-  border-radius: 5px;
 }
 
 .grad-composite,
@@ -220,4 +213,12 @@
   box-shadow:
     0 0 0 1px var(--studio-chrome-bg),
     0 0 0 3px var(--studio-accent);
+}
+
+@media (forced-colors: active) {
+  .grad-composite,
+  .grad-rail,
+  .grad-handle {
+    forced-color-adjust: none;
+  }
 }

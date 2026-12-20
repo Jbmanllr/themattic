@@ -79,6 +79,12 @@ describe("Studio key catalog generator (scripts/gen-keys.mjs)", () => {
       assert.ok(Array.isArray(parsed))
       assert.ok(parsed.includes("tm-accent"))
       assert.ok(parsed.includes("tm-radius"))
+      assert.ok(parsed.includes("font-sans"))
+      assert.ok(parsed.includes("font-serif"))
+      assert.ok(parsed.includes("font-mono"))
+      assert.ok(parsed.includes("tm-heading-font"))
+      assert.ok(parsed.includes("tm-action-font"))
+      assert.ok(parsed.includes("tracking-normal"))
       assert.equal(parsed.includes("tm-zone-card-bg"), false)
 
       const cleanCheck = runGenKeys({ repoRoot: root, check: true })

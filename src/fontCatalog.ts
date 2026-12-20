@@ -6,136 +6,128 @@ export const FONT_TOKEN_KEYS = [
   "tm-action-font",
 ] as const
 
-type FontCatalogEntry = {
-  readonly id: string
+type FontCatalogEntry<Id extends string = string> = {
+  readonly id: Id
   readonly label: string
   readonly match: RegExp
   readonly pkg: string
   readonly imports: readonly string[]
+  readonly stack: string
 }
 
+function variableFont<Id extends string>(
+  id: Id,
+  label: string,
+  fallback = "sans-serif"
+): FontCatalogEntry<Id> {
+  const pkg = `@fontsource-variable/${id}`
+  return {
+    id,
+    label,
+    match: new RegExp(
+      `^${label.replace(/\s+/g, "\\s+")}(?:\\s+variable)?$`,
+      "i"
+    ),
+    pkg,
+    imports: [`@import "${pkg}";`],
+    stack: `"${label} Variable", ${fallback}`,
+  }
+}
+
+function staticFont<Id extends string>(
+  id: Id,
+  label: string,
+  weights: readonly number[] = [400, 500, 600, 700],
+  fallback = "sans-serif"
+): FontCatalogEntry<Id> {
+  const pkg = `@fontsource/${id}`
+  return {
+    id,
+    label,
+    match: new RegExp(`^${label.replace(/\s+/g, "\\s+")}$`, "i"),
+    pkg,
+    imports: weights.map((w) => `@import "${pkg}/${w}.css";`),
+    stack: `"${label}", ${fallback}`,
+  }
+}
+
+const interFont = variableFont("inter", "Inter")
+const geistFont = variableFont("geist", "Geist")
+const jetbrainsMonoFont = variableFont(
+  "jetbrains-mono",
+  "JetBrains Mono",
+  "monospace"
+)
+const sourceSerif4Font = variableFont(
+  "source-serif-4",
+  "Source Serif 4",
+  "serif"
+)
+
+const newsreaderFont = variableFont(
+  "newsreader",
+  "Newsreader",
+  "Georgia, serif"
+)
+const ibmPlexMonoFont = staticFont(
+  "ibm-plex-mono",
+  "IBM Plex Mono",
+  undefined,
+  "monospace"
+)
+
 const baseFontCatalog = [
-  {
-    id: "inter",
-    label: "Inter",
-    match: /^inter(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/inter",
-    imports: ['@import "@fontsource-variable/inter";'],
-  },
-  {
-    id: "geist",
-    label: "Geist",
-    match: /^geist(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/geist",
-    imports: ['@import "@fontsource-variable/geist";'],
-  },
-  {
-    id: "jetbrains-mono",
-    label: "JetBrains Mono",
-    match: /^jetbrains\s+mono(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/jetbrains-mono",
-    imports: ['@import "@fontsource-variable/jetbrains-mono";'],
-  },
-  {
-    id: "source-serif-4",
-    label: "Source Serif 4",
-    match: /^source\s+serif\s+4(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/source-serif-4",
-    imports: ['@import "@fontsource-variable/source-serif-4";'],
-  },
-] as const satisfies readonly FontCatalogEntry[]
+  interFont,
+  geistFont,
+  jetbrainsMonoFont,
+  sourceSerif4Font,
+] as const
 
 const displayFontCatalog = [
-  {
-    id: "space-grotesk",
-    label: "Space Grotesk",
-    match: /^space\s+grotesk(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/space-grotesk",
-    imports: ['@import "@fontsource-variable/space-grotesk";'],
-  },
-  {
-    id: "newsreader",
-    label: "Newsreader",
-    match: /^newsreader(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/newsreader",
-    imports: ['@import "@fontsource-variable/newsreader";'],
-  },
-  {
-    id: "source-sans-3",
-    label: "Source Sans 3",
-    match: /^source\s+sans\s+3(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/source-sans-3",
-    imports: ['@import "@fontsource-variable/source-sans-3";'],
-  },
-  {
-    id: "archivo",
-    label: "Archivo",
-    match: /^archivo(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/archivo",
-    imports: ['@import "@fontsource-variable/archivo";'],
-  },
-  {
-    id: "nunito",
-    label: "Nunito",
-    match: /^nunito(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/nunito",
-    imports: ['@import "@fontsource-variable/nunito";'],
-  },
-  {
-    id: "barlow-condensed",
-    label: "Barlow Condensed",
-    match: /^barlow\s+condensed$/i,
-    pkg: "@fontsource/barlow-condensed",
-    imports: [
-      '@import "@fontsource/barlow-condensed/600.css";',
-      '@import "@fontsource/barlow-condensed/700.css";',
-      '@import "@fontsource/barlow-condensed/800.css";',
-    ],
-  },
-  {
-    id: "barlow",
-    label: "Barlow",
-    match: /^barlow$/i,
-    pkg: "@fontsource/barlow",
-    imports: [
-      '@import "@fontsource/barlow/400.css";',
-      '@import "@fontsource/barlow/500.css";',
-      '@import "@fontsource/barlow/600.css";',
-      '@import "@fontsource/barlow/700.css";',
-    ],
-  },
-  {
-    id: "ibm-plex-mono",
-    label: "IBM Plex Mono",
-    match: /^ibm\s+plex\s+mono$/i,
-    pkg: "@fontsource/ibm-plex-mono",
-    imports: [
-      '@import "@fontsource/ibm-plex-mono/400.css";',
-      '@import "@fontsource/ibm-plex-mono/500.css";',
-      '@import "@fontsource/ibm-plex-mono/600.css";',
-      '@import "@fontsource/ibm-plex-mono/700.css";',
-    ],
-  },
-  {
-    id: "josefin-sans",
-    label: "Josefin Sans",
-    match: /^josefin\s+sans$/i,
-    pkg: "@fontsource/josefin-sans",
-    imports: [
-      '@import "@fontsource/josefin-sans/400.css";',
-      '@import "@fontsource/josefin-sans/500.css";',
-      '@import "@fontsource/josefin-sans/600.css";',
-      '@import "@fontsource/josefin-sans/700.css";',
-    ],
-  },
-  {
-    id: "jersey-10",
-    label: "Jersey 10",
-    match: /^jersey\s+10$/i,
-    pkg: "@fontsource/jersey-10",
-    imports: ['@import "@fontsource/jersey-10/400.css";'],
-  },
-] as const satisfies readonly [FontCatalogEntry, ...FontCatalogEntry[]]
+  variableFont("space-grotesk", "Space Grotesk"),
+  newsreaderFont,
+  variableFont("source-sans-3", "Source Sans 3"),
+  variableFont("archivo", "Archivo"),
+  variableFont("nunito", "Nunito"),
+  staticFont("barlow-condensed", "Barlow Condensed", [600, 700, 800]),
+  staticFont("barlow", "Barlow"),
+  ibmPlexMonoFont,
+  staticFont("josefin-sans", "Josefin Sans"),
+  staticFont("jersey-10", "Jersey 10", [400]),
+] as const
+
+export const DEFAULT_SANS_STACK = "system-ui"
+export const DEFAULT_SERIF_STACK =
+  'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif'
+export const DEFAULT_MONO_STACK =
+  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'
+
+export const PRESET_SANS_STACKS: readonly string[] = [
+  interFont.stack,
+  geistFont.stack,
+  sourceSerif4Font.stack,
+  jetbrainsMonoFont.stack,
+  DEFAULT_SANS_STACK,
+]
+
+export const PRESET_SERIF_STACKS: readonly string[] = [
+  sourceSerif4Font.stack,
+  newsreaderFont.stack,
+  DEFAULT_SERIF_STACK,
+  "Georgia, serif",
+]
+
+export const PRESET_MONO_STACKS: readonly string[] = [
+  jetbrainsMonoFont.stack,
+  ibmPlexMonoFont.stack,
+  DEFAULT_MONO_STACK,
+]
+
+export const PRESET_HEADING_STACKS = [
+  "var(--font-sans)",
+  "var(--font-serif)",
+  "var(--font-mono)",
+] as const
 
 export type DisplayFontId = (typeof displayFontCatalog)[number]["id"]
 

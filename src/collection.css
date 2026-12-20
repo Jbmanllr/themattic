@@ -153,3 +153,9 @@
     padding: 9px 11px;
   }
 }
+
+@media (forced-colors: active) {
+  .inks i {
+    forced-color-adjust: none;
+  }
+}

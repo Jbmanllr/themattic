@@ -16,6 +16,7 @@ import {
 } from "../shell/workspaceAdapters"
 import { TokenField } from "./StudioField"
 import type { InspectorHelpers } from "./types"
+import "./search-panel.css"
 
 export function SearchPanel({
   helpers,
@@ -48,16 +49,7 @@ export function SearchPanel({
 
   const allKeys = useMemo(
     () =>
-      [
-        ...new Set([
-          ...themeKeys,
-          ...generatedKeys,
-          "font-sans",
-          "font-serif",
-          "font-mono",
-          "tracking-normal",
-        ]),
-      ]
+      [...new Set([...themeKeys, ...generatedKeys])]
         .filter((k) => !k.startsWith("tm-zone-"))
         .sort(),
     [themeKeys]
