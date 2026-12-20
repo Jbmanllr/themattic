@@ -11,8 +11,8 @@ import {
   type Mode,
   type Theme,
 } from "@themattic/theme"
-import generatedKeys from "./generated/keys.json" with { type: "json" }
-import { browserCssCheck } from "./lib/browserCssCheck.ts"
+import generatedKeys from "../generated/keys.json" with { type: "json" }
+import { browserCssCheck } from "../lib/browserCssCheck.ts"
 
 export type SkippedItem = {
   property: string

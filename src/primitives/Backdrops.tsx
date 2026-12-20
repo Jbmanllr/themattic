@@ -15,7 +15,7 @@ import { Switch } from "@/components/ui/switch"
 import { TooltipContent } from "@/components/ui/tooltip"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Toggle } from "@/components/ui/toggle"
-import { Picker } from "@/Picker"
+import { Picker } from "@/components/Picker"
 import { PopoverContent, PopoverTitle } from "@/components/ui/popover"
 import {
   backdropSurfaceByToken,

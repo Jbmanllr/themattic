@@ -6,7 +6,7 @@ import {
   studioThemePrefSchema,
   writeStorage,
   type StudioThemePref,
-} from "../storage"
+} from "./storage"
 
 function loadStudioThemePref(): StudioThemePref {
   const parsed = studioThemePrefSchema.safeParse(

@@ -3,7 +3,7 @@ import {
   FONT_TOKEN_KEYS,
   matchFontCatalogEntry,
   parseFontStack,
-} from "./fontCatalog.ts"
+} from "../fontCatalog.ts"
 
 export type FontPackageHint = {
   family: string

@@ -11,8 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { LEGAL_LINKS } from "../LegalFooter"
-import { studioThemePrefSchema, type StudioThemePref } from "../storage"
+import { LEGAL_LINKS } from "./LegalFooter"
+import { studioThemePrefSchema, type StudioThemePref } from "./storage"
 
 const STUDIO_THEME_OPTIONS: readonly {
   readonly value: StudioThemePref

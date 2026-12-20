@@ -3,10 +3,10 @@ import { ArrowUpRight, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { resolveVarExpr, type Mode, type Theme } from "@themattic/theme"
 import { Artwork } from "./collectionCovers"
-import collection from "./generated/collection.json"
-import { LegalFooter } from "./LegalFooter"
+import collection from "../generated/collection.json"
+import { LegalFooter } from "../shell/LegalFooter"
 import type { CollectionThemeName } from "./collectionMeta"
-import { loadAllDisplayFonts } from "./themeFonts"
+import { loadAllDisplayFonts } from "../themeFonts"
 import "./collection.css"
 
 export function Collection({

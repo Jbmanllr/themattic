@@ -560,34 +560,26 @@ function findIframeDomAccesses(mod: ParsedModule): string[] {
   return violations
 }
 
-const STUDIO_INTERNAL_MODULES = new Set([
-  "src/StudioControls",
-  "src/StudioControls.tsx",
-  "src/Segments",
-  "src/Segments.tsx",
-  "src/index",
-  "src/index.tsx",
-  "src/storage",
-  "src/storage.ts",
-  "src/importCss",
-  "src/importCss.ts",
-  "src/LegalFooter",
-  "src/LegalFooter.tsx",
-  "src/collectionMeta",
-  "src/collectionMeta.ts",
-  "src/Collection",
-  "src/Collection.tsx",
-  "src/collectionCovers",
-  "src/collectionCovers.tsx",
-  "src/ContrastChecks",
-  "src/ContrastChecks.tsx",
-  "src/colorWorkbench",
-  "src/colorWorkbench.ts",
-  "src/fontHints",
-  "src/fontHints.ts",
-  "src/themeFonts",
-  "src/themeFonts.ts",
-])
+function isAllowedDemoOrPrimitiveTarget(resolvedTarget: string): boolean {
+  return (
+    resolvedTarget === "src/routeCodec.ts" ||
+    resolvedTarget === "packages/theme/src/index.ts" ||
+    resolvedTarget.startsWith("src/components/") ||
+    resolvedTarget.startsWith("src/lib/") ||
+    resolvedTarget.startsWith("src/hooks/") ||
+    resolvedTarget.startsWith("src/demos/") ||
+    resolvedTarget.startsWith("src/primitives/")
+  )
+}
+
+function isDirCoveredBySources(
+  dirRel: string,
+  sources: { readonly resolvedDirs: readonly string[] }
+): boolean {
+  return sources.resolvedDirs.some(
+    (dir) => dir === dirRel || dirRel.startsWith(`${dir}/`)
+  )
+}
 
 const { graphModules, viteConfig } = loadWorkspaceModules()
 const knownGraphFiles = new Set(graphModules.map((m) => m.relPath))
@@ -706,24 +698,29 @@ describe("architecture invariants", () => {
       }
     }
 
-    // 5. Demo screens (src/demos/): zero Studio shell/inspector internal imports
-    for (const mod of graphModules.filter((m) =>
-      m.relPath.startsWith("src/demos/")
+    // 5. Demo screens (src/demos/) and primitives (src/primitives/): strict allowlist seam
+    for (const mod of graphModules.filter(
+      (m) =>
+        m.relPath.startsWith("src/demos/") ||
+        m.relPath.startsWith("src/primitives/")
     )) {
       for (const ref of mod.references) {
+        if (
+          ref.specifier.startsWith("@themattic/") &&
+          ref.specifier !== "@themattic/theme"
+        ) {
+          violations.push(
+            `${mod.relPath}: demo/primitive must not import workspace subpath "${ref.specifier}"`
+          )
+          continue
+        }
         const resolvedTarget =
           resolveWorkspaceTarget(mod.relPath, ref.specifier, knownGraphFiles) ??
           resolveRawRelativePath(mod.relPath, ref.specifier)
         if (!resolvedTarget) continue
-        if (
-          resolvedTarget === "src/shell" ||
-          resolvedTarget.startsWith("src/shell/") ||
-          resolvedTarget === "src/inspector" ||
-          resolvedTarget.startsWith("src/inspector/") ||
-          STUDIO_INTERNAL_MODULES.has(resolvedTarget)
-        ) {
+        if (!isAllowedDemoOrPrimitiveTarget(resolvedTarget)) {
           violations.push(
-            `${mod.relPath}: demo screen must not import Studio internal "${ref.specifier}" (${resolvedTarget})`
+            `${mod.relPath}: demo/primitive target "${ref.specifier}" (${resolvedTarget}) is outside the allowlist`
           )
         }
       }
@@ -827,7 +824,7 @@ describe("architecture invariants", () => {
               mod.relPath,
               ref.specifier,
               knownGraphFiles
-            ) === "src/colorWorkbench.ts")
+            ) === "src/workbench/colorWorkbench.ts")
         ) {
           violations.push(
             `${rel}: must not hold runtime value import "${ref.specifier}"`
@@ -837,7 +834,7 @@ describe("architecture invariants", () => {
     }
 
     // 4. Static runtime reachability from src/index.tsx (excluding dynamic import())
-    //    must never reach @themattic/theme/contrast or src/colorWorkbench.ts.
+    //    must never reach @themattic/theme/contrast or src/workbench/colorWorkbench.ts.
     const visited = new Set<string>()
     const queue = ["src/index.tsx"]
     while (queue.length > 0) {
@@ -864,7 +861,7 @@ describe("architecture invariants", () => {
         )
         if (!target) continue
         if (
-          target === "src/colorWorkbench.ts" ||
+          target === "src/workbench/colorWorkbench.ts" ||
           target === "packages/theme/src/export.ts" ||
           target.startsWith("packages/theme/src/contrast/")
         ) {
@@ -904,17 +901,28 @@ describe("architecture invariants", () => {
       `Broken @source targets:\n  - ${[...studioSources.missing, ...baseSources.missing].join("\n  - ")}`
     )
 
-    assert.ok(
-      studioSources.resolvedDirs.includes("src/components/ui"),
-      'Expected @source "./components/ui" in src/studio.css'
-    )
+    for (const requiredStudioDir of [
+      "src/components/ui",
+      "src/components",
+      "src/inspector",
+      "src/shell",
+      "src/collection",
+      "src/workbench",
+    ]) {
+      assert.ok(
+        isDirCoveredBySources(requiredStudioDir, studioSources),
+        `Expected directory @source covering ${requiredStudioDir} in src/studio.css`
+      )
+    }
     for (const requiredBaseDir of [
       "src/components/ui",
+      "src/components",
+      "src/workbench",
       "src/demos",
       "src/primitives",
     ]) {
       assert.ok(
-        baseSources.resolvedDirs.includes(requiredBaseDir),
+        isDirCoveredBySources(requiredBaseDir, baseSources),
         `Expected directory @source covering ${requiredBaseDir} in src/base.css`
       )
     }
@@ -922,12 +930,13 @@ describe("architecture invariants", () => {
     // Preview/consumer-only .tsx files rendered outside studio.css (ColorDemo portals into preview.html/base.css).
     const previewOnlyFiles = new Set([
       "src/preview.tsx",
-      "src/Overview.tsx",
-      "src/Motifs.tsx",
-      "src/Overrides.tsx",
-      "src/ColorDemo.tsx",
+      "src/workbench/ColorDemo.tsx",
     ])
-    const sharedPreviewFiles = ["src/ContrastChecks.tsx", "src/Picker.tsx"]
+    const sharedPreviewFiles = [
+      "src/workbench/ContrastChecks.tsx",
+      "src/components/Picker.tsx",
+      "src/components/DemoLink.tsx",
+    ]
     const consumerOnlyFiles = new Set(["src/consumer.tsx"])
 
     const allStudioCandidateTsx = walkFiles(join(ROOT, "src"), {
@@ -1161,13 +1170,13 @@ describe("architecture invariants", () => {
     const lazyOnlyTargets = new Set([
       "src/inspector/FoundationsTab.tsx",
       "src/inspector/ColorPanel.tsx",
-      "src/ColorDemo.tsx",
-      "src/ContrastChecks.tsx",
+      "src/workbench/ColorDemo.tsx",
+      "src/workbench/ContrastChecks.tsx",
       "src/inspector/ExportDialog.tsx",
       "src/inspector/ImportDialog.tsx",
       "src/inspector/TailwindColorPickerPopover.tsx",
       "src/inspector/StockClassesTab.tsx",
-      "src/colorWorkbench.ts",
+      "src/workbench/colorWorkbench.ts",
       "packages/theme/src/contrast/index.ts",
       "packages/theme/src/export.ts",
     ])

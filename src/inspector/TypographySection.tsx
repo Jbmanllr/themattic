@@ -9,7 +9,7 @@ import {
   PRESET_SANS_STACKS,
   PRESET_SERIF_STACKS,
 } from "../fontCatalog"
-import { Picker } from "../Picker"
+import { Picker } from "@/components/Picker"
 import { loadAllDisplayFonts } from "../themeFonts"
 import { fontChoices } from "./foundationTokens"
 import { StudioSection, TokenField } from "./StudioField"

@@ -24,7 +24,7 @@ import {
   type PaintTarget,
   type Tokens,
 } from "@themattic/theme"
-import { Picker } from "../Picker"
+import { Picker } from "@/components/Picker"
 import type { PaintSelectionSpec } from "./componentFamilies"
 import {
   finishes,

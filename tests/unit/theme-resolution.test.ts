@@ -25,7 +25,10 @@ import {
 } from "@themattic/theme/export"
 import { palettes } from "@themattic/theme/palettes"
 import themeCatalogRaw from "../../src/generated/themes.json" with { type: "json" }
-import { buildImportedBaseTheme, parseCssImport } from "../../src/importCss.ts"
+import {
+  buildImportedBaseTheme,
+  parseCssImport,
+} from "../../src/inspector/importCss.ts"
 import {
   catalogProfiles,
   partitionPresetNames,

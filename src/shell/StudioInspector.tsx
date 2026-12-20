@@ -5,8 +5,8 @@ import { Toggle } from "@/components/ui/toggle"
 import type { SpacingGroup } from "@themattic/theme"
 import type { Links } from "../inspector/Sizing"
 import type { InspectorHelpers } from "../inspector/types"
-import { LegalFooter } from "../LegalFooter"
-import { Segments } from "../Segments"
+import { LegalFooter } from "./LegalFooter"
+import { Segments } from "./Segments"
 import {
   shallowEqual,
   useWorkspaceNavigation,

@@ -38,7 +38,7 @@ import {
   buildImportedBaseTheme,
   parseCssImport,
   type SkippedGroup,
-} from "../importCss"
+} from "./importCss"
 import { browserCssCheck } from "../lib/browserCssCheck"
 import { draftThemeLabel } from "../shell/draftSession"
 import {

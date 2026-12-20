@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { glassScope } from "@themattic/theme"
-import { Segments } from "../../Segments"
+import { Segments } from "../../shell/Segments"
 import { COMPONENT_FAMILIES } from "../componentFamilies"
 import { LocalGlassControls } from "../GlassControls"
 import { StudioSection, TokenField } from "../StudioField"

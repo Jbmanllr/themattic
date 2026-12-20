@@ -10,7 +10,7 @@ import {
   readStorage,
   STUDIO_PALETTE_VIEW_STORAGE_KEY,
   writeStorage,
-} from "../storage"
+} from "../shell/storage"
 import {
   TAILWIND_MARK_PATH,
   tailwindFamilies,

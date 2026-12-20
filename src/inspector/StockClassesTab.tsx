@@ -7,7 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Picker, choices } from "../Picker"
+import { Picker, choices } from "@/components/Picker"
 import {
   adapterCoverageStats,
   stockRuleLists,

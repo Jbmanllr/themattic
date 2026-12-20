@@ -23,9 +23,10 @@ import { Badge } from "@/components/ui/badge"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, CardContent } from "@/components/ui/card"
-import { portraits, type Rove, type Notice } from "./model"
-import { RoveLink } from "./RoveLink"
-import { TextField, Nothing, type ScreenProps } from "./controls"
+import { DemoLink } from "@/components/DemoLink"
+import { TextField } from "../fields"
+import { portraits, roveRoute, type Rove, type Notice } from "./model"
+import { Nothing, type ScreenProps } from "./controls"
 import "./account.css"
 
 const member = z.object({
@@ -90,7 +91,12 @@ function Profile({ s }: { s: Rove }) {
       </div>
       <TextField control={form.control} name="name" label="Display name" />
       <TextField control={form.control} name="city" label="Home city" />
-      <TextField multi control={form.control} name="about" label="About me" />
+      <TextField
+        type="textarea"
+        control={form.control}
+        name="about"
+        label="About me"
+      />
       <div className="rv-between rv-divider">
         <small>
           {saved && !changed ? "Changes saved" : "Saved in this tab only"}
@@ -176,9 +182,9 @@ function Settings({ s, detail }: ScreenProps) {
                   />
                 </div>
               ))}
-              <RoveLink className="rv-link" page="Notifications">
+              <DemoLink className="rv-link" route={roveRoute("Notifications")}>
                 Open notification center
-              </RoveLink>
+              </DemoLink>
             </div>
           </TabsContent>
           <TabsContent value="privacy">
@@ -268,14 +274,13 @@ function Notifications({ s }: { s: Rove }) {
             <CheckCheck />
             Mark all as read
           </Button>
-          <RoveLink
-            page="Settings"
-            slug="alerts"
+          <DemoLink
+            route={roveRoute("Settings", "alerts")}
             aria-label="Notification preferences"
             className={buttonVariants({ size: "icon", variant: "ghost" })}
           >
             <Settings2 />
-          </RoveLink>
+          </DemoLink>
         </div>
       </div>
       <ToggleGroup
@@ -301,9 +306,8 @@ function Notifications({ s }: { s: Rove }) {
               <div className="rv-symbol">
                 <Icon size={20} />
               </div>
-              <RoveLink
-                page={n.target}
-                slug={n.slug}
+              <DemoLink
+                route={roveRoute(n.target, n.slug)}
                 onClick={() => patch(n, { read: true })}
               >
                 <small>
@@ -311,7 +315,7 @@ function Notifications({ s }: { s: Rove }) {
                 </small>
                 <h3 className="my-1">{n.title}</h3>
                 <span className="rv-muted">{n.body}</span>
-              </RoveLink>
+              </DemoLink>
               <div className="rv-wrap">
                 <Button
                   variant="ghost"

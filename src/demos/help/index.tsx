@@ -27,6 +27,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Empty, EmptyTitle } from "@/components/ui/empty"
 import { mediaUrl } from "@/lib/media"
+import { navigateDemoRoute } from "@/lib/navigation"
 import "./help.css"
 
 const sections = [
@@ -111,11 +112,7 @@ const sections = [
     ],
   },
 ]
-export default function Help({
-  onNavigate,
-}: {
-  onNavigate: (page: "Catalog") => void
-}) {
+export default function Help() {
   const [category, choose] = useState("Orders")
   const [query, search] = useState("")
   const [votes, vote] = useState<Record<string, string>>({})
@@ -133,14 +130,14 @@ export default function Help({
         <Button
           variant="ghost"
           aria-label="Alva lighting"
-          onClick={() => onNavigate("Catalog")}
+          onClick={() => navigateDemoRoute("Catalog")}
         >
           <strong>
             alva<sup>®</sup>
           </strong>
         </Button>
         <span>Help center</span>
-        <Button variant="outline" onClick={() => onNavigate("Catalog")}>
+        <Button variant="outline" onClick={() => navigateDemoRoute("Catalog")}>
           <ShoppingBag data-icon="inline-start" /> Shop
         </Button>
       </header>
@@ -247,7 +244,10 @@ export default function Help({
           <div>
             <h2>Find the right light</h2>
             <p>Explore the finishes, sizes and shapes in the collection.</p>
-            <Button variant="outline" onClick={() => onNavigate("Catalog")}>
+            <Button
+              variant="outline"
+              onClick={() => navigateDemoRoute("Catalog")}
+            >
               All lighting <ArrowUpRight data-icon="inline-end" />
             </Button>
           </div>

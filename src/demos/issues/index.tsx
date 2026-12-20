@@ -50,7 +50,7 @@ import {
 } from "@/components/ui/sheet"
 import { Empty, EmptyDescription } from "@/components/ui/empty"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Picker, choices } from "@/Picker"
+import { Picker, choices } from "@/components/Picker"
 import lea from "../assets/avatars/person-1.webp"
 import miles from "../assets/avatars/person-2.webp"
 import noa from "../assets/avatars/person-3.webp"

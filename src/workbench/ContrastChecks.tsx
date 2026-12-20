@@ -15,12 +15,12 @@ import {
   type ContrastPairResult,
 } from "@themattic/theme/contrast"
 import { useContrastAudit } from "./colorWorkbench"
-import { useColorWorkspace } from "./shell/ColorWorkspaceProvider"
-import { useContrastPreview } from "./shell/ContrastPreviewProvider"
+import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"
+import { useContrastPreview } from "../shell/ContrastPreviewProvider"
 import {
   useWorkspaceNavigation,
   useWorkspaceSelector,
-} from "./shell/workspaceAdapters"
+} from "../shell/workspaceAdapters"
 import "./contrast-checks.css"
 
 type ContrastChecksProps = {

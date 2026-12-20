@@ -6,7 +6,7 @@ import {
   type Page,
 } from "@playwright/test"
 import { toPaintedSrgb } from "@themattic/theme"
-import { STUDIO_DRAFT_STORAGE_KEY } from "../../src/storage.ts"
+import { STUDIO_DRAFT_STORAGE_KEY } from "../../src/shell/storage.ts"
 
 export interface ErrorCollector {
   readonly errors: string[]

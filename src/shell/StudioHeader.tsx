@@ -15,8 +15,8 @@ import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { modes, type Mode } from "@themattic/theme"
 import { isPlainLeftClick } from "../lib/navigation"
-import { Picker, type Choice } from "../Picker"
-import type { StudioThemePref } from "../storage"
+import { Picker, type Choice } from "@/components/Picker"
+import type { StudioThemePref } from "./storage"
 import { StudioAppearanceMenu } from "./StudioAppearanceMenu"
 
 export function StudioHeader({

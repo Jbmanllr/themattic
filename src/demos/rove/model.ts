@@ -7,7 +7,7 @@ import {
   format,
 } from "date-fns"
 import type { RovePage } from "@/routeCodec"
-import { demoHref, navigateDemoRoute } from "@/lib/navigation"
+import { navigateDemoRoute } from "@/lib/navigation"
 import { mediaUrl } from "@/lib/media"
 import { useSessionState } from "../useSessionState"
 import p1 from "../assets/avatars/person-1.webp"
@@ -21,12 +21,8 @@ export const portraits = [p1, p2, p3, p4, p5, p6]
 export function photo(n: number) {
   return mediaUrl(`/screens/rove/${n}.webp`)
 }
-function roveRoute(page: RovePage, slug?: string) {
+export function roveRoute(page: RovePage, slug?: string) {
   return slug ? `${page}/${slug}` : page
-}
-
-export function href(page: RovePage, slug?: string) {
-  return demoHref(roveRoute(page, slug))
 }
 
 export function navigateRove(page: RovePage, slug?: string) {

@@ -6,7 +6,7 @@ import {
   detectDisplayFonts,
   parseFontStack,
 } from "../../src/fontCatalog.ts"
-import { deriveFontInstallHints } from "../../src/fontHints.ts"
+import { deriveFontInstallHints } from "../../src/inspector/fontHints.ts"
 
 describe("fontCatalog — display font detection and @fontsource install hints", () => {
   it("detects display fonts across all FONT_TOKEN_KEYS including tm-action-font without false positives", () => {

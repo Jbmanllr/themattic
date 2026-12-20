@@ -6,8 +6,8 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group"
-import { photo, portraits, toggle, type Rove } from "./model"
-import { RoveLink } from "./RoveLink"
+import { DemoLink } from "@/components/DemoLink"
+import { photo, portraits, roveRoute, toggle, type Rove } from "./model"
 import { Nothing, type ScreenProps } from "./controls"
 import "./journal.css"
 
@@ -193,29 +193,26 @@ function Mark({ s, story }: { s: Rove; story: Story }) {
 }
 function Topic({ story }: { story: Story }) {
   return (
-    <RoveLink
+    <DemoLink
       className="rv-link"
-      page="Category"
-      slug={story.topic.toLowerCase()}
+      route={roveRoute("Category", story.topic.toLowerCase())}
     >
       {story.topic}
-    </RoveLink>
+    </DemoLink>
   )
 }
 function Tile({ s, story }: { s: Rove; story: Story }) {
   return (
     <article className="rv-story">
-      <RoveLink page="Post" slug={story.id}>
+      <DemoLink route={roveRoute("Post", story.id)}>
         <img src={photo(story.image)} alt={story.title} />
-      </RoveLink>
+      </DemoLink>
       <div className="rv-between my-2">
         <Topic story={story} />
         <Mark s={s} story={story} />
       </div>
       <h3>
-        <RoveLink page="Post" slug={story.id}>
-          {story.title}
-        </RoveLink>
+        <DemoLink route={roveRoute("Post", story.id)}>{story.title}</DemoLink>
       </h3>
       <small>
         {story.author} · {story.date}
@@ -227,10 +224,10 @@ function Post({ s, story }: { s: Rove; story: Story }) {
   return (
     <main className="rove-content rv-post">
       <div className="rv-between">
-        <RoveLink className="rv-row" page="Blog">
+        <DemoLink className="rv-row" route={roveRoute("Blog")}>
           <ArrowLeft size={16} />
           The Journal
-        </RoveLink>
+        </DemoLink>
         <Mark s={s} story={story} />
       </div>
       <header className="rv-stack">
@@ -315,40 +312,43 @@ export default function Journal({ s, page, detail }: ScreenProps) {
       </div>
       <nav aria-label="Categories" className="rv-wrap">
         {["All", "Places", "Design", "Food"].map((t) => (
-          <RoveLink
+          <DemoLink
             key={t}
             aria-current={topic === t ? "page" : undefined}
-            page={t === "All" ? "Blog" : "Category"}
-            slug={t === "All" ? undefined : t.toLowerCase()}
+            route={
+              t === "All"
+                ? roveRoute("Blog")
+                : roveRoute("Category", t.toLowerCase())
+            }
           >
             {t}
-          </RoveLink>
+          </DemoLink>
         ))}
       </nav>
       {hero && (
         <article className="rv-hero">
-          <RoveLink page="Post" slug={hero.id}>
+          <DemoLink route={roveRoute("Post", hero.id)}>
             <img
               className="rv-photo"
               src={photo(hero.image)}
               alt={hero.title}
             />
-          </RoveLink>
+          </DemoLink>
           <div className="rv-stack">
             <div className="rv-between">
               <Topic story={hero} />
               <Mark s={s} story={hero} />
             </div>
             <h2>
-              <RoveLink page="Post" slug={hero.id}>
+              <DemoLink route={roveRoute("Post", hero.id)}>
                 {hero.title}
-              </RoveLink>
+              </DemoLink>
             </h2>
             <p>{hero.intro}</p>
             <Credit story={hero} />
-            <RoveLink className="rv-row" page="Post" slug={hero.id}>
+            <DemoLink className="rv-row" route={roveRoute("Post", hero.id)}>
               Read story <ArrowUpRight size={16} />
-            </RoveLink>
+            </DemoLink>
           </div>
         </article>
       )}

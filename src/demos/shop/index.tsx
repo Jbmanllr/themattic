@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { z } from "zod"
-import { demoHref, isPlainLeftClick } from "@/lib/navigation"
+import { navigateDemoRoute } from "@/lib/navigation"
+import { DemoLink } from "@/components/DemoLink"
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -48,7 +49,7 @@ import {
   PopoverTitle,
 } from "@/components/ui/popover"
 import { Empty, EmptyTitle } from "@/components/ui/empty"
-import { Picker, choices } from "../../Picker"
+import { Picker, choices } from "@/components/Picker"
 import { mediaUrl } from "@/lib/media"
 import { useSessionState } from "../useSessionState"
 import "./shop.css"
@@ -153,7 +154,6 @@ const shopState = z.object({
   budget: z.boolean().default(false),
 })
 type State = z.infer<typeof shopState>
-type Page = { onNavigate: (page: "Catalog" | "Product" | "FAQ") => void }
 const key = "themattic.shop.1"
 const photo = (id: number, finish = 0, view = 0) =>
   mediaUrl(`/screens/shop/${id}-${finish}-${view}.webp`)
@@ -161,7 +161,7 @@ function finishes(id: number) {
   const paint = pieces[id].finish
   return [paint, "Oat", paint === "Ink" ? "Moss" : "Ink"]
 }
-function useStore(onNavigate: Page["onNavigate"]) {
+function useStore() {
   const {
     data: state,
     warning,
@@ -176,7 +176,7 @@ function useStore(onNavigate: Page["onNavigate"]) {
   const [open, bag] = useState(false)
   function update(change: Partial<State>, page?: "Catalog" | "Product") {
     patchState(change)
-    if (page) onNavigate(page)
+    if (page) navigateDemoRoute(page)
   }
   function like(id: number) {
     update({
@@ -200,7 +200,7 @@ function useStore(onNavigate: Page["onNavigate"]) {
     })
     bag(true)
   }
-  return { state, update, like, add, bag, open, warning, onNavigate }
+  return { state, update, like, add, bag, open, warning }
 }
 type Store = ReturnType<typeof useStore>
 
@@ -285,7 +285,7 @@ function ShopHeader({
             variant="ghost"
             aria-label="Help"
             title="Help"
-            onClick={() => store.onNavigate("FAQ")}
+            onClick={() => navigateDemoRoute("FAQ")}
           >
             <CircleHelp />
           </Button>
@@ -422,16 +422,7 @@ function Tile({ store, id }: { store: Store; id: number }) {
   const [finish, set] = useState(store.state.id === id ? store.state.finish : 0)
   return (
     <article className="al-tile">
-      <a
-        href={demoHref("Product")}
-        onClick={(e) => {
-          if (!isPlainLeftClick(e)) {
-            return
-          }
-          e.preventDefault()
-          store.update({ id, finish }, "Product")
-        }}
-      >
+      <DemoLink route="Product" onClick={() => store.update({ id, finish })}>
         <img
           width="760"
           height="832"
@@ -442,7 +433,7 @@ function Tile({ store, id }: { store: Store; id: number }) {
           <strong>{item.name}</strong>
           <span>${item.price}</span>
         </div>
-      </a>
+      </DemoLink>
       <div className="al-heart">
         <Favorite store={store} id={id} />
       </div>
@@ -475,8 +466,8 @@ function Tile({ store, id }: { store: Store; id: number }) {
   )
 }
 
-export function Catalog({ onNavigate }: Page) {
-  const store = useStore(onNavigate)
+export function Catalog() {
+  const store = useStore()
   const { state, update } = store
   const { likes, query, kind, sort, saved, budget } = state
   const [search, show] = useState(!!query)
@@ -596,8 +587,8 @@ export function Catalog({ onNavigate }: Page) {
   )
 }
 
-export function Product({ onNavigate }: Page) {
-  const store = useStore(onNavigate)
+export function Product() {
+  const store = useStore()
   const { id, finish } = store.state
   const lamp = pieces[id]
   const [qty, set] = useState(1)
@@ -607,7 +598,11 @@ export function Product({ onNavigate }: Page) {
     <main className="al-shop">
       <ShopHeader product store={store} />
       <div className="al-back">
-        <Button size="sm" variant="ghost" onClick={() => onNavigate("Catalog")}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => navigateDemoRoute("Catalog")}
+        >
           <ArrowLeft data-icon="inline-start" />
           Lighting
         </Button>

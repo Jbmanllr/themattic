@@ -11,9 +11,9 @@ import {
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { Picker } from "../Picker"
-import { Segments } from "../Segments"
-import { Scale } from "../StudioControls"
+import { Picker } from "@/components/Picker"
+import { Segments } from "../shell/Segments"
+import { Scale } from "../shell/ScaleControl"
 import { ColorPill } from "./ColorPill"
 import { SHADOW_TARGET_LABELS } from "./componentFamilies"
 import { RawCssDisclosure } from "./RawCssDisclosure"

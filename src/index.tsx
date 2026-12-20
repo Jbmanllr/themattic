@@ -39,7 +39,7 @@ import {
 } from "virtual:themattic-bootstrap"
 import type { InspectorHelpers } from "./inspector/types"
 import { browserCssCheck } from "./lib/browserCssCheck"
-import { choices } from "./Picker"
+import { choices } from "@/components/Picker"
 import { formatPreviewUrl } from "./routeCodec"
 import { createBrowserGestureAdapter } from "./shell/browserGestureAdapter"
 import {
@@ -75,14 +75,14 @@ import {
   useWorkspaceShortcuts,
 } from "./shell/workspaceAdapters"
 import { createWorkspaceNavigation } from "./shell/workspaceNavigation"
-import { createBrowserDraftStorage } from "./storage"
+import { createBrowserDraftStorage } from "./shell/storage"
 import "./studio.css"
 
 const Collection = lazy(() =>
-  import("./Collection").then((m) => ({ default: m.Collection }))
+  import("./collection/Collection").then((m) => ({ default: m.Collection }))
 )
 const ColorDemo = lazy(() =>
-  import("./ColorDemo").then((m) => ({ default: m.ColorDemo }))
+  import("./workbench/ColorDemo").then((m) => ({ default: m.ColorDemo }))
 )
 
 const { themeNameSet, featured, originals } = partitionPresetNames(

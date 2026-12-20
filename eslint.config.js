@@ -25,7 +25,22 @@ const noDirectCuloriPatterns = [
   },
 ]
 
-function studioInternalPatterns(modules) {
+function studioInternalDirPatterns(dirs) {
+  return dirs.flatMap((dir) => [
+    `@/${dir}`,
+    `@/${dir}/*`,
+    `../${dir}`,
+    `../${dir}/*`,
+    `../../${dir}`,
+    `../../${dir}/*`,
+    `../../../${dir}`,
+    `../../../${dir}/*`,
+    `../../../../${dir}`,
+    `../../../../${dir}/*`,
+  ])
+}
+
+function studioInternalFilePatterns(modules) {
   return modules.flatMap((name) => [
     `@/${name}`,
     `@/${name}.*`,
@@ -108,6 +123,17 @@ export default defineConfig([
     languageOptions: {
       globals: globals.serviceworker,
     },
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            ...workspacePackageInternalPatterns,
+            ...noDirectCuloriPatterns,
+          ],
+        },
+      ],
+    },
   },
   {
     files: [
@@ -148,6 +174,7 @@ export default defineConfig([
         "error",
         {
           patterns: [
+            ...noDirectCuloriPatterns,
             {
               group: [
                 "../../src/*",
@@ -167,6 +194,17 @@ export default defineConfig([
     },
   },
   {
+    files: ["scripts/**/*.mjs"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: noDirectCuloriPatterns,
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.{ts,tsx}", "vite.config.ts"],
     rules: {
       "no-restricted-imports": [
@@ -181,7 +219,12 @@ export default defineConfig([
     },
   },
   {
-    files: ["tests/**/*.ts"],
+    files: [
+      "tests/unit/*.test.ts",
+      "tests/helpers/**/*.ts",
+      "tests/e2e/**/*.spec.ts",
+      "tests/audit/**/*.spec.ts",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -192,7 +235,7 @@ export default defineConfig([
     },
   },
   {
-    files: ["src/demos/**/*.{ts,tsx}"],
+    files: ["src/demos/**/*.{ts,tsx}", "src/primitives/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -201,7 +244,12 @@ export default defineConfig([
             {
               name: "..",
               message:
-                "Demo screens must stay decoupled from Studio shell and inspector internals.",
+                "Demo screens and primitives must stay decoupled from Studio internals.",
+            },
+            {
+              name: "../..",
+              message:
+                "Demo screens and primitives must stay decoupled from Studio internals.",
             },
           ],
           patterns: [
@@ -209,20 +257,26 @@ export default defineConfig([
             ...noDirectCuloriPatterns,
             {
               group: [
-                "@/shell/*",
-                "**/shell/*",
-                "@/inspector/*",
-                "**/inspector/*",
-                ...studioInternalPatterns([
+                "@themattic/theme/*",
+                "@themattic/core",
+                "@themattic/core/*",
+                ...studioInternalDirPatterns([
+                  "shell",
+                  "inspector",
+                  "collection",
+                  "workbench",
+                ]),
+                ...studioInternalFilePatterns([
                   "index",
-                  "StudioControls",
-                  "Segments",
-                  "storage",
-                  "importCss",
+                  "preview",
+                  "consumer",
+                  "previewProtocol",
+                  "themeFonts",
+                  "fontCatalog",
                 ]),
               ],
               message:
-                "Demo screens must stay decoupled from Studio shell and inspector internals.",
+                "Demo screens and primitives may only import from src/{components,lib,hooks,demos,primitives}, src/routeCodec.ts, or @themattic/theme.",
             },
           ],
         },

@@ -10,7 +10,7 @@ import type {
   ExportedCssFile,
   ExportedDtcgFile,
 } from "@themattic/theme/export"
-import { Picker } from "../Picker"
+import { Picker } from "@/components/Picker"
 import type { ExportGateState } from "../shell/studioCatalogs"
 import {
   DownloadLink,

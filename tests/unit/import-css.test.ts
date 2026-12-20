@@ -4,7 +4,10 @@ import {
   serializeConsumerThemeCss,
   studioOnlyTokens,
 } from "@themattic/theme/export"
-import { buildImportedBaseTheme, parseCssImport } from "../../src/importCss.ts"
+import {
+  buildImportedBaseTheme,
+  parseCssImport,
+} from "../../src/inspector/importCss.ts"
 
 describe("postcss + culori CSS import parser", () => {
   it("parses Studio/Core CSS with --tm-* tokens, --tm-zone-* tokens, and standard shadcn variables", () => {

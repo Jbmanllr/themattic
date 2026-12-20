@@ -1,6 +1,9 @@
 import { profilesSchema } from "@themattic/theme"
 import profileData from "../generated/profiles.json" with { type: "json" }
-import { collectionNames, type CollectionThemeName } from "../collectionMeta.ts"
+import {
+  collectionNames,
+  type CollectionThemeName,
+} from "../collection/collectionMeta.ts"
 
 type CatalogProfiles = ReturnType<typeof profilesSchema.parse>
 

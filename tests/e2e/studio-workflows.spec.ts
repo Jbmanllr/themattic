@@ -3,7 +3,7 @@ import type { Route } from "@playwright/test"
 import {
   STUDIO_DRAFT_RECOVERY_KEY,
   STUDIO_DRAFT_STORAGE_KEY,
-} from "../../src/storage.ts"
+} from "../../src/shell/storage.ts"
 import { expect, test } from "../helpers/fixtures.ts"
 import { options, pick } from "../helpers/pickers.ts"
 import {

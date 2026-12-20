@@ -59,10 +59,10 @@ import {
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Separator } from "@/components/ui/separator"
-import { useClipboardCopy } from "./lib/clipboard"
-import one from "./demos/assets/avatars/person-1.webp"
-import two from "./demos/assets/avatars/person-2.webp"
-import three from "./demos/assets/avatars/person-3.webp"
+import { useClipboardCopy } from "@/lib/clipboard"
+import one from "../assets/avatars/person-1.webp"
+import two from "../assets/avatars/person-2.webp"
+import three from "../assets/avatars/person-3.webp"
 import "./overview.css"
 
 const team = [

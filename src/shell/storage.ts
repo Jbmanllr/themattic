@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { DraftStorage } from "./shell/draftSession.ts"
+import type { DraftStorage } from "./draftSession.ts"
 
 export const STUDIO_DRAFT_STORAGE_KEY = "themattic.studio.draft"
 export const STUDIO_DRAFT_RECOVERY_KEY = "themattic.studio.draft.recovery"

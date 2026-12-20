@@ -9,7 +9,7 @@ import {
   readStorage,
   studioThemePrefSchema,
   writeStorage,
-} from "../../src/storage.ts"
+} from "../../src/shell/storage.ts"
 
 describe("Studio browser storage constants and preference schema", () => {
   it("exports canonical storage key names", () => {

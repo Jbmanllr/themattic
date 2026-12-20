@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Picker, choices } from "../../Picker"
+import { Picker, choices } from "@/components/Picker"
 import { INTERACTIVE_ITEM_HOVER } from "../interactiveItem"
 import "./reports.css"
 

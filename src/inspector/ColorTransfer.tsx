@@ -22,7 +22,7 @@ import {
   type Rule,
   type SurfacePlan,
 } from "@themattic/theme"
-import { summarizeTransferContrast } from "../colorWorkbench"
+import { summarizeTransferContrast } from "../workbench/colorWorkbench"
 import { Swatch } from "./ColorInputs"
 
 function describeRule(rule: Rule | undefined): string {

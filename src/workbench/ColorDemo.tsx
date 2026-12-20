@@ -55,12 +55,12 @@ import {
 } from "@themattic/theme/contrast"
 import { ContrastChecks } from "./ContrastChecks"
 import { useContrastAudit, useSurfaceMatrix } from "./colorWorkbench"
-import { useColorWorkspace } from "./shell/ColorWorkspaceProvider"
+import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"
 import {
   shallowEqual,
   useWorkspaceNavigation,
   useWorkspaceSelector,
-} from "./shell/workspaceAdapters"
+} from "../shell/workspaceAdapters"
 
 const icons = {
   page: PanelTop,

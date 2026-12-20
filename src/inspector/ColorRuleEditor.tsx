@@ -21,7 +21,7 @@ import {
   type Surface,
   type SurfacePlan,
 } from "@themattic/theme"
-import { Picker } from "../Picker"
+import { Picker } from "@/components/Picker"
 import type { ColorSelection } from "../shell/workspaceNavigation"
 import {
   COLOR_CHANNELS,

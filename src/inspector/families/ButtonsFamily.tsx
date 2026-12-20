@@ -6,7 +6,7 @@ import {
   sizes,
   type ControlSize,
 } from "@themattic/theme"
-import { Segments } from "../../Segments"
+import { Segments } from "../../shell/Segments"
 import { COMPONENT_FAMILIES, requireGlassScope } from "../componentFamilies"
 import { LocalGlassControls } from "../GlassControls"
 import { StudioSection, TokenField } from "../StudioField"

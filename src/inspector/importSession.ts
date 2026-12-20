@@ -1,4 +1,4 @@
-import type { CssImportResult } from "../importCss.ts"
+import type { CssImportResult } from "./importCss.ts"
 
 type ImportFileKind = "css" | "project"
 

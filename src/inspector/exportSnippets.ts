@@ -1,5 +1,5 @@
 import type { Tokens } from "@themattic/theme"
-import { deriveFontInstallHints, type FontInstallHints } from "../fontHints.ts"
+import { deriveFontInstallHints, type FontInstallHints } from "./fontHints.ts"
 
 export const installCommands = [
   "pnpm add -D @themattic/core",

@@ -18,8 +18,8 @@ import {
   zones,
   type SurfacePlan,
 } from "@themattic/theme"
-import { useSurfaceMatrix } from "../colorWorkbench"
-import { Picker } from "../Picker"
+import { useSurfaceMatrix } from "../workbench/colorWorkbench"
+import { Picker } from "@/components/Picker"
 import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"
 import {
   shallowEqual,

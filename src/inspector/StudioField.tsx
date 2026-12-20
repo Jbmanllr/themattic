@@ -16,8 +16,8 @@ import {
   presetToken,
   resolveVarExpr,
 } from "@themattic/theme"
-import { Picker } from "../Picker"
-import { Scale } from "../StudioControls"
+import { Picker } from "@/components/Picker"
+import { Scale } from "../shell/ScaleControl"
 import { ColorPill } from "./ColorPill"
 import type { InspectorHelpers } from "./types"
 import { useValueEntry } from "./useValueEntry"

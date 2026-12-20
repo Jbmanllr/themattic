@@ -30,7 +30,7 @@ import {
   createContrastAuditCache,
   createSurfaceMatrixCache,
   summarizeTransferContrast,
-} from "../../src/colorWorkbench.ts"
+} from "../../src/workbench/colorWorkbench.ts"
 
 const lightTokens: Tokens = {
   background: "#ffffff",

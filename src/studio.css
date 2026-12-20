@@ -3,17 +3,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@themattic/core";
-@source "./components/ui";
+@source "./components";
 @source "./inspector";
 @source "./shell";
+@source "./collection";
+@source "./workbench";
 @source "./index.tsx";
-@source "./Collection.tsx";
-@source "./collectionCovers.tsx";
-@source "./LegalFooter.tsx";
-@source "./Picker.tsx";
-@source "./Segments.tsx";
-@source "./StudioControls.tsx";
-@source "./ContrastChecks.tsx";
 
 /* Clean-Room Neutral Studio Theme — Light Neutral default on :root.
    Edited preview tokens stay strictly isolated inside the preview iframe. */

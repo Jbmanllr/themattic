@@ -5,7 +5,7 @@ import {
   EXPORT_COLOR_FORMATS,
   type ExportColorFormat,
 } from "@themattic/theme/export"
-import { Segments } from "../Segments"
+import { Segments } from "../shell/Segments"
 import type { ExportGateState } from "../shell/studioCatalogs"
 
 const EXPORT_COLOR_FORMAT_LABELS = {

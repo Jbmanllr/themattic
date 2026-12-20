@@ -1,4 +1,4 @@
-import collectionMeta from "./generated/collection.json" with { type: "json" }
+import collectionMeta from "../generated/collection.json" with { type: "json" }
 
 export type CollectionThemeName = keyof typeof collectionMeta
 
