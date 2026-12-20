@@ -741,4 +741,262 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
         .press("Enter")
     })
   })
+
+  test("Palette preset rule reset leaves no phantom Reset 1, negative shadow tokens import, and dark-merged shared tokens stay editable and resettable", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await previewFrame(page).locator("#workspace").waitFor()
+
+    // 1. Clay palette preset: adding then resetting a Color rule leaves zero phantom edits
+    await pick(page, "Theme", "Clay")
+    await page.getByRole("button", { name: /Surface overrides/ }).click()
+    await pick(page, "Color rule", "Fixed")
+    const resetBtn = page.locator(".reset-btn")
+    await expect(resetBtn).toBeEnabled()
+    await expect(resetBtn.locator(".edit-pill")).toHaveText("1")
+    await page
+      .getByRole("button", { name: "Reset color rule", exact: true })
+      .click()
+    await expect(resetBtn).toBeDisabled()
+    await expect(resetBtn.locator(".edit-pill")).toHaveCount(0)
+    await expect(
+      page.getByRole("button", { name: "Reset dark", exact: true })
+    ).toBeDisabled()
+
+    // 2. Negative shadow offsets and spread are accepted by real browser CSS.supports
+    const dialog = await openImportDialog(page)
+    await dialog.locator("textarea.import-textarea").fill(`:root {
+      --background: #ffffff;
+      --foreground: #111111;
+      --shadow-spread: -1px;
+      --shadow-offset-x: -2px;
+    }`)
+    await expect(dialog.locator(".import-ready")).toContainText(/4 tokens/i)
+    await expect(dialog.locator(".import-ready")).not.toContainText(/skipped/i)
+    await dialog
+      .getByRole("button", { name: "Import CSS", exact: true })
+      .click()
+    await dialog.waitFor({ state: "hidden" })
+    await expect
+      .poll(async () => {
+        const draft = await readStoredDraft<{
+          source: { kind: string; theme?: { light: Record<string, string> } }
+        }>(page)
+        return {
+          spread: draft?.source.theme?.light["shadow-spread"],
+          offsetX: draft?.source.theme?.light["shadow-offset-x"],
+        }
+      })
+      .toEqual({ spread: "-1px", offsetX: "-2px" })
+
+    // 3. Merging `.dark { --radius: 1rem; }` stays editable and resettable in Dark mode
+    await pick(page, "Theme", "Linear")
+    await page.getByRole("button", { name: "dark", exact: true }).click()
+    await importCssPasteViaDialog(page, ".dark { --radius: 1rem; }", {
+      merge: true,
+    })
+    await openFoundations(page, "Scale & Radius")
+    const radius = page.locator("#radius")
+    await expect(radius).toHaveValue("1rem")
+    await radius.click()
+    await radius.fill("20px")
+    await radius.press("Enter")
+    await expect(radius).toHaveValue("20px")
+    await expect
+      .poll(async () => {
+        const draft = await readStoredDraft<{
+          edits: { light: Record<string, string>; dark: Record<string, string> }
+        }>(page)
+        return {
+          dark: draft?.edits.dark.radius,
+          light: draft?.edits.light.radius,
+        }
+      })
+      .toEqual({ dark: "20px", light: undefined })
+
+    await page
+      .getByRole("button", { name: "Reset --radius", exact: true })
+      .click()
+    await expect(
+      page.getByRole("button", { name: "Reset --radius", exact: true })
+    ).toHaveCount(0)
+    await expect
+      .poll(async () => {
+        const draft = await readStoredDraft<{
+          edits: { light: Record<string, string>; dark: Record<string, string> }
+        }>(page)
+        return draft?.edits.dark.radius
+      })
+      .toBeUndefined()
+  })
+
+  test("ContrastChecks clears stale unsolvable alerts, /colors Original toggle clears on mutations, and Primitives size pick exits fullscreen", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await previewFrame(page).locator("#workspace").waitFor()
+
+    // 1. ContrastChecks unsolvable alert clears when mode changes
+    await page.getByRole("button", { name: "Tokens", exact: true }).click()
+    const bg = page.locator("#background")
+    await bg.click()
+    await bg.fill("#000000")
+    await bg.press("Enter")
+    const card = page.locator("#card")
+    await card.click()
+    await card.fill("#ffffff")
+    await card.press("Enter")
+    await page.getByRole("button", { name: /Brand & States/ }).click()
+    const destructive = page.locator("#destructive")
+    await destructive.click()
+    await destructive.fill("#222222")
+    await destructive.press("Enter")
+    await page.getByRole("button", { name: /^Contrast checks/ }).click()
+    await page
+      .getByRole("button", { name: /^Fix Destructive on .* tint$/i })
+      .first()
+      .click()
+    await expect(page.locator(".cc-error")).toBeVisible()
+    await page.getByRole("button", { name: "light", exact: true }).click()
+    await expect(page.locator(".cc-error")).toHaveCount(0)
+
+    // 2. /colors Original compare switch clears on direct edit, Undo, palette pick, and Reset
+    await page.evaluate(() => localStorage.clear())
+    await page.goto("/colors")
+    const colorsFrame = previewFrame(page)
+    const origSwitch = colorsFrame.getByRole("switch", {
+      name: "Original",
+      exact: true,
+    })
+    await origSwitch.waitFor()
+    await origSwitch.click()
+    await expect(origSwitch).toHaveAttribute("aria-checked", "true")
+
+    await page
+      .getByRole("button", { name: /Advanced · Direct overrides/ })
+      .click()
+    const primaryInput = page.locator("#primary")
+    await primaryInput.click()
+    await primaryInput.fill("#ff00ff")
+    await primaryInput.press("Enter")
+    await expect(origSwitch).toHaveAttribute("aria-checked", "false")
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const f = document.querySelector<HTMLIFrameElement>(
+            'iframe[title="Live preview"]'
+          )
+          return (
+            f?.contentDocument
+              ?.querySelector("#theme")
+              ?.textContent?.includes("#ff00ff") ?? false
+          )
+        })
+      )
+      .toBe(true)
+
+    await origSwitch.click()
+    await expect(origSwitch).toHaveAttribute("aria-checked", "true")
+    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect(origSwitch).toHaveAttribute("aria-checked", "false")
+
+    await origSwitch.click()
+    await expect(origSwitch).toHaveAttribute("aria-checked", "true")
+    await pick(page, "Palette", "Bubblegum")
+    await expect(origSwitch).toHaveAttribute("aria-checked", "false")
+
+    await origSwitch.click()
+    await expect(origSwitch).toHaveAttribute("aria-checked", "true")
+    await page.locator(".reset-btn").click()
+    await expect(origSwitch).toHaveAttribute("aria-checked", "false")
+
+    // 3. Primitives button size pick exits fullscreen so the inspector is visible
+    await page.goto("/primitives")
+    const editSmBtn = previewFrame(page)
+      .getByRole("button", { name: "Edit sm button", exact: true })
+      .first()
+    await editSmBtn.waitFor()
+    await page.getByRole("button", { name: "Full screen", exact: true }).click()
+    await expect(page.locator(".shell.full")).toHaveCount(1)
+    await editSmBtn.click()
+    await expect(page.locator(".shell.full")).toHaveCount(0)
+    await expect(page.locator("#studio-inspector")).toBeVisible()
+  })
+
+  test("No-op project re-import preserves Redo, and held slider drag split by focus stays separate from the newly focused input", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await previewFrame(page).locator("#workspace").waitFor()
+
+    // 1. Export current default themattic.json, toggle mode + Undo (Undo off, Redo on),
+    //    then re-import the identical project: Undo must stay off and Redo must stay on.
+    const exportBtn = page.getByRole("button", { name: "Export", exact: true })
+    await exportBtn.click()
+    const exportDialog = page.getByRole("dialog")
+    await exportDialog.waitFor()
+    await exportDialog.getByRole("tab", { name: "Files", exact: true }).click()
+    const projDl = page.waitForEvent("download")
+    await exportDialog
+      .getByRole("link", { name: "themattic.json", exact: true })
+      .click()
+    const projectJson = await readFile((await (await projDl).path())!, "utf8")
+    expect(projectJson).toBeTruthy()
+    await page.keyboard.press("Escape")
+    await exportDialog.waitFor({ state: "hidden" })
+
+    const undoBtn = page.getByRole("button", { name: "Undo", exact: true })
+    const redoBtn = page.getByRole("button", { name: "Redo", exact: true })
+    await page.getByRole("button", { name: "light", exact: true }).click()
+    await expect(undoBtn).toBeEnabled()
+    await undoBtn.click()
+    await expect(undoBtn).toBeDisabled()
+    await expect(redoBtn).toBeEnabled()
+
+    await importFileViaDialog(page, {
+      name: "identical.themattic.json",
+      mimeType: "application/json",
+      content: projectJson!,
+    })
+    await expect(undoBtn).toBeDisabled()
+    await expect(redoBtn).toBeEnabled()
+
+    // 2. Held slider drag on Layer opacity + focus move to live Layer Blur input +
+    //    typing + continued held drag must not merge both controls into one Undo step.
+    await page.goto("/?panel=surfaces")
+    await previewFrame(page).locator("#workspace").waitFor()
+    const blurInput = page.getByRole("textbox", { name: "Layer Blur" })
+    const opacityThumb = page.getByRole("slider", { name: "Layer opacity" })
+    await opacityThumb.waitFor()
+    const opacityControl = opacityThumb.locator(
+      'xpath=ancestor::*[@data-slot="slider"][1]'
+    )
+    const box = await opacityControl.boundingBox()
+    expect(box).not.toBeNull()
+    const y = box!.y + box!.height / 2
+
+    await page.mouse.move(box!.x + box!.width * 0.3, y)
+    await page.mouse.down()
+    await page.mouse.move(box!.x + box!.width * 0.45, y)
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .not.toBe("30")
+    const opacityAfterFirstMove =
+      await opacityThumb.getAttribute("aria-valuenow")
+
+    await blurInput.focus()
+    await blurInput.fill("33")
+    await expect(blurInput).toHaveValue("33")
+
+    await page.mouse.move(box!.x + box!.width * 0.85, y)
+    await page.mouse.up()
+    await expect
+      .poll(() => opacityThumb.getAttribute("aria-valuenow"))
+      .not.toBe(opacityAfterFirstMove)
+
+    // One Undo should only undo the final drag segment, keeping Layer Blur at 33
+    await undoBtn.click()
+    await expect(blurInput).toHaveValue("33")
+  })
 })

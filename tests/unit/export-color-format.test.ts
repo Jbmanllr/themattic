@@ -150,6 +150,78 @@ describe("exportColorFormat — OKLCH / HEX / HSL / RGB + perceptual sRGB gamut 
       })
     }
   })
+
+  it("never converts non-color tokens whose values match CSS color names while still formatting recognized and custom color tokens", () => {
+    const theme: Theme = {
+      light: {
+        background: "oklch(1 0 0)",
+        "font-serif": "Crimson",
+        "font-sans": "Coral",
+        "font-mono": "Ivory",
+        "tm-heading-font": "Snow",
+        "tm-action-font": "Silver",
+        spacing: "0.25rem",
+        radius: "0.5rem",
+        "tracking-normal": "0em",
+        "shadow-offset-x": "0px",
+        "tm-control-edge": "1px",
+        "tm-slider-ring": "0px",
+        "shadow-color": "Crimson",
+        "sidebar-ring": "Coral",
+        "tm-outline-edge": "Silver",
+        "tm-field-focus-edge": "Crimson",
+        "tm-button-outline-expanded": "Snow",
+        "tm-zone-card-field-edge": "Crimson",
+        "my-brand": "#ff0000",
+        brand: "Crimson",
+      },
+      dark: {
+        "font-serif": "Crimson",
+        "my-brand": "#00ff00",
+      },
+    }
+
+    for (const fmt of ["oklch", "hex", "hsl", "rgb"] as const) {
+      const { theme: formatted } = formatThemeColors(theme, fmt)
+      // Non-color tokens remain untouched across every format
+      assert.equal(formatted.light["font-serif"], "Crimson")
+      assert.equal(formatted.light["font-sans"], "Coral")
+      assert.equal(formatted.light["font-mono"], "Ivory")
+      assert.equal(formatted.light["tm-heading-font"], "Snow")
+      assert.equal(formatted.light["tm-action-font"], "Silver")
+      assert.equal(formatted.light.spacing, "0.25rem")
+      assert.equal(formatted.light.radius, "0.5rem")
+      assert.equal(formatted.light["tracking-normal"], "0em")
+      assert.equal(formatted.light["shadow-offset-x"], "0px")
+      assert.equal(formatted.light["tm-control-edge"], "1px")
+      assert.equal(formatted.light["tm-slider-ring"], "0px")
+      assert.equal(formatted.dark["font-serif"], "Crimson")
+
+      // Recognized and custom color tokens are still formatted
+      assert.notEqual(formatted.light["shadow-color"], "Crimson")
+      assert.notEqual(formatted.light["sidebar-ring"], "Coral")
+      assert.notEqual(formatted.light["tm-outline-edge"], "Silver")
+      assert.notEqual(formatted.light["tm-field-focus-edge"], "Crimson")
+      assert.notEqual(formatted.light["tm-button-outline-expanded"], "Snow")
+      assert.notEqual(formatted.light["tm-zone-card-field-edge"], "Crimson")
+      assert.notEqual(formatted.light.brand, "Crimson")
+    }
+
+    const hex = formatThemeColors(theme, "hex").theme
+    assert.equal(hex.light["my-brand"], "#ff0000")
+    assert.equal(hex.light.brand, "#dc143c")
+    assert.equal(hex.dark["my-brand"], "#00ff00")
+
+    const oklch = formatThemeColors(theme, "oklch").theme
+    assert.match(oklch.light["my-brand"], /^oklch\(/)
+    assert.match(oklch.light.brand, /^oklch\(/)
+    assert.match(oklch.dark["my-brand"], /^oklch\(/)
+
+    const consumerHex = formatConsumerThemeCss(theme, "hex").sheet
+    assert.ok(consumerHex.includes("--font-serif: Crimson;"))
+    assert.ok(consumerHex.includes("--tm-heading-font: Snow;"))
+    assert.ok(consumerHex.includes("--brand: #dc143c;"))
+  })
 })
 
 describe("deriveFontInstallHints — active theme @fontsource* guidance", () => {

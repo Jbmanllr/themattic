@@ -202,6 +202,8 @@ export function TokenField({
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur()
           if (e.key === "Escape") {
+            e.preventDefault()
+            e.stopPropagation()
             e.currentTarget.value = actual[token] || ""
             e.currentTarget.blur()
           }

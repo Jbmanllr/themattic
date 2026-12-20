@@ -7,6 +7,7 @@ import {
   parseCssColor,
   type Mode,
   type Theme,
+  type Tokens,
 } from "@themattic/theme"
 import { off } from "./shadows.ts"
 
@@ -102,16 +103,22 @@ export function needsMode(k: string) {
   )
 }
 
-export function activeEditedKeys(edits: Theme, mode: Mode): Set<string> {
+export function activeEditedKeys(
+  edits: Theme,
+  mode: Mode,
+  darkOwned?: Readonly<Tokens>
+): Set<string> {
   if (mode === "light") return new Set(Object.keys(edits.light))
   return new Set([
-    ...Object.keys(edits.light).filter((k) => !needsMode(k)),
+    ...Object.keys(edits.light).filter(
+      (k) => !needsMode(k) && !(darkOwned && Object.hasOwn(darkOwned, k))
+    ),
     ...Object.keys(edits.dark),
   ])
 }
 
 export function isColorToken(k: string) {
-  return /^(tm-zone-|background|foreground|primary|secondary|accent|muted|card|popover|destructive|input|border|ring|chart|sidebar)|-(hover|border|fill|foreground|primary|color)$|^tm-outline-(base|edge|focus)$/.test(
+  return /^(tm-zone-|background|foreground|primary|secondary|accent|muted|card|popover|destructive|input|border|ring|chart|sidebar)|-(hover|border|fill|foreground|primary|color)$|^tm-(?:outline-(?:base|edge|focus)|field-focus-edge)$/.test(
     k
   )
 }
@@ -129,8 +136,8 @@ function property(k: string) {
   if (/^shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl))?$|^tm-.*-shadow$/.test(k))
     return "box-shadow"
   if (k === "shadow-opacity") return "unitless-opacity"
-  if (/^shadow-(?:x|y|blur|spread|offset-x|offset-y)$/.test(k))
-    return "padding-left"
+  if (k === "shadow-blur") return "padding-left"
+  if (/^shadow-(?:x|y|spread|offset-x|offset-y)$/.test(k)) return "margin-left"
   if (k === "tm-field-invalid-border" || k === "tm-field-focus-edge")
     return "border-color"
   if (isColorToken(k)) return "color"
@@ -232,14 +239,16 @@ export function tokenValue(k: string, raw: string, fromField = false) {
     }
     return
   }
-  if (fromField && /^\d*\.?\d+$/.test(v)) {
-    if (prop === "opacity") v += "%"
+  if (fromField && /^-?\d*\.?\d+$/.test(v)) {
+    if (prop === "opacity" && !v.startsWith("-")) v += "%"
     else if (
-      prop === "padding" ||
-      prop === "padding-left" ||
-      prop === "height" ||
-      prop === "font-size" ||
-      prop === "letter-spacing"
+      prop === "margin-left" ||
+      prop === "letter-spacing" ||
+      (!v.startsWith("-") &&
+        (prop === "padding" ||
+          prop === "padding-left" ||
+          prop === "height" ||
+          prop === "font-size"))
     )
       v += "px"
   }

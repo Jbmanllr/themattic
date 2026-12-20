@@ -6,6 +6,7 @@ import {
   type DraftRecipe,
   type DraftSource,
   type Mode,
+  type Plan,
   type Plans,
   type Theme,
   type Tokens,
@@ -197,6 +198,90 @@ export function resolveStudioTheme({
   }
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a === "number" && typeof b === "number") {
+    return Number.isNaN(a) && Number.isNaN(b)
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, i) => sameValue(item, b[i]))
+    )
+  }
+  if (!isPlainObject(a) || !isPlainObject(b)) return false
+  const keysA = Object.keys(a).filter((k) => a[k] !== undefined)
+  const keysB = Object.keys(b).filter((k) => b[k] !== undefined)
+  if (keysA.length !== keysB.length) return false
+  return keysA.every((k) => Object.hasOwn(b, k) && sameValue(a[k], b[k]))
+}
+
+/**
+ * Structural equality for two **Surface** color plans, independent of plain
+ * object key order and ignoring derived `curve` metadata.
+ */
+export function samePlan(a: Plan, b: Plan): boolean {
+  const { curve: _a, ...restA } = a
+  const { curve: _b, ...restB } = b
+  return sameValue(restA, restB)
+}
+
+/**
+ * Determines which mode map receives writes and resets for a token edit:
+ * mode-specific tokens, tokens owned by `source.dark`, and tokens already
+ * carrying a `.dark` override (`edits.dark`) target the active `mode`; all
+ * other shared geometry/typography tokens live in `"light"`.
+ */
+export function tokenTargetMode(
+  key: string,
+  mode: Mode,
+  sourceDark: Readonly<Tokens>,
+  editsDark: Readonly<Tokens>
+): Mode {
+  return needsMode(key) ||
+    Object.hasOwn(sourceDark, key) ||
+    Object.hasOwn(editsDark, key)
+    ? mode
+    : "light"
+}
+
+/**
+ * Merges incoming CSS tokens into existing Draft `edits`, folding redundant
+ * identical `.dark` values for shared non-mode tokens into `light` while
+ * keeping distinct or `.dark`-only overrides editable per mode.
+ */
+export function mergeImportedEdits({
+  prevEdits,
+  incoming,
+  sourceDark,
+}: {
+  prevEdits: Theme
+  incoming: Theme
+  sourceDark: Readonly<Tokens>
+}): Theme {
+  const light = { ...prevEdits.light, ...incoming.light }
+  const dark = { ...prevEdits.dark }
+  for (const [key, value] of Object.entries(incoming.dark)) {
+    if (
+      !needsMode(key) &&
+      !Object.hasOwn(sourceDark, key) &&
+      Object.hasOwn(incoming.light, key) &&
+      incoming.light[key] === value
+    ) {
+      delete dark[key]
+    } else {
+      dark[key] = value
+    }
+  }
+  return { light, dark }
+}
+
 /**
  * Merges a partial recipe update into the Draft's `recipes` map, pruning any
  * mode plan identical to its baseline seed (ignoring derived `curve`) and
@@ -225,8 +310,7 @@ export function diffRecipe({
     const changed = next[m]
     if (!changed) continue
     const { curve: _curve, ...values } = changed
-    const { curve: _baseline, ...initialPlan } = seeds[m]
-    if (JSON.stringify(values) === JSON.stringify(initialPlan)) {
+    if (samePlan(values, seeds[m])) {
       delete next[m]
     } else {
       next[m] = values

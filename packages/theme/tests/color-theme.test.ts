@@ -5,7 +5,9 @@ import {
   directTokens,
   flatten,
   fromCss,
+  planSchema,
   resolveTheme,
+  roles,
   seedPlans,
   setRule,
   shouldStripZoneDefault,
@@ -171,5 +173,31 @@ describe("@themattic/theme colorTheme", () => {
     assert.ok(cssText.includes("--tm-zone-custom-surface:"))
     assert.ok(fromCss("#2563eb"))
     assert.equal(fromCss("500"), undefined)
+  })
+
+  it("seedPlans with a palette profile emits Plan and reference keys in canonical planSchema order", () => {
+    const paletteTheme: Theme = {
+      light: { ...sampleBase.light, "tm-field-hover-border": "#a1a1aa" },
+      dark: { ...sampleBase.dark, "tm-field-hover-border": "#3f3f46" },
+    }
+    const plans = seedPlans(paletteTheme, "palette")
+    for (const mode of ["light", "dark"] as const) {
+      const plan = plans[mode]
+      const parsed = planSchema.parse(plan)
+      assert.equal(
+        JSON.stringify(plan),
+        JSON.stringify(parsed),
+        `${mode} palette Plan JSON must match planSchema key order`
+      )
+      assert.deepEqual(Object.keys(plan), Object.keys(parsed))
+      assert.ok(plan.reference && parsed.reference)
+      assert.deepEqual(Object.keys(plan.reference), [
+        "page",
+        "opposite",
+        "surfaces",
+      ])
+      assert.deepEqual(Object.keys(plan.reference.page), [...roles])
+      assert.deepEqual(Object.keys(plan.reference.opposite), [...roles])
+    }
   })
 })

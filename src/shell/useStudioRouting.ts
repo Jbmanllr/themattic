@@ -56,6 +56,7 @@ export function useStudioRouting({
   )
   // Bumped to reload the preview when `route` itself does not change.
   const [previewEpoch, setPreviewEpoch] = useState(0)
+  const browsingRef = useRef(initialLocation.target.kind === "themes")
   const routeRef = useRef(route)
   const syncedRouteRef = useRef(route)
   const handlersRef = useRef({ onTargetChange, onSelectButtonSize })
@@ -89,11 +90,13 @@ export function useStudioRouting({
       }
 
       if (target.kind === "themes") {
+        browsingRef.current = true
         setBrowsing(true)
         handlersRef.current.onTargetChange({ target, routeChanged: false })
         return
       }
 
+      browsingRef.current = false
       setBrowsing(false)
       const nextRoute = target.route
       // The preview reports its own moves (a chart category) without
@@ -141,6 +144,7 @@ export function useStudioRouting({
   })
 
   const followEmbeddedRoute = useEffectEvent((raw: string) => {
+    if (browsingRef.current) return
     const parsed = parseStudioTarget(raw)
     if (parsed) applyTarget(parsed, "push")
   })
@@ -148,7 +152,10 @@ export function useStudioRouting({
   const syncEmbeddedUrl = useEffectEvent((raw: string) => {
     const parsed = parseStudioTarget(raw)
     if (!parsed || parsed.kind !== "demo") return
+    // Always record what the hidden preview actually displays so returning to
+    // the demo later knows whether the preview moved off `route`.
     syncedRouteRef.current = parsed.route
+    if (browsingRef.current) return
     const nextUrl = formatStudioUrl(parsed, location.search)
     if (nextUrl !== location.pathname + location.search + location.hash) {
       history.replaceState(null, "", nextUrl)

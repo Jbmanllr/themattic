@@ -125,14 +125,41 @@ function isRecognizedTokenKey(key: string): boolean {
 const bareHslPattern =
   /^([+-]?(?:\d+\.?\d*|\.\d+)(?:deg|rad|grad|turn)?)\s*,?\s*([+-]?(?:\d+\.?\d*|\.\d+)%)\s*,?\s*([+-]?(?:\d+\.?\d*|\.\d+)%)(?:\s*(?:\/|,)\s*([+-]?(?:\d+\.?\d*|\.\d+)%?))?$/i
 
-function normalizeImportedColorValue(key: string, raw: string): string {
+function normalizeDeclarationWhitespace(raw: string): string {
   const trimmed = raw.trim()
-  if (!isColorToken(key)) return trimmed
-  const hslMatch = bareHslPattern.exec(trimmed)
-  if (!hslMatch) return trimmed
+  if (!/[\r\n\t]| {2}/.test(trimmed)) return trimmed
+  let out = ""
+  let quote: '"' | "'" | null = null
+  let inSpace = false
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i]
+    if (quote) {
+      out += ch
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
+      if (!inSpace) {
+        out += " "
+        inSpace = true
+      }
+      continue
+    }
+    inSpace = false
+    if (ch === '"' || ch === "'") quote = ch
+    out += ch
+  }
+  return out
+}
+
+function normalizeImportedColorValue(key: string, raw: string): string {
+  const normalized = normalizeDeclarationWhitespace(raw)
+  if (!isColorToken(key)) return normalized
+  const hslMatch = bareHslPattern.exec(normalized)
+  if (!hslMatch) return normalized
   const [, h, s, l, a] = hslMatch
   const candidate = a ? `hsl(${h} ${s} ${l} / ${a})` : `hsl(${h} ${s} ${l})`
-  return parseCssColor(candidate) ? candidate : trimmed
+  return parseCssColor(candidate) ? candidate : normalized
 }
 
 function classifySelectorModes(
@@ -141,7 +168,12 @@ function classifySelectorModes(
 ): Mode[] {
   const result = new Set<Mode>()
   for (const part of selector.split(",")) {
-    const normalized = part.trim().replace(/\s+/g, " ")
+    const normalized = part
+      .trim()
+      .replace(/\s+/g, " ")
+      .replace(/:(?:root|host|not)\b|\bhtml\b|\bdata-theme(?=\s*=)/gi, (m) =>
+        m.toLowerCase()
+      )
     if (!normalized) continue
     if (
       normalized === ".dark" ||
@@ -183,9 +215,10 @@ function isAtRuleNode(node: postcss.Node): node is AtRule {
 }
 
 function isInsideAtRule(node: Rule | Declaration, name: string): boolean {
+  const target = name.toLowerCase()
   let parent: postcss.Node | undefined = node.parent
   while (parent) {
-    if (isAtRuleNode(parent) && parent.name === name) {
+    if (isAtRuleNode(parent) && parent.name.toLowerCase() === target) {
       return true
     }
     parent = parent.parent
@@ -411,28 +444,38 @@ export function parseCssImport(text: string): CssImportResult {
   }
 }
 
+const CORE_PALETTE_KEYS = [
+  "background",
+  "foreground",
+  "card",
+  "primary",
+  "border",
+] as const
+
+function hasCorePalette(tokens: Theme[Mode]): boolean {
+  return CORE_PALETTE_KEYS.every((key) => Boolean(tokens[key]))
+}
+
 /**
  * Construct a clean `Imported` base Theme.
  *
  * Self-contained Themattic stylesheets (containing `--tm-*` tokens alongside
- * base `:root` background/foreground colors) are preserved verbatim so Base
- * Nova foundation overrides (such as `tm-action-radius-sm`) do not leak into
- * re-imported Themes. Non-Themattic (shadcn/ui, tweakcn, Tailwind v3) or
- * partial snippets layer onto Base Nova foundation + Default neutral colors
- * with zero prior material/texture/frame bleed.
+ * core `:root` palette colors) are preserved verbatim so Base Nova foundation
+ * overrides (such as `tm-action-radius-sm`) do not leak into re-imported
+ * Themes. Non-Themattic (shadcn/ui, tweakcn, Tailwind v3) or partial snippets
+ * layer onto Base Nova foundation + Default neutral colors with zero prior
+ * material/texture/frame bleed.
  */
 export function buildImportedBaseTheme(imported: Theme): Theme {
   const hasTmTokens =
     Object.keys(imported.light).some((k) => k.startsWith("tm-")) ||
     Object.keys(imported.dark).some((k) => k.startsWith("tm-"))
-  const isCompleteThematticSheet =
-    hasTmTokens &&
-    Boolean(imported.light.background && imported.light.foreground)
+  const isCompleteThematticSheet = hasTmTokens && hasCorePalette(imported.light)
 
   if (isCompleteThematticSheet) {
     return {
       light: { ...imported.light },
-      dark: imported.dark.background
+      dark: hasCorePalette(imported.dark)
         ? { ...imported.dark }
         : { ...defaultPalette.dark, ...imported.dark },
     }

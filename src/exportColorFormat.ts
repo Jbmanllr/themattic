@@ -7,6 +7,7 @@ import {
   type Rgb,
 } from "culori"
 import {
+  colorKeys,
   consumerTheme,
   isOutOfSrgbGamut,
   isValidTokenKey,
@@ -129,6 +130,26 @@ export function formatColorValue(
   }
 }
 
+const knownColorTokenKeys = new Set<string>([
+  ...colorKeys,
+  "sidebar-border",
+  "sidebar-ring",
+])
+
+const explicitColorTokenPattern =
+  /^(?:tm-zone-|tm-(?:outline-(?:base|edge|focus)|field-focus-edge)$)|-(?:hover|border|fill|foreground|primary|color|expanded)$/
+
+const nonColorTokenPattern =
+  /^(?:font-[a-z0-9-]+|radius(?:-(?:xs|sm|md|lg|xl|2xl|3xl|4xl))?|spacing|tracking-(?:tighter|tight|normal|wide|wider|widest)|text-[a-z0-9-]+|shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|opacity|blur|spread|x|y|offset-x|offset-y))?|tm-(?:duration|scale|control-scale|control-easing|button-press|button-clip|link-decoration|frame-(?:shape|style)|(?:finish|card|dialog)-frame|(?:card|dialog)-rule|outline-(?:tint|active)|layer-content|(?:spacing|padding|gap)-[xy]|page-period|card-bottom-factor|button-group-bottom|thumb(?:-sm)?|thumb-clip|slider-track-thickness))$|-(?:font|size|leading|tracking|weight|case|height|width|radius|padding(?:-y|-end)?|gap|space|inset|offset|blur|opacity|filter|image|shadow|steps|cut|seam|svg|ring|edge)(?:-(?:xs|sm|lg))?$/
+
+function canHoldColorValue(key: string): boolean {
+  return (
+    knownColorTokenKeys.has(key) ||
+    explicitColorTokenPattern.test(key) ||
+    !nonColorTokenPattern.test(key)
+  )
+}
+
 function formatModeTokens(
   tokens: Tokens,
   format: ExportColorFormat
@@ -137,6 +158,10 @@ function formatModeTokens(
   let gamutMappedCount = 0
   for (const [k, v] of Object.entries(tokens)) {
     if (!isValidTokenKey(k)) continue
+    if (!canHoldColorValue(k)) {
+      out[k] = v
+      continue
+    }
     const formatted = formatColorValue(v, format)
     out[k] = formatted.value
     if (formatted.gamutMapped) gamutMappedCount++

@@ -74,6 +74,9 @@ function Value({
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
+          e.preventDefault()
+          e.stopPropagation()
+          setDraft(undefined)
           e.currentTarget.value = value
           e.currentTarget.blur()
         }

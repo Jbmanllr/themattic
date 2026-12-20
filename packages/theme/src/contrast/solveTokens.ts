@@ -453,26 +453,28 @@ function solveTokensPairFixWithAudit(
       )
       const edits: Tokens = { destructive: destructiveCss }
       if (fgPair && fgPair.status === "fail") {
+        const requiredFg = new Set(previouslyPassing)
+        requiredFg.add(pairId)
+        requiredFg.add("tokens:destructive-foreground")
         const fgFix = searchOklchLightness(
           midTokens,
           mode,
           "destructive-foreground",
           midAudit,
-          new Set(["tokens:destructive-foreground"]),
+          requiredFg,
           true
         )
         if (fgFix) edits["destructive-foreground"] = fgFix
       }
-      const afterAudit = auditTokensMode({ ...tokens, ...edits }, mode)
+      const afterAudit =
+        edits["destructive-foreground"] !== undefined
+          ? auditTokensMode({ ...tokens, ...edits }, mode)
+          : midAudit
       const stillGood = afterAudit.pairs.find((p) => p.id === pairId)
-      const fgStillGood = afterAudit.pairs.find(
-        (p) => p.id === "tokens:destructive-foreground"
+      const noRegression = afterAudit.pairs.every(
+        (p) => !previouslyPassing.has(p.id) || p.status === "pass"
       )
-      if (
-        stillGood?.status === "pass" &&
-        (!previouslyPassing.has("tokens:destructive-foreground") ||
-          fgStillGood?.status === "pass")
-      ) {
+      if (stillGood?.status === "pass" && noRegression) {
         return {
           ok: true,
           changes: Object.entries(edits).map(([k, v]) =>

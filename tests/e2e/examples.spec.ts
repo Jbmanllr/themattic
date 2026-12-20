@@ -121,3 +121,73 @@ test("The address and the preview agree after a chart category pick and a Charts
     frame.getByRole("tab", { name: "Bar Charts", exact: true })
   ).toHaveAttribute("aria-selected", "true")
 })
+
+test("Embedded sync-url and navigate messages while Themes is open preserve /themes and keep Charts in sync", async ({
+  page,
+}) => {
+  const frame = previewFrame(page)
+  const browseThemes = page.getByRole("button", {
+    name: "Browse themes",
+    exact: true,
+  })
+  const hiddenBarTab = frame.locator('[role="tab"]', { hasText: "Bar Charts" })
+
+  await page.goto("/charts")
+  await frame.getByText("Area Chart - Interactive", { exact: true }).waitFor()
+
+  await browseThemes.click()
+  await page.waitForURL(/\/themes$/)
+  await expect(browseThemes).toHaveAttribute("aria-pressed", "true")
+  await expect(page).toHaveTitle("Themes · Themattic")
+
+  // Trigger a real sync-url from the hidden mounted Charts preview, plus a
+  // hidden navigate message while the Themes collection is open.
+  await hiddenBarTab.evaluate((el) => {
+    if (el instanceof HTMLElement) el.click()
+  })
+  await expect(hiddenBarTab).toHaveAttribute("aria-selected", "true")
+  await frame.locator("body").evaluate(() => {
+    window.parent.postMessage(
+      { kind: "navigate", route: "Catalog" },
+      window.location.origin
+    )
+  })
+  await page.evaluate(
+    () => new Promise<void>((resolve) => setTimeout(resolve, 100))
+  )
+
+  expect(new URL(page.url()).pathname).toBe("/themes")
+  await expect(page).toHaveTitle("Themes · Themattic")
+  await expect(browseThemes).toHaveAttribute("aria-pressed", "true")
+
+  // Clicking Charts from /themes must reload the preview back to Area Charts
+  // because syncedRouteRef recorded the hidden move to Charts/bar.
+  await page.getByRole("button", { name: "Charts", exact: true }).click()
+  await page.waitForURL(/\/charts$/)
+  await expect(
+    frame.getByRole("tab", { name: "Area Charts", exact: true })
+  ).toHaveAttribute("aria-selected", "true")
+
+  // Re-opening Themes, moving the hidden preview to Bar Charts again, and
+  // closing Themes via the toggle must return to /charts/bar and preserve Back.
+  await browseThemes.click()
+  await page.waitForURL(/\/themes$/)
+  await hiddenBarTab.evaluate((el) => {
+    if (el instanceof HTMLElement) el.click()
+  })
+  await expect(hiddenBarTab).toHaveAttribute("aria-selected", "true")
+  await page.evaluate(
+    () => new Promise<void>((resolve) => setTimeout(resolve, 100))
+  )
+  expect(new URL(page.url()).pathname).toBe("/themes")
+
+  await browseThemes.click()
+  await page.waitForURL(/\/charts\/bar$/)
+  await expect(
+    frame.getByRole("tab", { name: "Bar Charts", exact: true })
+  ).toHaveAttribute("aria-selected", "true")
+
+  await page.goBack()
+  await page.waitForURL(/\/themes$/)
+  await expect(browseThemes).toHaveAttribute("aria-pressed", "true")
+})

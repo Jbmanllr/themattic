@@ -29,9 +29,10 @@ export { activeEditedKeys, glassPrefixesForTargets }
 
 export function familyOverrideMap(
   edits: Theme,
-  mode: Mode
+  mode: Mode,
+  darkOwned?: Readonly<Tokens>
 ): Record<ComponentFamily, boolean> {
-  const active = activeEditedKeys(edits, mode)
+  const active = activeEditedKeys(edits, mode, darkOwned)
   return {
     buttons: COMPONENT_FAMILIES.buttons.allTokens.some((k) => active.has(k)),
     inputs: COMPONENT_FAMILIES.inputs.allTokens.some((k) => active.has(k)),
@@ -97,9 +98,10 @@ export function paintSummary(
   for (const key of targetKeys) {
     const target: PaintTarget | undefined = paintTargetByKey.get(key)
     if (!target) continue
-    const own = tokens[key]
-    const resolved = own ? own : resolvePaint(target, tokens).value
+    const resolved = resolvePaint(target, tokens).value
     if (resolved && resolved !== "none" && resolved !== "initial") {
+      const refMatch = /^var\(\s*--([a-z0-9-]+)\s*\)$/i.exec(resolved.trim())
+      if (refMatch && paintTargetByKey.has(refMatch[1])) continue
       anyPaint = true
       const count = parseLayers(resolved).length
       if (count > maxLayers) maxLayers = count

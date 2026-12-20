@@ -173,6 +173,27 @@ describe("@themattic/theme canonical color primitives", () => {
     assert.equal(sameColor(undefined, "#ffffff"), false)
     assert.equal(sameColor("var(--primary)", "var(--primary)"), false)
   })
+
+  it("sameColor treats CSS Color 4 none channels consistently regardless of whitespace", () => {
+    assert.equal(sameColor("oklch(none 0.1 200)", "oklch(none 0.1 200)"), false)
+    assert.equal(
+      sameColor("oklch(none 0.1 200)", "oklch(none  0.1 200)"),
+      false
+    )
+    assert.equal(sameColor("oklch(0.5 none 200)", "oklch(0.5 none 200)"), false)
+    assert.equal(
+      sameColor("oklch(0.5 none 200)", "oklch(0.5  none  200)"),
+      false
+    )
+    assert.equal(
+      sameColor("oklch(0.5 0.1 none)", "oklch(0.5  0.1  none)"),
+      true
+    )
+    assert.equal(
+      sameColor("rgb(none 100 200)", "rgb(none 100 200)"),
+      sameColor("rgb(none 100 200)", "rgb(none  100 200)")
+    )
+  })
 })
 
 describe("@themattic/theme canonical var() expression resolver", () => {
@@ -196,6 +217,25 @@ describe("@themattic/theme canonical var() expression resolver", () => {
     assert.equal(splitVarCall("var(--a, #fff) var(--b)"), undefined)
     assert.equal(splitVarCall("var(--a, #fff))"), undefined)
     assert.equal(splitVarCall("var(--a, rgb(1, 2)"), undefined)
+  })
+
+  it("splitVarCall and resolveVarExpr accept case-insensitive var() calls", () => {
+    assert.deepEqual(splitVarCall("VAR(--primary)"), {
+      name: "primary",
+      fallback: undefined,
+    })
+    assert.deepEqual(splitVarCall("  Var( --a , VAR(--b, #fff) ) "), {
+      name: "a",
+      fallback: "VAR(--b, #fff)",
+    })
+    assert.equal(splitVarCall("VAR (--primary)"), undefined)
+    assert.equal(
+      resolveVarExpr("VAR(--a)", {
+        a: "Var(--missing, VAR(--b))",
+        b: "#2563eb",
+      }),
+      "#2563eb"
+    )
   })
 
   it("resolveVarExpr resolves alias chains, nested fallbacks, cycles, prototype keys, and overrides", () => {

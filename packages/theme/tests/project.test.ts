@@ -16,6 +16,7 @@ import {
   serializeThemeCss,
   setRule,
   studioOnlyTokens,
+  truncateRecoveryPayload,
   type Draft,
 } from "../src/index.ts"
 
@@ -178,6 +179,87 @@ describe("@themattic/theme format constants, CSS serialization & safe CSS valida
     assert.equal(isSafeCssValue("red /* comment */"), false)
     assert.equal(isSafeCssValue("red !important"), false)
     assert.equal(isSafeCssValue("   "), false)
+  })
+
+  it("rejects CSS Images 4 image-set() and src() external-resource fetches case-insensitively", () => {
+    for (const payload of [
+      "image-set('https://evil.example/a.png' 1x)",
+      'IMAGE-SET ( "https://evil.example/a.png" 1x )',
+      "-webkit-image-set('https://evil.example/a.png' 1x)",
+      "src('https://evil.example/a.png')",
+      'SRC  ("https://evil.example/a.png")',
+    ]) {
+      assert.equal(
+        isSafeCssValue(payload),
+        false,
+        `expected unsafe: ${payload}`
+      )
+    }
+  })
+
+  it("filters unsafe CSS values out of serializeThemeCss and serializeConsumerThemeCss", () => {
+    const dirty = {
+      light: {
+        background: "#ffffff",
+        foreground: "red; } body { display: none",
+        "tm-card-image": "image-set('https://evil.example/a.png' 1x)",
+        "tm-page-image": "src('https://evil.example/b.png')",
+      },
+      dark: {
+        background: "#111111",
+        primary: "url(https://evil.example/c.png)",
+      },
+    }
+    const expected = [
+      ":root {",
+      "  --background: #ffffff;",
+      "}",
+      ".dark {",
+      "  --background: #111111;",
+      "}",
+      "",
+    ].join("\n")
+    assert.equal(serializeThemeCss(dirty), expected)
+    assert.equal(serializeConsumerThemeCss(dirty), expected)
+  })
+
+  it("truncates recovery payloads strictly to 256 KiB in UTF-8 bytes without splitting surrogate pairs", () => {
+    const MAX_BYTES = 256 * 1024
+
+    // Exact ASCII boundary stays intact; 1 extra byte is trimmed
+    const exactAscii = "a".repeat(MAX_BYTES)
+    assert.equal(truncateRecoveryPayload(exactAscii), exactAscii)
+    const overAscii = "a".repeat(MAX_BYTES + 10)
+    assert.equal(
+      Buffer.byteLength(truncateRecoveryPayload(overAscii), "utf8"),
+      MAX_BYTES
+    )
+
+    // 4-byte emoji (2 UTF-16 code units, 4 UTF-8 bytes)
+    const emoji = "🎨".repeat(200_000)
+    const truncatedEmoji = truncateRecoveryPayload(emoji)
+    assert.equal(Buffer.byteLength(truncatedEmoji, "utf8"), MAX_BYTES)
+    assert.equal(truncatedEmoji.length, (MAX_BYTES / 4) * 2)
+
+    // Odd ASCII prefix + emoji must not split the surrogate pair at the byte limit
+    const oddEmoji = "a" + "🎨".repeat(200_000)
+    const truncatedOdd = truncateRecoveryPayload(oddEmoji)
+    assert.ok(Buffer.byteLength(truncatedOdd, "utf8") <= MAX_BYTES)
+    assert.equal(Buffer.byteLength(truncatedOdd, "utf8"), MAX_BYTES - 3)
+    const lastUnit = truncatedOdd.charCodeAt(truncatedOdd.length - 1)
+    assert.equal(
+      lastUnit >= 0xd800 && lastUnit <= 0xdbff,
+      false,
+      "must not end with a lone high surrogate"
+    )
+
+    // 3-byte BMP characters
+    const euro = "€".repeat(100_000)
+    const truncatedEuro = truncateRecoveryPayload(euro)
+    assert.equal(
+      Buffer.byteLength(truncatedEuro, "utf8"),
+      Math.floor(MAX_BYTES / 3) * 3
+    )
   })
 })
 
@@ -408,6 +490,107 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
         "prototype",
       ])
     }
+  })
+
+  it("rejects raw own __proto__ keys in parseProjectFile and sanitizes them in parseStoredDraft", () => {
+    const protoEditsProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{"__proto__":"#ff0000","primary":"#2563eb"},"dark":{}}}}`
+    assert.equal(
+      parseProjectFile(protoEditsProject, { knownThemes, knownPalettes }).ok,
+      false
+    )
+
+    const protoEditsDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{"__proto__":"#ff0000","primary":"#2563eb"},"dark":{}}}}`
+    const editsDraftRes = parseStoredDraft(protoEditsDraft, {
+      knownThemes,
+      knownPalettes,
+    })
+    assert.equal(editsDraftRes.kind, "sanitized")
+    if (editsDraftRes.kind === "sanitized") {
+      assert.deepEqual(editsDraftRes.draft.edits.light, { primary: "#2563eb" })
+      assert.deepEqual(editsDraftRes.prunedTokens, ["__proto__"])
+      assert.equal(
+        Object.hasOwn(editsDraftRes.draft.edits.light, "__proto__"),
+        false
+      )
+    }
+
+    // Non-string __proto__ value in edits fails schema (corrupt)
+    const badTypeProtoDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{"__proto__":123,"primary":"#2563eb"},"dark":{}}}}`
+    assert.equal(
+      parseStoredDraft(badTypeProtoDraft, { knownThemes, knownPalettes }).kind,
+      "corrupt"
+    )
+
+    // __proto__ in imported source theme alongside valid token
+    const protoImportedProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"imported","theme":{"light":{"background":"oklch(1 0 0)","__proto__":"oklch(0 0 0)"},"dark":{}}},"palette":"","mode":"light","edits":{"light":{},"dark":{}}}}`
+    assert.equal(
+      parseProjectFile(protoImportedProject, { knownThemes, knownPalettes }).ok,
+      false
+    )
+    const protoImportedDraft = `{"version":1,"draft":{"source":{"kind":"imported","theme":{"light":{"background":"oklch(1 0 0)","__proto__":"oklch(0 0 0)"},"dark":{}}},"palette":"","mode":"light","edits":{"light":{},"dark":{}}}}`
+    const importedDraftRes = parseStoredDraft(protoImportedDraft, {
+      knownThemes,
+      knownPalettes,
+    })
+    assert.equal(importedDraftRes.kind, "sanitized")
+    if (importedDraftRes.kind === "sanitized") {
+      assert.deepEqual(importedDraftRes.prunedTokens, ["__proto__"])
+      assert.equal(importedDraftRes.draft.source.kind, "imported")
+      if (importedDraftRes.draft.source.kind === "imported") {
+        assert.deepEqual(importedDraftRes.draft.source.theme.light, {
+          background: "oklch(1 0 0)",
+        })
+      }
+    }
+
+    // __proto__ ONLY in imported source theme -> rejected / corrupt
+    const protoOnlyImportedProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"imported","theme":{"light":{"__proto__":"oklch(0 0 0)"},"dark":{}}},"palette":"","mode":"light","edits":{"light":{},"dark":{}}}}`
+    assert.equal(
+      parseProjectFile(protoOnlyImportedProject, { knownThemes, knownPalettes })
+        .ok,
+      false
+    )
+    const protoOnlyImportedDraft = `{"version":1,"draft":{"source":{"kind":"imported","theme":{"light":{"__proto__":"oklch(0 0 0)"},"dark":{}}},"palette":"","mode":"light","edits":{"light":{},"dark":{}}}}`
+    assert.equal(
+      parseStoredDraft(protoOnlyImportedDraft, { knownThemes, knownPalettes })
+        .kind,
+      "corrupt"
+    )
+
+    // __proto__ in recipes -> rejected in project file, sanitized in stored draft
+    const protoRecipesProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"__proto__":{"enabled":true}}}}`
+    assert.equal(
+      parseProjectFile(protoRecipesProject, { knownThemes, knownPalettes }).ok,
+      false
+    )
+    const protoRecipesDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"__proto__":{"enabled":true}}}}`
+    const recipesDraftRes = parseStoredDraft(protoRecipesDraft, {
+      knownThemes,
+      knownPalettes,
+    })
+    assert.equal(recipesDraftRes.kind, "sanitized")
+    if (recipesDraftRes.kind === "sanitized") {
+      assert.equal(recipesDraftRes.resetUnknownPalette, true)
+      assert.equal(recipesDraftRes.draft.recipes, undefined)
+    }
+
+    // __proto__ inside recipe plan overrides -> rejected / corrupt
+    const basePlanJson = JSON.stringify(
+      seed({ background: "#ffffff", primary: "#2563eb" }, "light")
+    ).replace(
+      '"overrides":{}',
+      '"overrides":{"__proto__":{"kind":"fixed","value":[50,0,0,1]}}'
+    )
+    const protoPlanProject = `{"format":"themattic.project","version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"default":{"enabled":true,"light":${basePlanJson}}}}}`
+    assert.equal(
+      parseProjectFile(protoPlanProject, { knownThemes, knownPalettes }).ok,
+      false
+    )
+    const protoPlanDraft = `{"version":1,"draft":{"source":{"kind":"preset","name":"Linear"},"palette":"","mode":"light","edits":{"light":{},"dark":{}},"recipes":{"default":{"enabled":true,"light":${basePlanJson}}}}}`
+    assert.equal(
+      parseStoredDraft(protoPlanDraft, { knownThemes, knownPalettes }).kind,
+      "corrupt"
+    )
   })
 })
 

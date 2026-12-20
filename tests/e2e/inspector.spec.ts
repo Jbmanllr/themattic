@@ -1,6 +1,12 @@
 import type { Locator } from "@playwright/test"
 import { expect, test } from "../helpers/fixtures.ts"
-import { openSection, previewFrame } from "../helpers/studio.ts"
+import { pick } from "../helpers/pickers.ts"
+import {
+  openSection,
+  previewFrame,
+  sectionTrigger,
+  settleFrames,
+} from "../helpers/studio.ts"
 
 test.use({
   viewport: { width: 1440, height: 900 },
@@ -96,4 +102,132 @@ test("Inspector field inheritance, separators, invalid state, focus rings, and p
   expect(css).not.toContain(edge)
   expect(css).not.toContain(bottom)
   expect(css).not.toContain("--studio-")
+})
+
+test("Components tab measures length expressions on first click and expanded sections", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await previewFrame(page).locator("#workspace").waitFor()
+
+  // First click on Components lazy-loads ComponentsTab after the initial layout
+  // pass; newly mounted [data-length] fields must still measure into sliders.
+  await page.getByRole("button", { name: "Components", exact: true }).click()
+  const buttonHeight = page.locator("#tm-button-height")
+  const buttonPadding = page.locator("#tm-button-padding")
+  await buttonHeight.waitFor()
+  await expect
+    .poll(() => page.locator('#studio-inspector [data-slot="slider"]').count())
+    .toBeGreaterThanOrEqual(2)
+  await expect(buttonHeight).toHaveAttribute("placeholder", /^\d+(?:\.\d+)?px$/)
+  await expect(buttonPadding).toHaveAttribute(
+    "placeholder",
+    /^\d+(?:\.\d+)?px$/
+  )
+
+  // Expanding a collapsed section after a mode change measures newly mounted
+  // calc()/var() fields immediately without requiring a second interaction.
+  await page.locator(".component-pill").filter({ hasText: "Cards" }).click()
+  const cardSpace = page.locator("#tm-card-space")
+  await cardSpace.waitFor()
+  await sectionTrigger(page, "Layout & Border").click()
+  await cardSpace.waitFor({ state: "hidden" })
+  await page.getByRole("button", { name: "light", exact: true }).click()
+  await openSection(page, "Layout & Border")
+  await expect(cardSpace).toHaveAttribute("placeholder", /^\d+(?:\.\d+)?px$/)
+  await expect(
+    cardSpace.locator("..").locator('[data-slot="slider"]')
+  ).toBeVisible()
+})
+
+test("Escape in non-color TokenField, Sizing Metric, and GradientEditor Value cancels only the field edit", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await previewFrame(page).locator("#workspace").waitFor()
+
+  // Non-color TokenField in SearchPanel must not close Token Search on Escape.
+  await page.getByRole("button", { name: "Find a token", exact: true }).click()
+  const searchInput = page.locator('[data-studio-search="true"]')
+  await searchInput.fill("radius")
+  const radius = page.locator("#radius")
+  await radius.waitFor()
+  const initialRadius = await radius.inputValue()
+  await radius.click()
+  await radius.fill("99px")
+  await radius.press("Escape")
+  await expect(searchInput).toBeVisible()
+  await expect(radius).toHaveValue(initialRadius)
+  await page
+    .getByRole("button", { name: "Close token search", exact: true })
+    .click()
+
+  // Sizing.Metric and GradientEditor.Value in the mobile drawer must not close
+  // the inspector drawer when cancelling an edit with Escape.
+  await page.setViewportSize({ width: 700, height: 800 })
+  await settleFrames(page)
+  if ((await page.locator(".shell.closed").count()) > 0) {
+    await page
+      .getByRole("button", { name: "Toggle inspector", exact: true })
+      .click()
+  }
+  await openSection(page, "Scale & Radius")
+  const scaleInput = page.locator("#tm-scale")
+  await scaleInput.waitFor()
+  await scaleInput.click()
+  await scaleInput.fill("115")
+  await scaleInput.press("Escape")
+  await expect(page.locator(".shell.closed")).toHaveCount(0)
+  await expect(scaleInput).toHaveValue("100%")
+
+  await openSection(page, "Materials & Elevation")
+  await page.getByRole("button", { name: "Add gradient", exact: true }).click()
+  const angleInput = page.getByRole("textbox", {
+    name: "Gradient angle",
+    exact: true,
+  })
+  await angleInput.waitFor()
+  await angleInput.click()
+  await angleInput.fill("45deg")
+  await angleInput.press("Escape")
+  await expect(page.locator(".shell.closed")).toHaveCount(0)
+  await expect(angleInput).toHaveValue("135deg")
+})
+
+test("--tm-field-focus-edge is a mode-isolated color token and dark-owned light edits do not appear as Dark Modified-only ghosts", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await previewFrame(page).locator("#workspace").waitFor()
+
+  await page.getByRole("button", { name: "light", exact: true }).click()
+  await page.getByRole("button", { name: "Find a token", exact: true }).click()
+  const searchInput = page.locator('[data-studio-search="true"]')
+  await searchInput.fill("tm-field-focus-edge")
+  const focusEdge = page.locator(".color-line #tm-field-focus-edge")
+  await expect(focusEdge).toBeVisible()
+  await focusEdge.click()
+  await focusEdge.fill("#ff0000")
+  await focusEdge.press("Enter")
+
+  await page.getByRole("button", { name: "dark", exact: true }).click()
+  const modifiedChip = page.locator(".modified-chip")
+  await modifiedChip.click()
+  await expect(page.locator("#tm-field-focus-edge")).toHaveCount(0)
+
+  // Dark-owned non-color tokens (e.g. Nova's --tm-switch-off-opacity) edited in
+  // Light mode must not appear as ghost items in Dark "Modified only".
+  await pick(page, "Theme", "Nova")
+  await modifiedChip.click()
+  await page.getByRole("button", { name: "light", exact: true }).click()
+  await searchInput.fill("tm-switch-off-opacity")
+  const switchOpacity = page.locator("#tm-switch-off-opacity")
+  await switchOpacity.waitFor()
+  await switchOpacity.click()
+  await switchOpacity.fill("50%")
+  await switchOpacity.press("Enter")
+
+  await page.getByRole("button", { name: "dark", exact: true }).click()
+  await modifiedChip.click()
+  await expect(page.locator("#tm-switch-off-opacity")).toHaveCount(0)
 })
