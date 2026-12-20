@@ -1,14 +1,19 @@
 import { parseArgs } from "node:util"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join, resolve } from "node:path"
+import { errorMessage } from "../src/validate.mjs"
 import { atomicWriteFile, isDirectRun } from "./io.mjs"
 import {
   COMMIT_SHA_RE,
   ISO_DATE_RE,
   createUpstreamSession,
-  validateUpstreamConfig,
+  loadUpstreamConfig,
 } from "./upstream-fetch.mjs"
 
+/**
+ * @param {string | undefined} value
+ * @returns {string[]}
+ */
 function splitCsv(value) {
   if (!value) return []
   return value
@@ -38,11 +43,8 @@ export async function runStockUpdate({
   dryRun = false,
   sleep,
 } = {}) {
-  const upstreamPath = join(coreRoot, "gen/upstream.json")
+  const { upstreamConfig, upstreamPath } = loadUpstreamConfig(coreRoot)
   const stockDir = join(coreRoot, "stock")
-  const pkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
-  const upstreamConfig = JSON.parse(readFileSync(upstreamPath, "utf8"))
-  validateUpstreamConfig(upstreamConfig, pkg)
 
   if (commit !== undefined && !COMMIT_SHA_RE.test(commit)) {
     throw new Error(
@@ -91,8 +93,11 @@ export async function runStockUpdate({
 
   const { files } = await session.materialize(targetNames, { rtl: false })
 
+  /** @type {string[]} */
   const updated = []
+  /** @type {string[]} */
   const added = []
+  /** @type {string[]} */
   const unchanged = []
 
   for (const name of targetNames) {
@@ -195,7 +200,7 @@ async function main() {
 
 if (isDirectRun(import.meta.url)) {
   main().catch((error) => {
-    console.error(error instanceof Error ? error.message : String(error))
+    console.error(errorMessage(error))
     process.exitCode = 1
   })
 }

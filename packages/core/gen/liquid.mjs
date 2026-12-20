@@ -8,12 +8,15 @@ import {
   shared,
 } from "./theme-kit.mjs"
 
+/** @param {...string} images */
 const layers = (...images) => images.join(", ")
 
 // Keep the brightest reflections outside the label. A tilt moves them
 // across opposite edges, a press reverses the curve of the lens.
+/** @param {number} x */
 const glint = (x) =>
   `radial-gradient(ellipse 38% 16% at ${x}% 2%, white, rgb(225 253 255 / 58%) 33%, transparent)`
+/** @param {number} x */
 const caustic = (x) =>
   `radial-gradient(ellipse 54% 29% at ${x}% 113%, transparent 36%, rgb(102 255 251 / 78%) 49%, rgb(30 217 255 / 37%) 72%, transparent)`
 const dome =
@@ -21,6 +24,7 @@ const dome =
 const well =
   "linear-gradient(184deg, rgb(0 24 75 / 29%), transparent 45%, rgb(124 240 255 / 23%))"
 
+/** @param {boolean} dark */
 function panels(dark) {
   const light = dark ? "rgb(190 245 255 / 52%)" : "white"
   const ripple = dark ? "rgb(107 236 255 / 16%)" : "rgb(255 255 255 / 75%)"
@@ -57,6 +61,7 @@ function panels(dark) {
   }
 }
 
+/** @param {boolean} dark */
 function controls(dark) {
   const sheen = dark ? "rgb(142 232 255 / 18%)" : "rgb(255 255 255 / 84%)"
   const edge = dark ? "rgb(109 248 255 / 28%)" : "rgb(49 193 255 / 32%)"
@@ -115,10 +120,15 @@ function controls(dark) {
   }
 }
 
+/** @param {boolean} dark */
 function reflections(dark) {
   const rim = dark ? "190 237 255 / 46%" : "255 255 255 / 98%"
   const bounce = dark ? "68 216 255 / 25%" : "187 251 255 / 94%"
   const sea = dark ? "0 2 19 / 48%" : "4 65 130 / 22%"
+  /**
+   * @param {number} lift
+   * @param {number} spread
+   */
   const glass = (lift, spread) =>
     [
       `inset 1px 1px 0px 0px rgb(${rim})`,
@@ -150,14 +160,10 @@ function reflections(dark) {
   }
 }
 
-const palette = (colors) =>
-  expandPalette(colors, (c) => ({
-    "tm-sidebar-hover": c["tm-action-secondary-hover"],
-    "tm-field-hover-border": c.primary,
-    "tm-tooltip-fill": c.popover,
-    "tm-tooltip-foreground": c.foreground,
-    "tm-dialog-fill": c.card,
-  }))
+const paletteOpts = /** @type {const} */ ({
+  tooltip: "popover",
+  sidebarHover: "tm-action-secondary-hover",
+})
 
 const Liquid = {
   style: "Liquid Glass",
@@ -167,33 +173,36 @@ const Liquid = {
     ...reflections(false),
     ...panels(false),
     ...controls(false),
-    ...palette({
-      background: "#cae8fc",
-      foreground: "#031d39",
-      card: "#f5fcff",
-      popover: "#f9fdff",
-      primary: "#0046bb",
-      "primary-foreground": "#ffffff",
-      secondary: "#e5f5ff",
-      muted: "#d8edf7",
-      "muted-foreground": "#2e4b66",
-      accent: "#aef1ea",
-      destructive: "#a50738",
-      "destructive-foreground": "#ffffff",
-      border: "#a1c9df",
-      input: "#405e80",
-      ring: "#003baa",
-      "chart-2": "#007e82",
-      "chart-3": "#a75400",
-      "chart-4": "#5342bd",
-      "chart-5": "#16709f",
-      sidebar: "#dfedfd",
-      "tm-action-primary-hover": "#00379d",
-      "tm-action-secondary-hover": "#bfe4ff",
-      "tm-action-destructive-hover": "#ffe3ec",
-      "tm-field-fill": "#f7fdff",
-      "tm-overlay-fill": "rgb(4 35 73 / 34%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#cae8fc",
+        foreground: "#031d39",
+        card: "#f5fcff",
+        popover: "#f9fdff",
+        primary: "#0046bb",
+        "primary-foreground": "#ffffff",
+        secondary: "#e5f5ff",
+        muted: "#d8edf7",
+        "muted-foreground": "#2e4b66",
+        accent: "#aef1ea",
+        destructive: "#a50738",
+        "destructive-foreground": "#ffffff",
+        border: "#a1c9df",
+        input: "#405e80",
+        ring: "#003baa",
+        "chart-2": "#007e82",
+        "chart-3": "#a75400",
+        "chart-4": "#5342bd",
+        "chart-5": "#16709f",
+        sidebar: "#dfedfd",
+        "tm-action-primary-hover": "#00379d",
+        "tm-action-secondary-hover": "#bfe4ff",
+        "tm-action-destructive-hover": "#ffe3ec",
+        "tm-field-fill": "#f7fdff",
+        "tm-overlay-fill": "rgb(4 35 73 / 34%)",
+      },
+      paletteOpts
+    ),
     "font-sans": 'system-ui, -apple-system, "Inter Variable", sans-serif',
     "tm-heading-font": "var(--font-sans)",
     "tm-heading-size": "2rem",
@@ -354,34 +363,37 @@ const Liquid = {
     ...reflections(true),
     ...panels(true),
     ...controls(true),
-    ...palette({
-      background: "#001127",
-      foreground: "#f4fcff",
-      card: "#071d38",
-      popover: "#0d2946",
-      primary: "#65ceff",
-      "primary-foreground": "#001b37",
-      secondary: "#17405e",
-      muted: "#14314b",
-      "muted-foreground": "#c1def1",
-      accent: "#044952",
-      destructive: "#ffb9bf",
-      "destructive-foreground": "#310419",
-      border: "#365978",
-      input: "#8dbbdc",
-      ring: "#63ffde",
-      "chart-2": "#49e7cd",
-      "chart-3": "#ffc16c",
-      "chart-4": "#b1abff",
-      "chart-5": "#81aaff",
-      sidebar: "#031b34",
-      "tm-action-primary-hover": "#a2eaff",
-      "tm-action-secondary-hover": "#1d5076",
-      "tm-action-destructive-hover": "#532038",
-      "tm-field-fill": "#021931",
-      "tm-switch-off-fill": "#889db6",
-      "tm-overlay-fill": "rgb(0 8 29 / 55%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#001127",
+        foreground: "#f4fcff",
+        card: "#071d38",
+        popover: "#0d2946",
+        primary: "#65ceff",
+        "primary-foreground": "#001b37",
+        secondary: "#17405e",
+        muted: "#14314b",
+        "muted-foreground": "#c1def1",
+        accent: "#044952",
+        destructive: "#ffb9bf",
+        "destructive-foreground": "#310419",
+        border: "#365978",
+        input: "#8dbbdc",
+        ring: "#63ffde",
+        "chart-2": "#49e7cd",
+        "chart-3": "#ffc16c",
+        "chart-4": "#b1abff",
+        "chart-5": "#81aaff",
+        sidebar: "#031b34",
+        "tm-action-primary-hover": "#a2eaff",
+        "tm-action-secondary-hover": "#1d5076",
+        "tm-action-destructive-hover": "#532038",
+        "tm-field-fill": "#021931",
+        "tm-switch-off-fill": "#889db6",
+        "tm-overlay-fill": "rgb(0 8 29 / 55%)",
+      },
+      paletteOpts
+    ),
     "tm-canvas-image": layers(
       "radial-gradient(ellipse 88% 83% at 13% 120%, rgb(0 76 226 / 41%), rgb(0 163 174 / 22%) 78%, rgb(0 152 193 / 21%) 83%, rgb(19 190 207 / 22%) 84%, rgb(0 76 131 / 17%) 84.5%, rgb(19 190 207 / 22%) 90%, transparent 90.5%)",
       "radial-gradient(ellipse 73% 96% at 101% 100%, rgb(24 70 255 / 41%) 30%, rgb(11 179 210 / 19%) 72%, rgb(82 163 253 / 23%) 80%, rgb(4 57 143 / 16%) 80.5%, rgb(82 163 253 / 21%) 82%, transparent 82.5%)",

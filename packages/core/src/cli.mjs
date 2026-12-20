@@ -1,6 +1,13 @@
 import { parseArgs } from "node:util"
 import { readFileSync } from "node:fs"
-import { SyncUsageError, syncDirectory } from "./sync.mjs"
+import {
+  SyncUsageError,
+  formatSyncOrphan,
+  formatSyncSummary,
+  formatSyncWarning,
+  syncDirectory,
+} from "./sync.mjs"
+import { errorMessage } from "./validate.mjs"
 
 const HELP_TEXT = `Usage: themattic sync [options]
 
@@ -21,18 +28,10 @@ Exit codes:
   2  Usage, configuration, or unsafe filesystem error
 `
 
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function readPackageVersion() {
   const pkgPath = new URL("../package.json", import.meta.url)
   const pkg = JSON.parse(readFileSync(pkgPath, "utf8"))
   return String(pkg.version ?? "0.0.0")
-}
-
-function formatWarning(w) {
-  return `Warning (deprecated): ${w.file} (${w.key}) matched fallback deprecated in ${w.deprecatedIn} (removed in ${w.removeIn}): ${w.note}`
 }
 
 function main() {
@@ -82,15 +81,14 @@ function main() {
   })
 
   if (result.warnings.length > 0) {
-    process.stderr.write(result.warnings.map(formatWarning).join("\n") + "\n")
+    process.stderr.write(
+      result.warnings.map(formatSyncWarning).join("\n") + "\n"
+    )
   }
 
   const orphanErrors =
     values.check && result.orphans.length > 0
-      ? result.orphans.map(
-          (file) =>
-            `Stale generated orphan ${file} (re-run with --prune to remove)`
-        )
+      ? result.orphans.map(formatSyncOrphan)
       : []
 
   if (result.errors.length > 0) {
@@ -101,22 +99,12 @@ function main() {
     return result.exitCode
   }
 
-  if (values.check) {
-    if (orphanErrors.length > 0) {
-      process.stderr.write(orphanErrors.join("\n") + "\n")
-    }
-    const orphanSummary =
-      result.orphans.length > 0 ? `, ${result.orphans.length} orphans` : ""
-    process.stdout.write(
-      `${result.adapted} adapters, ${result.changed} class lists, ${result.pending.length} pending${orphanSummary}\n`
-    )
-    return result.exitCode
+  if (values.check && orphanErrors.length > 0) {
+    process.stderr.write(orphanErrors.join("\n") + "\n")
   }
 
-  const pruneSummary =
-    result.pruned.length > 0 ? `, ${result.pruned.length} pruned` : ""
   process.stdout.write(
-    `${result.adapted} adapters, ${result.changed} class lists, ${result.written.length} written${pruneSummary}\n`
+    formatSyncSummary(result, { check: values.check }) + "\n"
   )
   return result.exitCode
 }

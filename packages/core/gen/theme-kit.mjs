@@ -1,4 +1,5 @@
-import { NO_SHADOW as flat, unit as grid } from "./css-helpers.mjs"
+import { NO_SHADOW as flat } from "@themattic/theme"
+import { unit as grid } from "./css-helpers.mjs"
 import { control, gx, gy, px, py, times } from "./spacing.mjs"
 
 // Pure structural boilerplate shared across authored theme presets.
@@ -32,7 +33,6 @@ export const fadedAction = {
 
 /** Shared baseline control sizing, typography, and focus tokens for authored presets. */
 export const shared = {
-  spacing: "0.25rem",
   "tm-control-height-xs": times(control, 7),
   "tm-control-height-sm": times(control, 8.5),
   "tm-action-padding-xs": times(px, 2),
@@ -104,43 +104,64 @@ export const shared = {
 }
 
 /**
+ * @typedef {object} PaletteOptions
+ * @property {"popover" | "inverted"} [tooltip]
+ * @property {boolean} [dialogFill]
+ * @property {string} [sidebarHover]
+ * @property {string} [fieldHoverBorder]
+ */
+
+/**
  * Expand a preset's core literal palette with derived foreground, sidebar,
- * chart, and optional preset-specific surface mappings.
+ * chart, and optional declarative `tm-*` surface mappings.
  *
- * @template {Record<string, string>} T
- * @param {T} tokens
- * @param {(tokens: T) => Record<string, string>} [derive]
+ * Defaults are applied before `tokens` so caller-supplied keys always win.
+ *
+ * @param {Record<string, string>} tokens
+ * @param {PaletteOptions} [options]
  * @returns {Record<string, string>}
  */
-export function expandPalette(tokens, derive) {
+export function expandPalette(
+  tokens,
+  {
+    tooltip,
+    dialogFill = true,
+    sidebarHover,
+    fieldHoverBorder = "primary",
+  } = {}
+) {
   const primaryForeground = tokens["primary-foreground"] ?? tokens.card
   /** @type {Record<string, string>} */
-  const expanded = {
-    ...tokens,
+  const defaults = {
     "card-foreground": tokens.foreground,
     "popover-foreground": tokens.foreground,
+    "primary-foreground": primaryForeground,
+    "secondary-foreground": tokens.foreground,
+    "accent-foreground": tokens.foreground,
+    "chart-1": tokens.primary,
+    "sidebar-foreground": tokens.foreground,
+    "sidebar-primary": tokens.primary,
+    "sidebar-primary-foreground": primaryForeground,
+    "sidebar-accent": tokens.accent,
+    "sidebar-accent-foreground": tokens.foreground,
+    "sidebar-border": tokens.border,
+    "sidebar-ring": tokens.ring,
   }
-  if (!Object.hasOwn(tokens, "primary-foreground")) {
-    expanded["primary-foreground"] = primaryForeground
+  if (dialogFill && tokens.card !== undefined) {
+    defaults["tm-dialog-fill"] = tokens.card
   }
-  expanded["secondary-foreground"] = tokens.foreground
-  expanded["accent-foreground"] = tokens.foreground
-  const extra = derive ? derive(tokens) : undefined
-  if (
-    !Object.hasOwn(tokens, "chart-1") &&
-    (!extra || !Object.hasOwn(extra, "chart-1"))
-  ) {
-    expanded["chart-1"] = tokens.primary
+  if (fieldHoverBorder && tokens[fieldHoverBorder] !== undefined) {
+    defaults["tm-field-hover-border"] = tokens[fieldHoverBorder]
   }
-  expanded["sidebar-foreground"] = tokens.foreground
-  expanded["sidebar-primary"] = tokens.primary
-  expanded["sidebar-primary-foreground"] = primaryForeground
-  if (!Object.hasOwn(tokens, "sidebar-accent")) {
-    expanded["sidebar-accent"] = tokens.accent
+  if (sidebarHover && tokens[sidebarHover] !== undefined) {
+    defaults["tm-sidebar-hover"] = tokens[sidebarHover]
   }
-  expanded["sidebar-accent-foreground"] = tokens.foreground
-  expanded["sidebar-border"] = tokens.border
-  expanded["sidebar-ring"] = tokens.ring
-  if (extra) Object.assign(expanded, extra)
-  return expanded
+  if (tooltip === "popover") {
+    defaults["tm-tooltip-fill"] = tokens.popover
+    defaults["tm-tooltip-foreground"] = tokens.foreground
+  } else if (tooltip === "inverted") {
+    defaults["tm-tooltip-fill"] = tokens.foreground
+    defaults["tm-tooltip-foreground"] = tokens.card
+  }
+  return { ...defaults, ...tokens }
 }

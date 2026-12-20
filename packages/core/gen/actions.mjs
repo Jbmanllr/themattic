@@ -403,7 +403,7 @@ export function actionClasses(site, plan) {
     )
   }
   if (button && part === "variant") {
-    if (["primary", "destructive"].includes(variant)) {
+    if (variant && ["primary", "destructive"].includes(variant)) {
       if (variant === "primary") plan.add("tm-primary")
       plan.add(
         "shadow-[shadow:var(--_tm-press-depth," +
@@ -414,7 +414,7 @@ export function actionClasses(site, plan) {
           ")]"
       )
     }
-    if (["secondary", "outline"].includes(variant)) {
+    if (variant && ["secondary", "outline"].includes(variant)) {
       plan.add("tm-raised", "shadow-(shadow:--_tm-raised-shadow)")
     }
     if (variant === "secondary") {
@@ -469,12 +469,15 @@ export function actionClasses(site, plan) {
         "text-[color:var(--tm-button-foreground,var(--_tm-zone-on-primary,var(--primary-foreground)))]"
       )
     }
-    if (["ghost", "outline"].includes(variant)) {
+    if (variant && ["ghost", "outline"].includes(variant)) {
       plan.replace(
         "aria-expanded:bg-muted",
-        "aria-expanded:bg-[color:var(--tm-button-" +
-          variant +
-          "-expanded,var(--_tm-zone-active,var(--muted)))]"
+        "aria-expanded:bg-[color:" +
+          v(
+            "button-" + variant + "-expanded",
+            "var(--_tm-zone-active,var(--muted))"
+          ) +
+          "]"
       )
     }
     if (variant === "destructive") {
@@ -541,25 +544,39 @@ export function badgeClasses(site, plan) {
     )
   )
   if (group === "base") {
-    plan.replace("h-5", "h-[var(--tm-badge-height,calc(var(--spacing)*5))]")
-    plan.replace("px-2", "px-[var(--tm-badge-padding,calc(" + px + "*2))]")
-    plan.replace("font-medium", "font-[number:var(--tm-badge-weight,500)]")
+    plan.replace(
+      "h-5",
+      "h-[" + v("badge-height", "calc(var(--spacing)*5)") + "]"
+    )
+    plan.replace(
+      "px-2",
+      "px-[" + v("badge-padding", "calc(" + px + "*2)") + "]"
+    )
+    plan.replace(
+      "font-medium",
+      "font-[number:" + v("badge-weight", "500") + "]"
+    )
     if (plan.has("border") && plan.has("border-transparent")) {
-      plan.replace("border", "border-[length:var(--tm-badge-edge,1px)]")
+      plan.replace("border", "border-[length:" + v("badge-edge", "1px") + "]")
     }
-    plan.replace("py-0.5", "py-[var(--tm-badge-inset,calc(" + py + "*0.5))]")
-    plan.replace("gap-1", "gap-[var(--tm-badge-gap," + gx + ")]")
+    plan.replace(
+      "py-0.5",
+      "py-[" + v("badge-inset", "calc(" + py + "*0.5)") + "]"
+    )
+    plan.replace("gap-1", "gap-[" + v("badge-gap", gx) + "]")
     plan.add(
-      "[text-transform:var(--tm-badge-case,none)]",
-      "tracking-[var(--tm-badge-tracking,normal)]"
+      "[text-transform:" + v("badge-case", "none") + "]",
+      "tracking-[" + v("badge-tracking", "normal") + "]"
     )
   }
   if (group === "variant") {
     if (kind === "secondary")
-      plan.add("border-[color:var(--tm-badge-secondary-border,transparent)]")
+      plan.add(
+        "border-[color:" + v("badge-secondary-border", "transparent") + "]"
+      )
     if (kind === "outline")
-      plan.add("bg-[color:var(--tm-badge-outline-fill,transparent)]")
-    if (["default", "secondary", "destructive"].includes(kind)) {
+      plan.add("bg-[color:" + v("badge-outline-fill", "transparent") + "]")
+    if (kind && ["default", "secondary", "destructive"].includes(kind)) {
       plan.replace(
         /^bg-([^\s]+)$/,
         (_, bg) =>

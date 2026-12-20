@@ -486,7 +486,7 @@ function collectLiteralStrings(node, out) {
 }
 
 /**
- * Scan all 58 Stock TSX files for `(owner -> data-slot -> hasPanelBg)` and
+ * Scan all Stock TSX files for `(owner -> data-slot -> hasPanelBg)` and
  * every Stock owner whose class-list site contains bare `bg-popover` or `bg-card`.
  */
 function scanStockSurfaces() {
@@ -619,7 +619,11 @@ describe("Bidirectional Stock-vs-SURFACE_HOSTS parity", () => {
   )
 
   it("verifies every bare data-slot in SURFACE_HOSTS exists in its declared Stock owner and panel slots own bg-popover/bg-card", () => {
-    assert.equal(stockFiles.length, 58)
+    assert.ok(stockFiles.length > 0)
+    assert.deepEqual(
+      stockFiles,
+      Object.keys(rulesDoc.upstream.components).sort()
+    )
     for (const host of SURFACE_HOSTS) {
       if (!/^[a-z]/.test(host.selector)) continue
       assert.ok(

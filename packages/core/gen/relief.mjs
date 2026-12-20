@@ -10,14 +10,23 @@ import {
 
 // The same upper-left light illuminates every moulded edge. Inside the wells
 // the lower-right wall catches the light. Keep all layers editable in Studio.
+/** @param {boolean} dark */
 function depth(dark) {
   const key = dark ? "151 198 248" : "255 255 255"
   const shade = dark ? "3 11 24" : "96 125 164"
   const edge = dark ? 24 : 92
   const shine = dark ? 11 : 88
   const cast = dark ? 71 : 44
+  /** @param {number} alpha */
   const light = (alpha) => `rgb(${key} / ${alpha}%)`
+  /** @param {number} alpha */
   const shadow = (alpha) => `rgb(${shade} / ${alpha}%)`
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} blur
+   * @param {number} spread
+   */
   const raised = (x, y, blur, spread) =>
     [
       `inset 1px 1px 1px 0px ${light(edge)}`,
@@ -26,6 +35,11 @@ function depth(dark) {
       `-${x}px -${y}px ${blur}px ${spread}px ${light(shine)}`,
       `${x}px ${y}px ${blur}px ${spread}px ${shadow(cast)}`,
     ].join(", ")
+  /**
+   * @param {number} offset
+   * @param {number} blur
+   * @param {number} [reflection]
+   */
   const well = (offset, blur, reflection = shine) =>
     [
       `inset ${offset}px ${offset}px ${blur}px 0px ${shadow(cast)}`,
@@ -99,55 +113,55 @@ function depth(dark) {
   }
 }
 
-const porcelain = (colors) =>
-  expandPalette(colors, (c) => ({
-    "tm-sidebar-hover": c["tm-action-secondary-hover"],
-    "tm-field-hover-border": c.ring,
-    "tm-tooltip-fill": c.foreground,
-    "tm-tooltip-foreground": c.card,
-    "tm-dialog-fill": c.card,
-  }))
-
 const primary =
   "linear-gradient(162deg, rgb(255 183 92 / 17%), transparent 47%, rgb(133 28 2 / 16%)), linear-gradient(180deg, rgb(255 67 13 / 24%), transparent)"
 const range =
   "linear-gradient(180deg, rgb(255 227 161 / 40%), transparent 40%, rgb(130 22 2 / 29%))"
+
+const paletteOpts = /** @type {const} */ ({
+  tooltip: "inverted",
+  sidebarHover: "tm-action-secondary-hover",
+  fieldHoverBorder: "ring",
+})
 
 const Relief = {
   style: "Neumorphism",
   intent: "Powder-blue porcelain, recessed tracks and tangerine keys",
   light: {
     ...shared,
-    ...porcelain({
-      background: "#dce6f2",
-      foreground: "#152945",
-      card: "#e1eaf4",
-      popover: "#eaf2fa",
-      primary: "#a73607",
-      "primary-foreground": "#fffaf5",
-      secondary: "#e0eaf5",
-      muted: "#d2deec",
-      "muted-foreground": "#425776",
-      accent: "#c8d9eb",
-      destructive: "#981b3f",
-      "destructive-foreground": "#fff8fb",
-      border: "#afc1d6",
-      input: "#5b7190",
-      ring: "#245a9d",
-      "chart-1": "#d34817",
-      "chart-2": "#3768a8",
-      "chart-3": "#347782",
-      "chart-4": "#8a501b",
-      "chart-5": "#6d5a97",
-      sidebar: "#d6e2f1",
-      "tm-action-primary-hover": "#952903",
-      "tm-action-secondary-hover": "#c8daee",
-      "tm-action-destructive-hover": "#ffdae3",
-      "tm-field-fill": "#d9e4f1",
-      "tm-thumb-fill": "#f9fcff",
-      "tm-switch-on-fill": "#1965be",
-      "tm-overlay-fill": "rgb(36 58 88 / 32%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#dce6f2",
+        foreground: "#152945",
+        card: "#e1eaf4",
+        popover: "#eaf2fa",
+        primary: "#a73607",
+        "primary-foreground": "#fffaf5",
+        secondary: "#e0eaf5",
+        muted: "#d2deec",
+        "muted-foreground": "#425776",
+        accent: "#c8d9eb",
+        destructive: "#981b3f",
+        "destructive-foreground": "#fff8fb",
+        border: "#afc1d6",
+        input: "#5b7190",
+        ring: "#245a9d",
+        "chart-1": "#d34817",
+        "chart-2": "#3768a8",
+        "chart-3": "#347782",
+        "chart-4": "#8a501b",
+        "chart-5": "#6d5a97",
+        sidebar: "#d6e2f1",
+        "tm-action-primary-hover": "#952903",
+        "tm-action-secondary-hover": "#c8daee",
+        "tm-action-destructive-hover": "#ffdae3",
+        "tm-field-fill": "#d9e4f1",
+        "tm-thumb-fill": "#f9fcff",
+        "tm-switch-on-fill": "#1965be",
+        "tm-overlay-fill": "rgb(36 58 88 / 32%)",
+      },
+      paletteOpts
+    ),
     ...depth(false),
     "font-sans": '"Nunito Variable", "Segoe UI", sans-serif',
     "font-mono": '"IBM Plex Mono", monospace',
@@ -190,7 +204,6 @@ const Relief = {
     "tm-menu-padding": inset(1.5),
     "tm-menu-item-height": times(control, 9),
     radius: "0.875rem",
-    "tm-control-radius": "var(--radius)",
     "tm-input-radius": "var(--radius)",
     "tm-select-base-radius": "var(--radius)",
     "tm-textarea-radius": "var(--radius)",
@@ -237,7 +250,6 @@ const Relief = {
     "tm-slider-track-thickness": grid(2),
     "tm-slider-thumb-height": grid(5),
     "tm-slider-thumb-width": grid(5),
-    "tm-slider-fill": "var(--card)",
     "tm-slider-border": "var(--input)",
     "tm-chart-radius": "var(--radius)",
     "tm-chart-image":
@@ -260,36 +272,39 @@ const Relief = {
     "tm-control-easing": "cubic-bezier(0.2, 0.75, 0.3, 1)",
   },
   dark: {
-    ...porcelain({
-      background: "#1d2b3d",
-      foreground: "#eef5ff",
-      card: "#223349",
-      popover: "#283c54",
-      primary: "#ffa365",
-      "primary-foreground": "#25170b",
-      secondary: "#26394e",
-      muted: "#192638",
-      "muted-foreground": "#b5c8df",
-      accent: "#304962",
-      destructive: "#ffacbb",
-      "destructive-foreground": "#381021",
-      border: "#465b77",
-      input: "#90aac8",
-      ring: "#86caff",
-      "chart-1": "#ff8751",
-      "chart-2": "#82aff8",
-      "chart-3": "#5ed2ce",
-      "chart-4": "#ffcd83",
-      "chart-5": "#c1adf6",
-      sidebar: "#1a293c",
-      "tm-action-primary-hover": "#ffbb86",
-      "tm-action-secondary-hover": "#334f6e",
-      "tm-action-destructive-hover": "#552536",
-      "tm-field-fill": "#1e2d41",
-      "tm-thumb-fill": "#132238",
-      "tm-switch-on-fill": "#7ac6ff",
-      "tm-overlay-fill": "rgb(5 13 23 / 58%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#1d2b3d",
+        foreground: "#eef5ff",
+        card: "#223349",
+        popover: "#283c54",
+        primary: "#ffa365",
+        "primary-foreground": "#25170b",
+        secondary: "#26394e",
+        muted: "#192638",
+        "muted-foreground": "#b5c8df",
+        accent: "#304962",
+        destructive: "#ffacbb",
+        "destructive-foreground": "#381021",
+        border: "#465b77",
+        input: "#90aac8",
+        ring: "#86caff",
+        "chart-1": "#ff8751",
+        "chart-2": "#82aff8",
+        "chart-3": "#5ed2ce",
+        "chart-4": "#ffcd83",
+        "chart-5": "#c1adf6",
+        sidebar: "#1a293c",
+        "tm-action-primary-hover": "#ffbb86",
+        "tm-action-secondary-hover": "#334f6e",
+        "tm-action-destructive-hover": "#552536",
+        "tm-field-fill": "#1e2d41",
+        "tm-thumb-fill": "#132238",
+        "tm-switch-on-fill": "#7ac6ff",
+        "tm-overlay-fill": "rgb(5 13 23 / 58%)",
+      },
+      paletteOpts
+    ),
     ...depth(true),
   },
 }

@@ -112,9 +112,9 @@ export default defineConfig([
       "scripts/**/*.mjs",
       "packages/core/src/**/*.mjs",
       "packages/core/gen/**/*.mjs",
-      "packages/core/tests/*.test.mjs",
+      "packages/core/tests/**/*.mjs",
     ],
-    ignores: ["scripts/test-pack.mjs"],
+    ignores: ["scripts/test-pack.mjs", "packages/core/tests/*.spec.mjs"],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       globals: globals.node,

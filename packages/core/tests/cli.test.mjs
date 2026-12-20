@@ -3,8 +3,6 @@ import assert from "node:assert/strict"
 import {
   copyFileSync,
   existsSync,
-  mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -14,6 +12,7 @@ import { join, resolve } from "node:path"
 import { tmpdir } from "node:os"
 import { spawnSync } from "node:child_process"
 import { syncDirectory } from "../src/sync.mjs"
+import { makeTempWorkspace } from "./helpers.mjs"
 
 const coreRoot = resolve(import.meta.dirname, "..")
 const cliPath = join(coreRoot, "dist/cli.mjs")
@@ -25,21 +24,6 @@ function runCli(args, options = {}) {
     encoding: "utf8",
     ...options,
   })
-}
-
-function makeTempWorkspace(prefix = "tm-cli-") {
-  const root = mkdtempSync(join(tmpdir(), prefix))
-  const src = join(root, "stock")
-  const out = join(root, "out")
-  mkdirSync(src, { recursive: true })
-  return {
-    root,
-    src,
-    out,
-    cleanup() {
-      rmSync(root, { recursive: true, force: true })
-    },
-  }
 }
 
 describe("themattic CLI shell contract", () => {
@@ -76,7 +60,7 @@ describe("themattic CLI shell contract", () => {
   })
 
   it("maps check, write, replace, prune, and sync errors to documented exit codes and stdout/stderr output", () => {
-    const ws = makeTempWorkspace()
+    const ws = makeTempWorkspace("tm-cli-")
     try {
       copyFileSync(join(stockDir, "button.tsx"), join(ws.src, "button.tsx"))
       copyFileSync(join(stockDir, "card.tsx"), join(ws.src, "card.tsx"))

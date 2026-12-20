@@ -15,8 +15,38 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
-import { isPlainObject, parseSemver } from "../src/tokens.mjs"
+import { isPlainObject, parseSemver } from "../src/validate.mjs"
 import { sha256Lf } from "./hash.mjs"
+
+/**
+ * @typedef {object} UpstreamInnerConfig
+ * @property {boolean} rsc
+ * @property {boolean} tsx
+ * @property {string} iconLibrary
+ * @property {boolean} rtl
+ * @property {string} menuColor
+ * @property {string} menuAccent
+ * @property {string} tailwindPrefix
+ *
+ * @typedef {object} UpstreamConfig
+ * @property {string} repo
+ * @property {string} style
+ * @property {string} shadcnVersion
+ * @property {string} commit
+ * @property {string} date
+ * @property {UpstreamInnerConfig} config
+ * @property {Record<string, string>} [ignored]
+ *
+ * @typedef {object} CorePackageJson
+ * @property {string} version
+ * @property {Record<string, string>} devDependencies
+ *
+ * @typedef {object} ShadcnAdapter
+ * @property {() => Promise<Array<{ name: string, type: string }>>} getRegistryIndex
+ * @property {(names: string[], opts: { config: any }) => Promise<{ dependencies?: string[], devDependencies?: string[] } | null>} resolveRegistryItems
+ * @property {(names: string[], opts: { cwd: string, config: any }) => Promise<void>} addRegistryItems
+ * @property {() => Promise<{ sha: string, date: string }>} getLatestCommit
+ */
 
 export const COMMIT_SHA_RE = /^[0-9a-f]{40}$/
 export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -127,6 +157,24 @@ export function validateUpstreamConfig(upstreamConfig, pkg) {
 }
 
 /**
+ * Read and validate `gen/upstream.json` against `package.json` under `coreRoot`.
+ *
+ * @param {string} coreRoot
+ * @returns {{ pkg: CorePackageJson, upstreamConfig: UpstreamConfig, upstreamPath: string }}
+ */
+export function loadUpstreamConfig(coreRoot) {
+  const upstreamPath = join(coreRoot, "gen/upstream.json")
+  const pkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
+  const upstreamConfig = JSON.parse(readFileSync(upstreamPath, "utf8"))
+  validateUpstreamConfig(upstreamConfig, pkg)
+  return {
+    pkg: /** @type {CorePackageJson} */ (pkg),
+    upstreamConfig: /** @type {UpstreamConfig} */ (upstreamConfig),
+    upstreamPath,
+  }
+}
+
+/**
  * @param {string} url
  * @param {object} [options]
  * @param {typeof fetch} [options.fetchImpl]
@@ -172,6 +220,11 @@ export async function githubFetchJson(
   return res.json()
 }
 
+/**
+ * @param {string} content
+ * @param {{ rsc?: boolean }} [options]
+ * @returns {string}
+ */
 function normalizeStockContent(content, { rsc = false } = {}) {
   let normalized = content.replace(/\r\n/g, "\n")
   if (!rsc) {
@@ -195,36 +248,38 @@ const NON_RETRYABLE_ERROR_CODES = new Set([
   "VALIDATION_ERROR",
 ])
 
+/**
+ * @param {unknown} error
+ * @returns {boolean}
+ */
 function isRetryableError(error) {
   if (!error || typeof error !== "object") return true
-  if (error.retryable === false) return false
+  const err = /** @type {Record<string, any>} */ (error)
+  if (err.retryable === false) return false
   if (
     error instanceof SyntaxError ||
-    error.name === "AbortError" ||
-    error.name === "ZodError" ||
-    error.name === "ValidationError"
+    err.name === "AbortError" ||
+    err.name === "ZodError" ||
+    err.name === "ValidationError"
   ) {
     return false
   }
   const status =
-    typeof error.status === "number"
-      ? error.status
-      : typeof error.statusCode === "number"
-        ? error.statusCode
-        : typeof error.response?.status === "number"
-          ? error.response.status
+    typeof err.status === "number"
+      ? err.status
+      : typeof err.statusCode === "number"
+        ? err.statusCode
+        : typeof err.response?.status === "number"
+          ? err.response.status
           : null
   if (status !== null) {
     return status === 429 || status >= 500
   }
-  if (
-    typeof error.code === "string" &&
-    NON_RETRYABLE_ERROR_CODES.has(error.code)
-  ) {
+  if (typeof err.code === "string" && NON_RETRYABLE_ERROR_CODES.has(err.code)) {
     return false
   }
-  if (typeof error.message === "string") {
-    const httpMatch = /\b(?:HTTP\s+|failed\s+\()(4\d\d)\b/i.exec(error.message)
+  if (typeof err.message === "string") {
+    const httpMatch = /\b(?:HTTP\s+|failed\s+\()(4\d\d)\b/i.exec(err.message)
     if (httpMatch && Number(httpMatch[1]) !== 429) return false
   }
   return true
@@ -263,6 +318,11 @@ export async function withRetry(
   throw lastError
 }
 
+/**
+ * @param {UpstreamConfig} baseConfig
+ * @param {string} dir
+ * @param {{ rtl: boolean }} options
+ */
 function buildConfig(baseConfig, dir, { rtl }) {
   const uiDir = join(dir, "src/components/ui")
   const rawConfig = {
@@ -308,6 +368,13 @@ function buildConfig(baseConfig, dir, { rtl }) {
   }
 }
 
+/**
+ * @param {object} [options]
+ * @param {string} [options.style]
+ * @param {string} [options.repo]
+ * @param {typeof fetch} [options.fetchImpl]
+ * @returns {ShadcnAdapter}
+ */
 export function createShadcnAdapter({
   style = "base-nova",
   repo = "shadcn-ui/ui",
@@ -372,6 +439,14 @@ export function createShadcnAdapter({
   }
 }
 
+/**
+ * @param {object} options
+ * @param {ShadcnAdapter} [options.adapter]
+ * @param {UpstreamConfig} options.upstreamConfig
+ * @param {number} [options.maxAttempts]
+ * @param {number} [options.baseDelayMs]
+ * @param {(ms: number) => Promise<void>} [options.sleep]
+ */
 export function createUpstreamSession({
   adapter,
   upstreamConfig,
@@ -386,8 +461,11 @@ export function createUpstreamSession({
       repo: upstreamConfig.repo,
     })
 
+  /** @type {string[] | null} */
   let cachedUiNames = null
+  /** @type {Map<string, Record<string, string>>} */
   const cachedDeps = new Map()
+  /** @type {{ sha: string, date: string } | null} */
   let cachedCommit = null
 
   async function getUiComponentNames() {
@@ -404,6 +482,10 @@ export function createUpstreamSession({
     return cachedUiNames
   }
 
+  /**
+   * @param {string[]} names
+   * @param {ReturnType<typeof buildConfig>["config"]} config
+   */
   async function resolveStubDependencies(names, config) {
     const sortedNames = [...new Set(names)].sort()
     const cacheKey = `${config.style ?? ""}\0${Boolean(config.rsc)}\0${config.iconLibrary ?? ""}\0${sortedNames.join(",")}`
@@ -414,8 +496,8 @@ export function createUpstreamSession({
       { maxAttempts, baseDelayMs, sleep }
     )
     const allDeps = [
-      ...(resolved.dependencies ?? []),
-      ...(resolved.devDependencies ?? []),
+      ...(resolved?.dependencies ?? []),
+      ...(resolved?.devDependencies ?? []),
     ]
     const deps = Object.fromEntries(
       allDeps.map((dep) => [dep.replace(/(?!^)@.*$/, ""), "*"])
@@ -434,6 +516,10 @@ export function createUpstreamSession({
     return cachedCommit
   }
 
+  /**
+   * @param {string[]} names
+   * @param {{ rtl?: boolean }} [options]
+   */
   async function materialize(names, { rtl = false } = {}) {
     const sortedNames = [...new Set(names)].sort()
     const dir = mkdtempSync(
@@ -484,7 +570,9 @@ export function createUpstreamSession({
         { maxAttempts, baseDelayMs, sleep }
       )
 
+      /** @type {Map<string, string>} */
       const files = new Map()
+      /** @type {Record<string, string>} */
       const digests = {}
       const expected = new Set(sortedNames.map((n) => `${n}.tsx`))
       if (existsSync(uiDir)) {

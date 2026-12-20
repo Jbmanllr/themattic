@@ -16,11 +16,12 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import {
+  EXTRA_ZONE_ROLES,
+  foundation,
   isZoneToken,
   resolvePreset,
-  roleToKebab,
-  roles as chromaRoles,
-  zoneRoles,
+  zoneRoleNames,
+  zones,
 } from "@themattic/theme"
 import {
   serializeConsumerThemeCss,
@@ -29,6 +30,7 @@ import {
 import { palettes } from "@themattic/theme/palettes"
 import { atomicWriteFile, writeOrCheckOutputs } from "../gen/io.mjs"
 import { runPrepare } from "../gen/prepare.mjs"
+import { expandPalette } from "../gen/theme-kit.mjs"
 import { runThemes, validateEmittedThemes } from "../gen/themes.mjs"
 
 const coreRoot = resolve(import.meta.dirname, "..")
@@ -36,6 +38,9 @@ const realPkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
 const realUpstream = JSON.parse(
   readFileSync(join(coreRoot, "gen/upstream.json"), "utf8")
 )
+const generatedThemeFiles = readdirSync(join(coreRoot, "themes"))
+  .filter((file) => file.endsWith(".css"))
+  .sort()
 
 /**
  * @template T
@@ -240,7 +245,10 @@ describe("Codegen I/O harness (io.mjs)", () => {
         encoding: "utf8",
       })
       assert.equal(themesRes.status, 0, themesRes.stderr)
-      assert.match(themesRes.stdout, /23 themes \(check passed\)/)
+      assert.match(
+        themesRes.stdout,
+        new RegExp(`\\b${generatedThemeFiles.length} themes \\(check passed\\)`)
+      )
     })
   })
 })
@@ -313,6 +321,29 @@ describe("Core prepare contracts (prepare.mjs)", () => {
       const drifted = runPrepare({ coreRoot: dir, check: true })
       assert.equal(drifted.ok, false)
       assert.equal(drifted.drifted.length, 1)
+    })
+  })
+
+  it("rejects gen/upstream.json ignored components that also exist in stock/", () => {
+    withTempDir((dir) => {
+      mkdirSync(join(dir, "gen"), { recursive: true })
+      mkdirSync(join(dir, "stock"), { recursive: true })
+      writeFileSync(join(dir, "package.json"), JSON.stringify(realPkg))
+      writeFileSync(
+        join(dir, "gen/upstream.json"),
+        JSON.stringify({
+          ...realUpstream,
+          ignored: {
+            ...realUpstream.ignored,
+            button: "Conflicting ignored rationale",
+          },
+        })
+      )
+      cpSync(join(coreRoot, "stock/button.tsx"), join(dir, "stock/button.tsx"))
+      assert.throws(
+        () => runPrepare({ coreRoot: dir, check: true }),
+        /ignored components also exist in stock\/: button/
+      )
     })
   })
 })
@@ -520,7 +551,8 @@ describe("Theme generation contracts (themes.mjs)", () => {
   it("rejects duplicate theme names and prunes stale theme sheets on write", () => {
     const checkResult = runThemes({ coreRoot, check: true })
     assert.equal(checkResult.ok, true)
-    assert.equal(checkResult.themeCount, 23)
+    assert.ok(generatedThemeFiles.length > 0)
+    assert.equal(checkResult.themeCount, generatedThemeFiles.length)
 
     // Duplicate theme name against measured matrix theme ("Nova") fails closed
     assert.throws(
@@ -577,7 +609,7 @@ describe("Theme generation contracts (themes.mjs)", () => {
         check: false,
       })
       assert.equal(writeResult.ok, true)
-      assert.equal(writeResult.themeCount, 23)
+      assert.equal(writeResult.themeCount, checkResult.themeCount)
       assert.deepEqual(writeResult.pruned, [stalePath])
       assert.equal(existsSync(stalePath), false)
       assert.equal(existsSync(keepNote), true)
@@ -593,27 +625,91 @@ describe("Theme generation contracts (themes.mjs)", () => {
       assert.equal(verifyResult.ok, true)
     })
   })
+
+  it("applies expandPalette defaults without clobbering caller keys and honors declarative tm-* options", () => {
+    const expanded = expandPalette(
+      {
+        background: "#ffffff",
+        foreground: "#111111",
+        card: "#f9f9f9",
+        popover: "#fafafa",
+        primary: "#0055ff",
+        secondary: "#eeeeee",
+        "secondary-foreground": "#222222",
+        accent: "#ddeeff",
+        border: "#cccccc",
+        ring: "#0033cc",
+        "tm-dialog-fill": "#f0f0f0",
+      },
+      {
+        tooltip: "popover",
+        sidebarHover: "secondary",
+        fieldHoverBorder: "ring",
+      }
+    )
+
+    assert.equal(expanded["secondary-foreground"], "#222222")
+    assert.equal(expanded["tm-dialog-fill"], "#f0f0f0")
+    assert.equal(expanded["card-foreground"], "#111111")
+    assert.equal(expanded["primary-foreground"], "#f9f9f9")
+    assert.equal(expanded["chart-1"], "#0055ff")
+    assert.equal(expanded["tm-sidebar-hover"], "#eeeeee")
+    assert.equal(expanded["tm-field-hover-border"], "#0033cc")
+    assert.equal(expanded["tm-tooltip-fill"], "#fafafa")
+    assert.equal(expanded["tm-tooltip-foreground"], "#111111")
+  })
+
+  it("documents every generated packages/core/themes/*.css file in packages/core/README.md", () => {
+    const readme = readFileSync(join(coreRoot, "README.md"), "utf8")
+    assert.ok(generatedThemeFiles.length > 0, "Expected generated theme sheets")
+
+    const missingFromReadme = generatedThemeFiles.filter(
+      (file) => !readme.includes(`@themattic/core/themes/${file}`)
+    )
+    assert.deepEqual(
+      missingFromReadme,
+      [],
+      `Generated theme sheets missing from packages/core/README.md: ${missingFromReadme.join(", ")}`
+    )
+
+    const documented = [
+      ...new Set(
+        [
+          ...readme.matchAll(/@themattic\/core\/themes\/([a-z0-9-]+\.css)/g),
+        ].map((match) => match[1])
+      ),
+    ].sort()
+    assert.deepEqual(documented, generatedThemeFiles)
+  })
+
+  it("keeps validation helpers decoupled from @babel/parser and src/tokens.mjs", () => {
+    const forbiddenImport =
+      /\b(?:import|export)\b[^"'\n]*["'](?:@babel\/parser|\.\.\/src\/tokens\.mjs)["']/
+    for (const rel of [
+      "src/validate.mjs",
+      "gen/themes.mjs",
+      "gen/upstream-fetch.mjs",
+      "gen/transitions.mjs",
+    ]) {
+      const content = readFileSync(join(coreRoot, rel), "utf8")
+      assert.equal(
+        forbiddenImport.test(content),
+        false,
+        `${rel} must not import @babel/parser or ../src/tokens.mjs`
+      )
+    }
+  })
 })
 
 describe("Zones parity with @themattic/theme in emitted core.css", () => {
   it("emits [data-tm-surface] selectors and private role bindings for every surface and role in core.css", () => {
-    const expectedZones = [
-      "page",
-      "dialog",
-      "menu",
-      "card",
-      "sidebar",
-      "selected",
-      "tooltip",
-      "custom",
-    ]
-    const expectedRoles = [
-      ...new Set([
-        ...Object.values(zoneRoles),
-        ...chromaRoles.map(roleToKebab),
-        "outline-edge",
-      ]),
-    ]
+    const expectedZones = [...zones, "custom"]
+    for (const extraRole of EXTRA_ZONE_ROLES) {
+      assert.ok(
+        zoneRoleNames.includes(extraRole),
+        `Expected EXTRA_ZONE_ROLES entry "${extraRole}" in zoneRoleNames`
+      )
+    }
 
     const css = readFileSync(join(coreRoot, "core.css"), "utf8")
     for (const surface of expectedZones) {
@@ -621,7 +717,7 @@ describe("Zones parity with @themattic/theme in emitted core.css", () => {
         css.includes(`[data-tm-surface="${surface}"]`),
         `Expected core.css to define [data-tm-surface="${surface}"]`
       )
-      for (const role of expectedRoles) {
+      for (const role of zoneRoleNames) {
         assert.equal(
           isZoneToken(`tm-zone-${surface}-${role}`),
           true,
@@ -635,6 +731,52 @@ describe("Zones parity with @themattic/theme in emitted core.css", () => {
         )
       }
     }
+  })
+
+  it("keeps gen/base.css :root --tm-* defaults aligned with @themattic/theme foundation", () => {
+    const baseCss = readFileSync(join(coreRoot, "gen/base.css"), "utf8")
+    /** @param {string} val */
+    const normalizeCssValue = (val) =>
+      val
+        .replace(/\s+/g, " ")
+        .replace(/\(\s+/g, "(")
+        .replace(/\s+\)/g, ")")
+        .replace(/,\s+/g, ",")
+        .trim()
+
+    /** @type {Map<string, string>} */
+    const baseRootDefaults = new Map()
+    for (const block of baseCss.matchAll(/:root\s*\{([^}]*)\}/g)) {
+      for (const decl of block[1].matchAll(/--(tm-[\w-]+)\s*:\s*([^;]+);/g)) {
+        baseRootDefaults.set(decl[1], normalizeCssValue(decl[2]))
+      }
+    }
+
+    assert.ok(
+      baseRootDefaults.size > 0,
+      "Expected :root --tm-* defaults in gen/base.css"
+    )
+
+    // `tm-control-base-height` is base.css's default fallback when
+    // `tm-control-height` is unset; every other :root --tm-* default must stay
+    // in parity with `@themattic/theme` foundation.json.
+    const BASE_ONLY_ROOT_DEFAULTS = new Set(["tm-control-base-height"])
+    const foundationMap = /** @type {Record<string, string>} */ (foundation)
+    let matched = 0
+    for (const [key, cssVal] of baseRootDefaults) {
+      if (BASE_ONLY_ROOT_DEFAULTS.has(key)) continue
+      assert.ok(
+        Object.hasOwn(foundationMap, key),
+        `gen/base.css :root default --${key} is missing from @themattic/theme foundation.json`
+      )
+      assert.equal(
+        cssVal,
+        normalizeCssValue(foundationMap[key]),
+        `gen/base.css :root default --${key} drifted from @themattic/theme foundation.json`
+      )
+      matched++
+    }
+    assert.ok(matched >= 14, `Expected >= 14 shared defaults, got ${matched}`)
   })
 })
 
@@ -746,7 +888,8 @@ describe("Core custom property namespaces (ADR 0003)", () => {
 
     const sheets = readCoreFiles("themes", ".css")
     const core = readCore("core.css") + readCore("rules.json")
-    assert.equal(sheets.length, 23)
+    assert.ok(sheets.length > 0)
+    assert.equal(sheets.length, generatedThemeFiles.length)
     assert.deepEqual(unread(sheets.join("\n"), core), [])
 
     // The census still sees a token that Core only declares, or nothing reads.

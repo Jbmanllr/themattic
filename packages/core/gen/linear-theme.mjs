@@ -1,12 +1,20 @@
 // CSS pixels sampled from Linear's Projects, Preferences and Create issue.
 // Keep the original LCH values (including wide-gamut colors). 3.5px is the
 // existing Linear spacing unit. Use ratios so axis and scale edits still work.
-import { NO_SHADOW } from "./css-helpers.mjs"
+import { NO_SHADOW } from "@themattic/theme"
 import { control, px, py, gx } from "./spacing.mjs"
+
+/**
+ * @param {string} unit
+ * @param {number} n
+ */
 const length = (unit, n) => "calc(" + unit + " * " + n + " / 3.5)"
-const h = (n) => length(control, n),
-  x = (n) => length(px, n),
-  y = (n) => length(py, n)
+/** @param {number} n */
+const h = (n) => length(control, n)
+/** @param {number} n */
+const x = (n) => length(px, n)
+/** @param {number} n */
+const y = (n) => length(py, n)
 // Sampled lightness and chroma calibration. These values belong to the
 // preset and are compiled to ordinary color tokens for the CSS consumer.
 export const linearCurve = {
@@ -35,10 +43,24 @@ export const linearCurve = {
     active: [-2.054, -0.5],
   },
 }
+/**
+ * @param {{ light: Record<string, string>, dark: Record<string, string> }} theme
+ */
 export function linearTheme({ light, dark }) {
+  // Capture base slider interaction metrics before overriding focus tokens.
+  const sliderInteractionWidth = light["tm-focus-width"]
+  const sliderInteractionOpacity = light["tm-focus-opacity"]
   delete light["tm-control-height"]
   delete light["tm-input-tracking"]
   Object.assign(light, {
+    "tm-select-base-radius": "var(--radius)",
+    "tm-button-clip": "border-box",
+    "tm-action-inset-sm": "2px",
+    "tm-action-inset-xs": "2px",
+    "tm-action-inset": "2px",
+    "tm-action-inset-lg": "2px",
+    "tm-slider-interaction-width": sliderInteractionWidth,
+    "tm-slider-interaction-opacity": sliderInteractionOpacity,
     "tm-control-base-height": h(28),
     "tm-control-height-sm": h(24),
     "tm-control-height-lg": h(32),
@@ -136,11 +158,21 @@ export function linearTheme({ light, dark }) {
     "tm-tab-leading": "normal",
     "tm-tab-shadow": NO_SHADOW,
   })
-  for (const [t, d] of [
+  /** @type {Array<[Record<string, string>, boolean]>} */
+  const modes = [
     [light, false],
     [dark, true],
-  ]) {
+  ]
+  for (const [t, d] of modes) {
+    /**
+     * @param {string} l
+     * @param {string} r
+     */
     const tone = (l, r) => "lch(" + (d ? r + " 272" : l + " 282") + ")"
+    /**
+     * @param {number} l
+     * @param {number} r
+     */
     const line = (l, r) =>
       "rgb(" + (d ? "255 255 255 / " + r : "0 0 0 / " + l) + ")"
     const text = tone("19.588 1.25", "90.451 1.2")

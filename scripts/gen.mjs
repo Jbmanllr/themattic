@@ -3,28 +3,25 @@ import { parseArgs } from "node:util"
 import { isDirectRun } from "../packages/core/gen/io.mjs"
 import { runPrepare } from "../packages/core/gen/prepare.mjs"
 import { runThemes } from "../packages/core/gen/themes.mjs"
-import { syncDirectory } from "../packages/core/src/sync.mjs"
+import {
+  formatSyncOrphan,
+  formatSyncSummary,
+  formatSyncWarning,
+  syncDirectory,
+} from "../packages/core/src/sync.mjs"
 import { runGenKeys } from "./gen-keys.mjs"
 
 const defaultRepoRoot = resolve(import.meta.dirname, "..")
-
-function formatWarning(w) {
-  return `Warning (deprecated): ${w.file} (${w.key}) matched fallback deprecated in ${w.deprecatedIn} (removed in ${w.removeIn}): ${w.note}`
-}
 
 function formatSyncReport(sync, { check }) {
   const lines = sync.errors.map((err) => err.detail)
   if (check) {
     for (const file of sync.orphans) {
-      lines.push(
-        `Stale generated orphan ${file} (re-run with --prune to remove)`
-      )
+      lines.push(formatSyncOrphan(file))
     }
     if (sync.errors.length === 0) {
-      const orphanSummary =
-        sync.orphans.length > 0 ? `, ${sync.orphans.length} orphans` : ""
       lines.push(
-        `Synced adapters are out of date: ${sync.adapted} adapters, ${sync.changed} class lists, ${sync.pending.length} pending${orphanSummary}`
+        `Synced adapters are out of date: ${formatSyncSummary(sync, { check: true })}`
       )
     }
   }
@@ -144,7 +141,7 @@ function main() {
 
   if (result.sync && result.sync.warnings.length > 0) {
     process.stderr.write(
-      result.sync.warnings.map(formatWarning).join("\n") + "\n"
+      result.sync.warnings.map(formatSyncWarning).join("\n") + "\n"
     )
   }
 
@@ -175,19 +172,7 @@ function main() {
         : `${result.keys.keyCount} keys`
     )
   }
-  if (flags.check) {
-    console.log(
-      `${result.sync.adapted} adapters, ${result.sync.changed} class lists, ${result.sync.pending.length} pending`
-    )
-  } else {
-    const pruneSummary =
-      result.sync.pruned.length > 0
-        ? `, ${result.sync.pruned.length} pruned`
-        : ""
-    console.log(
-      `${result.sync.adapted} adapters, ${result.sync.changed} class lists, ${result.sync.written.length} written${pruneSummary}`
-    )
-  }
+  console.log(formatSyncSummary(result.sync, { check: flags.check }))
 }
 
 if (isDirectRun(import.meta.url)) {

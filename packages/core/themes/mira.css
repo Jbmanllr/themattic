@@ -67,6 +67,7 @@
   --tm-focus-width: 2px;
   --tm-focus-opacity: 30%;
   --tm-control-height-xs: calc(var(--_tm-control-unit) * 5);
+  --tm-action-radius-xs: max(0px, calc(var(--radius) - 4px));
   --tm-action-size-xs: 0.625rem;
   --tm-control-height-sm: calc(var(--_tm-control-unit) * 6);
   --tm-control-height: calc(var(--_tm-control-unit) * 7);
@@ -96,7 +97,6 @@
   --tm-badge-outline-fill: color-mix(in oklab, var(--input) 20%, transparent);
   --tm-addon-inset: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * 2);
   --tm-field-disabled-fill: var(--tm-field-fill);
-  --tm-action-radius-xs: max(0px, calc(var(--radius) - 4px));
   --tm-group-radius-xs: calc(var(--radius) - 4px);
   --tm-action-button-leading-sm: var(--tm-action-leading);
   --tm-toggle-size-sm: 0.625rem;

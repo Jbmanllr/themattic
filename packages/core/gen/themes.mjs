@@ -9,7 +9,7 @@ import { palettes } from "@themattic/theme/palettes"
 import { existsSync, readFileSync as read } from "node:fs"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
-import { isPlainObject } from "../src/tokens.mjs"
+import { isPlainObject } from "../src/validate.mjs"
 import clay from "./clay.mjs"
 import { spacedStep, x2 } from "./css-helpers.mjs"
 import directions from "./directions.mjs"
@@ -56,11 +56,23 @@ function isMeasuredTuple(value) {
 }
 
 /**
+ * @typedef {object} MeasuredMatrixEntry
+ * @property {string[]} input
+ * @property {string[][]} button
+ * @property {string[][]} select
+ * @property {string[][]} toggle
+ * @property {string[][]} card
+ * @property {string[][]} switch
+ * @property {string[][]} thumb
+ */
+
+/**
  * Assert that a `chromium-theme-matrix.json` entry satisfies the expected
  * tuple counts and 14-column string shapes before positional indexing.
  *
  * @param {string} name
  * @param {unknown} entry
+ * @returns {MeasuredMatrixEntry}
  */
 function validateMatrixEntry(name, entry) {
   if (!isPlainObject(entry)) {
@@ -98,6 +110,7 @@ function validateMatrixEntry(name, entry) {
       }
     }
   }
+  return /** @type {MeasuredMatrixEntry} */ (entry)
 }
 
 /**
@@ -219,8 +232,8 @@ export function runThemes({
   /** @type {Record<string, unknown>} */
   const profiles = {}
 
-  for (const [name, m] of Object.entries(matrix)) {
-    validateMatrixEntry(name, m)
+  for (const [name, rawEntry] of Object.entries(matrix)) {
+    const m = validateMatrixEntry(name, rawEntry)
     const src = read(
       join(refRoot, "tokens-css/tokens", name.toLowerCase() + ".css"),
       "utf8"
@@ -297,7 +310,7 @@ export function runThemes({
       add("control-height" + suffix, b[0])
       if (!suffix) continue
       add("action-padding" + suffix, b[1], a[1])
-      add("button-radius" + suffix, b[2], a[2])
+      if (suffix !== "-lg") add("action-radius" + suffix, b[2], a[2])
       add("action-size" + suffix, b[3], a[3])
       add("action-leading" + suffix, b[5], a[5])
     }

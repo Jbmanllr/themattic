@@ -19,31 +19,19 @@ const inputMix = (percent) => colorMix("var(--input)", percent)
  * @param {string} name
  * @param {Record<string, string>} light
  * @param {Record<string, string>} dark
+ * @param {{ set: (key: string, value: string, target?: Record<string, string>) => void, traits: { compact: boolean, soft: boolean, sharp: boolean, broad: boolean } }} ctx
  */
-export function fieldTheme(name, light, dark) {
-  /**
-   * @param {string} key
-   * @param {string} value
-   * @param {Record<string, string>} [target]
-   */
-  function set(key, value, target = light) {
-    target["tm-" + key] = value
-  }
-  const compact = name === "Mira" || name === "Lyra"
-  const soft = name === "Rhea" || name === "Luma"
+export function fieldTheme(name, light, dark, { set, traits }) {
+  const { compact, soft, sharp, broad } = traits
   // Keep the relationship to the root radius, including the stock caps.
   if (name === "Nova") {
     set("control-radius", "var(--radius)")
-    set("button-radius-xs", "min(10px, " + md + ")")
-    set("button-radius-sm", "min(12px, " + md + ")")
+    set("action-radius-xs", "min(10px, " + md + ")")
+    set("action-radius-sm", "min(12px, " + md + ")")
     set("select-base-radius-sm", "min(10px, " + md + ")")
   }
   if (name === "Mira" || name === "Vega") set("control-radius", md)
   if (["Nova", "Vega"].includes(name)) set("card-radius", xl)
-  if (name === "Linear") {
-    set("select-base-radius", "var(--radius)")
-    set("toggle-radius", "var(--radius)")
-  }
   if (compact) {
     const type = name === "Mira" ? "sm" : "xs"
     set("field-mobile-size", "var(--text-" + type + ")")
@@ -51,7 +39,7 @@ export function fieldTheme(name, light, dark) {
   }
   if (name === "Mira") {
     set("card-radius", "var(--radius)")
-    set("button-radius-xs", "max(0px, calc(var(--radius) - 4px))")
+    set("action-radius-xs", "max(0px, calc(var(--radius) - 4px))")
     set("field-fill", inputMix(20))
     set("field-fill", inputMix(30), dark)
     set("input-padding-y", spacedStep(0.5))
@@ -108,12 +96,12 @@ export function fieldTheme(name, light, dark) {
     set("textarea-radius", xl)
     set("field-fill", inputMix(30))
   }
-  if (soft || name === "Maia") set("select-base-padding-end", spacedStep(3))
+  if (broad) set("select-base-padding-end", spacedStep(3))
   if (["Luma", "Maia", "Sera"].includes(name))
     set("textarea-padding-y", spacedStep(3))
   if (["Vega", "Rhea", "Luma", "Maia"].includes(name))
     set("native-select-padding-y-sm", "var(--spacing)")
-  if (name === "Lyra" || name === "Sera") set("badge-radius", "0px")
+  if (sharp) set("badge-radius", "0px")
   if (name === "Sera") {
     set("field-border", "transparent")
     set("field-bottom-border", "var(--input)")
@@ -150,7 +138,7 @@ export function fieldTheme(name, light, dark) {
     set("badge-tracking", "0.1em")
   }
 
-  if (!["Linear", "Nova", "Lyra"].includes(name)) {
+  if (!["Nova", "Lyra"].includes(name)) {
     set(
       "field-disabled-fill",
       light["tm-field-fill"] ? "var(--tm-field-fill)" : "transparent"

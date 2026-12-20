@@ -18,54 +18,58 @@ const well = "linear-gradient(180deg, rgb(23 18 10 / 12%), transparent 6px)"
 const lens =
   "linear-gradient(180deg, rgb(0 0 0 / 32%), transparent 34%, rgb(255 243 195 / 24%) 52%, transparent 66%, rgb(0 0 0 / 19%))"
 
-// Keep the peak separate from the metered part of each bar, even on
-// short bars. Both series use the same divisions and height scale.
+/**
+ * Keep the peak separate from the metered part of each bar, even on
+ * short bars. Both series use the same divisions and height scale.
+ *
+ * @param {string} peak
+ * @param {string} signal
+ */
 const meter = (peak, signal) =>
   `linear-gradient(180deg, var(--${peak}) 0 3px, var(--card) 3px 5px, transparent 5px), ` +
   `repeating-linear-gradient(0deg, var(--${signal}) 0 4px, color-mix(in srgb, var(--card) 58%, var(--${signal})) 4px 5px)`
 
-const panel = (p) =>
-  expandPalette(p, (c) => ({
-    "tm-field-hover-border": c.primary,
-    "tm-dialog-fill": c.card,
-    "tm-sidebar-hover": c["sidebar-accent"],
-    "tm-tooltip-fill": c.foreground,
-    "tm-tooltip-foreground": c.card,
-  }))
+const paletteOpts = /** @type {const} */ ({
+  tooltip: "inverted",
+  sidebarHover: "sidebar-accent",
+})
 
 const Studio = {
   style: "Skeuomorphism",
   intent: "Satin aluminium, warm meter scales and a lacquered rocker",
   light: {
     ...shared,
-    ...panel({
-      background: "#d0d1ce",
-      foreground: "#171c21",
-      card: "#e7e7e3",
-      popover: "#f3f3ef",
-      primary: "#a1220c",
-      "primary-foreground": "#fffdf7",
-      secondary: "#ededea",
-      muted: "#d6d8d7",
-      "muted-foreground": "#393f44",
-      accent: "#f6d094",
-      destructive: "#971338",
-      "destructive-foreground": "#ffffff",
-      border: "#9a9d9c",
-      input: "#51575b",
-      ring: "#005484",
-      "chart-2": "#965207",
-      "chart-3": "#15697b",
-      "chart-4": "#424955",
-      "chart-5": "#596633",
-      sidebar: "#d9dbd9",
-      "sidebar-accent": "#f0c685",
-      "tm-action-primary-hover": "#912009",
-      "tm-action-secondary-hover": "#ced4d6",
-      "tm-action-destructive-hover": "#fedde5",
-      "tm-field-fill": "#fff8e9",
-      "tm-overlay-fill": "rgb(14 18 22 / 46%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#d0d1ce",
+        foreground: "#171c21",
+        card: "#e7e7e3",
+        popover: "#f3f3ef",
+        primary: "#a1220c",
+        "primary-foreground": "#fffdf7",
+        secondary: "#ededea",
+        muted: "#d6d8d7",
+        "muted-foreground": "#393f44",
+        accent: "#f6d094",
+        destructive: "#971338",
+        "destructive-foreground": "#ffffff",
+        border: "#9a9d9c",
+        input: "#51575b",
+        ring: "#005484",
+        "chart-2": "#965207",
+        "chart-3": "#15697b",
+        "chart-4": "#424955",
+        "chart-5": "#596633",
+        sidebar: "#d9dbd9",
+        "sidebar-accent": "#f0c685",
+        "tm-action-primary-hover": "#912009",
+        "tm-action-secondary-hover": "#ced4d6",
+        "tm-action-destructive-hover": "#fedde5",
+        "tm-field-fill": "#fff8e9",
+        "tm-overlay-fill": "rgb(14 18 22 / 46%)",
+      },
+      paletteOpts
+    ),
     "font-sans": '"Archivo Variable", "Helvetica Neue", sans-serif',
     "font-mono": '"IBM Plex Mono", monospace',
     "tm-heading-font": "var(--font-sans)",
@@ -101,7 +105,6 @@ const Studio = {
     "tm-sidebar-radius": "var(--radius)",
     "tm-badge-radius": "calc(var(--radius) * 0.67)",
     "tm-checkbox-radius": "calc(var(--radius) * 0.5)",
-    "tm-control-radius": "var(--radius)",
     "tm-input-radius": "var(--radius)",
     "tm-select-base-radius": "var(--radius)",
     "tm-group-radius": "var(--radius)",
@@ -246,7 +249,6 @@ const Studio = {
     "tm-slider-fill": "#d1d4d5",
     "tm-slider-border": "#41474a",
     "tm-slider-track-thickness": grid(1.5),
-    "tm-slider-track-fill": "var(--input)",
     "tm-slider-shadow":
       "inset 0px 1px 0px 0px rgb(255 255 255 / 97%), inset 0px -1px 0px 0px rgb(10 14 17 / 42%), 0px 1px 1px 0px rgb(15 19 22 / 63%), 1px 3px 4px 0px rgb(11 16 21 / 32%)",
     "tm-slider-thumb-image":
@@ -265,34 +267,37 @@ const Studio = {
     "tm-axis-border": "var(--input)",
   },
   dark: {
-    ...panel({
-      background: "#191b1e",
-      foreground: "#fffaf0",
-      card: "#2a2d31",
-      popover: "#303438",
-      primary: "#ff8661",
-      "primary-foreground": "#241009",
-      secondary: "#3b4046",
-      muted: "#282b30",
-      "muted-foreground": "#c3c6c6",
-      accent: "#534128",
-      destructive: "#ff8ba3",
-      "destructive-foreground": "#200612",
-      border: "#656970",
-      input: "#aeb4bb",
-      ring: "#a6daff",
-      "chart-2": "#ffbd54",
-      "chart-3": "#75ccdb",
-      "chart-4": "#bfc9cc",
-      "chart-5": "#accc86",
-      sidebar: "#202226",
-      "sidebar-accent": "#5b4324",
-      "tm-action-primary-hover": "#ffab82",
-      "tm-action-secondary-hover": "#505860",
-      "tm-action-destructive-hover": "#632133",
-      "tm-field-fill": "#17191c",
-      "tm-overlay-fill": "rgb(5 6 7 / 64%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#191b1e",
+        foreground: "#fffaf0",
+        card: "#2a2d31",
+        popover: "#303438",
+        primary: "#ff8661",
+        "primary-foreground": "#241009",
+        secondary: "#3b4046",
+        muted: "#282b30",
+        "muted-foreground": "#c3c6c6",
+        accent: "#534128",
+        destructive: "#ff8ba3",
+        "destructive-foreground": "#200612",
+        border: "#656970",
+        input: "#aeb4bb",
+        ring: "#a6daff",
+        "chart-2": "#ffbd54",
+        "chart-3": "#75ccdb",
+        "chart-4": "#bfc9cc",
+        "chart-5": "#accc86",
+        sidebar: "#202226",
+        "sidebar-accent": "#5b4324",
+        "tm-action-primary-hover": "#ffab82",
+        "tm-action-secondary-hover": "#505860",
+        "tm-action-destructive-hover": "#632133",
+        "tm-field-fill": "#17191c",
+        "tm-overlay-fill": "rgb(5 6 7 / 64%)",
+      },
+      paletteOpts
+    ),
     "tm-page-image":
       "radial-gradient(circle at 2px 2px, rgb(171 180 187 / 6%) 0 0.5px, transparent 1px)",
     "tm-canvas-image":

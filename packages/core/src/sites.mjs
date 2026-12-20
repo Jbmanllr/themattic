@@ -1,10 +1,26 @@
 import { parse } from "@babel/parser"
+import { errorMessage } from "./validate.mjs"
 
+/**
+ * @typedef {"jsx-string" | "js-string" | "template"} SiteKind
+ * @typedef {{ key: string, value: string, start: number, end: number, quote: string, kind: SiteKind }} SiteLocation
+ * @typedef {{ value: string, start: number, end: number, quote: string, kind: SiteKind }} LiteralInfo
+ * @typedef {Record<string, any>} AstNode
+ */
+
+/**
+ * @param {AstNode | null | undefined} node
+ * @param {string} text
+ * @param {boolean} [jsxAttribute]
+ * @returns {LiteralInfo | null}
+ */
 function literalInfo(node, text, jsxAttribute = false) {
-  if (!node) return null
+  if (!node || typeof node.start !== "number" || typeof node.end !== "number") {
+    return null
+  }
   if (node.type === "StringLiteral") {
     return {
-      value: node.value,
+      value: String(node.value),
       start: node.start,
       end: node.end,
       quote: text[node.start],
@@ -28,6 +44,10 @@ function literalInfo(node, text, jsxAttribute = false) {
   return null
 }
 
+/**
+ * @param {AstNode} prop
+ * @returns {string | null}
+ */
 function propertyKey(prop) {
   if (prop.type !== "ObjectProperty") return null
   const { key } = prop
@@ -37,13 +57,25 @@ function propertyKey(prop) {
   return null
 }
 
+/**
+ * @param {AstNode | null | undefined} node
+ * @returns {AstNode[]}
+ */
 function objectProps(node) {
   if (!node || node.type !== "ObjectExpression") return []
-  return node.properties.filter((prop) => prop.type === "ObjectProperty")
+  return node.properties.filter(
+    /** @param {AstNode} prop */ (prop) => prop.type === "ObjectProperty"
+  )
 }
 
-// Match literal class-list defaults only. Ignore dynamic expressions, late cn
-// arguments after the first non-literal, and caller props.
+/**
+ * Match literal class-list defaults only. Ignore dynamic expressions, late cn
+ * arguments after the first non-literal, and caller props.
+ *
+ * @param {string} filename
+ * @param {string} text
+ * @returns {SiteLocation[]}
+ */
 export function sites(filename, text) {
   let ast
   try {
@@ -53,14 +85,20 @@ export function sites(filename, text) {
       errorRecovery: false,
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    throw new Error(`${filename} is not valid TSX: ${message}`, {
+    throw new Error(`${filename} is not valid TSX: ${errorMessage(error)}`, {
       cause: error,
     })
   }
 
+  /** @type {SiteLocation[]} */
   const result = []
 
+  /**
+   * @param {AstNode | null | undefined} node
+   * @param {string} owner
+   * @param {string} kind
+   * @param {boolean} [jsxAttribute]
+   */
   function capture(node, owner, kind, jsxAttribute = false) {
     const info = literalInfo(node, text, jsxAttribute)
     if (!info) return false
@@ -75,6 +113,10 @@ export function sites(filename, text) {
     return true
   }
 
+  /**
+   * @param {AstNode | null | undefined} node
+   * @param {string} [owner]
+   */
   function visit(node, owner = "module") {
     if (!node || typeof node !== "object") return
 
@@ -151,6 +193,11 @@ export function sites(filename, text) {
 const JSX_UNSAFE_ATTR_RE =
   /[\r\n\u2028\u2029]|&(?:#\d+|#[xX][\da-fA-F]+|[a-zA-Z]\w*);/
 
+/**
+ * @param {string} value
+ * @param {string} quote
+ * @returns {string}
+ */
 function escapeLiteralContent(value, quote) {
   if (quote === "`") {
     return value
@@ -170,6 +217,11 @@ function escapeLiteralContent(value, quote) {
     : escaped.replace(/"/g, '\\"')
 }
 
+/**
+ * @param {Pick<SiteLocation, "kind" | "quote">} site
+ * @param {string} value
+ * @returns {string}
+ */
 export function formatSiteLiteral(site, value) {
   if (site.kind === "jsx-string") {
     if (!JSX_UNSAFE_ATTR_RE.test(value)) {

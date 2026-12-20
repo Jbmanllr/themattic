@@ -8,16 +8,15 @@ import {
   shared,
 } from "./theme-kit.mjs"
 
-const palette = (t) =>
-  expandPalette(t, (c) => ({
-    "tm-sidebar-hover": c.secondary,
-    "tm-field-hover-border": c.primary,
-    "tm-tooltip-fill": c.popover,
-    "tm-tooltip-foreground": c.foreground,
-  }))
-
-// Let light collect along the curved lips of the four overlapping petals.
-// Keep the centre open so the page colour shows through the frost.
+/**
+ * Let light collect along the curved lips of the four overlapping petals.
+ * Keep the centre open so the page colour shows through the frost.
+ *
+ * @param {string} rose
+ * @param {string} apricot
+ * @param {string} plum
+ * @param {string} pearl
+ */
 function petals(rose, apricot, plum, pearl) {
   return [
     `radial-gradient(ellipse 51% 71% at 116% -18%, transparent 47%, ${apricot} 71%, ${rose} 91%, ${pearl} 99.5%, ${plum} 100%, transparent 113%)`,
@@ -28,7 +27,13 @@ function petals(rose, apricot, plum, pearl) {
   ].join(", ")
 }
 
-// The shorter folds sit behind the date choices, away from the card title.
+/**
+ * The shorter folds sit behind the date choices, away from the card title.
+ *
+ * @param {string} rose
+ * @param {string} plum
+ * @param {string} pearl
+ */
 function bloom(rose, plum, pearl) {
   return [
     `radial-gradient(ellipse 39% 92% at 101% -20%, ${rose}, ${pearl} 99%, ${plum} 100%, transparent 132%)`,
@@ -37,40 +42,48 @@ function bloom(rose, plum, pearl) {
   ].join(", ")
 }
 
+const paletteOpts = /** @type {const} */ ({
+  tooltip: "popover",
+  sidebarHover: "secondary",
+})
+
 const Glass = {
   style: "Glassmorphism",
   intent: "Frosted panels over folds of rose, apricot and plum",
   light: {
     ...shared,
-    ...palette({
-      background: "#fff5f3",
-      foreground: "#30152c",
-      card: "#fffafd",
-      popover: "#fffbfc",
-      primary: "#82144e",
-      "primary-foreground": "#ffffff",
-      secondary: "#ffeff4",
-      muted: "#f7e5ec",
-      "muted-foreground": "#592742",
-      accent: "#ffd3e5",
-      destructive: "#920524",
-      "destructive-foreground": "#ffffff",
-      border: "#d09aaf",
-      input: "#804561",
-      ring: "#63114d",
-      "chart-1": "#b1215e",
-      "chart-2": "#864a88",
-      "chart-3": "#a64425",
-      "chart-4": "#0e6766",
-      "chart-5": "#8a5b17",
-      sidebar: "#fbe4ed",
-      "tm-dialog-fill": "#fff7fa",
-      "tm-action-primary-hover": "#670935",
-      "tm-action-secondary-hover": "#ffc6db",
-      "tm-action-destructive-hover": "#ffdfe3",
-      "tm-field-fill": "#fffafc",
-      "tm-overlay-fill": "rgb(60 9 42 / 32%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#fff5f3",
+        foreground: "#30152c",
+        card: "#fffafd",
+        popover: "#fffbfc",
+        primary: "#82144e",
+        "primary-foreground": "#ffffff",
+        secondary: "#ffeff4",
+        muted: "#f7e5ec",
+        "muted-foreground": "#592742",
+        accent: "#ffd3e5",
+        destructive: "#920524",
+        "destructive-foreground": "#ffffff",
+        border: "#d09aaf",
+        input: "#804561",
+        ring: "#63114d",
+        "chart-1": "#b1215e",
+        "chart-2": "#864a88",
+        "chart-3": "#a64425",
+        "chart-4": "#0e6766",
+        "chart-5": "#8a5b17",
+        sidebar: "#fbe4ed",
+        "tm-dialog-fill": "#fff7fa",
+        "tm-action-primary-hover": "#670935",
+        "tm-action-secondary-hover": "#ffc6db",
+        "tm-action-destructive-hover": "#ffdfe3",
+        "tm-field-fill": "#fffafc",
+        "tm-overlay-fill": "rgb(60 9 42 / 32%)",
+      },
+      paletteOpts
+    ),
     "font-sans": '"Source Sans 3 Variable", "Segoe UI", sans-serif',
     "font-serif": '"Newsreader Variable", Georgia, serif',
     "tm-heading-font": "var(--font-serif)",
@@ -93,7 +106,6 @@ const Glass = {
     "tm-input-weight": "500",
     "tm-select-size": "0.9375rem",
     radius: "0.875rem",
-    "tm-control-radius": "var(--radius)",
     "tm-control-base-height": times(control, 10),
     "tm-control-height-lg": times(control, 12),
     "tm-action-padding": times(px, 4.5),
@@ -275,35 +287,38 @@ const Glass = {
       "inset 0px 0px 0px 1px rgb(255 255 255 / 83%), 0px 2px 7px -2px rgb(101 12 66 / 25%)",
   },
   dark: {
-    ...palette({
-      background: "#1c1025",
-      foreground: "#fff8fa",
-      card: "#321d35",
-      popover: "#35203a",
-      primary: "#ffc2d6",
-      "primary-foreground": "#370f2b",
-      secondary: "#4d2542",
-      muted: "#44253f",
-      "muted-foreground": "#f9daea",
-      accent: "#682347",
-      destructive: "#ffb9ab",
-      "destructive-foreground": "#3d0a0f",
-      border: "#955174",
-      input: "#e1aacb",
-      ring: "#ffdc9e",
-      "chart-1": "#ff8fa8",
-      "chart-2": "#d2acff",
-      "chart-3": "#ffb595",
-      "chart-4": "#8bdace",
-      "chart-5": "#f9d77a",
-      sidebar: "#2e1028",
-      "tm-dialog-fill": "#321a35",
-      "tm-action-primary-hover": "#ffcee1",
-      "tm-action-secondary-hover": "#743054",
-      "tm-action-destructive-hover": "#631b30",
-      "tm-field-fill": "#1f0e23",
-      "tm-overlay-fill": "rgb(22 3 22 / 56%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#1c1025",
+        foreground: "#fff8fa",
+        card: "#321d35",
+        popover: "#35203a",
+        primary: "#ffc2d6",
+        "primary-foreground": "#370f2b",
+        secondary: "#4d2542",
+        muted: "#44253f",
+        "muted-foreground": "#f9daea",
+        accent: "#682347",
+        destructive: "#ffb9ab",
+        "destructive-foreground": "#3d0a0f",
+        border: "#955174",
+        input: "#e1aacb",
+        ring: "#ffdc9e",
+        "chart-1": "#ff8fa8",
+        "chart-2": "#d2acff",
+        "chart-3": "#ffb595",
+        "chart-4": "#8bdace",
+        "chart-5": "#f9d77a",
+        sidebar: "#2e1028",
+        "tm-dialog-fill": "#321a35",
+        "tm-action-primary-hover": "#ffcee1",
+        "tm-action-secondary-hover": "#743054",
+        "tm-action-destructive-hover": "#631b30",
+        "tm-field-fill": "#1f0e23",
+        "tm-overlay-fill": "rgb(22 3 22 / 56%)",
+      },
+      paletteOpts
+    ),
     "tm-canvas-image": petals(
       "rgb(236 43 119 / 18%)",
       "rgb(255 140 99 / 13%)",

@@ -5,15 +5,13 @@ import {
   existsSync,
   linkSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs"
 import { join, resolve } from "node:path"
-import { createRequire } from "node:module"
-import { tmpdir } from "node:os"
+import { fileURLToPath } from "node:url"
 import { parse as parseTsx } from "@babel/parser"
 import { compile } from "tailwindcss"
 import {
@@ -23,27 +21,16 @@ import {
   validateRulesDoc,
 } from "../src/sync.mjs"
 import { applyFileRules } from "../src/tokens.mjs"
+import { makeTempWorkspace as createTempWorkspace } from "./helpers.mjs"
 
-const require = createRequire(import.meta.url)
-const tailwindThemeCssPath = require.resolve("tailwindcss/theme.css")
+const tailwindThemeCssPath = fileURLToPath(
+  import.meta.resolve("tailwindcss/theme.css")
+)
 
 const coreRoot = resolve(import.meta.dirname, "..")
 const stockDir = join(coreRoot, "stock")
 
-function makeTempWorkspace(prefix = "tm-sync-") {
-  const root = mkdtempSync(join(tmpdir(), prefix))
-  const src = join(root, "stock")
-  const out = join(root, "out")
-  mkdirSync(src, { recursive: true })
-  return {
-    root,
-    src,
-    out,
-    cleanup() {
-      rmSync(root, { recursive: true, force: true })
-    },
-  }
-}
+const makeTempWorkspace = (prefix = "tm-sync-") => createTempWorkspace(prefix)
 
 describe("Core sync module (sync.mjs)", () => {
   it("handles dry run, sync write, unknown files, local JSX, idempotency, and protected output", () => {

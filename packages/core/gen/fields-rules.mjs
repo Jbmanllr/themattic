@@ -93,31 +93,47 @@ export function fieldClasses(site, plan) {
       plan.replace(
         /^pr-(?:2|8)$/,
         native
-          ? "pr-[var(--tm-native-select-inset,calc(" + px + "*8))]"
+          ? "pr-[" + v("native-select-inset", "calc(" + px + "*8)") + "]"
           : "pr-[var(--_tm-select-end)]"
       )
       plan.replace(/^py-(?:1|2)$/, "py-[var(--_tm-select-y)]")
       plan.remove("data-[size=sm]:py-0.5")
       plan.replace(
         "dark:hover:bg-input/50",
-        "hover:bg-[color:var(--tm-" +
-          role +
-          "-hover,var(--tm-action-neutral-hover,var(--_tm-zone-hover,var(--_tm-select-hover))))]"
+        "hover:bg-[color:" +
+          v(
+            role + "-hover",
+            v(
+              "action-neutral-hover",
+              "var(--_tm-zone-hover,var(--_tm-select-hover))"
+            )
+          ) +
+          "]"
       )
       plan.add(
-        "font-[number:var(--tm-select-weight,400)]",
-        "text-[color:var(--tm-select-foreground,var(--_tm-zone-ink,inherit))]"
+        "font-[number:" + v("select-weight", "400") + "]",
+        "text-[color:" +
+          v("select-foreground", "var(--_tm-zone-ink,inherit)") +
+          "]"
       )
     } else {
       plan.replace(
         "h-8",
-        "h-[var(--tm-input-height,var(--tm-control-height,var(--tm-input-base-height,var(--tm-control-base-height))))]"
+        "h-[" +
+          v(
+            "input-height",
+            v(
+              "control-height",
+              v("input-base-height", v("control-base-height"))
+            )
+          ) +
+          "]"
       )
       plan.replace("px-2.5", "px-[" + fieldInset("input") + "]")
-      plan.replace("py-1", "py-[var(--tm-input-padding-y," + py + ")]")
+      plan.replace("py-1", "py-[" + v("input-padding-y", py) + "]")
       plan.replace(
         "py-2",
-        "py-[var(--tm-textarea-padding-y,calc(" + py + "*2))]"
+        "py-[" + v("textarea-padding-y", "calc(" + py + "*2)") + "]"
       )
       plan.replace(
         "text-base",
@@ -153,19 +169,22 @@ export function fieldClasses(site, plan) {
       "text-sm",
       typed(v("field-size", "var(--text-sm)"), v("field-leading", "20px"))
     )
-    plan.replace("gap-2", "gap-[var(--tm-addon-gap,calc(" + gx + "*2))]")
-    plan.replace("py-1.5", "py-[var(--tm-addon-inset,calc(" + py + "*1.5))]")
+    plan.replace("gap-2", "gap-[" + v("addon-gap", "calc(" + gx + "*2)") + "]")
+    plan.replace(
+      "py-1.5",
+      "py-[" + v("addon-inset", "calc(" + py + "*1.5)") + "]"
+    )
   }
   if (owner === "InputGroupTextarea") {
     plan.replace(
       "py-2",
-      "py-[var(--tm-group-textarea-inset,calc(" + py + "*2))]"
+      "py-[" + v("group-textarea-inset", "calc(" + py + "*2)") + "]"
     )
   }
   if (owner === "inputGroupAddonVariants" && group === "align") {
     plan.replace(
       /^(.*)(pt|pb)-2$/,
-      "$1$2-[var(--tm-addon-padding-y,calc(" + py + "*2))]"
+      "$1$2-[" + v("addon-padding-y", "calc(" + py + "*2)") + "]"
     )
     plan.replace(/^(pl|pr|px)-2(?:\.5)?$/, "$1-[" + fieldInset("input") + "]", {
       firstOnly: true,

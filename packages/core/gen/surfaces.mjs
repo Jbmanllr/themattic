@@ -3,14 +3,15 @@ import {
   shadowUtility,
   typed,
   unit,
+  v,
 } from "./css-helpers.mjs"
 import { gx, gy, px, py, times } from "./spacing.mjs"
 import { surfaceHostByOwner } from "./zones.mjs"
 
 // Maintenance only. Keep the original utility modifiers and let cn merge local classes.
 const copy = typed(
-  "var(--tm-surface-size,var(--text-sm))",
-  "var(--tm-surface-leading,var(--text-sm--line-height))"
+  v("surface-size", "var(--text-sm)"),
+  v("surface-leading", "var(--text-sm--line-height)")
 )
 
 /** @param {import("./token-plan.mjs").TokenPlan} plan */
@@ -101,10 +102,10 @@ export function focusClasses(site, plan) {
     scope = "field"
   if (owner === "attachmentVariants") scope = "attachment"
   const width = scope
-    ? "var(--tm-" + scope + "-focus-width,var(--tm-focus-width))"
-    : "var(--tm-focus-width)"
+    ? v(scope + "-focus-width", v("focus-width"))
+    : v("focus-width")
   const color = scope
-    ? "var(--tm-" + scope + "-focus-color,var(--_tm-focus))"
+    ? v(scope + "-focus-color", "var(--_tm-focus)")
     : "var(--_tm-focus)"
   // Only rewrite the width paired with this focus color. Leave invalid, disabled
   // and grouped ring-0 branches alone, including nested :has() conditions.
@@ -142,7 +143,7 @@ export function focusClasses(site, plan) {
         tok === prefix + "ring-[3px]",
       prefix +
         "ring-[length:" +
-        (control ? "var(--tm-control-ring-width," + width + ")" : width) +
+        (control ? v("control-ring-width", width) : width) +
         "]"
     )
     const cReplaced = plan.replace(
@@ -226,8 +227,8 @@ function tabs(owner, plan) {
   plan.replace(
     "text-sm",
     typed(
-      "var(--tm-tab-size,var(--text-sm))",
-      "var(--tm-tab-leading,var(--text-sm--line-height))"
+      v("tab-size", "var(--text-sm)"),
+      v("tab-leading", "var(--text-sm--line-height)")
     )
   )
   plan.replace("font-medium", [
@@ -260,29 +261,22 @@ function tabs(owner, plan) {
 function heading(owner, plan) {
   const card = owner === "CardTitle"
   const alert = owner === "AlertDialogTitle"
-  const baseSize = "var(--tm-title-size,var(--text-base))"
+  const baseSize = v("title-size", "var(--text-base)")
   const size = card
     ? baseSize
-    : "var(--tm-" +
-      (alert ? "alert" : "dialog") +
-      "-title-size," +
-      baseSize +
-      ")"
+    : v((alert ? "alert" : "dialog") + "-title-size", baseSize)
   const leading = card
-    ? "var(--tm-card-title-leading,1.375)"
+    ? v("card-title-leading", "1.375")
     : alert
-      ? "var(--tm-alert-title-leading,1.5)"
-      : "var(--tm-dialog-title-leading,1)"
+      ? v("alert-title-leading", "1.5")
+      : v("dialog-title-leading", "1")
   plan.remove("leading-none")
   plan.remove("leading-snug")
   plan.replace("text-base", typed(size, leading))
   plan.replace(
     /^(.*)\/card:text-sm$/,
     "$1/card:" +
-      typed(
-        "var(--tm-card-title-size-sm,var(--tm-title-size,var(--text-sm)))",
-        leading
-      )
+      typed(v("card-title-size-sm", v("title-size", "var(--text-sm)")), leading)
   )
   plan.replace("font-medium", [
     "font-[number:var(--tm-title-weight,500)]",
@@ -296,8 +290,8 @@ function heading(owner, plan) {
  * @param {import("./token-plan.mjs").TokenPlan} plan
  */
 function card(owner, plan) {
-  const radius = "var(--tm-card-radius,var(--radius-xl))"
-  const inner = "var(--tm-card-inner-radius," + radius + ")"
+  const radius = v("card-radius", "var(--radius-xl)")
+  const inner = v("card-inner-radius", radius)
   plan.replace(/rounded-([tb])-xl$/, "rounded-$1-[" + inner + "]")
   plan.replace(/px-\(--card-spacing\)$/, "px-(--card-inline)")
   if (owner === "CardHeader") {
@@ -332,10 +326,9 @@ function card(owner, plan) {
     /^(.*)\[--card-spacing:--spacing\(([34])\)\]$/,
     (_, prefix, n) => {
       const suffix = n === "3" ? "-sm" : ""
-      const size = "var(--tm-card-steps" + suffix + "," + n + ")"
+      const size = v("card-steps" + suffix, n)
       /** @param {string} axis */
-      const length = (axis) =>
-        "var(--tm-card-space" + suffix + "," + times(axis, size) + ")"
+      const length = (axis) => v("card-space" + suffix, times(axis, size))
       return [
         prefix + "[--card-spacing:" + length(py) + "]",
         prefix + "[--card-inline:" + length(px) + "]",
@@ -490,8 +483,8 @@ export function surfaceClasses(site, plan) {
     plan.replace(
       "text-sm",
       typed(
-        "var(--tm-description-size,var(--text-sm))",
-        "var(--tm-description-leading,var(--text-sm--line-height))"
+        v("description-size", "var(--text-sm)"),
+        v("description-leading", "var(--text-sm--line-height)")
       )
     )
     plan.add("font-[number:var(--tm-description-weight,inherit)]")
@@ -540,7 +533,9 @@ export function surfaceClasses(site, plan) {
   if (owner === "Command") {
     plan.replace(
       "rounded-xl!",
-      "rounded-[var(--tm-command-radius,var(--tm-dialog-radius,var(--radius-xl)))]"
+      "rounded-[" +
+        v("command-radius", v("dialog-radius", "var(--radius-xl)")) +
+        "]"
     )
     return
   }
@@ -550,12 +545,10 @@ export function surfaceClasses(site, plan) {
   if (host.chrome === "shadow-only") {
     const stockShadow = findStockShadow(plan)
     if (!stockShadow) return
-    const sharedShadow =
-      "var(--tm-" +
-      host.zone +
-      "-shadow,var(--tm-surface-shadow," +
-      stockShadow.fallback +
-      "))"
+    const sharedShadow = v(
+      host.zone + "-shadow",
+      v("surface-shadow", stockShadow.fallback)
+    )
     const elevation = host.shadowToken
       ? shadowUtility(host.shadowToken, sharedShadow)
       : "shadow-[shadow:" + sharedShadow + "]"
@@ -572,26 +565,25 @@ export function surfaceClasses(site, plan) {
 
   let radius =
     role === "menu"
-      ? "var(--tm-menu-radius,var(--radius))"
-      : "var(--tm-" + role + "-radius,var(--radius-xl))"
+      ? v("menu-radius", "var(--radius)")
+      : v(role + "-radius", "var(--radius-xl)")
   if (host.radiusToken) {
-    radius = "var(--tm-" + host.radiusToken + "-radius," + radius + ")"
+    radius = v(host.radiusToken + "-radius", radius)
   }
 
   const stockShadow = findStockShadow(plan)
   const fallback = stockShadow ? stockShadow.fallback : NO_SHADOW_UTILITY
-  const sharedShadow =
-    "var(--tm-" + role + "-shadow,var(--tm-surface-shadow," + fallback + "))"
+  const sharedShadow = v(role + "-shadow", v("surface-shadow", fallback))
   const elevation = host.shadowToken
     ? shadowUtility(host.shadowToken, sharedShadow)
     : "shadow-[shadow:" + sharedShadow + "]"
 
-  let border =
-    "var(--tm-" +
-    role +
-    "-border,var(--tm-surface-border,var(--_tm-zone-border,var(--border))))"
+  let border = v(
+    role + "-border",
+    v("surface-border", "var(--_tm-zone-border,var(--border))")
+  )
   if (host.borderToken) {
-    border = "var(--tm-" + host.borderToken + "-border," + border + ")"
+    border = v(host.borderToken + "-border", border)
   }
 
   const paddingToken = host.paddingToken ?? role
@@ -601,34 +593,31 @@ export function surfaceClasses(site, plan) {
   })
   plan.replace(
     "ring-1",
-    "ring-[length:var(--tm-" + role + "-width,var(--tm-surface-width,1px))]"
+    "ring-[length:" + v(role + "-width", v("surface-width", "1px")) + "]"
   )
   plan.replace("ring-foreground/10", "ring-[color:" + border + "]")
   plan.replace(
     /^bg-(popover|card)$/,
     (_, target) =>
       role === "menu"
-        ? "bg-[color:var(--tm-menu-fill,var(--_tm-glass,var(--_tm-zone-surface,var(--" +
-          target +
-          "))))]"
-        : "bg-[color:var(--_tm-frost-panel,var(--tm-" +
-          role +
-          "-fill,var(--_tm-zone-surface,var(--" +
-          target +
-          "))))]",
+        ? "bg-[color:" +
+          v(
+            "menu-fill",
+            "var(--_tm-glass,var(--_tm-zone-surface,var(--" + target + ")))"
+          ) +
+          "]"
+        : "bg-[color:var(--_tm-frost-panel," +
+          v(role + "-fill", "var(--_tm-zone-surface,var(--" + target + "))") +
+          ")]",
     { firstOnly: true }
   )
   plan.replace("text-sm", copy, { firstOnly: true })
   plan.replace(
     /^p-(1|2\.5|4)$/,
     (_, n) =>
-      "p-[var(--tm-" +
-      paddingToken +
-      "-padding," +
-      times(py, n) +
-      "_" +
-      times(px, n) +
-      ")]",
+      "p-[" +
+      v(paddingToken + "-padding", times(py, n) + "_" + times(px, n)) +
+      "]",
     { firstOnly: true }
   )
   if (stockShadow) {
