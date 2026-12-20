@@ -1,3 +1,4 @@
+export type Color = [number, number, number, number]
 export type Tokens = Record<string, string>
 export const modes = ["light", "dark"] as const
 export type Mode = (typeof modes)[number]

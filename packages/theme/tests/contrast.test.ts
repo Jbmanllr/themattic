@@ -45,7 +45,7 @@ function countPowCalls<T>(run: () => T): {
 // spends several times this); a lower one means the counter went partly blind
 // or the solver does less work. Either way the count is re-measured: a
 // legitimate change re-pins them with a `Quality-change:` trailer.
-const TOKENS_FIX_ALL_POW_CALLS = 135_820
+const TOKENS_FIX_ALL_POW_CALLS = 122_638
 const GENERATED_FIX_ALL_POW_CALLS = 152_154
 
 const baseLightTokens: Tokens = {

@@ -1,15 +1,15 @@
-import { converter, type Rgb } from "culori"
+import type { Rgb } from "culori"
 import {
   createVarResolver,
-  isOutOfSrgbGamut,
+  formatPaintedHex,
+  toPaintedSrgb,
+  toPaintedSrgbWithGamut,
   type VarResolver,
 } from "../color.ts"
 import {
-  clipped,
   compile,
   compute,
   cssVal,
-  hex as lchHex,
   labels,
   matrix,
   pageCompiledKeys,
@@ -19,13 +19,12 @@ import {
   surfaces,
   zoneKey,
   zones,
-  type Color,
   type Plan,
   type Role,
   type Row,
   type Surface,
 } from "../chroma.ts"
-import type { Mode, Tokens } from "../types.ts"
+import type { Color, Mode, Tokens } from "../types.ts"
 import {
   auditGeneratedMode,
   auditGeneratedModeWithContext,
@@ -37,7 +36,6 @@ import {
   createGeneratedResolver,
   diffAffectedPairs,
   findDirectOverrideKey,
-  lchToRgb,
   parsePaintedColor,
   passesContrastNumeric,
   resolveZoneDirectState,
@@ -49,8 +47,6 @@ import type {
   GeneratedFixPreview,
   SurfaceContrastSummary,
 } from "./types.ts"
-
-const toRgb = converter("rgb")
 
 type PairSpec = readonly [fgRole: Role, bgRole: Role, target: number]
 type DynamicRoleOverrides = Partial<Record<Role, Role>>
@@ -88,23 +84,15 @@ function resolveCandidateColorAndRgb(
   lightness: number,
   c: number,
   h: number
-): { candidate: Color; rgb: Rgb } {
+): { candidate: Color; rgb: Rgb | undefined } {
   const l = +clamp(lightness, 0, 100).toFixed(6)
-  const raw = toRgb({ mode: "lch", l, c, h, alpha: 1 })
-  if (!isOutOfSrgbGamut(raw)) {
-    return {
-      candidate: [l, c, h, 1],
-      rgb: {
-        mode: "rgb",
-        r: clamp(raw.r),
-        g: clamp(raw.g),
-        b: clamp(raw.b),
-        alpha: 1,
-      },
-    }
+  const candidate: Color = [l, c, h, 1]
+  const painted = toPaintedSrgbWithGamut(candidate)
+  if (painted && !painted.outOfGamut) {
+    return { candidate, rgb: painted.rgb }
   }
   const neutral: Color = [l, 0, h, 1]
-  return { candidate: neutral, rgb: lchToRgb(neutral) }
+  return { candidate: neutral, rgb: toPaintedSrgb(neutral) }
 }
 
 function resolveZoneRoleRgb(
@@ -114,10 +102,10 @@ function resolveZoneRoleRgb(
   dynamicOverrides?: DynamicRoleOverrides
 ): Rgb | undefined {
   const dynamicRole = dynamicOverrides?.[role]
-  if (dynamicRole !== undefined) return lchToRgb(row[dynamicRole])
+  if (dynamicRole !== undefined) return toPaintedSrgb(row[dynamicRole])
   return zoneState.locked.has(role)
     ? zoneState.overrideRgb[role]
-    : lchToRgb(row[role])
+    : toPaintedSrgb(row[role])
 }
 
 function checkGeneratedRolePairsFast(
@@ -164,17 +152,17 @@ function checkCrossZonePairs(
   for (const item of checks) {
     const surfaceRgb =
       item.surfaceDynamicRole !== undefined
-        ? lchToRgb(editZoneRow[item.surfaceDynamicRole])
+        ? toPaintedSrgb(editZoneRow[item.surfaceDynamicRole])
         : item.surfaceStatic
     const fgRgb =
       item.fgDynamicRole !== undefined
-        ? lchToRgb(editZoneRow[item.fgDynamicRole])
+        ? toPaintedSrgb(editZoneRow[item.fgDynamicRole])
         : item.fgStatic
     const bgRgb = item.bgIsSurface
       ? surfaceRgb
       : compositeBackdrop([
           item.bgDynamicRole !== undefined
-            ? lchToRgb(editZoneRow[item.bgDynamicRole])
+            ? toPaintedSrgb(editZoneRow[item.bgDynamicRole])
             : item.bgStatic,
           surfaceRgb,
         ])
@@ -381,7 +369,7 @@ function adjustGeneratedRole(
     if (unresolved.has("surface")) return undefined
     const surfaceRgb = locked.has("surface")
       ? overrideRgb.surface
-      : lchToRgb(row.surface)
+      : toPaintedSrgb(row.surface)
 
     type StaticCheck =
       | { kind: "fg"; bg: Rgb | undefined; target: number }
@@ -402,26 +390,26 @@ function adjustGeneratedRole(
             : compositeBackdrop([
                 locked.has(bgRole)
                   ? overrideRgb[bgRole]
-                  : lchToRgb(row[bgRole]),
+                  : toPaintedSrgb(row[bgRole]),
                 surfaceRgb,
               ])
         compiledChecks.push({ kind: "fg", bg: bgRgb, target })
       } else if (bgIsEdit) {
         const fgRgb = locked.has(fgRole)
           ? overrideRgb[fgRole]
-          : lchToRgb(row[fgRole])
+          : toPaintedSrgb(row[fgRole])
         compiledChecks.push({ kind: "bg", fg: fgRgb, target })
       } else {
         const fgRgb = locked.has(fgRole)
           ? overrideRgb[fgRole]
-          : lchToRgb(row[fgRole])
+          : toPaintedSrgb(row[fgRole])
         const bgRgb =
           bgRole === "surface"
             ? surfaceRgb
             : compositeBackdrop([
                 locked.has(bgRole)
                   ? overrideRgb[bgRole]
-                  : lchToRgb(row[bgRole]),
+                  : toPaintedSrgb(row[bgRole]),
                 surfaceRgb,
               ])
         if (!passesContrastNumeric(fgRgb, bgRgb, target, 0)) return undefined
@@ -455,8 +443,11 @@ function adjustGeneratedRole(
   const scratchOverrides = { ...plan.overrides }
   const scratchPlan: Plan = { ...plan, overrides: scratchOverrides }
   return findOutwardLightness(l, (lightness) => {
-    const candidate: Color = [+clamp(lightness, 0, 100).toFixed(6), c, h, 1]
-    if (clipped(candidate)) candidate[1] = 0
+    const l = +clamp(lightness, 0, 100).toFixed(6)
+    const rawCandidate: Color = [l, c, h, 1]
+    const candidate: Color = toPaintedSrgbWithGamut(rawCandidate)?.outOfGamut
+      ? [l, 0, h, 1]
+      : rawCandidate
     const rule = { kind: "fixed" as const, value: candidate }
     scratchOverrides[overrideKey] = rule
     const candidateRow = compute(scratchPlan, mode, zone)
@@ -667,8 +658,8 @@ function diffGeneratedChanges(
         role,
         beforeCss: cssVal(from),
         afterCss: cssVal(to),
-        beforeHex: lchHex(from),
-        afterHex: lchHex(to),
+        beforeHex: formatPaintedHex(from),
+        afterHex: formatPaintedHex(to),
       })
     }
   }

@@ -34,10 +34,10 @@ import {
   auditSurfaceRow,
   compile,
   cssVal,
-  clipped,
+  formatPaintedHex,
   getRule,
+  isOutOfSrgbGamut,
   matrix,
-  hex,
   sameColor,
   zones,
   surfaces,
@@ -209,7 +209,7 @@ export function ColorDemo({
       !filters ||
       columns.some((col) => {
         const v = col.rows[col.z][k]
-        const query = [labels[k], surfaces[col.z], hex(v), k]
+        const query = [labels[k], surfaces[col.z], formatPaintedHex(v), k]
           .join(" ")
           .toLowerCase()
         if (!query.includes(filter.trim().toLowerCase())) return false
@@ -221,7 +221,7 @@ export function ColorDemo({
               col.plan[field].some((n, idx) => n !== col.seed[field][idx]))
           )
         }
-        if (view === "Gamut") return clipped(v)
+        if (view === "Gamut") return isOutOfSrgbGamut(v)
         if (view === "Contrast") {
           if (
             enabled &&
@@ -452,7 +452,7 @@ export function ColorDemo({
                           title,
                           cssVal(v),
                           rule?.kind,
-                          clipped(v) ? "Clipped in sRGB" : null,
+                          isOutOfSrgbGamut(v) ? "Clipped in sRGB" : null,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
@@ -464,7 +464,7 @@ export function ColorDemo({
                         }}
                       >
                         <i style={{ backgroundColor: cssVal(v) }} />
-                        <code>{hex(v)}</code>
+                        <code>{formatPaintedHex(v)}</code>
                         {rule && (
                           <span className="cd-dot" aria-label={rule.kind} />
                         )}

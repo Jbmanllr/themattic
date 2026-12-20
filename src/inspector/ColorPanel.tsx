@@ -28,14 +28,14 @@ import {
   type RuleKindChoice,
 } from "./colorPlanOps"
 import {
-  clipped,
   cssVal,
   difference,
+  formatOklch,
+  formatPaintedHex,
   fromCss,
-  hex,
+  isOutOfSrgbGamut,
   labels,
   matrix,
-  oklch,
   origins,
   otherMode,
   planSchema,
@@ -241,7 +241,7 @@ function CssColor({
         setError("Could not sample a color. Enter a CSS color instead.")
     }
   }
-  const swatchHex = hex(value).slice(0, 7)
+  const swatchHex = formatPaintedHex(value, { alpha: false })
   function pickNative(nextHex: string) {
     const color = fromCss(nextHex)
     if (!color) return
@@ -323,7 +323,7 @@ function Seed({
   change: EditColor
 }) {
   const [open, setOpen] = useState(false)
-  const swatchHex = hex(value).slice(0, 7)
+  const swatchHex = formatPaintedHex(value, { alpha: false })
   function applyQuick(css: string) {
     const color = fromCss(css)
     if (color) change(color)
@@ -351,7 +351,7 @@ function Seed({
         >
           {open && <Swatch color={value} />}
           {name}
-          <code>{hex(value)}</code>
+          <code>{formatPaintedHex(value)}</code>
           <ChevronRight data-icon="inline-end" />
         </CollapsibleTrigger>
         {!open && (
@@ -381,7 +381,9 @@ function Seed({
             change={change}
             relative={false}
           />
-          {clipped(value) && <p>Outside sRGB. HEX shows the fallback.</p>}
+          {isOutOfSrgbGamut(value) && (
+            <p>Outside sRGB. HEX shows the fallback.</p>
+          )}
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -393,10 +395,10 @@ function Resolved({ value }: { value: Color }) {
     <div className="cp-result">
       <Swatch color={value} />
       <div>
-        <code>{hex(value)}</code>
-        {clipped(value) && <span> · outside sRGB</span>}
+        <code>{formatPaintedHex(value)}</code>
+        {isOutOfSrgbGamut(value) && <span> · outside sRGB</span>}
         <code>{cssVal(value)}</code>
-        <code>{oklch(value)}</code>
+        <code>{formatOklch(value)}</code>
       </div>
     </div>
   )
@@ -629,9 +631,9 @@ function ColorDiff({
               </b>
               <div className="cp-samples">
                 <Swatch color={from} />
-                <code title={cssVal(from)}>{hex(from)}</code>→{" "}
+                <code title={cssVal(from)}>{formatPaintedHex(from)}</code>→{" "}
                 <Swatch color={to} />
-                <code title={cssVal(to)}>{hex(to)}</code>
+                <code title={cssVal(to)}>{formatPaintedHex(to)}</code>
               </div>
             </div>
           ))}

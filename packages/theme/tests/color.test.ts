@@ -4,13 +4,19 @@ import {
   auditGeneratedMode,
   auditSurfaceRow,
   formatExportColor,
-  formatHexSafe,
+  formatOklch,
+  formatPaintedHex,
+  isOutOfSrgbGamut,
   matrix,
   parseCssColor,
   resolveVarExpr,
   sameColor,
   seedPlans,
+  toExportedSrgb,
+  toPaintedSrgb,
+  toPaintedSrgbWithGamut,
   zones,
+  type Color,
   type Tokens,
 } from "../src/index.ts"
 
@@ -119,19 +125,166 @@ describe("@themattic/theme canonical color primitives", () => {
     })
   })
 
-  it("formatHexSafe safely converts strings or colors to 6-digit hex and falls back on bare hex or invalid input", () => {
-    assert.equal(formatHexSafe("#2563eb"), "#2563eb")
-    assert.equal(formatHexSafe("rgb(255 0 0 / 50%)"), "#ff0000")
-    assert.equal(formatHexSafe({ mode: "rgb", r: 0, g: 1, b: 0 }), "#00ff00")
-    assert.equal(formatHexSafe("500"), "#808080")
-    assert.equal(formatHexSafe("fff"), "#808080")
-    assert.equal(formatHexSafe("var(--primary)"), "#808080")
-    assert.equal(formatHexSafe("not-a-color", "#123456"), "#123456")
-    assert.equal(formatHexSafe(undefined, ""), "")
+  it("formatPaintedHex safely formats 6-digit/8-digit/opaque-only painted hex across strings, Culori colors, and Color tuples with fallbacks", () => {
+    const vividTuple: Color = [50, 150, 240, 1]
+    const vividTranslucent: Color = [50, 150, 240, 0.5]
+    assert.equal(formatPaintedHex("#2563eb"), "#2563eb")
+    assert.equal(formatPaintedHex("rgb(255 0 0 / 50%)"), "#ff000080")
     assert.equal(
-      formatHexSafe({ mode: "rgb", r: Number.NaN, g: 0, b: 0 }, "#abcdef"),
+      formatPaintedHex("rgb(255 0 0 / 50%)", { alpha: false }),
+      "#ff0000"
+    )
+    assert.equal(formatPaintedHex({ mode: "rgb", r: 0, g: 1, b: 0 }), "#00ff00")
+    assert.equal(
+      formatPaintedHex({ mode: "rgb", r: 0, g: 1, b: 0, alpha: 0.5 }),
+      "#00ff0080"
+    )
+    assert.equal(
+      formatPaintedHex(
+        { mode: "rgb", r: 0, g: 1, b: 0, alpha: 0.5 },
+        { alpha: false }
+      ),
+      "#00ff00"
+    )
+    // Out-of-sRGB colors clip per channel as browsers paint them
+    assert.equal(formatPaintedHex("lch(50% 150 240)"), "#009cff")
+    assert.equal(formatPaintedHex(vividTuple), "#009cff")
+    assert.equal(formatPaintedHex(vividTranslucent), "#009cff80")
+    assert.equal(
+      formatPaintedHex(vividTranslucent, { alpha: false }),
+      "#009cff"
+    )
+    assert.equal(formatPaintedHex("transparent"), "#00000000")
+    assert.equal(formatPaintedHex("transparent", { alpha: false }), "#000000")
+    // Rejects bare hex, unparseable strings, undefined, and non-finite channels
+    assert.equal(formatPaintedHex("500"), "#808080")
+    assert.equal(formatPaintedHex("fff"), "#808080")
+    assert.equal(formatPaintedHex("var(--primary)"), "#808080")
+    assert.equal(
+      formatPaintedHex("not-a-color", { fallback: "#123456" }),
+      "#123456"
+    )
+    assert.equal(formatPaintedHex(undefined, { fallback: "" }), "")
+    assert.equal(
+      formatPaintedHex(
+        { mode: "rgb", r: Number.NaN, g: 0, b: 0 },
+        { fallback: "#abcdef" }
+      ),
       "#abcdef"
     )
+    assert.equal(
+      formatPaintedHex(
+        { mode: "rgb", r: 0, g: 1, b: 0, alpha: Number.NaN },
+        { fallback: "#abcdef" }
+      ),
+      "#abcdef"
+    )
+    assert.equal(
+      formatPaintedHex([Number.NaN, 0, 0, 1], { fallback: "#abcdef" }),
+      "#abcdef"
+    )
+  })
+
+  it("toPaintedSrgb, toPaintedSrgbWithGamut, toExportedSrgb, and isOutOfSrgbGamut separate painted clipping from exported OKLCH gamut mapping", () => {
+    const vividCss = "lch(50% 150 240)"
+    const vividTuple: Color = [50, 150, 240, 1]
+
+    // Out-of-gamut: painted clips to #009cff, exported gamut-maps in OKLCH to #00615f
+    const paintedCss = toPaintedSrgb(vividCss)
+    const paintedTuple = toPaintedSrgbWithGamut(vividTuple)
+    const exportedCss = toExportedSrgb(vividCss)
+    const exportedTuple = toExportedSrgb(vividTuple)
+
+    assert.ok(paintedCss && paintedTuple && exportedCss && exportedTuple)
+    assert.equal(formatPaintedHex(paintedCss), "#009cff")
+    assert.equal(formatPaintedHex(paintedTuple.rgb), "#009cff")
+    assert.equal(paintedTuple.outOfGamut, true)
+    assert.deepEqual(paintedTuple.rgb, paintedCss)
+
+    assert.equal(exportedCss.gamutMapped, true)
+    assert.equal(exportedTuple.gamutMapped, true)
+    assert.equal(formatPaintedHex(exportedCss.rgb), "#00615f")
+    assert.equal(formatPaintedHex(exportedTuple.rgb), "#00615f")
+    assert.deepEqual(exportedTuple.rgb, exportedCss.rgb)
+
+    assert.equal(isOutOfSrgbGamut(vividCss), true)
+    assert.equal(isOutOfSrgbGamut(vividTuple), true)
+    assert.equal(isOutOfSrgbGamut({ mode: "rgb", r: 1.05, g: 0, b: 0 }), true)
+    assert.equal(
+      isOutOfSrgbGamut({ mode: "rgb", r: 0.5, g: 0.5, b: 0.5 }),
+      false
+    )
+    assert.equal(isOutOfSrgbGamut("not-a-color"), false)
+
+    // In-gamut: painted and exported agree exactly and skip gamut mapping
+    const inGamutCss = "#2563eb"
+    const inGamutTuple: Color = [50, 20, 240, 0.5]
+    const paintedIn = toPaintedSrgbWithGamut(inGamutCss)
+    const exportedIn = toExportedSrgb(inGamutCss)
+    assert.ok(paintedIn && exportedIn)
+    assert.equal(paintedIn.outOfGamut, false)
+    assert.equal(exportedIn.gamutMapped, false)
+    assert.deepEqual(paintedIn.rgb, exportedIn.rgb)
+
+    const paintedTupleIn = toPaintedSrgbWithGamut(inGamutTuple)
+    const exportedTupleIn = toExportedSrgb(inGamutTuple)
+    assert.ok(paintedTupleIn && exportedTupleIn)
+    assert.equal(paintedTupleIn.outOfGamut, false)
+    assert.equal(exportedTupleIn.gamutMapped, false)
+    assert.deepEqual(paintedTupleIn.rgb, exportedTupleIn.rgb)
+    assert.equal(isOutOfSrgbGamut(inGamutTuple), false)
+
+    // Invalid inputs return undefined
+    assert.equal(toPaintedSrgb("500"), undefined)
+    assert.equal(toPaintedSrgbWithGamut("var(--primary)"), undefined)
+    assert.equal(toExportedSrgb("not-a-color"), undefined)
+    assert.equal(toExportedSrgb([Number.NaN, 0, 0, 1]), undefined)
+  })
+
+  it("formatOklch formats canonical 4-decimal OKLCH across strings, Culori colors, and Color tuples byte-for-byte with CSS export", () => {
+    assert.equal(formatOklch("#2563eb"), "oklch(0.5461 0.2152 262.88)")
+    assert.equal(
+      formatOklch("oklch(0.6 0.15 250 / 0.5)"),
+      "oklch(0.6 0.15 250 / 0.5)"
+    )
+    // Achromatic hue normalizes to 0; negative & near-360° hues wrap into [0, 360)
+    assert.equal(formatOklch("oklch(0.5 0 270)"), "oklch(0.5 0 0)")
+    assert.equal(
+      formatOklch({ mode: "oklch", l: 0.5, c: 0.1, h: -30 }),
+      "oklch(0.5 0.1 330)"
+    )
+    assert.equal(
+      formatOklch({ mode: "oklch", l: 0.5, c: 0.1, h: -0.001 }),
+      "oklch(0.5 0.1 0)"
+    )
+    assert.equal(
+      formatOklch({ mode: "oklch", l: 0.5, c: 0.1, h: 359.999 }),
+      "oklch(0.5 0.1 0)"
+    )
+    // Color tuple matches exported OKLCH CSS byte-for-byte (4-decimal L/C/A, 2-decimal H)
+    const tuple: Color = [27.25, 12.5, 340, 0.5]
+    const exported = formatExportColor("lch(27.25% 12.5 340 / 0.5)", "oklch")
+    assert.equal(formatOklch(tuple), exported.value)
+    // Achromatic Color tuple normalizes hue to 0 and omits opaque alpha
+    assert.equal(formatOklch([50, 0, 270, 1]), "oklch(0.569 0 0)")
+    assert.equal(formatOklch("oklch(0.5 0.1 200 / 1)"), "oklch(0.5 0.1 200)")
+    // Translucent Color tuple rounds alpha to 4 decimals and matches CSS export
+    const roundedAlphaTuple: Color = [50, 20, 240, 0.333333]
+    assert.equal(
+      formatOklch(roundedAlphaTuple),
+      formatExportColor("lch(50% 20 240 / 0.333333)", "oklch").value
+    )
+    assert.match(formatOklch(roundedAlphaTuple) ?? "", / \/ 0\.3333\)$/)
+    // Non-finite or invalid inputs return undefined
+    assert.equal(formatOklch("oklch(none 0.1 200)"), undefined)
+    assert.equal(formatOklch("oklch(0.5 none 200)"), undefined)
+    assert.equal(
+      formatOklch({ mode: "oklch", l: 0.5, c: 0.1, h: 200, alpha: Number.NaN }),
+      undefined
+    )
+    assert.equal(formatOklch("not-a-color"), undefined)
+    assert.equal(formatOklch("500"), undefined)
+    assert.equal(formatOklch([Number.NaN, 0, 0, 1]), undefined)
   })
 
   it("sameColor compares colors perceptually in OKLCH and rejects non-colors", () => {
