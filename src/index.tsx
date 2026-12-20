@@ -4,6 +4,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,6 +28,7 @@ import {
   resolveDraft,
   resolveTheme,
   serializeThemeCss,
+  themeCatalogSchema,
   type ControlSize,
   type Mode,
   type Role,
@@ -73,7 +75,7 @@ import { StudioHeader } from "./shell/StudioHeader"
 import { StudioNotices } from "./shell/StudioNotices"
 import { catalogProfiles, partitionPresetNames } from "./shell/themeResolution"
 import { usePreviewBridge } from "./shell/usePreviewBridge"
-import { useStudioCatalogs } from "./shell/useStudioCatalogs"
+import { createStudioCatalogs } from "./shell/studioCatalogs"
 import { useStudioRouting } from "./shell/useStudioRouting"
 import {
   BREAKPOINT_DRAWER,
@@ -276,35 +278,56 @@ export function Studio() {
     () => innerWidth <= BREAKPOINT_DRAWER && !openSurfaces && !openMaterials
   )
 
-  const clearCatalogError = useCallback((message: string) => {
-    warn((prev) => (prev === message ? "" : prev))
-  }, [])
+  const [catalogs] = useState(() =>
+    createStudioCatalogs({
+      defaultThemeName,
+      defaultTheme,
+      loadThemes: () =>
+        import("./generated/themes.json").then((mod) =>
+          themeCatalogSchema.parse(mod.default)
+        ),
+      loadPalettes: () =>
+        import("virtual:themattic-palettes").then((mod) => mod.default),
+    })
+  )
+  const catalog = useSyncExternalStore(catalogs.subscribe, catalogs.getSnapshot)
 
-  const {
-    themes: themeCatalog,
-    themesLoaded,
-    themesFailed,
-    themesError,
-    palettes: paletteCatalog,
-    ensureThemeCatalog,
-    ensurePaletteCatalog,
-  } = useStudioCatalogs({
-    defaultThemeName,
-    defaultTheme,
-    activePresetName: presetName,
-    activePaletteName: draft.palette,
-    needFullThemes: browsing,
-    onError: warn,
-    onClearError: clearCatalogError,
-  })
+  useLayoutEffect(() => {
+    catalogs.setDemand({
+      activePresetName: presetName,
+      activePaletteName: draft.palette,
+      needFullThemes: browsing,
+    })
+  }, [catalogs, presetName, draft.palette, browsing])
+
+  const exportCatalogReadiness = useMemo(
+    () => ({
+      presetsStatus: catalog.presetsStatus,
+      palettesStatus: catalog.palettesStatus,
+      activePresetReady: catalog.activePresetReady,
+      activePaletteReady: catalog.activePaletteReady,
+      isResolvedReady: catalog.isResolvedReady,
+      onRetryPresets: catalogs.retryPresets,
+      onRetryPalettes: catalogs.retryPalettes,
+      onRetryAll: catalogs.retryAll,
+    }),
+    [
+      catalog.presetsStatus,
+      catalog.palettesStatus,
+      catalog.activePresetReady,
+      catalog.activePaletteReady,
+      catalog.isResolvedReady,
+      catalogs,
+    ]
+  )
 
   const themeLoaded =
-    presetName === null || Object.hasOwn(themeCatalog, presetName)
+    presetName === null || Object.hasOwn(catalog.themes, presetName)
   const source =
     draftSource.kind === "imported"
       ? draftSource.theme
-      : themeCatalog[draftSource.name] || defaultTheme
-  const colors = draft.palette ? paletteCatalog[draft.palette] : undefined
+      : catalog.themes[draftSource.name] || defaultTheme
+  const colors = draft.palette ? catalog.palettes[draft.palette] : undefined
   const surfacePlanKey = draft.palette || DEFAULT_SURFACE_PLAN_KEY
   const surfacePlan = draft.surfacePlans?.[surfacePlanKey]
   const profile =
@@ -646,7 +669,6 @@ export function Studio() {
   function changeTheme(next: string) {
     if (browsing) returnToDemo()
     if (!themeNameSet.has(next)) return
-    if (!Object.hasOwn(themeCatalog, next)) ensureThemeCatalog()
     const { changed, replacesEdits } = session.switchPreset(next)
     if (!changed) return
     // With edits to lose, the visible notice's live region carries the
@@ -730,7 +752,6 @@ export function Studio() {
         browsing={browsing}
         onToggleBrowsing={(open) => {
           if (open) {
-            ensureThemeCatalog()
             navigate("Themes")
           } else {
             returnToDemo()
@@ -787,16 +808,16 @@ export function Studio() {
               }
             }}
             onDismissSwitchNotice={session.dismissSwitchNotice}
+            catalogAlert={catalog.catalogAlert}
+            onDismissCatalogAlert={catalogs.dismissCatalogAlert}
             error={error}
-            showRetryThemes={themesFailed && !browsing && error === themesError}
-            onRetryThemes={() => ensureThemeCatalog()}
             onDismissError={() => warn("")}
             returnFocusRef={themeTriggerRef}
           />
         }
         collection={
           browsing &&
-          (themesLoaded ? (
+          (catalog.presetsStatus === "ready" ? (
             <Suspense
               fallback={
                 <div className="collection-loading">Loading themes…</div>
@@ -806,21 +827,21 @@ export function Studio() {
                 mode={mode}
                 current={themeLabel}
                 onPick={changeTheme}
-                themes={themeCatalog}
+                themes={catalog.themes}
                 featured={featured}
                 originals={originals}
                 page={page}
               />
             </Suspense>
-          ) : themesFailed ? (
-            <div className="collection-loading">
+          ) : catalog.presetsStatus === "error" ? (
+            <div className="collection-loading" role="alert">
               <div className="flex flex-col items-center gap-2">
-                <span>Failed to load theme catalog.</span>
+                <span>Failed to load the Preset catalog.</span>
                 <Button
                   variant="outline"
                   size="sm"
                   type="button"
-                  onClick={() => ensureThemeCatalog()}
+                  onClick={catalogs.retryPresets}
                 >
                   Retry
                 </Button>
@@ -963,7 +984,6 @@ export function Studio() {
                   palette: draft.palette || "",
                   paletteNames,
                   onPaletteChange: (palette) => {
-                    if (palette) ensurePaletteCatalog()
                     session.setPalette(palette)
                   },
                   enabled,
@@ -1040,6 +1060,7 @@ export function Studio() {
               Object.keys(edits[m]).some(isColorToken)
             )}
             mode={mode}
+            catalogReadiness={exportCatalogReadiness}
             onWarn={warn}
           />
         </Suspense>
@@ -1054,20 +1075,6 @@ export function Studio() {
             knownPalettes={paletteNameSet}
             generatedMode={enabled}
             onImportProject={(incoming, filename) => {
-              if (
-                incoming.source.kind === "preset" &&
-                !Object.hasOwn(themeCatalog, incoming.source.name)
-              ) {
-                ensureThemeCatalog(
-                  "Failed to load theme catalog. Try re-importing or switching themes."
-                )
-              }
-              if (
-                incoming.palette &&
-                !Object.hasOwn(paletteCatalog, incoming.palette)
-              ) {
-                ensurePaletteCatalog()
-              }
               session.importProject(incoming)
               warn("")
               announce(`Imported project ${filename}.`)

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises"
+import type { Route } from "@playwright/test"
 import {
   STUDIO_DRAFT_RECOVERY_KEY,
   STUDIO_DRAFT_STORAGE_KEY,
@@ -816,5 +817,207 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       .poll(() => opacityThumb.getAttribute("aria-valuenow"))
       .toBe(opacityInitial)
     await expect(undoBtn).toBeDisabled()
+  })
+
+  test("Aborted lazy Preset and Palette catalog chunks keep themattic.json downloadable while gating derived exports behind inline Retry until recovery @smoke", async ({
+    page,
+    errorCollector,
+  }) => {
+    await page.goto("/")
+    await previewFrame(page).locator("#workspace").waitFor()
+
+    let blockPresets = true
+    let blockPalettes = true
+    let abortedPresets = 0
+    let abortedPalettes = 0
+    const catalogRoute = async (route: Route) => {
+      if (!blockPresets && !blockPalettes) {
+        await route.continue()
+        return
+      }
+      const response = await route.fetch()
+      const body = await response.text()
+      if (
+        blockPresets &&
+        body.includes("#5226b2") &&
+        body.includes("Nunito Variable")
+      ) {
+        abortedPresets++
+        await route.abort("failed")
+        return
+      }
+      if (
+        blockPalettes &&
+        body.includes("#d04f99") &&
+        body.includes("#f6e6ee")
+      ) {
+        abortedPalettes++
+        await route.abort("failed")
+        return
+      }
+      await route.fulfill({
+        status: response.status(),
+        contentType: "application/javascript; charset=utf-8",
+        body,
+      })
+    }
+    await page.route("**/assets/*.js", catalogRoute)
+
+    const catalogAlert = page.locator(
+      '.studio-live-region[role="alert"] .studio-notice-alert'
+    )
+
+    // 1. Trigger Preset failure, then Palette failure -> single combined alert with Retry
+    await pick(page, "Theme", "Clay")
+    await expect(catalogAlert).toHaveCount(1)
+    await expect(catalogAlert.locator(".studio-notice-text")).toContainText(
+      /Preset catalog/i
+    )
+    await expect(
+      catalogAlert.getByRole("button", { name: "Retry", exact: true })
+    ).toBeVisible()
+
+    await openFoundations(page, "Colors")
+    await pick(page, "Palette", "Bubblegum")
+    await expect(catalogAlert).toHaveCount(1)
+    await expect(catalogAlert.locator(".studio-notice-text")).toContainText(
+      /Preset and Palette catalogs/i
+    )
+    await expect(
+      catalogAlert.getByRole("button", { name: "Retry", exact: true })
+    ).toBeVisible()
+
+    // 2. Header Export stays enabled; CSS, shadcn.css, DTCG, and Active theme fonts gate behind Retry while themattic.json stays downloadable
+    const exportBtn = page.getByRole("button", { name: "Export", exact: true })
+    await expect(exportBtn).toBeEnabled()
+    await exportBtn.click()
+    const dialog = page.getByRole("dialog")
+    await dialog.waitFor()
+
+    await expect(dialog.locator("pre.export-css-preview")).toHaveCount(0)
+    await expect(
+      dialog.getByRole("button", { name: "Copy CSS", exact: true })
+    ).toHaveCount(0)
+    await expect(
+      dialog.getByRole("link", { name: "theme.css", exact: true })
+    ).toHaveCount(0)
+    await expect(dialog.locator(".export-gate-error")).toContainText(
+      /Preset and Palette catalogs/i
+    )
+
+    await dialog.getByRole("tab", { name: "Files", exact: true }).click()
+    const projDl = page.waitForEvent("download")
+    await dialog
+      .getByRole("link", { name: "themattic.json", exact: true })
+      .click()
+    const project = JSON.parse(
+      await readFile((await (await projDl).path())!, "utf8")
+    ) as {
+      format: string
+      draft: { source: { kind: string; name?: string }; palette: string }
+    }
+    expect(project.format).toBe("themattic.project")
+    expect(project.draft.source).toEqual({ kind: "preset", name: "Clay" })
+    expect(project.draft.palette).toBe("Bubblegum")
+
+    const shadcnSection = dialog
+      .locator(".file-section")
+      .filter({ hasText: "shadcn / tweakcn CSS" })
+    await expect(
+      shadcnSection.getByRole("link", { name: "shadcn.css", exact: true })
+    ).toHaveCount(0)
+    await expect(shadcnSection.locator(".export-gate-error")).toBeVisible()
+
+    const dtcgSection = dialog
+      .locator(".file-section")
+      .filter({ hasText: "Figma · DTCG colors" })
+    await expect(
+      dtcgSection.getByRole("link", { name: "Light.tokens.json", exact: true })
+    ).toHaveCount(0)
+    await expect(
+      dtcgSection.getByRole("link", { name: "Dark.tokens.json", exact: true })
+    ).toHaveCount(0)
+    await expect(dtcgSection).not.toContainText(/Switch to/i)
+    await expect(dtcgSection.locator(".export-gate-error")).toBeVisible()
+
+    await dialog.getByRole("tab", { name: "Install", exact: true }).click()
+    await expect(
+      dialog.getByRole("button", {
+        name: "Copy install and sync commands",
+        exact: true,
+      })
+    ).toBeVisible()
+    await expect(
+      dialog.getByRole("button", {
+        name: "Copy canonical CSS imports",
+        exact: true,
+      })
+    ).toBeVisible()
+    const fontsBlock = dialog
+      .locator(".install-block")
+      .filter({ hasText: "3. Active theme fonts" })
+    await expect(fontsBlock.locator("pre")).toHaveCount(0)
+    await expect(fontsBlock.locator(".export-gate-error")).toBeVisible()
+
+    // 3. Partial recovery: Presets recover while Palettes remain failed -> fonts unlock, CSS/Files stay gated on Palette
+    blockPresets = false
+    await fontsBlock.getByRole("button", { name: "Retry", exact: true }).click()
+    await expect(fontsBlock.locator("pre")).toContainText(
+      "@fontsource-variable/nunito"
+    )
+
+    await dialog.getByRole("tab", { name: "CSS", exact: true }).click()
+    await expect(dialog.locator("pre.export-css-preview")).toHaveCount(0)
+    await expect(dialog.locator(".export-gate-error")).toContainText(
+      /Palette catalog/i
+    )
+
+    // 4. Full recovery: Palettes recover -> theme.css, shadcn.css, and DTCG unlock cleanly and alert clears
+    blockPalettes = false
+    await dialog
+      .locator(".export-gate-error")
+      .getByRole("button", { name: "Retry", exact: true })
+      .click()
+    const cssPre = dialog.locator("pre.export-css-preview")
+    await expect(cssPre).toContainText("Nunito Variable")
+    await dialog.getByRole("button", { name: "HEX", exact: true }).click()
+    await expect(cssPre).toContainText("#d04f99")
+    await expect(
+      dialog.getByRole("button", { name: "Copy CSS", exact: true })
+    ).toBeVisible()
+    await expect(
+      dialog.getByRole("link", { name: "theme.css", exact: true })
+    ).toBeVisible()
+
+    await dialog.getByRole("tab", { name: "Files", exact: true }).click()
+    await expect(
+      dialog.getByRole("link", { name: "shadcn.css", exact: true })
+    ).toBeVisible()
+
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "hidden" })
+    await expect(catalogAlert).toHaveCount(0)
+
+    await pick(page, "Palette", "From theme")
+    await exportBtn.click()
+    await dialog.waitFor()
+    await dialog.getByRole("tab", { name: "Files", exact: true }).click()
+    await expect(
+      dialog.getByRole("link", { name: "Light.tokens.json", exact: true })
+    ).toBeVisible()
+    await expect(
+      dialog.getByRole("link", { name: "Dark.tokens.json", exact: true })
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "hidden" })
+
+    await page.unroute("**/assets/*.js", catalogRoute)
+    expect(abortedPresets).toBeGreaterThanOrEqual(1)
+    expect(abortedPalettes).toBeGreaterThanOrEqual(1)
+    const unexpectedErrors = errorCollector.errors.filter(
+      (msg) => !/^console\.error: Failed to load resource\b/.test(msg)
+    )
+    expect(unexpectedErrors).toEqual([])
+    errorCollector.errors.length = 0
   })
 })

@@ -459,8 +459,6 @@ const STUDIO_INTERNAL_MODULES = new Set([
   "src/Segments.tsx",
   "src/index",
   "src/index.tsx",
-  "src/themeCatalog",
-  "src/themeCatalog.ts",
   "src/storage",
   "src/storage.ts",
   "src/editor",
