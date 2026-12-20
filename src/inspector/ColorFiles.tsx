@@ -11,11 +11,11 @@ import type {
   ExportedDtcgFile,
 } from "@themattic/theme/export"
 import { Picker } from "../Picker"
+import type { ExportGateState } from "../shell/studioCatalogs"
 import {
   DownloadLink,
   ExportColorFormatRow,
   ExportGateNotice,
-  type ExportGateState,
 } from "./ExportPrimitives"
 
 export function ColorFiles({

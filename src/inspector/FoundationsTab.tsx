@@ -19,8 +19,9 @@ import { ContrastChecks } from "../ContrastChecks"
 import { useContrastAudit } from "../colorWorkbench"
 import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"
 import {
+  shallowEqual,
   useWorkspaceNavigation,
-  useWorkspaceNavigationState,
+  useWorkspaceSelector,
 } from "../shell/workspaceAdapters"
 import {
   SHARED_SHADOW_KEYS,
@@ -48,7 +49,7 @@ import {
   TokenField,
 } from "./StudioField"
 import { paintSummary, shadowSummary } from "./summary"
-import type { FoundationSection, InspectorHelpers } from "./types"
+import type { InspectorHelpers } from "./types"
 
 const ColorPanel = lazy(() =>
   import("./ColorPanel").then((m) => ({ default: m.ColorPanel }))
@@ -76,28 +77,34 @@ function showControls(el: HTMLDivElement | null) {
 
 export function FoundationsTab({
   helpers,
-  section,
-  setSection,
   themeName,
   links,
   onLinkChange,
   typefaces,
-  autoScrollMaterials,
 }: {
   helpers: InspectorHelpers
-  section: FoundationSection | ""
-  setSection: (next: FoundationSection | "") => void
   themeName: string
   links: Links
   onLinkChange: (group: SpacingGroup, value: boolean) => void
   typefaces: readonly string[]
-  autoScrollMaterials: boolean
 }) {
   const { actual, base, source, edits, mode, pixels, edit, write, reset } =
     helpers
   const navigation = useWorkspaceNavigation()
-  const nav = useWorkspaceNavigationState(navigation)
-  const isColorsPage = nav.page === "Colors"
+  const { section, isColorsPage, pendingTokenJumpRaw } = useWorkspaceSelector(
+    navigation,
+    (s) => ({
+      section: s.foundationSection,
+      isColorsPage: s.page === "Colors",
+      pendingTokenJumpRaw:
+        s.foundationSection === "colors" && s.pendingJump?.kind === "token"
+          ? s.pendingJump
+          : null,
+    }),
+    shallowEqual
+  )
+  const setSection = navigation.setFoundationSection
+  const autoScrollMaterials = navigation.initialOpenMaterials
   const {
     palette,
     paletteNames,
@@ -120,10 +127,7 @@ export function FoundationsTab({
   )
   const colorsSectionRef = useRef<HTMLDivElement>(null)
 
-  const pendingTokenJump =
-    !isGenerated && section === "colors" && nav.pendingJump?.kind === "token"
-      ? nav.pendingJump
-      : null
+  const pendingTokenJump = !isGenerated ? pendingTokenJumpRaw : null
 
   if (pendingTokenJump && lastExpandedJumpId !== pendingTokenJump.id) {
     setLastExpandedJumpId(pendingTokenJump.id)

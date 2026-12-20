@@ -15,8 +15,9 @@ import { summarizeTransferContrast, useSurfaceMatrix } from "../colorWorkbench"
 import { Picker } from "../Picker"
 import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"
 import {
+  shallowEqual,
   useWorkspaceNavigation,
-  useWorkspaceNavigationState,
+  useWorkspaceSelector,
 } from "../shell/workspaceAdapters"
 import type { ColorSelection } from "../shell/workspaceNavigation"
 import { Scale } from "../StudioControls"
@@ -794,9 +795,20 @@ function Transfer({
 
 function ColorSettings() {
   const navigation = useWorkspaceNavigation()
-  const nav = useWorkspaceNavigationState(navigation)
-  const { selection, surfaceOverridesOpen } = nav
-  const isColorsPage = nav.page === "Colors"
+  const { selection, surfaceOverridesOpen, isColorsPage, pendingSurfaceJump } =
+    useWorkspaceSelector(
+      navigation,
+      (s) => ({
+        selection: s.selection,
+        surfaceOverridesOpen: s.surfaceOverridesOpen,
+        isColorsPage: s.page === "Colors",
+        pendingSurfaceJump:
+          s.surfaceOverridesOpen && s.pendingJump?.kind === "surface-role"
+            ? s.pendingJump
+            : null,
+      }),
+      shallowEqual
+    )
   const {
     plans,
     seeds,
@@ -806,10 +818,6 @@ function ColorSettings() {
   } = useColorWorkspace()
 
   const inspectRef = useRef<HTMLDivElement>(null)
-  const pendingSurfaceJump =
-    surfaceOverridesOpen && nav.pendingJump?.kind === "surface-role"
-      ? nav.pendingJump
-      : null
 
   useEffect(() => {
     if (!pendingSurfaceJump) return

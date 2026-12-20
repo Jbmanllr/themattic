@@ -19,7 +19,7 @@ import { useColorWorkspace } from "./shell/ColorWorkspaceProvider"
 import { useContrastPreview } from "./shell/ContrastPreviewProvider"
 import {
   useWorkspaceNavigation,
-  useWorkspaceNavigationState,
+  useWorkspaceSelector,
 } from "./shell/workspaceAdapters"
 import "./contrast-checks.css"
 
@@ -54,11 +54,10 @@ export function ContrastChecks({ variant = "inspector" }: ContrastChecksProps) {
   const [issuesOnly, setIssuesOnly] = useState(false)
 
   const navigation = useWorkspaceNavigation()
-  const { selection } = useWorkspaceNavigationState(navigation)
+  const selectedZone = useWorkspaceSelector(navigation, (s) => s.selection.zone)
   const workspace = useColorWorkspace()
   const audit = useContrastAudit(workspace.contrastTarget)
   const {
-    snapshot,
     activePreview,
     unsolvableMsg,
     setPreview,
@@ -70,7 +69,6 @@ export function ContrastChecks({ variant = "inspector" }: ContrastChecksProps) {
 
   useEffect(() => () => setPanelOpen(panelId, false), [panelId, setPanelOpen])
 
-  const selectedZone = selection.zone
   const isGenerated = audit.colorMode === "generated"
 
   const pairs: readonly ContrastPairResult[] = isGenerated
@@ -123,10 +121,10 @@ export function ContrastChecks({ variant = "inspector" }: ContrastChecksProps) {
         }
     const result = solveContrastFix(workspace.contrastTarget, fixScope)
     if (!result.ok) {
-      setUnsolvable(snapshot, result.reason)
+      setUnsolvable(result.reason)
       return
     }
-    setPreview(scope, snapshot, result)
+    setPreview(scope, result)
   }
 
   function handleApply() {

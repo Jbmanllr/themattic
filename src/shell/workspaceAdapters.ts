@@ -1,19 +1,24 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useRef,
   useSyncExternalStore,
 } from "react"
 import { formatStudioUrl } from "../routeCodec.ts"
 import {
   dispatchWorkspaceShortcut,
+  shallowEqual,
   type HistoryIntent,
   type ShortcutDraftController,
   type WorkspaceNavigation,
   type WorkspaceNavigationState,
 } from "./workspaceNavigation.ts"
+
+export { shallowEqual }
 
 export type KeyDownContext = {
   readonly popupWasOpen: boolean
@@ -30,10 +35,9 @@ export type KeyDownEventSource = {
 }
 
 export type WorkspaceShortcutBindings = {
-  readonly preview?: KeyDownEventSource
+  readonly preview: KeyDownEventSource
   readonly onAnnounce?: (message: string) => void
   readonly onRestoreDrawerFocus?: () => void
-  readonly onFocusSearch?: () => void
 }
 
 export const WorkspaceNavigationContext =
@@ -49,14 +53,56 @@ export function useWorkspaceNavigation(): WorkspaceNavigation {
   return nav
 }
 
-export function useWorkspaceNavigationState(
-  navigation: WorkspaceNavigation
-): WorkspaceNavigationState {
-  return useSyncExternalStore(
-    navigation.subscribe,
-    navigation.getState,
-    navigation.getState
-  )
+type SelectorCache<T> =
+  | { readonly hasValue: false }
+  | {
+      readonly hasValue: true
+      readonly state: WorkspaceNavigationState
+      readonly selector: (state: WorkspaceNavigationState) => T
+      readonly isEqual: (a: T, b: T) => boolean
+      readonly value: T
+    }
+
+export function useWorkspaceSelector<T>(
+  navigation: WorkspaceNavigation,
+  selector: (state: WorkspaceNavigationState) => T,
+  isEqual: (a: T, b: T) => boolean = Object.is
+): T {
+  const cacheRef = useRef<SelectorCache<T>>({ hasValue: false })
+
+  const getSnapshot = useCallback((): T => {
+    const nextState = navigation.getState()
+    const cached = cacheRef.current
+    if (
+      cached.hasValue &&
+      cached.state === nextState &&
+      cached.selector === selector &&
+      cached.isEqual === isEqual
+    ) {
+      return cached.value
+    }
+    const nextValue = selector(nextState)
+    if (cached.hasValue && isEqual(cached.value, nextValue)) {
+      cacheRef.current = {
+        hasValue: true,
+        state: nextState,
+        selector,
+        isEqual,
+        value: cached.value,
+      }
+      return cached.value
+    }
+    cacheRef.current = {
+      hasValue: true,
+      state: nextState,
+      selector,
+      isEqual,
+      value: nextValue,
+    }
+    return nextValue
+  }, [navigation, selector, isEqual])
+
+  return useSyncExternalStore(navigation.subscribe, getSnapshot, getSnapshot)
 }
 
 function applyHistoryIntent(intent: HistoryIntent): void {
@@ -75,7 +121,7 @@ function applyHistoryIntent(intent: HistoryIntent): void {
  * `window.history`, `popstate`, and `document.title`.
  */
 export function useBrowserHistory(navigation: WorkspaceNavigation): void {
-  const { documentTitle } = useWorkspaceNavigationState(navigation)
+  const documentTitle = useWorkspaceSelector(navigation, (s) => s.documentTitle)
 
   useLayoutEffect(() => {
     if (navigation.initialNeedsReplace) {
@@ -135,9 +181,10 @@ function focusStudioSearchInput(): void {
 export function useWorkspaceShortcuts(
   navigation: WorkspaceNavigation,
   draft: ShortcutDraftController,
-  bindings: WorkspaceShortcutBindings = {}
+  bindings: WorkspaceShortcutBindings
 ): void {
-  const { preview, onAnnounce, onRestoreDrawerFocus, onFocusSearch } = bindings
+  const { preview, onAnnounce, onRestoreDrawerFocus } = bindings
+  const { subscribeKeyDown } = preview
 
   const handleKeyDown = useEffectEvent(
     (event: KeyboardEvent, context: KeyDownContext) => {
@@ -162,7 +209,7 @@ export function useWorkspaceShortcuts(
           return
         case "opened-search":
           if (outcome.alreadyOpen) {
-            ;(onFocusSearch ?? focusStudioSearchInput)()
+            focusStudioSearchInput()
           }
           return
         case "closed-drawer":
@@ -185,20 +232,8 @@ export function useWorkspaceShortcuts(
   )
 
   useEffect(() => {
-    if (preview) {
-      return preview.subscribeKeyDown((event, context) => {
-        handleKeyDown(event, context)
-      })
-    }
-    const onWindowKeyDown = (event: KeyboardEvent) => {
-      handleKeyDown(event, {
-        popupWasOpen: false,
-        hasOpenPopup: () => false,
-      })
-    }
-    window.addEventListener("keydown", onWindowKeyDown)
-    return () => {
-      window.removeEventListener("keydown", onWindowKeyDown)
-    }
-  }, [preview])
+    return subscribeKeyDown((event, context) => {
+      handleKeyDown(event, context)
+    })
+  }, [subscribeKeyDown])
 }

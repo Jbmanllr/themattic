@@ -10,15 +10,35 @@ export type CatalogDemand = {
 
 export type CatalogAlertKind = "presets" | "palettes" | "both"
 
+export const CATALOG_ERROR_MESSAGES = {
+  presets: "Failed to load the Preset catalog.",
+  palettes: "Failed to load the Palette catalog.",
+  both: "Failed to load the Preset and Palette catalogs.",
+} as const satisfies Record<CatalogAlertKind, string>
+
 export type CatalogAlert = {
   readonly kind: CatalogAlertKind
   readonly message: string
   readonly retry: () => void
 }
 
+export type CatalogRetryActions = {
+  readonly retryPresets: () => void
+  readonly retryPalettes: () => void
+  readonly retryAll: () => void
+}
+
 export type StudioCatalogsSnapshot = {
+  readonly defaultThemeName: string
   readonly themes: Readonly<Record<string, Theme>>
   readonly palettes: Readonly<Record<string, Theme>>
+  readonly presetsStatus: CatalogStatus
+  readonly palettesStatus: CatalogStatus
+  readonly dismissedPresets: boolean
+  readonly dismissedPalettes: boolean
+}
+
+export type CatalogReadiness = CatalogRetryActions & {
   readonly presetsStatus: CatalogStatus
   readonly palettesStatus: CatalogStatus
   readonly activePresetReady: boolean
@@ -27,6 +47,15 @@ export type StudioCatalogsSnapshot = {
   readonly catalogAlert: CatalogAlert | null
 }
 
+export type ExportGateState =
+  | { readonly kind: "ready" }
+  | { readonly kind: "loading"; readonly message: string }
+  | {
+      readonly kind: "error"
+      readonly message: string
+      readonly onRetry: () => void
+    }
+
 export type StudioCatalogsOptions = {
   readonly defaultThemeName: string
   readonly defaultTheme: Theme
@@ -34,25 +63,217 @@ export type StudioCatalogsOptions = {
   readonly loadPalettes: () => Promise<Record<string, Theme>>
 }
 
-export type StudioCatalogsStore = {
+export type StudioCatalogsStore = CatalogRetryActions & {
   readonly getSnapshot: () => StudioCatalogsSnapshot
   readonly subscribe: (listener: () => void) => () => void
-  readonly setDemand: (demand: CatalogDemand) => void
-  readonly dismissCatalogAlert: () => void
-  readonly retryPresets: () => void
-  readonly retryPalettes: () => void
-  readonly retryAll: () => void
+  readonly ensureDemand: (demand: CatalogDemand) => void
+  readonly dismissCatalogAlert: (kind: CatalogAlertKind) => void
 }
 
-const PRESETS_ERROR_MESSAGE = "Failed to load the Preset catalog."
-const PALETTES_ERROR_MESSAGE = "Failed to load the Palette catalog."
-const BOTH_CATALOGS_ERROR_MESSAGE =
-  "Failed to load the Preset and Palette catalogs."
+type AsyncResource<T> = {
+  readonly getData: () => T
+  readonly getStatus: () => CatalogStatus
+  readonly isDismissed: () => boolean
+  readonly startLoad: () => boolean
+  readonly dismiss: () => boolean
+  readonly resetDismissed: () => boolean
+}
 
-function sameAlert(a: CatalogAlert | null, b: CatalogAlert | null): boolean {
-  if (a === b) return true
-  if (!a || !b) return false
-  return a.kind === b.kind && a.message === b.message && a.retry === b.retry
+function createAsyncResource<T>({
+  initialData,
+  load,
+  normalize,
+  onSettled,
+}: {
+  readonly initialData: T
+  readonly load: () => Promise<T>
+  readonly normalize?: (loaded: T) => T
+  readonly onSettled: () => void
+}): AsyncResource<T> {
+  let data = initialData
+  let status: CatalogStatus = "idle"
+  let inFlight: Promise<T> | null = null
+  let dismissed = false
+
+  return {
+    getData: () => data,
+    getStatus: () => status,
+    isDismissed: () => dismissed,
+    startLoad() {
+      if (status === "ready" || inFlight !== null) return false
+      dismissed = false
+      status = "loading"
+      const pending = load()
+      inFlight = pending
+      void pending.then(
+        (loaded) => {
+          if (inFlight !== pending) return
+          inFlight = null
+          data = normalize ? normalize(loaded) : loaded
+          status = "ready"
+          dismissed = false
+          onSettled()
+        },
+        () => {
+          if (inFlight !== pending) return
+          inFlight = null
+          status = "error"
+          dismissed = false
+          onSettled()
+        }
+      )
+      return true
+    },
+    dismiss() {
+      if (dismissed) return false
+      dismissed = true
+      return true
+    },
+    resetDismissed() {
+      if (!dismissed) return false
+      dismissed = false
+      return true
+    },
+  }
+}
+
+function isPresetReady(
+  snapshot: Pick<StudioCatalogsSnapshot, "defaultThemeName" | "themes">,
+  demand: CatalogDemand
+): boolean {
+  return (
+    demand.activePresetName === null ||
+    demand.activePresetName === snapshot.defaultThemeName ||
+    Object.hasOwn(snapshot.themes, demand.activePresetName)
+  )
+}
+
+function isPaletteReady(
+  snapshot: Pick<StudioCatalogsSnapshot, "palettes">,
+  demand: CatalogDemand
+): boolean {
+  return (
+    demand.activePaletteName === "" ||
+    Object.hasOwn(snapshot.palettes, demand.activePaletteName)
+  )
+}
+
+export function deriveCatalogReadiness(
+  snapshot: StudioCatalogsSnapshot,
+  demand: CatalogDemand,
+  actions: CatalogRetryActions
+): CatalogReadiness {
+  const activePresetReady = isPresetReady(snapshot, demand)
+  const activePaletteReady = isPaletteReady(snapshot, demand)
+  const presetsFailedRelevant =
+    snapshot.presetsStatus === "error" &&
+    (!activePresetReady || demand.needFullThemes)
+  const palettesFailedRelevant =
+    snapshot.palettesStatus === "error" && !activePaletteReady
+
+  let catalogAlert: CatalogAlert | null = null
+  if (presetsFailedRelevant && palettesFailedRelevant) {
+    if (!(snapshot.dismissedPresets && snapshot.dismissedPalettes)) {
+      catalogAlert = {
+        kind: "both",
+        message: CATALOG_ERROR_MESSAGES.both,
+        retry: actions.retryAll,
+      }
+    }
+  } else if (presetsFailedRelevant) {
+    if (!demand.needFullThemes && !snapshot.dismissedPresets) {
+      catalogAlert = {
+        kind: "presets",
+        message: CATALOG_ERROR_MESSAGES.presets,
+        retry: actions.retryPresets,
+      }
+    }
+  } else if (palettesFailedRelevant) {
+    if (!snapshot.dismissedPalettes) {
+      catalogAlert = {
+        kind: "palettes",
+        message: CATALOG_ERROR_MESSAGES.palettes,
+        retry: actions.retryPalettes,
+      }
+    }
+  }
+
+  return {
+    presetsStatus: snapshot.presetsStatus,
+    palettesStatus: snapshot.palettesStatus,
+    activePresetReady,
+    activePaletteReady,
+    isResolvedReady: activePresetReady && activePaletteReady,
+    catalogAlert,
+    retryPresets: actions.retryPresets,
+    retryPalettes: actions.retryPalettes,
+    retryAll: actions.retryAll,
+  }
+}
+
+export function getResolvedExportGate(
+  readiness: CatalogReadiness
+): ExportGateState {
+  if (readiness.isResolvedReady) return { kind: "ready" }
+  const presetBlocked = !readiness.activePresetReady
+  const paletteBlocked = !readiness.activePaletteReady
+  const presetErrored = presetBlocked && readiness.presetsStatus === "error"
+  const paletteErrored = paletteBlocked && readiness.palettesStatus === "error"
+
+  if (presetErrored && paletteErrored) {
+    return {
+      kind: "error",
+      message: `${CATALOG_ERROR_MESSAGES.both} Retry to enable this export.`,
+      onRetry: readiness.retryAll,
+    }
+  }
+  if (presetErrored) {
+    return {
+      kind: "error",
+      message: `${CATALOG_ERROR_MESSAGES.presets} Retry to enable this export.`,
+      onRetry: readiness.retryPresets,
+    }
+  }
+  if (paletteErrored) {
+    return {
+      kind: "error",
+      message: `${CATALOG_ERROR_MESSAGES.palettes} Retry to enable this export.`,
+      onRetry: readiness.retryPalettes,
+    }
+  }
+  if (presetBlocked && paletteBlocked) {
+    return {
+      kind: "loading",
+      message: "Loading active Preset and Palette…",
+    }
+  }
+  if (presetBlocked) {
+    return {
+      kind: "loading",
+      message: "Loading active Preset…",
+    }
+  }
+  return {
+    kind: "loading",
+    message: "Loading active Palette…",
+  }
+}
+
+export function getPresetExportGate(
+  readiness: CatalogReadiness
+): ExportGateState {
+  if (readiness.activePresetReady) return { kind: "ready" }
+  if (readiness.presetsStatus === "error") {
+    return {
+      kind: "error",
+      message: `${CATALOG_ERROR_MESSAGES.presets} Retry to view active theme font setup.`,
+      onRetry: readiness.retryPresets,
+    }
+  }
+  return {
+    kind: "loading",
+    message: "Loading active Preset…",
+  }
 }
 
 export function createStudioCatalogs({
@@ -63,167 +284,31 @@ export function createStudioCatalogs({
 }: StudioCatalogsOptions): StudioCatalogsStore {
   const listeners = new Set<() => void>()
 
-  let themes: Readonly<Record<string, Theme>> = {
-    [defaultThemeName]: defaultTheme,
-  }
-  let palettes: Readonly<Record<string, Theme>> = {}
-  let presetsStatus: CatalogStatus = "idle"
-  let palettesStatus: CatalogStatus = "idle"
-  let themesPromise: Promise<Record<string, Theme>> | null = null
-  let palettesPromise: Promise<Record<string, Theme>> | null = null
-  let dismissedPresets = false
-  let dismissedPalettes = false
-  let demand: CatalogDemand = {
-    activePresetName: defaultThemeName,
-    activePaletteName: "",
-    needFullThemes: false,
-  }
+  const presets = createAsyncResource<Readonly<Record<string, Theme>>>({
+    initialData: { [defaultThemeName]: defaultTheme },
+    load: loadThemes,
+    normalize: (loaded) =>
+      Object.hasOwn(loaded, defaultThemeName)
+        ? loaded
+        : { [defaultThemeName]: defaultTheme, ...loaded },
+    onSettled: () => emitIfChanged(),
+  })
 
-  function isPresetReady(currentDemand: CatalogDemand): boolean {
-    return (
-      currentDemand.activePresetName === null ||
-      currentDemand.activePresetName === defaultThemeName ||
-      Object.hasOwn(themes, currentDemand.activePresetName)
-    )
-  }
-
-  function isPaletteReady(currentDemand: CatalogDemand): boolean {
-    return (
-      currentDemand.activePaletteName === "" ||
-      Object.hasOwn(palettes, currentDemand.activePaletteName)
-    )
-  }
-
-  function startPresetsLoad() {
-    if (presetsStatus === "ready" || themesPromise !== null) return
-    dismissedPresets = false
-    presetsStatus = "loading"
-    const pending = loadThemes()
-    themesPromise = pending
-    void pending.then(
-      (loaded) => {
-        if (themesPromise !== pending) return
-        themesPromise = null
-        themes = Object.hasOwn(loaded, defaultThemeName)
-          ? loaded
-          : { [defaultThemeName]: defaultTheme, ...loaded }
-        presetsStatus = "ready"
-        dismissedPresets = false
-        emitIfChanged()
-      },
-      () => {
-        if (themesPromise !== pending) return
-        themesPromise = null
-        presetsStatus = "error"
-        dismissedPresets = false
-        emitIfChanged()
-      }
-    )
-  }
-
-  function startPalettesLoad() {
-    if (palettesStatus === "ready" || palettesPromise !== null) return
-    dismissedPalettes = false
-    palettesStatus = "loading"
-    const pending = loadPalettes()
-    palettesPromise = pending
-    void pending.then(
-      (loaded) => {
-        if (palettesPromise !== pending) return
-        palettesPromise = null
-        palettes = loaded
-        palettesStatus = "ready"
-        dismissedPalettes = false
-        emitIfChanged()
-      },
-      () => {
-        if (palettesPromise !== pending) return
-        palettesPromise = null
-        palettesStatus = "error"
-        dismissedPalettes = false
-        emitIfChanged()
-      }
-    )
-  }
-
-  function retryPresets() {
-    startPresetsLoad()
-    emitIfChanged()
-  }
-
-  function retryPalettes() {
-    startPalettesLoad()
-    emitIfChanged()
-  }
-
-  function retryAll() {
-    const presetsNeeded =
-      !isPresetReady(demand) ||
-      (demand.needFullThemes && presetsStatus !== "ready")
-    const palettesNeeded = !isPaletteReady(demand)
-    if (
-      presetsStatus === "error" ||
-      (presetsStatus === "idle" && presetsNeeded)
-    ) {
-      startPresetsLoad()
-    }
-    if (
-      palettesStatus === "error" ||
-      (palettesStatus === "idle" && palettesNeeded)
-    ) {
-      startPalettesLoad()
-    }
-    emitIfChanged()
-  }
-
-  function buildAlert(
-    activePresetReady: boolean,
-    activePaletteReady: boolean
-  ): CatalogAlert | null {
-    const presetsFailedRelevant =
-      presetsStatus === "error" && (!activePresetReady || demand.needFullThemes)
-    const palettesFailedRelevant =
-      palettesStatus === "error" && !activePaletteReady
-
-    if (presetsFailedRelevant && palettesFailedRelevant) {
-      if (dismissedPresets && dismissedPalettes) return null
-      return {
-        kind: "both",
-        message: BOTH_CATALOGS_ERROR_MESSAGE,
-        retry: retryAll,
-      }
-    }
-    if (presetsFailedRelevant) {
-      if (demand.needFullThemes || dismissedPresets) return null
-      return {
-        kind: "presets",
-        message: PRESETS_ERROR_MESSAGE,
-        retry: retryPresets,
-      }
-    }
-    if (palettesFailedRelevant) {
-      if (dismissedPalettes) return null
-      return {
-        kind: "palettes",
-        message: PALETTES_ERROR_MESSAGE,
-        retry: retryPalettes,
-      }
-    }
-    return null
-  }
+  const palettes = createAsyncResource<Readonly<Record<string, Theme>>>({
+    initialData: {},
+    load: loadPalettes,
+    onSettled: () => emitIfChanged(),
+  })
 
   function buildSnapshot(): StudioCatalogsSnapshot {
-    const activePresetReady = isPresetReady(demand)
-    const activePaletteReady = isPaletteReady(demand)
     return {
-      themes,
-      palettes,
-      presetsStatus,
-      palettesStatus,
-      activePresetReady,
-      activePaletteReady,
-      isResolvedReady: activePresetReady && activePaletteReady,
-      catalogAlert: buildAlert(activePresetReady, activePaletteReady),
+      defaultThemeName,
+      themes: presets.getData(),
+      palettes: palettes.getData(),
+      presetsStatus: presets.getStatus(),
+      palettesStatus: palettes.getStatus(),
+      dismissedPresets: presets.isDismissed(),
+      dismissedPalettes: palettes.isDismissed(),
     }
   }
 
@@ -236,10 +321,8 @@ export function createStudioCatalogs({
       next.palettes === snapshot.palettes &&
       next.presetsStatus === snapshot.presetsStatus &&
       next.palettesStatus === snapshot.palettesStatus &&
-      next.activePresetReady === snapshot.activePresetReady &&
-      next.activePaletteReady === snapshot.activePaletteReady &&
-      next.isResolvedReady === snapshot.isResolvedReady &&
-      sameAlert(next.catalogAlert, snapshot.catalogAlert)
+      next.dismissedPresets === snapshot.dismissedPresets &&
+      next.dismissedPalettes === snapshot.dismissedPalettes
     ) {
       return
     }
@@ -249,35 +332,52 @@ export function createStudioCatalogs({
     }
   }
 
-  function setDemand(nextDemand: CatalogDemand) {
-    demand = nextDemand
+  function ensureDemand(demand: CatalogDemand) {
     const presetsNeeded =
-      !isPresetReady(demand) ||
-      (demand.needFullThemes && presetsStatus !== "ready")
-    const palettesNeeded = !isPaletteReady(demand)
+      !isPresetReady(snapshot, demand) ||
+      (demand.needFullThemes && presets.getStatus() !== "ready")
+    const palettesNeeded = !isPaletteReady(snapshot, demand)
 
-    if (!presetsNeeded) dismissedPresets = false
-    if (!palettesNeeded) dismissedPalettes = false
+    if (!presetsNeeded) presets.resetDismissed()
+    if (!palettesNeeded) palettes.resetDismissed()
 
-    if (presetsNeeded && presetsStatus === "idle") {
-      startPresetsLoad()
+    if (presetsNeeded && presets.getStatus() === "idle") {
+      presets.startLoad()
     }
-    if (palettesNeeded && palettesStatus === "idle") {
-      startPalettesLoad()
+    if (palettesNeeded && palettes.getStatus() === "idle") {
+      palettes.startLoad()
     }
     emitIfChanged()
   }
 
-  function dismissCatalogAlert() {
-    const currentAlert = snapshot.catalogAlert
-    if (!currentAlert) return
-    if (currentAlert.kind === "presets" || currentAlert.kind === "both") {
-      dismissedPresets = true
+  function retryPresets() {
+    if (presets.startLoad()) emitIfChanged()
+  }
+
+  function retryPalettes() {
+    if (palettes.startLoad()) emitIfChanged()
+  }
+
+  function retryAll() {
+    let changed = false
+    if (presets.getStatus() === "error") {
+      changed = presets.startLoad() || changed
     }
-    if (currentAlert.kind === "palettes" || currentAlert.kind === "both") {
-      dismissedPalettes = true
+    if (palettes.getStatus() === "error") {
+      changed = palettes.startLoad() || changed
     }
-    emitIfChanged()
+    if (changed) emitIfChanged()
+  }
+
+  function dismissCatalogAlert(kind: CatalogAlertKind) {
+    let changed = false
+    if (kind === "presets" || kind === "both") {
+      changed = presets.dismiss() || changed
+    }
+    if (kind === "palettes" || kind === "both") {
+      changed = palettes.dismiss() || changed
+    }
+    if (changed) emitIfChanged()
   }
 
   return {
@@ -288,7 +388,7 @@ export function createStudioCatalogs({
         listeners.delete(listener)
       }
     },
-    setDemand,
+    ensureDemand,
     dismissCatalogAlert,
     retryPresets,
     retryPalettes,

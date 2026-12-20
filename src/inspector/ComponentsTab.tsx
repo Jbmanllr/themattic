@@ -1,6 +1,10 @@
 import { useMemo } from "react"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import type { ControlSize } from "@themattic/theme"
+import {
+  shallowEqual,
+  useWorkspaceNavigation,
+  useWorkspaceSelector,
+} from "../shell/workspaceAdapters"
 import { componentFamilyList, isComponentFamily } from "./componentFamilies"
 import { ButtonsFamily } from "./families/ButtonsFamily"
 import { CardsFamily } from "./families/CardsFamily"
@@ -9,36 +13,29 @@ import { MenusFamily } from "./families/MenusFamily"
 import { SegmentedFamily } from "./families/SegmentedFamily"
 import { SwitchesFamily } from "./families/SwitchesFamily"
 import { familyOverrideMap } from "./summary"
-import type { ComponentFamily, InspectorHelpers } from "./types"
+import type { InspectorHelpers } from "./types"
 
 export function ComponentsTab({
   helpers,
   themeName,
-  family,
-  setFamily,
-  buttonSize,
-  setButtonSize,
-  inputKind,
-  setInputKind,
-  selectSize,
-  setSelectSize,
-  cardsShadowOpen,
-  setCardsShadowOpen,
 }: {
   helpers: InspectorHelpers
   themeName: string
-  family: ComponentFamily
-  setFamily: (next: ComponentFamily) => void
-  buttonSize: ControlSize
-  setButtonSize: (next: ControlSize) => void
-  inputKind: "Input" | "Select"
-  setInputKind: (next: "Input" | "Select") => void
-  selectSize: "sm" | "default"
-  setSelectSize: (next: "sm" | "default") => void
-  cardsShadowOpen: boolean
-  setCardsShadowOpen: (open: boolean) => void
 }) {
   const { edits, mode, source } = helpers
+  const navigation = useWorkspaceNavigation()
+  const { family, buttonSize, inputKind, selectSize, cardsShadowOpen } =
+    useWorkspaceSelector(
+      navigation,
+      (s) => ({
+        family: s.componentFamily,
+        buttonSize: s.buttonSize,
+        inputKind: s.inputKind,
+        selectSize: s.selectSize,
+        cardsShadowOpen: s.cardsShadowOpen,
+      }),
+      shallowEqual
+    )
 
   const overrideDots = useMemo(
     () => familyOverrideMap(edits, mode, source.dark),
@@ -54,7 +51,7 @@ export function ComponentsTab({
             helpers={helpers}
             themeName={themeName}
             buttonSize={buttonSize}
-            setButtonSize={setButtonSize}
+            setButtonSize={navigation.setButtonSize}
           />
         )
       case "inputs":
@@ -64,9 +61,9 @@ export function ComponentsTab({
             helpers={helpers}
             themeName={themeName}
             inputKind={inputKind}
-            setInputKind={setInputKind}
+            setInputKind={navigation.setInputKind}
             selectSize={selectSize}
-            setSelectSize={setSelectSize}
+            setSelectSize={navigation.setSelectSize}
           />
         )
       case "cards":
@@ -76,7 +73,7 @@ export function ComponentsTab({
             helpers={helpers}
             themeName={themeName}
             cardsShadowOpen={cardsShadowOpen}
-            setCardsShadowOpen={setCardsShadowOpen}
+            setCardsShadowOpen={navigation.setCardsShadowOpen}
           />
         )
       case "menus":
@@ -116,7 +113,7 @@ export function ComponentsTab({
           value={[family]}
           onValueChange={([next]) => {
             if (isComponentFamily(next)) {
-              setFamily(next)
+              navigation.setComponentFamily(next)
             }
           }}
         >

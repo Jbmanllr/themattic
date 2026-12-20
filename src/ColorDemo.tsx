@@ -56,8 +56,9 @@ import { ContrastChecks } from "./ContrastChecks"
 import { useContrastAudit, useSurfaceMatrix } from "./colorWorkbench"
 import { useColorWorkspace } from "./shell/ColorWorkspaceProvider"
 import {
+  shallowEqual,
   useWorkspaceNavigation,
-  useWorkspaceNavigationState,
+  useWorkspaceSelector,
 } from "./shell/workspaceAdapters"
 
 const icons = {
@@ -99,7 +100,15 @@ function simulatedHover(zone: Surface): CSSProperties {
 
 export function ColorDemo() {
   const navigation = useWorkspaceNavigation()
-  const { selection, pendingJump } = useWorkspaceNavigationState(navigation)
+  const { selection, pendingJump } = useWorkspaceSelector(
+    navigation,
+    (s) => ({
+      selection: s.selection,
+      pendingJump:
+        s.pendingJump?.kind === "surface-role" ? s.pendingJump : null,
+    }),
+    shallowEqual
+  )
   const {
     mode,
     otherMode,

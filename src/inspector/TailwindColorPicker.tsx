@@ -12,7 +12,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { STUDIO_PALETTE_VIEW_STORAGE_KEY } from "../storage"
+import {
+  readStorage,
+  STUDIO_PALETTE_VIEW_STORAGE_KEY,
+  writeStorage,
+} from "../storage"
 import {
   findTailwindMatch,
   tailwindFamilies,
@@ -27,25 +31,15 @@ const viewListeners = new Set<() => void>()
 
 function getPaletteView(): PaletteView {
   if (cachedView !== null) return cachedView
-  try {
-    cachedView =
-      localStorage.getItem(STUDIO_PALETTE_VIEW_STORAGE_KEY) === "grid"
-        ? "grid"
-        : "list"
-  } catch {
-    cachedView = "list"
-  }
+  cachedView =
+    readStorage(STUDIO_PALETTE_VIEW_STORAGE_KEY) === "grid" ? "grid" : "list"
   return cachedView
 }
 
 function setPaletteView(next: PaletteView) {
   if (cachedView === next) return
   cachedView = next
-  try {
-    localStorage.setItem(STUDIO_PALETTE_VIEW_STORAGE_KEY, next)
-  } catch {
-    /* Storage is optional. */
-  }
+  writeStorage(STUDIO_PALETTE_VIEW_STORAGE_KEY, next)
   for (const listener of viewListeners) listener()
 }
 

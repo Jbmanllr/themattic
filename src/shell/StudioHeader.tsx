@@ -32,8 +32,8 @@ export function StudioHeader({
   onToggleBrowsing,
   mode,
   onModeChange,
-  undo,
-  redo,
+  canUndo,
+  canRedo,
   onUndo,
   onRedo,
   onReset,
@@ -57,8 +57,8 @@ export function StudioHeader({
   onToggleBrowsing: (open: boolean) => void
   mode: Mode
   onModeChange: (next: Mode) => void
-  undo: (() => void) | undefined
-  redo: (() => void) | undefined
+  canUndo: boolean
+  canRedo: boolean
   onUndo: () => void
   onRedo: () => void
   onReset: () => void
@@ -158,7 +158,7 @@ export function StudioHeader({
             aria-label="Undo"
             title="Undo (⌘Z)"
             onClick={onUndo}
-            disabled={!undo}
+            disabled={!canUndo}
           >
             <Undo2 />
           </Button>
@@ -169,7 +169,7 @@ export function StudioHeader({
             aria-label="Redo"
             title="Redo (⇧⌘Z / Ctrl+Y)"
             onClick={onRedo}
-            disabled={!redo}
+            disabled={!canRedo}
           >
             <Redo2 />
           </Button>

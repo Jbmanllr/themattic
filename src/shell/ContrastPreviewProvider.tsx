@@ -9,7 +9,6 @@ import {
 import type { ContrastFixSuccess } from "@themattic/theme/contrast"
 import {
   INITIAL_CONTRAST_PREVIEW_STATE,
-  applyContrastPreview,
   cancelContrastPreview,
   invalidateContrastPreview,
   openContrastPreview,
@@ -24,15 +23,13 @@ import {
 } from "./contrastPreview"
 
 export type ContrastPreviewContextValue = {
-  readonly snapshot: ContrastSnapshot
   readonly activePreview: ActiveContrastPreview | null
   readonly unsolvableMsg: string
   readonly setPreview: (
     scope: "single" | "all",
-    snapshot: ContrastSnapshot,
     result: ContrastFixSuccess
   ) => void
-  readonly setUnsolvable: (snapshot: ContrastSnapshot, message: string) => void
+  readonly setUnsolvable: (message: string) => void
   readonly cancelPreview: () => void
   readonly applyPreview: () => void
   readonly setPanelOpen: (panelId: string, open: boolean) => void
@@ -61,25 +58,17 @@ export function ContrastPreviewProvider({
   }
 
   const setPreview = useCallback(
-    (
-      scope: "single" | "all",
-      forSnapshot: ContrastSnapshot,
-      result: ContrastFixSuccess
-    ) => {
-      setState((prev) =>
-        openContrastPreview(prev, { scope, snapshot: forSnapshot, result })
-      )
+    (scope: "single" | "all", result: ContrastFixSuccess) => {
+      setState((prev) => openContrastPreview(prev, { scope, snapshot, result }))
     },
-    []
+    [snapshot]
   )
 
   const setUnsolvable = useCallback(
-    (forSnapshot: ContrastSnapshot, message: string) => {
-      setState((prev) =>
-        setContrastUnsolvable(prev, { snapshot: forSnapshot, message })
-      )
+    (message: string) => {
+      setState((prev) => setContrastUnsolvable(prev, { snapshot, message }))
     },
-    []
+    [snapshot]
   )
 
   const cancelPreview = useCallback(() => {
@@ -87,7 +76,7 @@ export function ContrastPreviewProvider({
   }, [])
 
   const applyPreview = useCallback(() => {
-    setState((prev) => applyContrastPreview(prev))
+    setState((prev) => invalidateContrastPreview(prev))
   }, [])
 
   const setPanelOpen = useCallback((panelId: string, open: boolean) => {
@@ -99,7 +88,6 @@ export function ContrastPreviewProvider({
 
   const value = useMemo<ContrastPreviewContextValue>(
     () => ({
-      snapshot,
       activePreview,
       unsolvableMsg,
       setPreview,
@@ -109,7 +97,6 @@ export function ContrastPreviewProvider({
       setPanelOpen,
     }),
     [
-      snapshot,
       activePreview,
       unsolvableMsg,
       setPreview,

@@ -1,12 +1,4 @@
-import {
-  STUDIO_DRAFT_RECOVERY_KEY,
-  STUDIO_DRAFT_STORAGE_KEY,
-} from "../storage.ts"
-import type {
-  CoalesceKey,
-  DraftStorage,
-  GetCoalesceKey,
-} from "./draftSession.ts"
+import type { CoalesceKey, GetCoalesceKey } from "./draftSession.ts"
 
 type ActiveGesture = {
   readonly token: symbol
@@ -91,15 +83,5 @@ export function createBrowserGestureAdapter(): BrowserGestureAdapter {
         window.removeEventListener("focusin", leave, true)
       }
     },
-  }
-}
-
-export function createBrowserDraftStorage(): DraftStorage {
-  return {
-    readDraft: () => localStorage.getItem(STUDIO_DRAFT_STORAGE_KEY),
-    writeDraft: (payload) =>
-      localStorage.setItem(STUDIO_DRAFT_STORAGE_KEY, payload),
-    writeRecovery: (payload) =>
-      localStorage.setItem(STUDIO_DRAFT_RECOVERY_KEY, payload),
   }
 }

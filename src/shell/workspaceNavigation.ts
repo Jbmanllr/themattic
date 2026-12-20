@@ -6,14 +6,41 @@ import type {
   InspectorTab,
 } from "../inspector/types.ts"
 import {
+  OVERVIEW_TARGET,
+  formatStudioUrl,
   parseStudioLocation,
   parseStudioTarget,
   studioDocumentTitle,
   type DemoPage,
   type StudioTarget,
 } from "../routeCodec.ts"
+import { REDO_ANNOUNCEMENT, UNDO_ANNOUNCEMENT } from "./draftSession.ts"
 
 export const BREAKPOINT_DRAWER = 820
+
+export function shallowEqual<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true
+  if (
+    typeof a !== "object" ||
+    a === null ||
+    typeof b !== "object" ||
+    b === null
+  ) {
+    return false
+  }
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (const key of keysA) {
+    if (
+      !Object.hasOwn(b, key) ||
+      !Object.is(Reflect.get(a, key), Reflect.get(b, key))
+    ) {
+      return false
+    }
+  }
+  return true
+}
 
 export type HistoryMode = "push" | "replace" | "none"
 
@@ -60,8 +87,6 @@ export type WorkspaceNavigationState = {
   readonly previewEpoch: number
   readonly previewKey: string
   readonly browsing: boolean
-  readonly openSurfaces: boolean
-  readonly openMaterials: boolean
 
   readonly hidden: boolean
   readonly expanded: boolean
@@ -84,7 +109,6 @@ export type WorkspaceNavigationState = {
   readonly pendingJump: PendingJump | null
 
   readonly scaleVisible: boolean
-  readonly measureSignature: string
   readonly documentTitle: string
 }
 
@@ -98,14 +122,8 @@ export type WorkspaceNavigationOptions = {
 
 type CoreState = Omit<
   WorkspaceNavigationState,
-  "page" | "previewKey" | "scaleVisible" | "measureSignature" | "documentTitle"
+  "page" | "previewKey" | "scaleVisible" | "documentTitle"
 >
-
-const OVERVIEW_TARGET: StudioTarget = {
-  kind: "demo",
-  page: "Overview",
-  route: "Overview",
-}
 
 function inspectorTargetForPage(
   page: DemoPage,
@@ -153,20 +171,6 @@ function derivePage(route: string): DemoPage {
   return parsed?.kind === "demo" ? parsed.page : "Overview"
 }
 
-function deriveMeasureSignature(core: CoreState): string {
-  return [
-    core.inspectorTab,
-    core.foundationSection,
-    core.componentFamily,
-    core.buttonSize,
-    core.inputKind,
-    core.selectSize,
-    core.searchOpen,
-    core.searchTerm,
-    core.modifiedOnly,
-  ].join("\0")
-}
-
 function deriveSnapshot(core: CoreState): WorkspaceNavigationState {
   const page = derivePage(core.route)
   const scaleVisible =
@@ -178,53 +182,21 @@ function deriveSnapshot(core: CoreState): WorkspaceNavigationState {
     page,
     previewKey: `${core.route}#${core.previewEpoch}`,
     scaleVisible,
-    measureSignature: deriveMeasureSignature(core),
     documentTitle: studioDocumentTitle(
       core.browsing ? "Themes" : core.syncedRoute
     ),
   }
 }
 
-function sameCoreState(a: CoreState, b: CoreState): boolean {
-  return (
-    a.route === b.route &&
-    a.syncedRoute === b.syncedRoute &&
-    a.previewEpoch === b.previewEpoch &&
-    a.browsing === b.browsing &&
-    a.openSurfaces === b.openSurfaces &&
-    a.openMaterials === b.openMaterials &&
-    a.hidden === b.hidden &&
-    a.expanded === b.expanded &&
-    a.inspecting === b.inspecting &&
-    a.searchOpen === b.searchOpen &&
-    a.searchTerm === b.searchTerm &&
-    a.modifiedOnly === b.modifiedOnly &&
-    a.activeDialog === b.activeDialog &&
-    a.inspectorTab === b.inspectorTab &&
-    a.foundationSection === b.foundationSection &&
-    a.componentFamily === b.componentFamily &&
-    a.buttonSize === b.buttonSize &&
-    a.inputKind === b.inputKind &&
-    a.selectSize === b.selectSize &&
-    a.cardsShadowOpen === b.cardsShadowOpen &&
-    a.surfaceOverridesOpen === b.surfaceOverridesOpen &&
-    a.selection.zone === b.selection.zone &&
-    a.selection.key === b.selection.key &&
-    a.pendingJump === b.pendingJump
-  )
-}
-
 export type WorkspaceNavigation = {
   readonly initialCanonicalUrl: string
   readonly initialNeedsReplace: boolean
+  readonly initialOpenMaterials: boolean
+  readonly homeHref: string
   getState(): WorkspaceNavigationState
   subscribe(listener: () => void): () => void
   subscribeHistory(listener: (intent: HistoryIntent) => void): () => void
   navigate(raw: string): HistoryIntent | null
-  navigateTarget(
-    target: StudioTarget,
-    historyMode?: HistoryMode
-  ): HistoryIntent | null
   returnToDemo(): HistoryIntent | null
   syncFromLocation(loc: {
     readonly pathname: string
@@ -260,7 +232,6 @@ export type WorkspaceNavigation = {
     readonly defaultPrevented?: boolean
     readonly popupOpen?: boolean
   }): EscapeOutcome
-  setActiveDialog(dialog: ActiveDialog): void
   setExportOpen(open: boolean): void
   setImportOpen(open: boolean): void
   setInspectorTab(tab: InspectorTab): void
@@ -282,6 +253,10 @@ export function createWorkspaceNavigation(
   )
   const openSurfaces = initialLocation.panel === "surfaces"
   const openMaterials = initialLocation.panel === "materials"
+  const homeHref = formatStudioUrl(
+    OVERVIEW_TARGET,
+    initialLocation.panel ? `?panel=${initialLocation.panel}` : ""
+  )
   const initialBrowsing = initialLocation.target.kind === "themes"
   const initialRoute =
     initialLocation.target.kind === "demo"
@@ -298,8 +273,6 @@ export function createWorkspaceNavigation(
     syncedRoute: initialRoute,
     previewEpoch: 0,
     browsing: initialBrowsing,
-    openSurfaces,
-    openMaterials,
     hidden:
       getViewportWidth() <= BREAKPOINT_DRAWER &&
       !openSurfaces &&
@@ -328,10 +301,16 @@ export function createWorkspaceNavigation(
   const historyListeners = new Set<(intent: HistoryIntent) => void>()
 
   function commit(next: CoreState): void {
-    if (sameCoreState(core, next)) return
+    if (shallowEqual(core, next)) return
     core = next
     snapshot = deriveSnapshot(core)
     for (const listener of listeners) listener()
+  }
+
+  function dispatchHistory(intent: HistoryIntent | null): HistoryIntent | null {
+    if (!intent) return null
+    for (const listener of historyListeners) listener(intent)
+    return intent
   }
 
   function emitHistory(
@@ -339,9 +318,7 @@ export function createWorkspaceNavigation(
     mode: HistoryMode
   ): HistoryIntent | null {
     if (mode === "none") return null
-    const intent: HistoryIntent = { mode, target }
-    for (const listener of historyListeners) listener(intent)
-    return intent
+    return dispatchHistory({ mode, target })
   }
 
   function clearedSearch(base: CoreState): CoreState {
@@ -376,15 +353,18 @@ export function createWorkspaceNavigation(
     }
   }
 
-  function applyReveal(base: CoreState): {
+  function applyReveal(
+    base: CoreState,
+    { clearSearch = true }: { readonly clearSearch?: boolean } = {}
+  ): {
     readonly state: CoreState
     readonly historyIntent: HistoryIntent | null
   } {
     const exited = exitBrowsingForAction(base)
-    const noSearch = clearedSearch(exited.state)
+    const prepared = clearSearch ? clearedSearch(exited.state) : exited.state
     return {
       state: {
-        ...noSearch,
+        ...prepared,
         browsing: false,
         inspecting: false,
         expanded: false,
@@ -491,10 +471,7 @@ export function createWorkspaceNavigation(
       foundationSection: "colors",
       pendingJump: { id, kind: "token", token },
     })
-    if (historyIntent) {
-      for (const listener of historyListeners) listener(historyIntent)
-    }
-    return historyIntent
+    return dispatchHistory(historyIntent)
   }
 
   function revealSurfaceRole(zone: Surface, role: Role): HistoryIntent | null {
@@ -502,16 +479,16 @@ export function createWorkspaceNavigation(
     const id = ++nextJumpId
     commit({
       ...state,
-      selection: { zone, key: role },
+      selection:
+        state.selection.zone === zone && state.selection.key === role
+          ? state.selection
+          : { zone, key: role },
       inspectorTab: "foundations",
       foundationSection: "colors",
       surfaceOverridesOpen: true,
       pendingJump: { id, kind: "surface-role", zone, role },
     })
-    if (historyIntent) {
-      for (const listener of historyListeners) listener(historyIntent)
-    }
-    return historyIntent
+    return dispatchHistory(historyIntent)
   }
 
   function revealButtonSize(size: ControlSize): HistoryIntent | null {
@@ -523,10 +500,7 @@ export function createWorkspaceNavigation(
       buttonSize: size,
       pendingJump: null,
     })
-    if (historyIntent) {
-      for (const listener of historyListeners) listener(historyIntent)
-    }
-    return historyIntent
+    return dispatchHistory(historyIntent)
   }
 
   function revealInspectMatch(match: InspectMatch): {
@@ -555,12 +529,9 @@ export function createWorkspaceNavigation(
       }
     }
     commit(next)
-    if (historyIntent) {
-      for (const listener of historyListeners) listener(historyIntent)
-    }
     return {
       announcement: `Inspecting ${match.label}.`,
-      historyIntent,
+      historyIntent: dispatchHistory(historyIntent),
     }
   }
 
@@ -635,37 +606,21 @@ export function createWorkspaceNavigation(
     readonly historyIntent: HistoryIntent | null
   } {
     const alreadyOpen = core.searchOpen
-    const exited = exitBrowsingForAction(core)
+    const { state, historyIntent } = applyReveal(core, { clearSearch: false })
     commit({
-      ...exited.state,
-      browsing: false,
-      inspecting: false,
-      expanded: false,
-      hidden: false,
+      ...state,
       searchOpen: true,
       pendingJump: null,
     })
-    if (exited.historyIntent) {
-      for (const listener of historyListeners) listener(exited.historyIntent)
-    }
-    return { alreadyOpen, historyIntent: exited.historyIntent }
+    return { alreadyOpen, historyIntent: dispatchHistory(historyIntent) }
   }
 
   function skipToInspector(): {
     readonly historyIntent: HistoryIntent | null
   } {
-    const exited = exitBrowsingForAction(core)
-    commit({
-      ...exited.state,
-      browsing: false,
-      inspecting: false,
-      expanded: false,
-      hidden: false,
-    })
-    if (exited.historyIntent) {
-      for (const listener of historyListeners) listener(exited.historyIntent)
-    }
-    return { historyIntent: exited.historyIntent }
+    const { state, historyIntent } = applyReveal(core, { clearSearch: false })
+    commit(state)
+    return { historyIntent: dispatchHistory(historyIntent) }
   }
 
   function handleEscape(
@@ -793,6 +748,8 @@ export function createWorkspaceNavigation(
   return {
     initialCanonicalUrl: initialLocation.canonicalUrl,
     initialNeedsReplace: initialLocation.needsReplace,
+    initialOpenMaterials: openMaterials,
+    homeHref,
     getState: () => snapshot,
     subscribe(listener) {
       listeners.add(listener)
@@ -807,7 +764,6 @@ export function createWorkspaceNavigation(
       }
     },
     navigate,
-    navigateTarget: applyTarget,
     returnToDemo,
     syncFromLocation,
     followPreviewRoute,
@@ -831,7 +787,6 @@ export function createWorkspaceNavigation(
     openSearchFromShortcut,
     skipToInspector,
     handleEscape,
-    setActiveDialog,
     setExportOpen,
     setImportOpen,
     setInspectorTab,
@@ -906,19 +861,19 @@ export function dispatchWorkspaceShortcut(
     event.preventDefault()
     if (event.shiftKey) {
       if (draft.getSnapshot().canRedo && draft.redo() !== false) {
-        return { kind: "redid", announcement: "Redid change." }
+        return { kind: "redid", announcement: REDO_ANNOUNCEMENT }
       }
       return { kind: "ignored" }
     }
     if (draft.getSnapshot().canUndo && draft.undo() !== false) {
-      return { kind: "undid", announcement: "Undid change." }
+      return { kind: "undid", announcement: UNDO_ANNOUNCEMENT }
     }
     return { kind: "ignored" }
   }
   if (event.ctrlKey && !event.metaKey && !event.shiftKey && lower === "y") {
     event.preventDefault()
     if (draft.getSnapshot().canRedo && draft.redo() !== false) {
-      return { kind: "redid", announcement: "Redid change." }
+      return { kind: "redid", announcement: REDO_ANNOUNCEMENT }
     }
     return { kind: "ignored" }
   }

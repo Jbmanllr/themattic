@@ -2,20 +2,20 @@ import { profilesSchema } from "@themattic/theme"
 import profileData from "../generated/profiles.json" with { type: "json" }
 import { collectionNames, type CollectionThemeName } from "../collectionMeta.ts"
 
-export type CatalogProfiles = ReturnType<typeof profilesSchema.parse>
-export type CatalogProfile = CatalogProfiles[string]
+type CatalogProfiles = ReturnType<typeof profilesSchema.parse>
 
 export const catalogProfiles: Readonly<CatalogProfiles> =
   profilesSchema.parse(profileData)
 
-export type PartitionedPresetNames = {
+type PartitionedPresetNames = {
   readonly themeNameSet: ReadonlySet<string>
   readonly featured: readonly CollectionThemeName[]
   readonly originals: readonly string[]
 }
 
 export function partitionPresetNames(
-  themeNames: readonly string[]
+  themeNames: readonly string[],
+  defaultThemeName: string
 ): PartitionedPresetNames {
   const themeNameSet = new Set<string>(themeNames)
   const featured = collectionNames.filter((name) => themeNameSet.has(name))
@@ -23,7 +23,11 @@ export function partitionPresetNames(
   const originals = themeNames
     .filter((name) => !featuredSet.has(name))
     .sort((a, b) =>
-      a === "Linear" ? -1 : b === "Linear" ? 1 : a.localeCompare(b)
+      a === defaultThemeName
+        ? -1
+        : b === defaultThemeName
+          ? 1
+          : a.localeCompare(b)
     )
   return { themeNameSet, featured, originals }
 }

@@ -4,7 +4,12 @@ import {
   type DemoPage,
   type RovePage,
 } from "./routeCodec"
-import { parseStudioToPreviewMessage, postToStudio } from "./previewProtocol"
+import {
+  COLORS_READY_ATTR,
+  COLORS_READY_EVENT,
+  postToStudio,
+  subscribeStudioMessages,
+} from "./previewProtocol"
 import { loadDisplayFonts } from "./themeFonts"
 import {
   isEmbeddedPreview,
@@ -75,12 +80,7 @@ const views: Record<StandardPreviewPage, ComponentType> = {
 }
 
 if (isEmbeddedPreview()) {
-  window.addEventListener("message", (event) => {
-    if (event.origin !== location.origin || event.source !== window.parent) {
-      return
-    }
-    const message = parseStudioToPreviewMessage(event.data)
-    if (!message) return
+  subscribeStudioMessages((message) => {
     switch (message.kind) {
       case "load-fonts":
         if (message.fonts.length) void loadDisplayFonts(message.fonts)
@@ -123,8 +123,8 @@ if (page === "Colors") {
     })
     .finally(() => {
       if (root) {
-        root.dataset.colorsReady = "true"
-        window.dispatchEvent(new Event("themattic:colors-ready"))
+        root.setAttribute(COLORS_READY_ATTR, "true")
+        window.dispatchEvent(new Event(COLORS_READY_EVENT))
       }
     })
 } else if (Page) {

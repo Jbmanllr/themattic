@@ -132,17 +132,20 @@ const samplePalette: Theme = {
 
 describe("themeResolution", () => {
   it("partitionPresetNames preserves collection order and pins Linear first in originals", () => {
-    const result = partitionPresetNames([
-      "Nova",
-      "Glass",
-      "Linear",
-      "Clay",
-      "Atlas",
-    ])
+    const result = partitionPresetNames(
+      ["Nova", "Glass", "Linear", "Clay", "Atlas"],
+      "Linear"
+    )
     assert.deepEqual(result.featured, ["Clay", "Glass"])
     assert.deepEqual(result.originals, ["Linear", "Atlas", "Nova"])
     assert.equal(result.themeNameSet.has("Linear"), true)
     assert.equal(result.themeNameSet.has("Unknown"), false)
+
+    const customDefault = partitionPresetNames(
+      ["Nova", "Glass", "Linear", "Clay", "Atlas"],
+      "Nova"
+    )
+    assert.deepEqual(customDefault.originals, ["Nova", "Atlas", "Linear"])
   })
 
   it("resolveDraft links literal preset radii when --radius is edited, except custom themes, var() chains, and tm-frame-radius", () => {

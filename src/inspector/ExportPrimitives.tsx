@@ -6,6 +6,7 @@ import {
   type ExportColorFormat,
 } from "@themattic/theme/export"
 import { Segments } from "../Segments"
+import type { ExportGateState } from "../shell/studioCatalogs"
 
 const EXPORT_COLOR_FORMAT_LABELS = {
   oklch: "OKLCH",
@@ -26,97 +27,6 @@ function parseExportColorFormatLabel(
   return EXPORT_COLOR_FORMATS.find(
     (fmt) => EXPORT_COLOR_FORMAT_LABELS[fmt] === label
   )
-}
-
-export type ExportCatalogStatus = "idle" | "loading" | "ready" | "error"
-
-export type ExportCatalogReadiness = {
-  readonly presetsStatus: ExportCatalogStatus
-  readonly palettesStatus: ExportCatalogStatus
-  readonly activePresetReady: boolean
-  readonly activePaletteReady: boolean
-  readonly isResolvedReady: boolean
-  readonly onRetryPresets: () => void
-  readonly onRetryPalettes: () => void
-  readonly onRetryAll: () => void
-}
-
-export type ExportGateState =
-  | { readonly kind: "ready" }
-  | { readonly kind: "loading"; readonly message: string }
-  | {
-      readonly kind: "error"
-      readonly message: string
-      readonly onRetry: () => void
-    }
-
-export function getResolvedExportGate(
-  readiness: ExportCatalogReadiness
-): ExportGateState {
-  if (readiness.isResolvedReady) return { kind: "ready" }
-  const presetBlocked = !readiness.activePresetReady
-  const paletteBlocked = !readiness.activePaletteReady
-  const presetErrored = presetBlocked && readiness.presetsStatus === "error"
-  const paletteErrored = paletteBlocked && readiness.palettesStatus === "error"
-
-  if (presetErrored && paletteErrored) {
-    return {
-      kind: "error",
-      message:
-        "Failed to load the Preset and Palette catalogs. Retry to enable this export.",
-      onRetry: readiness.onRetryAll,
-    }
-  }
-  if (presetErrored) {
-    return {
-      kind: "error",
-      message:
-        "Failed to load the Preset catalog. Retry to enable this export.",
-      onRetry: readiness.onRetryPresets,
-    }
-  }
-  if (paletteErrored) {
-    return {
-      kind: "error",
-      message:
-        "Failed to load the Palette catalog. Retry to enable this export.",
-      onRetry: readiness.onRetryPalettes,
-    }
-  }
-  if (presetBlocked && paletteBlocked) {
-    return {
-      kind: "loading",
-      message: "Loading active Preset and Palette…",
-    }
-  }
-  if (presetBlocked) {
-    return {
-      kind: "loading",
-      message: "Loading active Preset…",
-    }
-  }
-  return {
-    kind: "loading",
-    message: "Loading active Palette…",
-  }
-}
-
-export function getPresetExportGate(
-  readiness: ExportCatalogReadiness
-): ExportGateState {
-  if (readiness.activePresetReady) return { kind: "ready" }
-  if (readiness.presetsStatus === "error") {
-    return {
-      kind: "error",
-      message:
-        "Failed to load the Preset catalog. Retry to view active theme font setup.",
-      onRetry: readiness.onRetryPresets,
-    }
-  }
-  return {
-    kind: "loading",
-    message: "Loading active Preset…",
-  }
 }
 
 export function ExportGateNotice({

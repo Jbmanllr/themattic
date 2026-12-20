@@ -52,24 +52,39 @@ const INPUT_SLOTS = new Set([
   "input-otp-slot",
 ])
 
-const MENU_SLOTS = new Set([
+const MENU_CONTENT_SLOTS = [
   "dropdown-menu-content",
-  "dropdown-menu-item",
   "context-menu-content",
   "menubar-content",
   "popover-content",
   "select-content",
   "combobox-content",
   "hover-card-content",
-])
+] as const
 
-const DIALOG_SLOTS = new Set([
+const DIALOG_CONTENT_SLOTS = [
   "dialog-content",
   "alert-dialog-content",
   "sheet-content",
   "drawer-content",
   "drawer-popup",
+] as const
+
+const MENU_SLOTS = new Set<string>([
+  ...MENU_CONTENT_SLOTS,
+  "dropdown-menu-item",
 ])
+
+const DIALOG_SLOTS = new Set<string>(DIALOG_CONTENT_SLOTS)
+
+export const POPUP_SELECTOR = [
+  ...[...DIALOG_CONTENT_SLOTS, ...MENU_CONTENT_SLOTS].map(
+    (slot) => `[data-slot="${slot}"]`
+  ),
+  '[role="dialog"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+].join(",")
 
 const CARD_SLOTS = new Set([
   "card",

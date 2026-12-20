@@ -33,15 +33,17 @@ import {
   type ExportColorFormat,
 } from "@themattic/theme/export"
 import { useClipboardCopy } from "../lib/clipboard"
+import {
+  getPresetExportGate,
+  getResolvedExportGate,
+  type CatalogReadiness,
+} from "../shell/studioCatalogs"
 import { Changes } from "./Changes"
 import { ColorFiles } from "./ColorFiles"
 import {
   DownloadLink,
   ExportColorFormatRow,
   ExportGateNotice,
-  getPresetExportGate,
-  getResolvedExportGate,
-  type ExportCatalogReadiness,
 } from "./ExportPrimitives"
 import { StudioSubsection } from "./StudioField"
 import {
@@ -132,7 +134,7 @@ export function ExportDialog({
   selectedZone: Surface
   hasColorOverrides: boolean
   mode: Mode
-  catalogReadiness: ExportCatalogReadiness
+  catalogReadiness: CatalogReadiness
   onWarn: (message: string) => void
 }) {
   const [panel, setPanel] = useState<ExportTab>("CSS")

@@ -17,7 +17,7 @@ import { ContrastPreviewProvider } from "./ContrastPreviewProvider"
 import type { ContrastSnapshot } from "./contrastPreview"
 import {
   useWorkspaceNavigation,
-  useWorkspaceNavigationState,
+  useWorkspaceSelector,
 } from "./workspaceAdapters"
 
 export type ColorWorkspaceInput = {
@@ -58,7 +58,7 @@ export function ColorWorkspaceProvider({
   children: ReactNode
 }) {
   const navigation = useWorkspaceNavigation()
-  const { selection } = useWorkspaceNavigationState(navigation)
+  const selectedZone = useWorkspaceSelector(navigation, (s) => s.selection.zone)
   const { resolved } = value
   const {
     draft,
@@ -106,7 +106,7 @@ export function ColorWorkspaceProvider({
             plan: contrastTarget.plan,
             edits: modeEdits,
             resolvedTokens,
-            selectedZone: selection.zone,
+            selectedZone,
             material,
           }
         : {
@@ -116,7 +116,7 @@ export function ColorWorkspaceProvider({
             edits: modeEdits,
             material,
           },
-    [contrastTarget, modeEdits, resolvedTokens, selection.zone, material]
+    [contrastTarget, modeEdits, resolvedTokens, selectedZone, material]
   )
 
   const workspace = useMemo<ColorWorkspaceValue>(() => {

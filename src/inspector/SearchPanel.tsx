@@ -9,6 +9,11 @@ import {
 import { Toggle } from "@/components/ui/toggle"
 import { isColorToken, otherMode } from "@themattic/theme"
 import generatedKeys from "../generated/keys.json"
+import {
+  shallowEqual,
+  useWorkspaceNavigation,
+  useWorkspaceSelector,
+} from "../shell/workspaceAdapters"
 import { TokenField } from "./StudioField"
 import type { InspectorHelpers } from "./types"
 
@@ -18,23 +23,22 @@ export function SearchPanel({
   modifiedKeys,
   otherModeModifiedCount,
   hasColorSystemEdits,
-  term,
-  onTermChange,
-  modifiedOnly,
-  onModifiedOnlyChange,
-  onClose,
 }: {
   helpers: InspectorHelpers
   themeKeys: readonly string[]
   modifiedKeys: ReadonlySet<string>
   otherModeModifiedCount: number
   hasColorSystemEdits: boolean
-  term: string
-  onTermChange: (value: string) => void
-  modifiedOnly: boolean
-  onModifiedOnlyChange: (value: boolean) => void
-  onClose: () => void
 }) {
+  const navigation = useWorkspaceNavigation()
+  const { searchTerm: term, modifiedOnly } = useWorkspaceSelector(
+    navigation,
+    (s) => ({
+      searchTerm: s.searchTerm,
+      modifiedOnly: s.modifiedOnly,
+    }),
+    shallowEqual
+  )
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -96,14 +100,14 @@ export function SearchPanel({
             placeholder="Find a token…"
             aria-label="Find a token"
             value={term}
-            onChange={(e) => onTermChange(e.target.value)}
+            onChange={(e) => navigation.setSearchTerm(e.target.value)}
           />
           <InputGroupAddon align="inline-end">
             <InputGroupButton
               size="icon-xs"
               aria-label="Close token search"
               title="Close search (Esc)"
-              onClick={onClose}
+              onClick={navigation.closeSearch}
             >
               <X />
             </InputGroupButton>
@@ -116,7 +120,7 @@ export function SearchPanel({
             className="modified-chip"
             title={modifiedTitle}
             pressed={modifiedOnly}
-            onPressedChange={onModifiedOnlyChange}
+            onPressedChange={navigation.setModifiedOnly}
           >
             Modified only{modifiedCount > 0 ? ` · ${modifiedCount}` : ""}
           </Toggle>

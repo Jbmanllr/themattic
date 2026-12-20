@@ -4,6 +4,7 @@ import {
   BREAKPOINT_DRAWER,
   createWorkspaceNavigation,
   dispatchWorkspaceShortcut,
+  shallowEqual,
   type HistoryIntent,
   type ShortcutDraftController,
   type ShortcutKeyEvent,
@@ -52,6 +53,8 @@ describe("WorkspaceNavigation — boot defaults, routing, and previewEpoch sync"
       key: "control",
     })
     assert.equal(desktopColors.initialNeedsReplace, false)
+    assert.equal(desktopColors.initialOpenMaterials, false)
+    assert.equal(desktopColors.homeHref, "/")
 
     // Mobile (<= 820px) /colors boots with inspector closed
     const mobileColors = createWorkspaceNavigation({
@@ -69,8 +72,9 @@ describe("WorkspaceNavigation — boot defaults, routing, and previewEpoch sync"
     })
     assert.equal(mobileSurfaces.initialNeedsReplace, true)
     assert.equal(mobileSurfaces.initialCanonicalUrl, "/?panel=surfaces")
+    assert.equal(mobileSurfaces.homeHref, "/?panel=surfaces")
+    assert.equal(mobileSurfaces.initialOpenMaterials, false)
     assert.equal(mobileSurfaces.getState().hidden, false)
-    assert.equal(mobileSurfaces.getState().openSurfaces, true)
     assert.equal(mobileSurfaces.getState().inspectorTab, "components")
     assert.equal(mobileSurfaces.getState().componentFamily, "cards")
     assert.equal(mobileSurfaces.getState().cardsShadowOpen, true)
@@ -80,7 +84,8 @@ describe("WorkspaceNavigation — boot defaults, routing, and previewEpoch sync"
       getViewportWidth: () => 390,
     })
     assert.equal(mobileMaterials.getState().hidden, false)
-    assert.equal(mobileMaterials.getState().openMaterials, true)
+    assert.equal(mobileMaterials.initialOpenMaterials, true)
+    assert.equal(mobileMaterials.homeHref, "/?panel=materials")
     assert.equal(mobileMaterials.getState().inspectorTab, "foundations")
     assert.equal(mobileMaterials.getState().foundationSection, "materials")
 
@@ -609,7 +614,7 @@ describe("WorkspaceNavigation — Invariant 3 (orthogonal toggles, 5-level Escap
   })
 })
 
-describe("WorkspaceNavigation — Invariant 4 (pendingJump lifecycle, selection survival, and measureSignature)", () => {
+describe("WorkspaceNavigation — Invariant 4 (pendingJump lifecycle, selection survival, and scaleVisible)", () => {
   it("supersedes rapid jumps with monotonic IDs, ignores stale completions, preserves selection across tab switches, and auto-cancels on conflicts", () => {
     const nav = createWorkspaceNavigation({
       initialLocation: { pathname: "/colors", search: "" },
@@ -699,7 +704,7 @@ describe("WorkspaceNavigation — Invariant 4 (pendingJump lifecycle, selection 
     assert.equal(nav.getState().pendingJump, null)
   })
 
-  it("derives measureSignature and scaleVisible internally and skips notifications on no-op transitions", () => {
+  it("derives scaleVisible internally, skips notifications on no-op transitions, and compares slices with shallowEqual", () => {
     const nav = createWorkspaceNavigation({
       initialLocation: { pathname: "/", search: "" },
       getViewportWidth: () => 1440,
@@ -711,56 +716,36 @@ describe("WorkspaceNavigation — Invariant 4 (pendingJump lifecycle, selection 
     })
 
     const initialSnapshot = nav.getState()
-    const initialSig = initialSnapshot.measureSignature
     assert.equal(initialSnapshot.scaleVisible, false)
 
     // No-op transition does not replace snapshot or notify listeners
     nav.setButtonSize("default")
     nav.selectColor("page", "control")
+    nav.setExpanded(false)
     assert.equal(notifications, 0)
     assert.equal(nav.getState(), initialSnapshot)
 
-    // Non-layout shell modes do not change measureSignature
-    nav.setExpanded(true)
-    nav.setInspecting(true)
-    nav.selectSurface("card")
-    assert.equal(nav.getState().measureSignature, initialSig)
-
-    // Each of the 9 inspector layout fields changes measureSignature
-    const seen = new Set<string>([initialSig])
-    const assertSigChanges = (label: string, fn: () => void) => {
-      const before = nav.getState().measureSignature
-      fn()
-      const after = nav.getState().measureSignature
-      assert.notEqual(
-        after,
-        before,
-        `expected measureSignature to change on ${label}`
-      )
-      seen.add(after)
-    }
-
-    assertSigChanges("foundationSection -> scale", () =>
-      nav.setFoundationSection("scale")
-    )
+    // scaleVisible tracks Foundations -> Scale & Radius with Search closed
+    nav.setFoundationSection("scale")
     assert.equal(nav.getState().scaleVisible, true)
+    assert.equal(notifications, 1)
 
-    assertSigChanges("searchOpen -> true", () => nav.setSearchOpen(true))
+    nav.setSearchOpen(true)
     assert.equal(nav.getState().scaleVisible, false)
 
-    assertSigChanges("searchTerm -> radius", () => nav.setSearchTerm("radius"))
-    assertSigChanges("modifiedOnly -> true", () => nav.setModifiedOnly(true))
-    assertSigChanges("inspectorTab -> components", () =>
-      nav.setInspectorTab("components")
-    )
-    assertSigChanges("componentFamily -> inputs", () =>
-      nav.setComponentFamily("inputs")
-    )
-    assertSigChanges("inputKind -> Select", () => nav.setInputKind("Select"))
-    assertSigChanges("selectSize -> sm", () => nav.setSelectSize("sm"))
-    assertSigChanges("buttonSize -> lg", () => nav.setButtonSize("lg"))
+    nav.closeSearch()
+    assert.equal(nav.getState().scaleVisible, true)
 
-    assert.ok(seen.size >= 10)
+    nav.setInspectorTab("components")
+    assert.equal(nav.getState().scaleVisible, false)
+
+    // shallowEqual handles primitives, matching objects, mismatched keys, and NaN
+    assert.equal(shallowEqual({ a: 1, b: "x" }, { a: 1, b: "x" }), true)
+    assert.equal(shallowEqual({ a: 1, b: "x" }, { a: 1, b: "y" }), false)
+    assert.equal(shallowEqual({ a: 1 }, { a: 1, b: undefined }), false)
+    assert.equal(shallowEqual(NaN, NaN), true)
+    assert.equal(shallowEqual(null, {}), false)
+
     unsubscribe()
   })
 })
