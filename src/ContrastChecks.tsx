@@ -17,6 +17,10 @@ import {
 import { useContrastAudit } from "./colorWorkbench"
 import { useColorWorkspace } from "./shell/ColorWorkspaceProvider"
 import { useContrastPreview } from "./shell/ContrastPreviewProvider"
+import {
+  useWorkspaceNavigation,
+  useWorkspaceNavigationState,
+} from "./shell/workspaceAdapters"
 import "./contrast-checks.css"
 
 export type ContrastChecksProps = {
@@ -49,6 +53,8 @@ export function ContrastChecks({ variant = "inspector" }: ContrastChecksProps) {
   const [open, setOpen] = useState(false)
   const [issuesOnly, setIssuesOnly] = useState(false)
 
+  const navigation = useWorkspaceNavigation()
+  const { selection } = useWorkspaceNavigationState(navigation)
   const workspace = useColorWorkspace()
   const audit = useContrastAudit(workspace.contrastTarget)
   const {
@@ -64,7 +70,7 @@ export function ContrastChecks({ variant = "inspector" }: ContrastChecksProps) {
 
   useEffect(() => () => setPanelOpen(panelId, false), [panelId, setPanelOpen])
 
-  const selectedZone = workspace.selection.zone
+  const selectedZone = selection.zone
   const isGenerated = audit.colorMode === "generated"
 
   const pairs: readonly ContrastPairResult[] = isGenerated
@@ -140,9 +146,9 @@ export function ContrastChecks({ variant = "inspector" }: ContrastChecksProps) {
 
   function handleJump(pair: ContrastPairResult) {
     if (pair.jump.kind === "token") {
-      workspace.jumpToken(pair.jump.token)
+      navigation.revealToken(pair.jump.token)
     } else {
-      workspace.inspectColor(pair.jump.zone, pair.jump.role)
+      navigation.revealSurfaceRole(pair.jump.zone, pair.jump.role)
     }
   }
 
@@ -199,7 +205,7 @@ export function ContrastChecks({ variant = "inspector" }: ContrastChecksProps) {
                     variant="outline"
                     type="button"
                     className="cc-surface-pill"
-                    onClick={() => workspace.selectSurface(zone)}
+                    onClick={() => navigation.selectSurface(zone)}
                   >
                     {surfaces[zone]} · {count}
                   </Button>

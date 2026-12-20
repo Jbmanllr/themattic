@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react"
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
@@ -43,6 +43,7 @@ import {
   surfaces,
   zones,
   type Mode,
+  type Role,
   type Row,
   type Surface,
   type SurfacePlan,
@@ -53,10 +54,12 @@ import {
 } from "@themattic/theme/contrast"
 import { ContrastChecks } from "./ContrastChecks"
 import { useContrastAudit, useSurfaceMatrix } from "./colorWorkbench"
+import { useColorWorkspace } from "./shell/ColorWorkspaceProvider"
 import {
-  useColorWorkspace,
-  type ColorSelection,
-} from "./shell/ColorWorkspaceProvider"
+  useWorkspaceNavigation,
+  useWorkspaceNavigationState,
+} from "./shell/workspaceAdapters"
+import type { ColorSelection } from "./shell/workspaceNavigation"
 
 export type Selection = ColorSelection
 
@@ -98,6 +101,8 @@ function simulatedHover(zone: Surface): CSSProperties {
 }
 
 export function ColorDemo() {
+  const navigation = useWorkspaceNavigation()
+  const { selection, pendingJump } = useWorkspaceNavigationState(navigation)
   const {
     mode,
     otherMode,
@@ -107,8 +112,6 @@ export function ColorDemo() {
     resolvedTokens,
     modeEdits,
     contrastTarget,
-    selection,
-    inspectColor,
     compareOriginal,
     setCompareOriginal,
     setColorMode,
@@ -120,6 +123,40 @@ export function ColorDemo() {
   const other = plans[otherMode]
   const otherSeed = seeds[otherMode]
   const isGenerated = colorMode === "generated"
+
+  const surfaceCardRefs = useRef(new Map<Surface, HTMLDivElement>())
+  const lastScrolledJumpIdRef = useRef<number | null>(null)
+  const scrollRafRef = useRef(0)
+
+  useEffect(() => {
+    if (
+      pendingJump?.kind !== "surface-role" ||
+      lastScrolledJumpIdRef.current === pendingJump.id
+    ) {
+      return
+    }
+    lastScrolledJumpIdRef.current = pendingJump.id
+    if (window.innerWidth > 600) return
+    const targetZone = pendingJump.zone
+    surfaceCardRefs.current.get(targetZone)?.scrollIntoView({ block: "center" })
+    cancelAnimationFrame(scrollRafRef.current)
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = 0
+      surfaceCardRefs.current
+        .get(targetZone)
+        ?.scrollIntoView({ block: "center" })
+    })
+  }, [pendingJump])
+
+  useEffect(() => () => cancelAnimationFrame(scrollRafRef.current), [])
+
+  function inspectColor(z: Surface, key: Role) {
+    if (!isGenerated) {
+      navigation.selectColor(z, key)
+      return
+    }
+    navigation.revealSurfaceRole(z, key)
+  }
 
   const [hover, setHover] = useState(false)
   const [all, showAll] = useState(false)
@@ -315,6 +352,10 @@ export function ColorDemo() {
             return (
               <div
                 key={z}
+                ref={(el) => {
+                  if (el) surfaceCardRefs.current.set(z, el)
+                  else surfaceCardRefs.current.delete(z)
+                }}
                 data-tm-surface={z}
                 className="cd-sample"
                 style={hover ? simulatedHover(z) : undefined}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react"
+import { lazy, Suspense, type ReactNode, type Ref } from "react"
 import { ChevronRight, Plus } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
@@ -379,7 +379,7 @@ export function StudioSection({
   badgeTone?: "danger"
   active?: boolean
   optional?: boolean
-  contentRef?: (el: HTMLDivElement | null) => void
+  contentRef?: Ref<HTMLDivElement>
   children: ReactNode
 }) {
   const quiet = optional && !active

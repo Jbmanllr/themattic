@@ -494,6 +494,72 @@ function findRawScreenLiterals(mod: ParsedModule): string[] {
   return violations
 }
 
+const IFRAME_DOM_PROPERTIES = new Set(["contentDocument", "contentWindow"])
+
+const IFRAME_DOM_ALLOWED_MODULES = new Set([
+  "src/shell/previewSession.ts",
+  "src/previewProtocol.ts",
+])
+
+function findIframeDomAccesses(mod: ParsedModule): string[] {
+  const violations: string[] = []
+
+  function report(node: ts.Node, description: string) {
+    const { line } = mod.sourceFile.getLineAndCharacterOfPosition(
+      node.getStart(mod.sourceFile)
+    )
+    violations.push(`${mod.relPath}:${line + 1}: ${description}`)
+  }
+
+  function visit(node: ts.Node) {
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      IFRAME_DOM_PROPERTIES.has(node.name.text)
+    ) {
+      report(node, `.${node.name.text}`)
+    } else if (
+      ts.isElementAccessExpression(node) &&
+      ts.isStringLiteralLike(node.argumentExpression) &&
+      IFRAME_DOM_PROPERTIES.has(node.argumentExpression.text)
+    ) {
+      report(node, `[${JSON.stringify(node.argumentExpression.text)}]`)
+    } else if (
+      ts.isBindingElement(node) &&
+      ts.isObjectBindingPattern(node.parent)
+    ) {
+      const propName = node.propertyName
+        ? ts.isIdentifier(node.propertyName) ||
+          ts.isStringLiteralLike(node.propertyName)
+          ? node.propertyName.text
+          : null
+        : ts.isIdentifier(node.name)
+          ? node.name.text
+          : null
+      if (propName && IFRAME_DOM_PROPERTIES.has(propName)) {
+        report(node, `{ ${propName} } destructuring`)
+      }
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "Reflect" &&
+      node.expression.name.text === "get" &&
+      node.arguments.length >= 2 &&
+      ts.isStringLiteralLike(node.arguments[1]) &&
+      IFRAME_DOM_PROPERTIES.has(node.arguments[1].text)
+    ) {
+      report(
+        node,
+        `Reflect.get(..., ${JSON.stringify(node.arguments[1].text)})`
+      )
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(mod.sourceFile)
+  return violations
+}
+
 const STUDIO_INTERNAL_MODULES = new Set([
   "src/StudioControls",
   "src/StudioControls.tsx",
@@ -1032,6 +1098,28 @@ describe("architecture invariants", () => {
       unguarded,
       [],
       `Playwright specs must import test from tests/helpers/fixtures.ts or call attachErrorListeners: ${unguarded.join(", ")}`
+    )
+  })
+
+  it("restricts .contentDocument and .contentWindow accesses in Studio source modules strictly to PreviewSession and previewProtocol", () => {
+    for (const allowed of IFRAME_DOM_ALLOWED_MODULES) {
+      assert.ok(
+        knownGraphFiles.has(allowed),
+        `Expected iframe seam module ${allowed} to exist`
+      )
+    }
+
+    const violations: string[] = []
+    for (const mod of graphModules) {
+      if (!mod.relPath.startsWith("src/")) continue
+      if (IFRAME_DOM_ALLOWED_MODULES.has(mod.relPath)) continue
+      violations.push(...findIframeDomAccesses(mod))
+    }
+
+    assert.deepEqual(
+      violations,
+      [],
+      `Direct .contentDocument / .contentWindow access is restricted to PreviewSession and previewProtocol (ADR 0004):\n  - ${violations.join("\n  - ")}`
     )
   })
 })
