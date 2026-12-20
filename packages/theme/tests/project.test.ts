@@ -1,23 +1,25 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
-  consumerTheme,
   isSafeCssValue,
   isValidTokenKey,
   parseProjectFile,
   parseStoredDraft,
   seedPlans,
-  serializeConsumerThemeCss,
-  serializeProjectFile,
   serializeStoredDraft,
   serializeThemeCss,
-  studioOnlyTokens,
   themeCatalogSchema,
   truncateRecoveryPayload,
   updatePlanRule,
   type CssBrowserCheck,
   type Draft,
 } from "../src/index.ts"
+import {
+  consumerTheme,
+  exportProjectFile,
+  serializeConsumerThemeCss,
+  studioOnlyTokens,
+} from "../src/export.ts"
 
 const knownThemes = new Set(["Linear", "Nova", "Glass"])
 const knownPalettes = new Set(["Default", "Amber Minimal", "Violet Bloom"])
@@ -160,7 +162,7 @@ describe("@themattic/theme CSS serialization, catalog schema & safe CSS validati
 
       const draft = sampleDraft()
       draft.edits.light[key] = "initial"
-      const reopened = parseProjectFile(serializeProjectFile(draft), {
+      const reopened = parseProjectFile(exportProjectFile(draft), {
         knownThemes,
         knownPalettes,
       })
@@ -291,7 +293,7 @@ describe("@themattic/theme CSS serialization, catalog schema & safe CSS validati
 describe("@themattic/theme Project file (themattic.json) schema", () => {
   it("round-trips a complete Draft losslessly", () => {
     const draft = sampleDraft()
-    const raw = serializeProjectFile(draft)
+    const raw = exportProjectFile(draft)
     const parsedJson = JSON.parse(raw) as Record<string, unknown>
     assert.equal(parsedJson.format, "themattic.project")
     assert.equal(parsedJson.version, 1)
@@ -316,7 +318,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
       mode: "light",
       edits: { light: {}, dark: {} },
     }
-    const raw = serializeProjectFile(imported)
+    const raw = exportProjectFile(imported)
     const result = parseProjectFile(raw, { knownThemes, knownPalettes })
     assert.equal(result.ok, true)
     if (result.ok) {
@@ -356,7 +358,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
 
     // Unsafe CSS declaration: semicolon injection
-    const injected = serializeProjectFile({
+    const injected = exportProjectFile({
       ...valid,
       edits: {
         light: { radius: "12px; color:red" },
@@ -369,7 +371,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
 
     // Unsafe CSS declaration: url(...)
-    const urlPayload = serializeProjectFile({
+    const urlPayload = exportProjectFile({
       ...valid,
       edits: {
         light: { "tm-page-image": "url(https://evil.example/bg.png)" },
@@ -382,7 +384,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
 
     // Unknown preset name
-    const unknownTheme = serializeProjectFile({
+    const unknownTheme = exportProjectFile({
       ...valid,
       source: { kind: "preset", name: "NonExistentPreset" },
     })
@@ -392,7 +394,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
 
     // Unknown palette
-    const unknownPalette = serializeProjectFile({
+    const unknownPalette = exportProjectFile({
       ...valid,
       palette: "NoSuchPalette",
     })
@@ -402,7 +404,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
     )
 
     // Empty imported Theme
-    const emptyImported = serializeProjectFile({
+    const emptyImported = exportProjectFile({
       ...valid,
       source: { kind: "imported", theme: { light: {}, dark: {} } },
       palette: "",
@@ -593,7 +595,7 @@ describe("@themattic/theme Project file (themattic.json) schema", () => {
 
     // Unknown palette key in surfacePlans -> rejected in project file with Surface plan error wording
     const unknownSurfacePlanRes = parseProjectFile(
-      serializeProjectFile({
+      exportProjectFile({
         ...sampleDraft(),
         surfacePlans: { "Unknown Palette": { enabled: true } },
       }),
@@ -690,7 +692,7 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
     ]
 
     for (const [key, value] of semanticallyInvalidCases) {
-      const projectRaw = serializeProjectFile({
+      const projectRaw = exportProjectFile({
         ...sampleDraft(),
         edits: {
           light: { primary: "#2563eb", [key]: value },
@@ -759,7 +761,7 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
 
     // Without browserCheck, pure validation accepts these syntax-safe declarations
     assert.equal(
-      parseProjectFile(serializeProjectFile(browserRejectedDraft), {
+      parseProjectFile(exportProjectFile(browserRejectedDraft), {
         knownThemes,
         knownPalettes,
       }).ok,
@@ -768,7 +770,7 @@ describe("@themattic/theme stored Draft (themattic.studio.draft) parsing & sanit
 
     // With browserCheck, parseProjectFile rejects and parseStoredDraft prunes them
     assert.equal(
-      parseProjectFile(serializeProjectFile(browserRejectedDraft), {
+      parseProjectFile(exportProjectFile(browserRejectedDraft), {
         knownThemes,
         knownPalettes,
         browserCheck: fakeBrowserCheck,

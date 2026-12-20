@@ -2,17 +2,20 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   backdropRules,
-  flatten,
   parseProjectFile,
   resolveTheme,
   roles,
   seedPlans,
-  serializeProjectFile,
   updatePlanRule,
   zones,
   type SurfacePlan,
   type Theme,
 } from "../src/index.ts"
+import {
+  exportProjectFile,
+  exportThemeFiles,
+  formatExportColor,
+} from "../src/export.ts"
 
 const sampleBase: Theme = {
   light: {
@@ -251,14 +254,38 @@ describe("@themattic/theme colorTheme", () => {
   it("flatten strips --tm-* tokens and maps selected surface into standard shadcn variables", () => {
     const plans = seedPlans(sampleBase)
     const resolved = resolveTheme(sampleBase, { light: {}, dark: {} }, plans)
-    const flat = flatten(resolved, plans, "card")
+    const { content } = exportThemeFiles({
+      theme: resolved,
+      plans,
+      format: "oklch",
+      surface: "card",
+    }).shadcnCss
+    const [lightBlock = "", darkBlock = ""] = content.split(".dark {")
+    const flat = {
+      light: Object.fromEntries(
+        [...lightBlock.matchAll(/^ {2}--([\w-]+): (.*?);$/gm)].map(
+          ([, k, v]) => [k, v]
+        )
+      ),
+      dark: Object.fromEntries(
+        [...darkBlock.matchAll(/^ {2}--([\w-]+): (.*?);$/gm)].map(
+          ([, k, v]) => [k, v]
+        )
+      ),
+    }
     for (const m of ["light", "dark"] as const) {
       for (const [k, v] of Object.entries(flat[m])) {
         assert.ok(!k.startsWith("tm-"), `Unexpected tm token ${k}`)
         assert.ok(!v.includes("var(--tm-"), `Unexpected tm var ref ${k}: ${v}`)
       }
-      assert.equal(flat[m].background, resolved[m]["tm-zone-card-surface"])
-      assert.equal(flat[m].foreground, resolved[m]["tm-zone-card-text"])
+      assert.equal(
+        flat[m].background,
+        formatExportColor(resolved[m]["tm-zone-card-surface"], "oklch").value
+      )
+      assert.equal(
+        flat[m].foreground,
+        formatExportColor(resolved[m]["tm-zone-card-text"], "oklch").value
+      )
     }
   })
 
@@ -281,7 +308,7 @@ describe("@themattic/theme colorTheme", () => {
       dark: { ...sampleBase.dark, "tm-field-hover-border": "#3f3f46" },
     }
     const plans = seedPlans(paletteTheme, "palette")
-    const serialized = serializeProjectFile({
+    const serialized = exportProjectFile({
       source: { kind: "preset", name: "Linear" },
       palette: "",
       mode: "light",

@@ -2,8 +2,6 @@ import {
   converter,
   formatHex,
   formatHex8,
-  formatHsl,
-  formatRgb,
   parse,
   toGamut,
   type Color as CuloriColor,
@@ -221,53 +219,6 @@ export function formatPaintedHex(
     return formatHex8(rgb) ?? fallback
   }
   return formatHex(rgb) ?? fallback
-}
-
-export const EXPORT_COLOR_FORMATS = ["oklch", "hex", "hsl", "rgb"] as const
-export type ExportColorFormat = (typeof EXPORT_COLOR_FORMATS)[number]
-
-export function formatExportColor(
-  raw: string,
-  format: ExportColorFormat
-): { value: string; gamutMapped: boolean } {
-  const trimmed = raw.trim()
-  if (!trimmed || trimmed.toLowerCase() === "transparent") {
-    return { value: raw, gamutMapped: false }
-  }
-
-  const parsed = parseCssColor(trimmed)
-  if (!parsed) return { value: raw, gamutMapped: false }
-
-  if (format === "oklch") {
-    const formatted = formatOklch(parsed)
-    return formatted
-      ? { value: formatted, gamutMapped: false }
-      : { value: raw, gamutMapped: false }
-  }
-
-  const exported = toExportedSrgb(parsed)
-  if (!exported) return { value: raw, gamutMapped: false }
-
-  const { rgb, gamutMapped } = exported
-  const alpha = rgb.alpha ?? 1
-  const safeRgb: Rgb =
-    alpha < 1 - 1e-6 ? rgb : { mode: "rgb", r: rgb.r, g: rgb.g, b: rgb.b }
-
-  switch (format) {
-    case "hex":
-      return {
-        value: alpha < 1 - 1e-6 ? formatHex8(safeRgb) : formatHex(safeRgb),
-        gamutMapped,
-      }
-    case "hsl":
-      return { value: formatHsl(safeRgb), gamutMapped }
-    case "rgb":
-      return { value: formatRgb(safeRgb), gamutMapped }
-    default: {
-      const _exhaustive: never = format
-      return _exhaustive
-    }
-  }
 }
 
 /**

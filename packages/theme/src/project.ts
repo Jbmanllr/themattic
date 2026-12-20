@@ -10,9 +10,9 @@ import {
 } from "./tokenRules.ts"
 import { modes, type Theme, type Tokens } from "./types.ts"
 
-const PROJECT_FORMAT = "themattic.project"
+export const PROJECT_FORMAT = "themattic.project"
 const DRAFT_SCHEMA_VERSION = 1
-const PROJECT_SCHEMA_VERSION = 1
+export const PROJECT_SCHEMA_VERSION = 1
 export const DEFAULT_SURFACE_PLAN_KEY = "default"
 export const SPACING_GROUPS = ["spacing", "padding", "gap"] as const
 export type SpacingGroup = (typeof SPACING_GROUPS)[number]
@@ -64,7 +64,7 @@ const projectFileSchema = z.strictObject({
   version: z.literal(PROJECT_SCHEMA_VERSION),
   draft: draftSchema,
 })
-type ProjectFile = z.infer<typeof projectFileSchema>
+export type ProjectFile = z.infer<typeof projectFileSchema>
 
 export type DraftValidationOptions = {
   knownThemes: ReadonlySet<string>
@@ -77,26 +77,6 @@ function hasAnyToken(theme: Theme): boolean {
     Object.keys(theme.light).length > 0 || Object.keys(theme.dark).length > 0
   )
 }
-
-/**
- * `--tm-*` tokens that only **Studio**'s own stylesheets read (the chart,
- * figure, and region motifs of its overview pages). A **Theme** and its
- * **Project** keep them; the theme sheet a consumer application imports
- * omits them.
- */
-export const studioOnlyTokens: readonly string[] = [
-  "tm-axis-border",
-  "tm-axis-width",
-  "tm-chart-alt-fill",
-  "tm-chart-alt-opacity",
-  "tm-chart-image",
-  "tm-chart-radius",
-  "tm-figure-color",
-  "tm-figure-size",
-  "tm-region-gap",
-]
-
-const studioOnlyTokenSet: ReadonlySet<string> = new Set(studioOnlyTokens)
 
 /** Every valid token of a **Theme**, as **Studio** applies it to its own pages. */
 export function serializeThemeCss(theme: Theme): string {
@@ -111,39 +91,12 @@ export function serializeThemeCss(theme: Theme): string {
   return block(":root", theme.light) + block(".dark", theme.dark)
 }
 
-/** A **Theme** without its `studioOnlyTokens`: what a consumer theme sheet holds. */
-export function consumerTheme(theme: Theme): Theme {
-  const consumed = (tokens: Tokens): Tokens =>
-    Object.fromEntries(
-      Object.entries(tokens).filter(([key]) => !studioOnlyTokenSet.has(key))
-    )
-  return { light: consumed(theme.light), dark: consumed(theme.dark) }
-}
-
-/**
- * The theme sheet a consumer application imports: **Core**'s packaged
- * **Preset** sheets and **Studio**'s `theme.css` export. Omits
- * `studioOnlyTokens`, which nothing in **Core** reads.
- */
-export function serializeConsumerThemeCss(theme: Theme): string {
-  return serializeThemeCss(consumerTheme(theme))
-}
-
 export function serializeStoredDraft(draft: Draft): string {
   const payload: StoredDraftEnvelope = {
     version: DRAFT_SCHEMA_VERSION,
     draft,
   }
   return JSON.stringify(payload)
-}
-
-export function serializeProjectFile(draft: Draft): string {
-  const payload: ProjectFile = {
-    format: PROJECT_FORMAT,
-    version: PROJECT_SCHEMA_VERSION,
-    draft,
-  }
-  return JSON.stringify(payload, null, 2)
 }
 
 function getOwnProtoEntry(

@@ -8,7 +8,6 @@ import {
   withPalette,
   custom,
   fromCss,
-  type Surface,
   type SurfacePlan,
 } from "./chroma.ts"
 import { modes, type Mode, type Theme, type Tokens } from "./types.ts"
@@ -109,15 +108,6 @@ const isolatedDirectOverrides = [
   "tm-zone-sidebar-accent-foreground",
 ] as const
 
-const flattenedZoneTargets: Record<string, string> = Object.fromEntries(
-  Object.entries(defaults.zoneOverrides).filter(
-    ([key]) =>
-      !key.startsWith("tm-") &&
-      key !== "background" &&
-      key !== "accent-foreground"
-  )
-)
-
 function isLiteralOverride(value: string | undefined): boolean {
   return (
     !!value &&
@@ -143,12 +133,6 @@ function clearPresetToken(result: Theme, base: Theme, mode: Mode, key: string) {
   } else {
     delete result.dark[key]
   }
-}
-
-function pickFlatToken(value: string | undefined): string | undefined {
-  return value && value !== "initial" && !value.includes("var(--tm-")
-    ? value
-    : undefined
 }
 
 const surfaceBorderZones = ["card", "dialog", "menu"] as const
@@ -289,40 +273,4 @@ export function backdropRules(plan: SurfacePlan, mode: Mode, values: Tokens) {
       return '[data-tm-backdrop="' + key + '"]{' + props + "}"
     })
     .join("\n")
-}
-export function flatten(
-  theme: Theme,
-  plans: SurfacePlans | null,
-  zone: Surface
-) {
-  const out: Theme = { light: {}, dark: {} }
-  for (const m of modes) {
-    const t = out[m]
-    for (const [k, v] of Object.entries(theme[m])) {
-      if (!k.startsWith("tm-") && !v.includes("var(--tm-")) t[k] = v
-    }
-    if (!plans) continue
-
-    for (const [key, role] of Object.entries(zoneRoles)) {
-      if (!key.startsWith("tm-")) {
-        const value = pickFlatToken(theme[m]["tm-zone-" + zone + "-" + role])
-        if (value) t[key] = value
-      }
-    }
-    const surface = pickFlatToken(theme[m]["tm-zone-" + zone + "-surface"])
-    if (surface) t.background = surface
-    const accentFg =
-      pickFlatToken(theme[m]["tm-zone-accent-foreground"]) ??
-      pickFlatToken(theme[m]["tm-zone-" + zone + "-text"])
-    if (accentFg) t["accent-foreground"] = accentFg
-    for (const [key, source] of Object.entries(flattenedZoneTargets)) {
-      const value =
-        key === "sidebar-accent-foreground"
-          ? (pickFlatToken(theme[m][source]) ??
-            pickFlatToken(theme[m]["tm-zone-sidebar-text"]))
-          : pickFlatToken(theme[m][source])
-      if (value) t[key] = value
-    }
-  }
-  return out
 }

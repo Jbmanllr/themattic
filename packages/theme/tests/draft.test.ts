@@ -26,7 +26,6 @@ import {
   sameDraft,
   samePlan,
   seedPlans,
-  serializeProjectFile,
   tokenTargetMode,
   updatePlanRule,
   type CssBrowserCheck,
@@ -35,6 +34,7 @@ import {
   type SurfacePlan,
   type Theme,
 } from "../src/index.ts"
+import { exportProjectFile } from "../src/export.ts"
 
 const samplePreset: Theme = {
   light: {
@@ -259,7 +259,7 @@ describe("@themattic/theme pure Draft domain", () => {
     )
 
     // Re-parsing a serialized project file preserves structural equality
-    const reparsed = parseProjectFile(serializeProjectFile(baseDraft), {
+    const reparsed = parseProjectFile(exportProjectFile(baseDraft), {
       knownThemes: new Set(["Linear"]),
       knownPalettes: new Set(["Bubblegum"]),
     })

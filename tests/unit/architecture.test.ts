@@ -237,6 +237,11 @@ function resolveWorkspaceTarget(
       ? "packages/theme/src/index.ts"
       : null
   }
+  if (specifier === "@themattic/theme/export") {
+    return knownFiles.has("packages/theme/src/export.ts")
+      ? "packages/theme/src/export.ts"
+      : null
+  }
   if (specifier === "@themattic/theme/palettes") {
     return knownFiles.has("packages/theme/src/palettes.ts")
       ? "packages/theme/src/palettes.ts"
@@ -502,8 +507,6 @@ const STUDIO_INTERNAL_MODULES = new Set([
   "src/editor.ts",
   "src/importCss",
   "src/importCss.ts",
-  "src/exportColorFormat",
-  "src/exportColorFormat.ts",
   "src/LegalFooter",
   "src/LegalFooter.tsx",
   "src/collectionMeta",
@@ -673,8 +676,10 @@ describe("architecture invariants", () => {
     const violations: string[] = []
     const byPath = new Map(graphModules.map((m) => [m.relPath, m]))
 
-    // 1. Inside @themattic/theme, non-contrast modules (chroma, color, colorTheme, project, etc.)
-    //    must never import from packages/theme/src/contrast/*.
+    // 1. Inside @themattic/theme, core modules (chroma, color, colorTheme, project,
+    //    draft, tokenRules, etc.) must never import packages/theme/src/contrast/* or
+    //    packages/theme/src/export.ts; lazy export.ts may only read DTCG contrast
+    //    counts from contrast/audit.ts (never contrast solvers).
     for (const mod of graphModules) {
       if (
         !mod.relPath.startsWith("packages/theme/src/") ||
@@ -689,7 +694,18 @@ describe("architecture invariants", () => {
           ref.specifier,
           knownGraphFiles
         )
+        if (target === "packages/theme/src/export.ts") {
+          violations.push(
+            `${mod.relPath}: must not import lazy export subpath ${target}`
+          )
+        }
         if (target?.startsWith("packages/theme/src/contrast/")) {
+          if (
+            mod.relPath === "packages/theme/src/export.ts" &&
+            target === "packages/theme/src/contrast/audit.ts"
+          ) {
+            continue
+          }
           violations.push(
             `${mod.relPath}: non-contrast module must not import ${target} (strict one-way contrast -> chroma)`
           )
@@ -718,14 +734,11 @@ describe("architecture invariants", () => {
               names.push(el.name.text)
             }
           }
-          // Only summarizeDtcg (relocated to @themattic/theme/export) is permitted transiently;
-          // zero contrast audit/fix values or types may appear on the root barrel.
-          const disallowed = names.filter((name) => name !== "summarizeDtcg")
-          if (disallowed.length > 0 || names.length === 0) {
-            violations.push(
-              `packages/theme/src/index.ts: forbidden contrast re-export(s) from ${stmt.moduleSpecifier.text}: ${disallowed.join(", ")}`
-            )
-          }
+          // Zero contrast values or types (including summarizeDtcg, now behind
+          // @themattic/theme/export) may appear on the root barrel.
+          violations.push(
+            `packages/theme/src/index.ts: forbidden contrast re-export(s) from ${stmt.moduleSpecifier.text}: ${names.join(", ") || "*"}`
+          )
         }
       }
     }
@@ -769,9 +782,12 @@ describe("architecture invariants", () => {
       if (!mod) continue
       for (const ref of mod.references) {
         if (ref.isTypeOnly || ref.kind === "dynamic-import") continue
-        if (ref.specifier === "@themattic/theme/contrast") {
+        if (
+          ref.specifier === "@themattic/theme/contrast" ||
+          ref.specifier === "@themattic/theme/export"
+        ) {
           violations.push(
-            `${current}: eager Studio boot path imports runtime values from "@themattic/theme/contrast"`
+            `${current}: eager Studio boot path imports runtime values from "${ref.specifier}"`
           )
           continue
         }
@@ -783,10 +799,11 @@ describe("architecture invariants", () => {
         if (!target) continue
         if (
           target === "src/colorWorkbench.ts" ||
+          target === "packages/theme/src/export.ts" ||
           target.startsWith("packages/theme/src/contrast/")
         ) {
           violations.push(
-            `${current}: eager Studio boot path reaches lazy contrast module "${target}"`
+            `${current}: eager Studio boot path reaches lazy subpath module "${target}"`
           )
           continue
         }

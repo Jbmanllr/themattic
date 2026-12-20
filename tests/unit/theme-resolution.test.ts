@@ -5,13 +5,11 @@ import {
   colorKeys,
   createPresetDraft,
   diffSurfacePlans,
-  formatExportColor,
   mergeImportedEdits,
   parseProjectFile,
   resolveDraft,
   resolvePreset,
   samePlan,
-  serializeProjectFile,
   themeCatalogSchema,
   tokenTargetMode,
   type Draft,
@@ -20,8 +18,12 @@ import {
   type SurfacePlan,
   type Theme,
 } from "@themattic/theme"
+import {
+  exportProjectFile,
+  exportThemeFiles,
+  formatExportColor,
+} from "@themattic/theme/export"
 import { palettes } from "@themattic/theme/palettes"
-import { formatConsumerThemeCss } from "../../src/exportColorFormat.ts"
 import themeCatalogRaw from "../../src/generated/themes.json" with { type: "json" }
 import { buildImportedBaseTheme, parseCssImport } from "../../src/importCss.ts"
 import {
@@ -387,7 +389,7 @@ describe("themeResolution", () => {
     )
 
     const reparsePlan = (plan: SurfacePlan, mode: Mode): SurfacePlan => {
-      const serialized = serializeProjectFile({
+      const serialized = exportProjectFile({
         source: { kind: "preset", name: "Linear" },
         palette: "",
         mode,
@@ -574,10 +576,12 @@ describe("themeResolution", () => {
         resolvePreset(themeCatalog[name], catalogProfiles[name]),
         `${name}: resolvePreset must match pristine resolveDraft`
       )
-      const exportedSheet = formatConsumerThemeCss(
-        resolved.theme,
-        "oklch"
-      ).sheet
+      const exportedSheet = exportThemeFiles({
+        theme: resolved.theme,
+        plans: null,
+        format: "oklch",
+        surface: "page",
+      }).themeCss.content
       const exportedTokens = parseDeclarations(
         exportedSheet,
         `${name} exported`
@@ -621,7 +625,12 @@ describe("themeResolution", () => {
         source: reimportedBase,
       })
       const reexported = parseDeclarations(
-        formatConsumerThemeCss(reimportedResolved.theme, "oklch").sheet,
+        exportThemeFiles({
+          theme: reimportedResolved.theme,
+          plans: null,
+          format: "oklch",
+          surface: "page",
+        }).themeCss.content,
         `${name} reimported`
       )
       assert.deepEqual(

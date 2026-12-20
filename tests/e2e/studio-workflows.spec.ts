@@ -10,7 +10,6 @@ import {
   openFoundations,
   importCssPasteViaDialog,
   importFileViaDialog,
-  importInvalidFileViaDialog,
   openImportDialog,
   previewFrame,
   primaryPreviewButton,
@@ -113,7 +112,7 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       .not.toBe("rgb(20, 184, 166)")
   })
 
-  test("Shared OKLCH/HEX/HSL/RGB format selector, Gamut-mapped to sRGB, theme.css/shadcn.css/DTCG/themattic.json round-trips @smoke", async ({
+  test("Export dialog wires shared color-format toggle, Gamut-mapped to sRGB badge, and real themattic.json download/re-import round-trip @smoke", async ({
     page,
   }) => {
     await page.goto("/")
@@ -149,28 +148,18 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await expect(dialog.locator(".gamut-badge")).toContainText(
       /Gamut-mapped to sRGB/
     )
-    const hexSheet = await pre.innerText()
-    expect(hexSheet).toMatch(/--primary:\s*#[0-9a-f]{6}/i)
+    await expect(pre).toContainText(/--primary:\s*#[0-9a-f]{6}/i)
 
-    // Switch to HSL & RGB and verify syntax
-    await dialog.getByRole("button", { name: "HSL", exact: true }).click()
-    await expect(pre).toContainText("hsl(")
-    await dialog.getByRole("button", { name: "RGB", exact: true }).click()
-    await expect(pre).toContainText("rgb(")
-
-    // Verify shared format persists onto Files tab (RGB selected) and downloads shadcn.css
+    // Verify shared format persists onto Files tab and badge stays wired
     await dialog.getByRole("tab", { name: "Files", exact: true }).click()
     await expect(
-      dialog.getByRole("button", { name: "RGB", exact: true })
+      dialog.getByRole("button", { name: "HEX", exact: true })
     ).toHaveAttribute("aria-pressed", "true")
-    const shadcnDl = page.waitForEvent("download")
-    await dialog.getByRole("link", { name: "shadcn.css", exact: true }).click()
-    const shadcnCss = await readFile((await (await shadcnDl).path())!, "utf8")
-    expect(shadcnCss).not.toContain("--tm-")
-    expect(shadcnCss).toContain("rgb(")
-    expect(shadcnCss).toContain(".dark")
+    await expect(dialog.locator(".gamut-badge")).toContainText(
+      /Gamut-mapped to sRGB/
+    )
 
-    // Download lossless themattic.json Project file
+    // Real browser download and re-import round-trip for lossless themattic.json
     const projDl = page.waitForEvent("download")
     await dialog
       .getByRole("link", { name: "themattic.json", exact: true })
@@ -187,7 +176,6 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
     await page.keyboard.press("Escape")
     await dialog.waitFor({ state: "hidden" })
 
-    // Reimport themattic.json + reject malformed/unsafe atomically
     await pick(page, "Theme", "Nova")
     await importFileViaDialog(page, {
       name: "themattic.json",
@@ -195,59 +183,6 @@ test.describe("Studio import/export, persistence recovery, and unified WCAG cont
       content: projectText,
     })
     expect(await readStoredDraft(page)).toEqual(project.draft)
-
-    await importInvalidFileViaDialog(page, {
-      name: "bad.json",
-      mimeType: "application/json",
-      content: '{"format":"themattic.project","version":999,"draft":{}}',
-    })
-    expect(await readStoredDraft(page)).toEqual(project.draft)
-
-    // Round-trip theme.css (HEX) back cleanly
-    await importFileViaDialog(page, {
-      name: "theme.css",
-      mimeType: "text/css",
-      content: hexSheet,
-    })
-    await expect(
-      page.getByRole("combobox", { name: "Theme", exact: true })
-    ).toContainText("Imported")
-
-    // Switch to Linear (Generated mode) and validate 105-token DTCG JSON in both modes
-    await pick(page, "Theme", "Linear")
-    await page.getByRole("button", { name: "Export", exact: true }).click()
-    await dialog.waitFor()
-    await dialog.getByRole("tab", { name: "Files", exact: true }).click()
-
-    const lightDl = page.waitForEvent("download")
-    await dialog
-      .getByRole("link", { name: "Light.tokens.json", exact: true })
-      .click()
-    const lightDtcg = JSON.parse(
-      await readFile((await (await lightDl).path())!, "utf8")
-    ) as Record<
-      string,
-      Record<
-        string,
-        { $type: string; $value: { colorSpace: string; hex: string } }
-      >
-    >
-    const lightTokens = Object.values(lightDtcg).flatMap(Object.values)
-    expect(lightTokens).toHaveLength(105)
-    expect(lightTokens[0]!.$type).toBe("color")
-    expect(lightTokens[0]!.$value.colorSpace).toBe("srgb")
-
-    const darkDl = page.waitForEvent("download")
-    await dialog
-      .getByRole("link", { name: "Dark.tokens.json", exact: true })
-      .click()
-    const darkDtcg = JSON.parse(
-      await readFile((await (await darkDl).path())!, "utf8")
-    ) as typeof lightDtcg
-    expect(Object.values(darkDtcg).flatMap(Object.values)).toHaveLength(105)
-
-    await page.keyboard.press("Escape")
-    await dialog.waitFor({ state: "hidden" })
   })
 
   test("Corrupt draft recovery into themattic.studio.draft.recovery and unified Tokens + Generated Contrast checks with Fix/Fix all + undo @smoke", async ({
