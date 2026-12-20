@@ -74,7 +74,7 @@ export function SearchPanel({
     otherModeModifiedCount > 0
       ? `${otherModeModifiedCount} in ${alternateMode} mode`
       : "",
-    hasColorSystemEdits ? "color palette/recipe active" : "",
+    hasColorSystemEdits ? "color palette / Surface plan active" : "",
   ].filter(Boolean)
   const modifiedTitle = [
     `Show tokens edited in ${helpers.mode} mode`,

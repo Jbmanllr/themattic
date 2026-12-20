@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import * as themeEntry from "../src/index.ts"
 import {
+  DEFAULT_SURFACE_PLAN_KEY,
   colorKeys,
   defaultPalette,
   presetToken,
@@ -45,13 +46,16 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       "compile",
       "setRule",
       "shouldStripZoneDefault",
+      "DEFAULT_RECIPE_ID",
+      "diffRecipe",
     ]) {
       assert.equal(
         internal in themeEntry,
         false,
-        `Internal helper "${internal}" must not be exported from @themattic/theme root`
+        `Internal or retired helper "${internal}" must not be exported from @themattic/theme root`
       )
     }
+    assert.equal(DEFAULT_SURFACE_PLAN_KEY, "default")
   })
 
   it("exports canonical control sizes and resolves presetToken by mode without prototype pollution", () => {

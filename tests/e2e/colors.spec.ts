@@ -17,7 +17,7 @@ test.use({
 })
 
 interface StoredDraft {
-  recipes?: {
+  surfacePlans?: {
     default?: {
       light?: {
         overrides?: Record<string, { kind?: string }>
@@ -205,18 +205,19 @@ test("Generated color workbench: 7 surfaces, 105 tokens, hover simulation, compa
 
   await click("Copy to light")
   await exact("Copy Control · Dialog").click()
-  expect((await draft())?.recipes?.default?.light).toBeUndefined()
+  expect((await draft())?.surfacePlans?.default?.light).toBeUndefined()
   await click("Apply to light")
   await expect
     .poll(
       async () =>
-        (await draft())?.recipes?.default?.light?.overrides?.["dialog/control"]
-          ?.kind
+        (await draft())?.surfacePlans?.default?.light?.overrides?.[
+          "dialog/control"
+        ]?.kind
     )
     .toBe("fixed")
   await click("Undo")
   await expect
-    .poll(async () => (await draft())?.recipes?.default?.light)
+    .poll(async () => (await draft())?.surfacePlans?.default?.light)
     .toBeUndefined()
   await button(f, "Compare and filter").click()
 

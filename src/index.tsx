@@ -3,9 +3,11 @@ import {
   Suspense,
   useCallback,
   useDeferredValue,
+  useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react"
 import { createPortal } from "react-dom"
 import { createRoot } from "react-dom/client"
@@ -13,21 +15,20 @@ import { RotateCcw, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 import {
-  DEFAULT_RECIPE_ID,
+  DEFAULT_SURFACE_PLAN_KEY,
+  activeEditedKeys,
   auditGeneratedMode,
   auditTokensMode,
   backdropRules,
   countDraftEdits,
-  isAxis,
   isColorToken,
+  isTokenResettable,
   modes,
-  otherMode as flipMode,
+  resolveDraft,
   resolveTheme,
   serializeThemeCss,
-  validateTokenValue,
   type ControlSize,
-  type Draft,
-  type DraftRecipe,
+  type Mode,
   type Role,
   type Surface,
   type SurfacePlan,
@@ -43,12 +44,10 @@ import {
 import type { Selection } from "./ColorDemo"
 import {
   IMPORTED_THEME_LABEL,
-  activeEditedKeys,
   browserCssCheck,
   draftThemeLabel,
   empty,
   hasActiveMaterial,
-  normalizeTokenChanges,
 } from "./editor"
 import type { CssImportCommit } from "./inspector/ImportDialog"
 import type {
@@ -63,21 +62,18 @@ import { LegalFooter } from "./LegalFooter"
 import { choices } from "./Picker"
 import { formatPreviewUrl, type DemoPage } from "./routeCodec"
 import { Segments } from "./Segments"
+import {
+  createBrowserDraftStorage,
+  createBrowserGestureAdapter,
+} from "./shell/browserGestureAdapter"
 import { DemoNavigation } from "./shell/DemoNavigation"
+import { createDraftSession } from "./shell/draftSession"
 import { PreviewStage } from "./shell/PreviewStage"
 import { StudioHeader } from "./shell/StudioHeader"
 import { StudioNotices } from "./shell/StudioNotices"
-import {
-  catalogProfiles,
-  diffRecipe,
-  mergeImportedEdits,
-  partitionPresetNames,
-  resolveStudioTheme,
-  tokenTargetMode,
-} from "./shell/themeResolution"
+import { catalogProfiles, partitionPresetNames } from "./shell/themeResolution"
 import { usePreviewBridge } from "./shell/usePreviewBridge"
 import { useStudioCatalogs } from "./shell/useStudioCatalogs"
-import { useStudioPersistence } from "./shell/useStudioPersistence"
 import { useStudioRouting } from "./shell/useStudioRouting"
 import {
   BREAKPOINT_DRAWER,
@@ -166,19 +162,24 @@ export function Studio() {
   const toggleInspectorRef = useRef<HTMLButtonElement>(null)
   const themeTriggerRef = useRef<HTMLButtonElement>(null)
 
-  const {
-    draft,
-    setDraft,
-    undo,
-    redo,
-    statusNotice,
-    setStatusNotice,
-    emptyDraft,
-  } = useStudioPersistence({
-    defaultName,
-    knownThemes: themeNameSet,
-    knownPalettes: paletteNameSet,
+  const [{ session, gesture }] = useState(() => {
+    const gesture = createBrowserGestureAdapter()
+    const session = createDraftSession({
+      defaultName,
+      knownThemes: themeNameSet,
+      knownPalettes: paletteNameSet,
+      storage: createBrowserDraftStorage(),
+      getCoalesceKey: gesture.getCoalesceKey,
+      browserCheck: browserCssCheck,
+    })
+    return { session, gesture }
   })
+  useEffect(() => gesture.attach(), [gesture])
+
+  const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot)
+  const { draft, statusNotice, switchNotice, compareOriginal } = snapshot
+  const undo = snapshot.canUndo ? session.undo : undefined
+  const redo = snapshot.canRedo ? session.redo : undefined
   const { source: draftSource, edits, mode } = draft
   const imported = draftSource.kind === "imported"
   const presetName = draftSource.kind === "preset" ? draftSource.name : null
@@ -191,12 +192,6 @@ export function Studio() {
     zone: "page",
     key: "control",
   })
-  const [compareDraft, setCompareDraft] = useState<Draft | null>(null)
-  const original = compareDraft === draft
-  const compare = useCallback(
-    (next: boolean) => setCompareDraft(next ? draft : null),
-    [draft]
-  )
 
   const [searchOpen, setSearchOpen] = useState(false)
   const [term, search] = useState("")
@@ -210,8 +205,6 @@ export function Studio() {
   const [importOpen, setImportOpen] = useState(false)
   const [error, warn] = useState("")
   const [statusMessage, announce] = useState("")
-  // Visible only while the post-switch Draft is current; any edit or Undo ends it.
-  const [switchNoticeDraft, setSwitchNoticeDraft] = useState<Draft | null>(null)
   const [pendingTokenJump, setPendingTokenJump] = useState<{
     token: string
     tick: number
@@ -312,13 +305,23 @@ export function Studio() {
       ? draftSource.theme
       : themeCatalog[draftSource.name] || defaultTheme
   const colors = draft.palette ? paletteCatalog[draft.palette] : undefined
-  const recipeId = draft.palette || DEFAULT_RECIPE_ID
-  const recipe = draft.recipes?.[recipeId]
+  const surfacePlanKey = draft.palette || DEFAULT_SURFACE_PLAN_KEY
+  const surfacePlan = draft.surfacePlans?.[surfacePlanKey]
   const profile =
     draft.palette || presetName === null
       ? undefined
       : catalogProfiles[themeLoaded ? presetName : defaultName]
 
+  const resolved = useMemo(
+    () =>
+      resolveDraft({
+        draft,
+        source,
+        paletteColors: colors,
+        profile,
+      }),
+    [draft, source, colors, profile]
+  )
   const {
     base,
     seeds,
@@ -328,19 +331,7 @@ export function Studio() {
     theme: t,
     actual,
     otherMode,
-  } = useMemo(
-    () =>
-      resolveStudioTheme({
-        source,
-        imported,
-        edits,
-        paletteColors: colors,
-        profile,
-        recipe,
-        mode,
-      }),
-    [source, imported, edits, colors, profile, recipe, mode]
-  )
+  } = resolved
 
   const directColors = useMemo(
     () => Object.keys(edits[mode]).filter(isColorToken),
@@ -361,16 +352,16 @@ export function Studio() {
 
   const sheet = useMemo(() => serializeThemeCss(t), [t])
   const previewSheet = useMemo(() => {
-    if (page === "Colors" && (original || !enabled)) {
+    if (page === "Colors" && (compareOriginal || !enabled)) {
       return serializeThemeCss(
-        resolveTheme(base, empty(), original ? seeds : plans)
+        resolveTheme(base, empty(), compareOriginal ? seeds : plans)
       )
     }
     if (page === "Primitives" && enabled) {
       return sheet + "\n" + backdropRules(plans[mode], mode, actual)
     }
     return sheet
-  }, [page, original, enabled, base, seeds, plans, sheet, mode, actual])
+  }, [page, compareOriginal, enabled, base, seeds, plans, sheet, mode, actual])
 
   const scaleVisible =
     !searchOpen &&
@@ -415,52 +406,25 @@ export function Studio() {
     for (const k of other) if (!modifiedKeys.has(k)) extra++
     return extra
   }, [edits, otherMode, source.dark, modifiedKeys])
-  const activeRecipeEdited = Boolean(
-    recipe && (recipe.enabled !== contextual || recipe.light || recipe.dark)
+  const activeSurfacePlanEdited = Boolean(
+    surfacePlan &&
+    (surfacePlan.enabled !== contextual ||
+      surfacePlan.light ||
+      surfacePlan.dark)
   )
   const count = countDraftEdits(draft)
 
-  const targetMode = useCallback(
-    (k: string) => tokenTargetMode(k, mode, source.dark, edits.dark),
-    [mode, source.dark, edits.dark]
-  )
-
   const write = useCallback(
     (changes: Record<string, string>, options?: { silent?: boolean }) => {
-      const normalized = normalizeTokenChanges(changes, actual)
-      const next = empty()
-      for (const [key, value] of Object.entries(normalized)) {
-        const checked = value
-          ? validateTokenValue(key, value, {
-              fromField: true,
-              browserCheck: browserCssCheck,
-            })
-          : ""
-        if (checked === undefined) {
-          if (!options?.silent) warn("Invalid CSS value for --" + key)
-          return false
-        }
-        next[targetMode(key)][key] =
-          !checked && isAxis(key) && (base.light[key] || base.dark[key])
-            ? "initial"
-            : checked
+      const result = session.editTokens(changes, { source, base, actual })
+      if (!result.ok) {
+        if (!options?.silent) warn(result.error)
+        return false
       }
       warn("")
-      setDraft((prev) => {
-        const nextEdits = {
-          light: { ...prev.edits.light },
-          dark: { ...prev.edits.dark },
-        }
-        for (const m of modes)
-          for (const [key, value] of Object.entries(next[m])) {
-            if (value) nextEdits[m][key] = value
-            else delete nextEdits[m][key]
-          }
-        return { ...prev, edits: nextEdits }
-      })
       return true
     },
-    [actual, targetMode, base, setDraft]
+    [session, source, base, actual]
   )
 
   const edit = useCallback(
@@ -471,21 +435,29 @@ export function Studio() {
 
   const reset = useCallback(
     (k: string) => {
-      const target = targetMode(k)
-      return (isAxis(k) ? !!actual[k] : Object.hasOwn(edits[target], k)) ? (
+      return isTokenResettable({
+        key: k,
+        edits,
+        mode,
+        sourceDark: source.dark,
+        actual,
+      }) ? (
         <Button
           variant="ghost"
           size="icon-xs"
           aria-label={"Reset --" + k}
           title={"Reset --" + k}
           className="revert"
-          onClick={() => edit(k, "")}
+          onClick={() => {
+            session.resetToken(k, { source, base, actual })
+            warn("")
+          }}
         >
           <RotateCcw />
         </Button>
       ) : null
     },
-    [targetMode, actual, edits, edit]
+    [session, edits, mode, source, base, actual]
   )
 
   const helpers = useMemo<InspectorHelpers>(
@@ -502,19 +474,6 @@ export function Studio() {
     }),
     [actual, base, source, edits, mode, pixels, edit, write, reset]
   )
-
-  function colorChange(changes: Partial<DraftRecipe>) {
-    setDraft((prev) => ({
-      ...prev,
-      recipes: diffRecipe({
-        prevRecipes: prev.recipes,
-        palette: prev.palette,
-        changes,
-        contextual,
-        seeds,
-      }),
-    }))
-  }
 
   function inspectColor(zone: Surface, key: Role) {
     choose({ zone, key })
@@ -560,10 +519,21 @@ export function Studio() {
 
   const handleApplyContrastTokens = useCallback(
     (tokenEdits: Tokens, summary: string) => {
-      write(tokenEdits)
+      const result = session.applyContrastFix({
+        kind: "tokens",
+        changes: tokenEdits,
+        source,
+        base,
+        actual,
+      })
+      if (!result.ok) {
+        warn(result.error)
+        return
+      }
+      warn("")
       announce(summary)
     },
-    [write]
+    [session, source, base, actual]
   )
 
   function handleApplyContrastPlan(
@@ -571,10 +541,30 @@ export function Studio() {
     focusRole: Role | undefined,
     summary: string
   ) {
-    colorChange({ [mode]: nextPlan })
+    session.applyContrastFix({
+      kind: "surfacePlan",
+      mode,
+      plan: nextPlan,
+      contextual,
+      seeds,
+    })
     if (focusRole) choose({ zone: selection.zone, key: focusRole })
     announce(summary)
   }
+
+  const handleSetMode = useCallback(
+    (next: Mode) => {
+      if (session.setMode(next)) {
+        announce(`Switched preview to ${next} mode.`)
+      }
+    },
+    [session]
+  )
+
+  const handleToggleMode = useCallback(() => {
+    const next = session.toggleMode()
+    announce(`Switched preview to ${next} mode.`)
+  }, [session])
 
   const closeDrawer = useCallback((restoreFocus = false) => {
     hide(true)
@@ -656,22 +646,12 @@ export function Studio() {
   function changeTheme(next: string) {
     if (browsing) returnToDemo()
     if (!themeNameSet.has(next)) return
-    if (next === presetName) {
-      if (!Object.hasOwn(themeCatalog, next)) ensureThemeCatalog()
-      return
-    }
     if (!Object.hasOwn(themeCatalog, next)) ensureThemeCatalog()
-    const applied: Draft = {
-      ...emptyDraft(),
-      mode,
-      source: { kind: "preset", name: next },
-    }
-    setDraft(applied, { newStep: true })
+    const { changed, replacesEdits } = session.switchPreset(next)
+    if (!changed) return
     // With edits to lose, the visible notice's live region carries the
     // sentence: saying it here too would read it twice. Emptying this one
     // makes the next announcement a change, even one that repeats the last.
-    const replacesEdits = count > 0 || imported
-    setSwitchNoticeDraft(replacesEdits ? applied : null)
     announce(replacesEdits ? "" : `Applied ${next}.`)
   }
 
@@ -757,33 +737,23 @@ export function Studio() {
           }
         }}
         mode={mode}
-        onModeChange={(next) => {
-          setDraft((prev) => ({ ...prev, mode: next }))
-          announce(`Switched preview to ${next} mode.`)
-        }}
+        onModeChange={handleSetMode}
         undo={undo}
         redo={redo}
         onUndo={() => {
-          if (undo) {
-            undo()
+          if (session.undo()) {
             announce("Undid change.")
           }
         }}
         onRedo={() => {
-          if (redo) {
-            redo()
+          if (session.redo()) {
             announce("Redid change.")
           }
         }}
         onReset={() => {
-          setDraft((prev) => ({
-            ...prev,
-            edits: empty(),
-            palette: "",
-            recipes: undefined,
-            links: undefined,
-          }))
-          announce("Reset edits to preset defaults.")
+          if (session.reset()) {
+            announce("Reset edits to preset defaults.")
+          }
         }}
         studioThemePref={studioThemePref}
         onStudioThemePrefChange={handleStudioThemePrefChange}
@@ -808,14 +778,15 @@ export function Studio() {
         notice={
           <StudioNotices
             statusNotice={statusNotice}
-            onDismissStatus={() => setStatusNotice("")}
-            showSwitchNotice={switchNoticeDraft === draft && Boolean(undo)}
+            onDismissStatus={session.dismissStatusNotice}
+            showSwitchNotice={switchNotice}
             themeLabel={themeLabel}
             onRestoreEdits={() => {
-              undo?.()
-              announce("Restored your previous edits.")
+              if (session.undo()) {
+                announce("Restored your previous edits.")
+              }
             }}
-            onDismissSwitchNotice={() => setSwitchNoticeDraft(null)}
+            onDismissSwitchNotice={session.dismissSwitchNotice}
             error={error}
             showRetryThemes={themesFailed && !browsing && error === themesError}
             onRetryThemes={() => ensureThemeCatalog()}
@@ -878,18 +849,13 @@ export function Studio() {
                 selection={selection}
                 select={inspectColor}
                 onSelectSurface={(z) => choose({ zone: z, key: selection.key })}
-                original={original}
-                compare={compare}
+                original={compareOriginal}
+                compare={session.setCompareOriginal}
                 enabled={enabled}
-                enable={() => colorChange({ enabled: true })}
+                enable={() => session.toggleContextual(true, resolved)}
                 other={plans[otherMode]}
                 otherSeed={seeds[otherMode]}
-                switchMode={() =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    mode: flipMode(prev.mode),
-                  }))
-                }
+                switchMode={handleToggleMode}
                 current={actual}
                 edits={edits[mode]}
                 material={hasMaterial}
@@ -972,7 +938,7 @@ export function Studio() {
                 themeKeys={themeKeys}
                 modifiedKeys={modifiedKeys}
                 otherModeModifiedCount={otherModeModifiedCount}
-                hasColorSystemEdits={Boolean(colors || activeRecipeEdited)}
+                hasColorSystemEdits={Boolean(colors || activeSurfacePlanEdited)}
                 term={term}
                 onTermChange={search}
                 modifiedOnly={modifiedOnly}
@@ -998,7 +964,7 @@ export function Studio() {
                   paletteNames,
                   onPaletteChange: (palette) => {
                     if (palette) ensurePaletteCatalog()
-                    setDraft((prev) => ({ ...prev, palette }))
+                    session.setPalette(palette)
                   },
                   enabled,
                   hasMaterial,
@@ -1012,10 +978,12 @@ export function Studio() {
                   plan: plans[mode],
                   initialPlan: seeds[mode],
                   otherPlan: plans[otherMode],
-                  onColorChange: (plan) => colorChange({ [mode]: plan }),
-                  onUpdateOther: (plan) => colorChange({ [otherMode]: plan }),
+                  onColorChange: (plan) =>
+                    session.updateSurfacePlan(mode, plan, resolved),
+                  onUpdateOther: (plan) =>
+                    session.updateSurfacePlan(otherMode, plan, resolved),
                   onToggleContextual: (nextEnabled) =>
-                    colorChange({ enabled: nextEnabled }),
+                    session.toggleContextual(nextEnabled, resolved),
                   selection,
                   onSelectColor: (zone, key) => choose({ zone, key }),
                   page,
@@ -1024,12 +992,7 @@ export function Studio() {
                   onSurfaceOverridesOpenChange: setSurfaceOverridesOpen,
                 }}
                 links={draft.links ?? {}}
-                onLinkChange={(group, value) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    links: { ...prev.links, [group]: value },
-                  }))
-                }
+                onLinkChange={session.setLink}
                 typefaces={typefaces}
                 autoScrollMaterials={openMaterials}
               />
@@ -1105,42 +1068,28 @@ export function Studio() {
               ) {
                 ensurePaletteCatalog()
               }
-              setDraft(incoming, { newStep: true })
+              session.importProject(incoming)
               warn("")
               announce(`Imported project ${filename}.`)
               if (browsing) returnToDemo()
             }}
             onImportCss={(payload: CssImportCommit) => {
               if (payload.merge) {
-                setDraft(
-                  (prev) => ({
-                    ...prev,
-                    edits: mergeImportedEdits({
-                      prevEdits: prev.edits,
-                      incoming: payload.theme,
-                      sourceDark: source.dark,
-                    }),
-                  }),
-                  { newStep: true }
-                )
+                session.importCss({
+                  merge: true,
+                  theme: payload.theme,
+                  sourceDark: source.dark,
+                })
                 announce(
                   `Merged ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )
               } else {
-                setDraft(
-                  (prev) => ({
-                    source: { kind: "imported", theme: payload.importedBase },
-                    palette: "",
-                    mode:
-                      payload.lightCount > 0 && payload.darkCount === 0
-                        ? "light"
-                        : payload.darkCount > 0 && payload.lightCount === 0
-                          ? "dark"
-                          : prev.mode,
-                    edits: empty(),
-                  }),
-                  { newStep: true }
-                )
+                session.importCss({
+                  merge: false,
+                  importedBase: payload.importedBase,
+                  lightCount: payload.lightCount,
+                  darkCount: payload.darkCount,
+                })
                 announce(
                   `Imported ${payload.totalCount} tokens from ${payload.sourceLabel}.`
                 )

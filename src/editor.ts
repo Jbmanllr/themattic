@@ -1,14 +1,15 @@
 import {
-  dots,
+  SPACING_GROUPS,
   glassScope,
-  needsMode,
   paintTargets,
   type CssBrowserCheck,
   type DraftSource,
-  type Mode,
+  type SpacingGroup,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
+
+export { SPACING_GROUPS, type SpacingGroup }
 
 export const IMPORTED_THEME_LABEL = "Imported"
 
@@ -20,8 +21,6 @@ export function draftThemeLabel(source: DraftSource): string {
 export const empty = (): Theme => ({ light: {}, dark: {} })
 export const suffix = (s: string) => (s === "default" ? "" : "-" + s)
 
-export const SPACING_GROUPS = ["spacing", "padding", "gap"] as const
-export type SpacingGroup = (typeof SPACING_GROUPS)[number]
 export type SpacingAxis = "x" | "y"
 
 export function spacingAxisKey(group: SpacingGroup, axis: SpacingAxis): string {
@@ -72,40 +71,6 @@ export function hasActiveMaterial(tokens: Tokens): boolean {
       (k.endsWith("-image") && v !== "none") ||
       (isGlassTint(k) && parseFloat(v) < 100)
   )
-}
-
-export function activeEditedKeys(
-  edits: Theme,
-  mode: Mode,
-  darkOwned?: Readonly<Tokens>
-): Set<string> {
-  if (mode === "light") return new Set(Object.keys(edits.light))
-  return new Set([
-    ...Object.keys(edits.light).filter(
-      (k) => !needsMode(k) && !(darkOwned && Object.hasOwn(darkOwned, k))
-    ),
-    ...Object.keys(edits.dark),
-  ])
-}
-
-export function normalizeTokenChanges(
-  changes: Record<string, string>,
-  currentActual: Readonly<Tokens>
-): Record<string, string> {
-  if (
-    !Object.hasOwn(changes, "tm-page-image") ||
-    Object.hasOwn(changes, "tm-page-period")
-  ) {
-    return changes
-  }
-  const pageImage = changes["tm-page-image"]
-  if (pageImage === "" || pageImage === "none") {
-    return { ...changes, "tm-page-period": "" }
-  }
-  if (pageImage === dots && !currentActual["tm-page-period"]) {
-    return { ...changes, "tm-page-period": "4px" }
-  }
-  return changes
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

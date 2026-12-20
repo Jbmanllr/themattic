@@ -13,25 +13,28 @@ import { modes, type Theme, type Tokens } from "./types.ts"
 const PROJECT_FORMAT = "themattic.project"
 const DRAFT_SCHEMA_VERSION = 1
 const PROJECT_SCHEMA_VERSION = 1
-export const DEFAULT_RECIPE_ID = "default"
+export const DEFAULT_SURFACE_PLAN_KEY = "default"
+export const SPACING_GROUPS = ["spacing", "padding", "gap"] as const
+export type SpacingGroup = (typeof SPACING_GROUPS)[number]
 
 const MAX_RECOVERY_PAYLOAD_BYTES = 256 * 1024
 
 /** **Preset** and **Palette** catalogs keyed by display name. */
 export const themeCatalogSchema = z.record(z.string(), themeSchema)
 
-const draftRecipeSchema = z.strictObject({
+const draftSurfacePlansSchema = z.strictObject({
   enabled: z.boolean(),
   light: planSchema.optional(),
   dark: planSchema.optional(),
 })
-export type DraftRecipe = z.infer<typeof draftRecipeSchema>
+export type DraftSurfacePlans = z.infer<typeof draftSurfacePlansSchema>
 
 const draftLinksSchema = z.strictObject({
   spacing: z.boolean().optional(),
   padding: z.boolean().optional(),
   gap: z.boolean().optional(),
 })
+export type DraftLinks = z.infer<typeof draftLinksSchema>
 
 /** What a **Draft** starts from: a named **Preset** or an imported **Theme**. */
 const draftSourceSchema = z.discriminatedUnion("kind", [
@@ -45,7 +48,7 @@ const draftSchema = z.strictObject({
   palette: z.string(),
   mode: z.enum(modes),
   edits: themeSchema,
-  recipes: z.record(z.string(), draftRecipeSchema).optional(),
+  surfacePlans: z.record(z.string(), draftSurfacePlansSchema).optional(),
   links: draftLinksSchema.optional(),
 })
 export type Draft = z.infer<typeof draftSchema>
@@ -172,7 +175,7 @@ type RawDraftProtoReport =
   | {
       kind: "checked"
       tokenProtoCount: number
-      hasRecipeProto: boolean
+      hasSurfacePlansProto: boolean
     }
 
 // Zod 4's z.record / z.partialRecord silently skip own "__proto__" keys rather
@@ -184,7 +187,7 @@ function inspectRawDraftProtoKeys(rawJson: unknown): RawDraftProtoReport {
   }
   const rawDraft = rawJson.draft
   let tokenProtoCount = 0
-  let hasRecipeProto = false
+  let hasSurfacePlansProto = false
 
   const rawTokenMaps: unknown[] = []
   if (isPlainRecord(rawDraft.edits)) {
@@ -205,27 +208,27 @@ function inspectRawDraftProtoKeys(rawJson: unknown): RawDraftProtoReport {
     }
   }
 
-  if (rawDraft.recipes !== undefined) {
-    if (!isPlainRecord(rawDraft.recipes)) return { kind: "schema-invalid" }
-    const recipeProto = getOwnProtoEntry(rawDraft.recipes)
-    if (recipeProto.present) {
+  if (rawDraft.surfacePlans !== undefined) {
+    if (!isPlainRecord(rawDraft.surfacePlans)) return { kind: "schema-invalid" }
+    const surfacePlansProto = getOwnProtoEntry(rawDraft.surfacePlans)
+    if (surfacePlansProto.present) {
       if (
-        !draftRecipeSchema.safeParse(recipeProto.value).success ||
-        hasAnyOwnProtoKey(recipeProto.value)
+        !draftSurfacePlansSchema.safeParse(surfacePlansProto.value).success ||
+        hasAnyOwnProtoKey(surfacePlansProto.value)
       ) {
         return { kind: "schema-invalid" }
       }
-      hasRecipeProto = true
+      hasSurfacePlansProto = true
     }
-    for (const key of Object.keys(rawDraft.recipes)) {
+    for (const key of Object.keys(rawDraft.surfacePlans)) {
       if (key === "__proto__") continue
-      if (hasAnyOwnProtoKey(rawDraft.recipes[key])) {
+      if (hasAnyOwnProtoKey(rawDraft.surfacePlans[key])) {
         return { kind: "schema-invalid" }
       }
     }
   }
 
-  return { kind: "checked", tokenProtoCount, hasRecipeProto }
+  return { kind: "checked", tokenProtoCount, hasSurfacePlansProto }
 }
 
 function parseDraftEnvelope(
@@ -285,10 +288,10 @@ export function parseProjectFile(
   if (!envelope.ok) return envelope
 
   const { draft, protoReport } = envelope
-  if (protoReport.hasRecipeProto) {
+  if (protoReport.hasSurfacePlansProto) {
     return {
       ok: false,
-      error: "Unknown color recipe palette “__proto__”.",
+      error: "Unknown Surface plan palette “__proto__”.",
     }
   }
   if (protoReport.tokenProtoCount > 0) {
@@ -320,12 +323,12 @@ export function parseProjectFile(
     }
   }
 
-  if (draft.recipes) {
-    for (const key of Object.keys(draft.recipes)) {
-      if (key !== DEFAULT_RECIPE_ID && !knownPalettes.has(key)) {
+  if (draft.surfacePlans) {
+    for (const key of Object.keys(draft.surfacePlans)) {
+      if (key !== DEFAULT_SURFACE_PLAN_KEY && !knownPalettes.has(key)) {
         return {
           ok: false,
-          error: `Unknown color recipe palette “${key}”.`,
+          error: `Unknown Surface plan palette “${key}”.`,
         }
       }
     }
@@ -399,24 +402,24 @@ export function parseStoredDraft(
     }
   }
 
-  let resetUnknownPalette = protoReport.hasRecipeProto
+  let resetUnknownPalette = protoReport.hasSurfacePlansProto
   let nextPalette = draft.palette
   if (nextPalette && !knownPalettes.has(nextPalette)) {
     nextPalette = ""
     resetUnknownPalette = true
   }
 
-  let nextRecipes = draft.recipes
-  if (nextRecipes) {
-    const filtered: Record<string, DraftRecipe> = {}
-    for (const [key, recipe] of Object.entries(nextRecipes)) {
-      if (key === DEFAULT_RECIPE_ID || knownPalettes.has(key)) {
-        filtered[key] = recipe
+  let nextSurfacePlans = draft.surfacePlans
+  if (nextSurfacePlans) {
+    const filtered: Record<string, DraftSurfacePlans> = {}
+    for (const [key, surfacePlan] of Object.entries(nextSurfacePlans)) {
+      if (key === DEFAULT_SURFACE_PLAN_KEY || knownPalettes.has(key)) {
+        filtered[key] = surfacePlan
       } else {
         resetUnknownPalette = true
       }
     }
-    nextRecipes = Object.keys(filtered).length > 0 ? filtered : undefined
+    nextSurfacePlans = Object.keys(filtered).length > 0 ? filtered : undefined
   }
 
   const prunedTokens: string[] = Array.from(
@@ -458,7 +461,7 @@ export function parseStoredDraft(
     mode: draft.mode,
     edits: sanitizedEdits,
     ...(draft.links ? { links: draft.links } : {}),
-    ...(nextRecipes ? { recipes: nextRecipes } : {}),
+    ...(nextSurfacePlans ? { surfacePlans: nextSurfacePlans } : {}),
   }
 
   if (prunedTokens.length > 0 || resetUnknownPalette) {
@@ -512,6 +515,8 @@ export function truncateRecoveryPayload(raw: string): string {
 export function countDraftEdits(draft: Draft): number {
   const editTokens =
     Object.keys(draft.edits.light).length + Object.keys(draft.edits.dark).length
-  const recipeCount = draft.recipes ? Object.keys(draft.recipes).length : 0
-  return editTokens + Number(Boolean(draft.palette)) + recipeCount
+  const surfacePlanCount = draft.surfacePlans
+    ? Object.keys(draft.surfacePlans).length
+    : 0
+  return editTokens + Number(Boolean(draft.palette)) + surfacePlanCount
 }

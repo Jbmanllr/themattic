@@ -481,8 +481,6 @@ const STUDIO_INTERNAL_MODULES = new Set([
   "src/ContrastChecks.tsx",
   "src/fontHints",
   "src/fontHints.ts",
-  "src/useTimeline",
-  "src/useTimeline.ts",
   "src/themeFonts",
   "src/themeFonts.ts",
 ])

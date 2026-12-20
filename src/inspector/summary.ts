@@ -1,4 +1,5 @@
 import {
+  activeEditedKeys,
   paintTargetByKey,
   resolvePaint,
   type Mode,
@@ -6,7 +7,7 @@ import {
   type Theme,
   type Tokens,
 } from "@themattic/theme"
-import { activeEditedKeys, hasActiveGlass } from "../editor.ts"
+import { hasActiveGlass } from "../editor.ts"
 import { COMPONENT_FAMILIES } from "./componentFamilies.ts"
 import { parseLayers } from "./gradients.ts"
 import { layers, off } from "./shadows.ts"
