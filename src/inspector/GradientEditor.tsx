@@ -345,9 +345,7 @@ function Stops({
           value={s.color}
           change={(color) => {
             if (
-              isSafeCssValue(color) &&
-              (!/['"()[\]]/.test(color) ||
-                browserCssCheck.probeDeclaration(color)) &&
+              isSafeCssValue(color, browserCssCheck) &&
               browserCssCheck.supportsProperty("color", color)
             )
               patch({ color })

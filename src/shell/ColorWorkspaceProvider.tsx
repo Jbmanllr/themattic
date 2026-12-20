@@ -88,16 +88,13 @@ export function ColorWorkspaceProvider({
             plan: activePlan,
             edits: modeEdits,
             resolvedTokens,
-            material,
           }
         : {
             colorMode: "tokens",
             mode,
             resolvedTokens,
-            edits: modeEdits,
-            material,
           },
-    [colorMode, mode, activePlan, modeEdits, resolvedTokens, material]
+    [colorMode, mode, activePlan, modeEdits, resolvedTokens]
   )
 
   const contrastSnapshot = useMemo<ContrastSnapshot>(

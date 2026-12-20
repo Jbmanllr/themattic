@@ -133,4 +133,33 @@ describe("shadow raw CSS commit", () => {
       Reflect.deleteProperty(globalThis, "CSS")
     }
   })
+
+  it("routes delimiter-bearing shadows through CssBrowserCheck.probeDeclaration via isSafeCssValue", () => {
+    const probed: string[] = []
+    const check = {
+      probeDeclaration(value: string) {
+        probed.push(value)
+        return !value.includes("bad-probe")
+      },
+      supportsProperty: () => true,
+    }
+
+    assert.deepEqual(parseRawShadow("0 1px 2px red", check), {
+      kind: "css",
+      value: "0 1px 2px red",
+    })
+    assert.deepEqual(probed, [])
+
+    assert.deepEqual(parseRawShadow("0 1px 2px rgb(0 0 0 / 20%)", check), {
+      kind: "css",
+      value: "0 1px 2px rgb(0 0 0 / 20%)",
+    })
+    assert.deepEqual(parseRawShadow("0 1px 2px rgb(bad-probe)", check), {
+      kind: "invalid",
+    })
+    assert.deepEqual(probed, [
+      "0 1px 2px rgb(0 0 0 / 20%)",
+      "0 1px 2px rgb(bad-probe)",
+    ])
+  })
 })

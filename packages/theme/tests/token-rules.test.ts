@@ -9,6 +9,7 @@ import {
   isAxis,
   isColorToken,
   isLiteralCssColor,
+  isSafeCssValue,
   isZoneToken,
   needsMode,
   roles,
@@ -426,6 +427,44 @@ describe("@themattic/theme validateTokenValue and CssBrowserCheck seam", () => {
     ])
     assert.ok(supportedCalls.some(([prop]) => prop === "margin-left"))
     assert.ok(supportedCalls.some(([prop]) => prop === "padding-left"))
+  })
+
+  it("applies the canonical delimiter-probe policy inside isSafeCssValue when a CssBrowserCheck is provided", () => {
+    const probed: string[] = []
+    const check: Pick<CssBrowserCheck, "probeDeclaration"> = {
+      probeDeclaration(value) {
+        probed.push(value)
+        return !value.includes("bad-probe")
+      },
+    }
+
+    // Without browserCheck, pure-JS syntax checks accept balanced delimiter values
+    assert.equal(isSafeCssValue("rgb(bad-probe)"), true)
+    assert.deepEqual(probed, [])
+
+    // Simple values without quotes, parens, or brackets skip probeDeclaration
+    assert.equal(isSafeCssValue("  #2563eb  ", check), true)
+    assert.equal(isSafeCssValue("0 1px 2px red", check), true)
+    assert.deepEqual(probed, [])
+
+    // Syntax-unsafe values fail before invoking probeDeclaration
+    assert.equal(isSafeCssValue("rgb(1, 2, 3", check), false)
+    assert.equal(isSafeCssValue("rgb(1, 2, 3); color: red", check), false)
+    assert.deepEqual(probed, [])
+
+    // Balanced values with quotes, parens, or brackets probe trimmed values
+    assert.equal(isSafeCssValue("  rgb(10 20 30 / 50%)  ", check), true)
+    assert.equal(isSafeCssValue('"Inter Variable", sans-serif', check), true)
+    assert.equal(isSafeCssValue("'single-quoted'", check), true)
+    assert.equal(isSafeCssValue("grid-area[0]", check), true)
+    assert.equal(isSafeCssValue("rgb(bad-probe)", check), false)
+    assert.deepEqual(probed, [
+      "rgb(10 20 30 / 50%)",
+      '"Inter Variable", sans-serif',
+      "'single-quoted'",
+      "grid-area[0]",
+      "rgb(bad-probe)",
+    ])
   })
 })
 
