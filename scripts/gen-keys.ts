@@ -63,12 +63,28 @@ export function runGenKeys(
   }
 }
 
-function main(): void {
-  const { values: flags } = parseArgs({
+const USAGE = "Usage: node scripts/gen-keys.ts [--check]"
+
+function parseCliArgs(argv: string[]): { readonly check: boolean } {
+  const { values } = parseArgs({
+    args: argv,
     strict: true,
     allowPositionals: false,
     options: { check: { type: "boolean", default: false } },
   })
+  return { check: values.check }
+}
+
+function main(): void {
+  let flags: ReturnType<typeof parseCliArgs>
+  try {
+    flags = parseCliArgs(process.argv.slice(2))
+  } catch (err) {
+    console.error(`FAIL: ${err instanceof Error ? err.message : String(err)}`)
+    console.error(USAGE)
+    process.exitCode = 2
+    return
+  }
   const result = runGenKeys({ check: flags.check })
   if (!result.ok) {
     console.error(result.report)

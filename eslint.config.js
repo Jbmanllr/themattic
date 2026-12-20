@@ -104,44 +104,45 @@ const rawScreenLiteralSyntaxRules = [
   },
 ]
 
+const iframeDomAccessMessage =
+  "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004)."
+
 const iframeDomAccessSyntaxRules = [
-  {
-    selector:
-      "MemberExpression[computed=false][property.name=/^content(?:Document|Window)$/]",
-    message:
-      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
-  },
-  {
-    selector:
-      "MemberExpression[computed=true][property.type='Literal'][property.value=/^content(?:Document|Window)$/]",
-    message:
-      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
-  },
-  {
-    selector:
-      "MemberExpression[computed=true][property.type='TemplateLiteral'][property.expressions.length=0][property.quasis.0.value.cooked=/^content(?:Document|Window)$/]",
-    message:
-      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
-  },
-  {
-    selector:
-      "ObjectPattern > Property[computed=false][key.name=/^content(?:Document|Window)$/]",
-    message:
-      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
-  },
-  {
-    selector:
-      "ObjectPattern > Property[key.type='Literal'][key.value=/^content(?:Document|Window)$/]",
-    message:
-      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
-  },
-  {
-    selector:
-      "CallExpression[callee.type='MemberExpression'][callee.object.name='Reflect'][callee.property.name='get'][arguments.1.type='Literal'][arguments.1.value=/^content(?:Document|Window)$/]",
-    message:
-      "Direct .contentDocument / .contentWindow access is restricted to src/shell/previewSession.ts and src/previewProtocol.ts (ADR 0004).",
-  },
+  "MemberExpression[computed=false][property.name=/^content(?:Document|Window)$/]",
+  "MemberExpression[computed=true][property.type='Literal'][property.value=/^content(?:Document|Window)$/]",
+  "MemberExpression[computed=true][property.type='TemplateLiteral'][property.expressions.length=0][property.quasis.0.value.cooked=/^content(?:Document|Window)$/]",
+  "ObjectPattern > Property[computed=false][key.name=/^content(?:Document|Window)$/]",
+  "ObjectPattern > Property[key.type='Literal'][key.value=/^content(?:Document|Window)$/]",
+  "ObjectPattern > Property[computed=true][key.type='TemplateLiteral'][key.expressions.length=0][key.quasis.0.value.cooked=/^content(?:Document|Window)$/]",
+  "CallExpression[callee.type='MemberExpression'][callee.object.name='Reflect'][callee.property.name='get'][arguments.1.type='Literal'][arguments.1.value=/^content(?:Document|Window)$/]",
+  "CallExpression[callee.type='MemberExpression'][callee.object.name='Reflect'][callee.property.name='get'][arguments.1.type='TemplateLiteral'][arguments.1.expressions.length=0][arguments.1.quasis.0.value.cooked=/^content(?:Document|Window)$/]",
+].map((selector) => ({ selector, message: iframeDomAccessMessage }))
+
+const importMetaDirnameMessage =
+  "Do not use import.meta.dirname in packages/core/src (forbidden under Node >=20.18.0 CLI contract; use fileURLToPath(import.meta.url))."
+
+const importMetaDestructureParents = [
+  "VariableDeclarator[init.type='MetaProperty'][init.meta.name='import'][init.property.name='meta'] > ObjectPattern.id",
+  "AssignmentExpression[right.type='MetaProperty'][right.meta.name='import'][right.property.name='meta'] > ObjectPattern.left",
+  "AssignmentPattern[right.type='MetaProperty'][right.meta.name='import'][right.property.name='meta'] > ObjectPattern.left",
 ]
+
+const dirnameKeySelectors = [
+  "Property[computed=false][key.name='dirname']",
+  "Property[key.type='Literal'][key.value='dirname']",
+  "Property[computed=true][key.type='TemplateLiteral'][key.expressions.length=0][key.quasis.0.value.cooked='dirname']",
+]
+
+const importMetaDirnameSyntaxRules = [
+  "MemberExpression[computed=false][object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.name='dirname']",
+  "MemberExpression[computed=true][object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.type='Literal'][property.value='dirname']",
+  "MemberExpression[computed=true][object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.type='TemplateLiteral'][property.expressions.length=0][property.quasis.0.value.cooked='dirname']",
+  ...importMetaDestructureParents.flatMap((parent) =>
+    dirnameKeySelectors.map((prop) => `${parent} > ${prop}`)
+  ),
+  "CallExpression[callee.type='MemberExpression'][callee.object.name='Reflect'][callee.property.name='get'][arguments.0.type='MetaProperty'][arguments.0.meta.name='import'][arguments.0.property.name='meta'][arguments.1.type='Literal'][arguments.1.value='dirname']",
+  "CallExpression[callee.type='MemberExpression'][callee.object.name='Reflect'][callee.property.name='get'][arguments.0.type='MetaProperty'][arguments.0.meta.name='import'][arguments.0.property.name='meta'][arguments.1.type='TemplateLiteral'][arguments.1.expressions.length=0][arguments.1.quasis.0.value.cooked='dirname']",
+].map((selector) => ({ selector, message: importMetaDirnameMessage }))
 
 export default defineConfig([
   globalIgnores([
@@ -297,21 +298,7 @@ export default defineConfig([
   {
     files: ["packages/core/src/**/*.mjs"],
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector:
-            "MemberExpression[computed=false][object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.name='dirname']",
-          message:
-            "Do not use import.meta.dirname in packages/core/src (forbidden under Node >=20.18.0 CLI contract; use fileURLToPath(import.meta.url)).",
-        },
-        {
-          selector:
-            "MemberExpression[computed=true][object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.type='Literal'][property.value='dirname']",
-          message:
-            "Do not use import.meta.dirname in packages/core/src (forbidden under Node >=20.18.0 CLI contract; use fileURLToPath(import.meta.url)).",
-        },
-      ],
+      "no-restricted-syntax": ["error", ...importMetaDirnameSyntaxRules],
     },
   },
   {

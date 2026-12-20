@@ -60,6 +60,18 @@ const UNPREFIXED_INTERNAL_VARS = [
   "--x",
 ] as const
 
+const REQUIRED_TAR_ENTRIES = [
+  "package/LICENSE",
+  "package/NOTICE",
+  "package/README.md",
+  "package/core.css",
+  "package/dist/cli.mjs",
+  "package/notices/babel-parser-MIT.txt",
+  "package/notices/shadcn-ui-MIT.txt",
+  "package/package.json",
+  "package/rules.json",
+] as const
+
 const MIME: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -99,10 +111,7 @@ function runOrThrow(
   return res
 }
 
-function deriveExpectedTarEntries(): {
-  readonly entries: string[]
-  readonly themeCount: number
-} {
+function deriveExpectedTarEntries(): string[] {
   const themeFiles = readdirSync(join(coreRoot, "themes"))
     .filter((f) => f.endsWith(".css"))
     .sort()
@@ -110,25 +119,40 @@ function deriveExpectedTarEntries(): {
     themeFiles.length > 0,
     "Expected at least one theme CSS file in packages/core/themes/"
   )
+  assert.ok(
+    Array.isArray(corePkg.files) && corePkg.files.length > 0,
+    "Expected non-empty files array in packages/core/package.json"
+  )
 
-  const declared = [
-    "package.json",
-    "LICENSE",
-    "README.md",
-    ...(corePkg.files ?? []),
-  ]
+  const declared = ["package.json", "LICENSE", "README.md", ...corePkg.files]
   const expected = new Set<string>()
   for (const rel of declared) {
     const full = join(coreRoot, rel)
-    if (!existsSync(full)) continue
+    assert.ok(
+      existsSync(full),
+      `Declared package artifact missing from packages/core: ${rel}`
+    )
     if (statSync(full).isDirectory()) {
-      for (const filePath of walkFiles(full)) {
+      const files = walkFiles(full)
+      assert.ok(
+        files.length > 0,
+        `Declared package directory is empty in packages/core: ${rel}`
+      )
+      for (const filePath of files) {
         const relPath = relative(coreRoot, filePath).split("\\").join("/")
         expected.add(`package/${relPath}`)
       }
     } else {
-      expected.add(`package/${rel.replace(/^\.\/+/, "")}`)
+      const relPath = relative(coreRoot, full).split("\\").join("/")
+      expected.add(`package/${relPath}`)
     }
+  }
+
+  for (const required of REQUIRED_TAR_ENTRIES) {
+    assert.ok(
+      expected.has(required),
+      `Required release artifact missing from derived tarball manifest: ${required}`
+    )
   }
   for (const themeFile of themeFiles) {
     assert.ok(
@@ -136,7 +160,23 @@ function deriveExpectedTarEntries(): {
       `Expected theme file package/themes/${themeFile} in derived tarball manifest`
     )
   }
-  return { entries: [...expected].sort(), themeCount: themeFiles.length }
+  for (const entry of expected) {
+    if (entry.startsWith("package/themes/")) {
+      assert.match(
+        entry,
+        /^package\/themes\/[^/]+\.css$/,
+        `Unexpected non-CSS file in packages/core/themes/: ${entry}`
+      )
+    }
+    if (entry.startsWith("package/notices/")) {
+      assert.match(
+        entry,
+        /^package\/notices\/[^/]+\.txt$/,
+        `Unexpected non-notice file in packages/core/notices/: ${entry}`
+      )
+    }
+  }
+  return [...expected].sort()
 }
 
 function startStaticServer(rootDir: string): Promise<{
@@ -216,7 +256,7 @@ function auditTarball(
     .filter(Boolean)
     .sort()
 
-  const { entries: expectedTarEntries } = deriveExpectedTarEntries()
+  const expectedTarEntries = deriveExpectedTarEntries()
   assert.deepEqual(
     tarList,
     expectedTarEntries,

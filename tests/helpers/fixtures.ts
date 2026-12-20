@@ -6,26 +6,40 @@ interface StudioFixtures {
   scaledPage: Page
 }
 
+const pageCollectors = new WeakMap<Page, ErrorCollector>()
+
 export const test = base.extend<StudioFixtures>({
-  errorCollector: [
-    async ({ page }, use, testInfo) => {
-      const collector = attachErrorListeners(page)
-      await use(collector)
+  page: async ({ page }, use, testInfo) => {
+    const collector = attachErrorListeners(page)
+    pageCollectors.set(page, collector)
+    try {
+      await use(page)
       if (testInfo.status === "passed") {
         collector.assertNoErrors()
       }
-    },
-    { auto: true },
-  ],
+    } finally {
+      pageCollectors.delete(page)
+    }
+  },
+  errorCollector: async ({ page }, use) => {
+    const collector = pageCollectors.get(page)
+    if (!collector) {
+      throw new Error(
+        "Expected page fixture to register an ErrorCollector before injecting errorCollector"
+      )
+    }
+    await use(collector)
+  },
   scaledPage: async (
-    { browserName, baseURL, viewport, browser },
+    { browserName, baseURL, viewport, browser, launchOptions },
     use,
     testInfo
   ) => {
     const pageViewport = viewport ?? { width: 1440, height: 950 }
     if (browserName === "chromium") {
       const scaledBrowser = await chromium.launch({
-        args: ["--force-device-scale-factor=2"],
+        ...launchOptions,
+        args: [...(launchOptions.args ?? []), "--force-device-scale-factor=2"],
       })
       try {
         const page = await scaledBrowser.newPage({

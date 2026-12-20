@@ -152,8 +152,14 @@ export function runGen(
   }
 }
 
-function main(): void {
-  const { values: flags } = parseArgs({
+const USAGE = "Usage: node scripts/gen.ts [--check] [--sync-only]"
+
+function parseCliArgs(argv: string[]): {
+  readonly check: boolean
+  readonly syncOnly: boolean
+} {
+  const { values } = parseArgs({
+    args: argv,
     strict: true,
     allowPositionals: false,
     options: {
@@ -161,10 +167,26 @@ function main(): void {
       "sync-only": { type: "boolean", default: false },
     },
   })
+  return {
+    check: values.check,
+    syncOnly: values["sync-only"],
+  }
+}
+
+function main(): void {
+  let flags: ReturnType<typeof parseCliArgs>
+  try {
+    flags = parseCliArgs(process.argv.slice(2))
+  } catch (err) {
+    console.error(`FAIL: ${err instanceof Error ? err.message : String(err)}`)
+    console.error(USAGE)
+    process.exitCode = 2
+    return
+  }
 
   const result = runGen({
     check: flags.check,
-    syncOnly: flags["sync-only"],
+    syncOnly: flags.syncOnly,
   })
 
   if (result.sync && result.sync.warnings.length > 0) {
