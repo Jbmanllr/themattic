@@ -125,9 +125,10 @@ export function usePreviewSession({
   }, [])
 
   // Channel 0 (outbound): Display font synchronization
+  const fontKey = FONT_TOKEN_KEYS.map((key) => actual[key] ?? "").join("\0")
   const neededDisplayFonts = useMemo(
-    () => detectDisplayFonts(FONT_TOKEN_KEYS.map((key) => actual[key])),
-    [actual]
+    () => detectDisplayFonts(fontKey.split("\0")),
+    [fontKey]
   )
 
   const sendPreviewFonts = useCallback(() => {

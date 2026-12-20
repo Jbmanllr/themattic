@@ -1,19 +1,62 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
-import { Crosshair, Maximize2, Minimize2 } from "lucide-react"
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import {
+  ChevronDown,
+  Crosshair,
+  Laptop,
+  Maximize2,
+  Minimize2,
+  Monitor,
+  Smartphone,
+  Tablet,
+  type LucideIcon,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
-  ScreenSettingsPopover,
-  VIEWPORT_PRESETS,
+  QUICK_VIEWPORT_PRESETS,
   applyViewportPreset,
   matchViewportPreset,
+  type QuickViewportIconName,
   type StageSize,
-} from "./ScreenSettingsPopover"
+} from "./viewportPresets"
 
-const quickPresets = VIEWPORT_PRESETS.filter(
-  (preset): preset is typeof preset & { readonly quickLabel: string } =>
-    Boolean(preset.quickLabel)
+const QUICK_ICONS: Record<QuickViewportIconName, LucideIcon> = {
+  monitor: Monitor,
+  smartphone: Smartphone,
+  tablet: Tablet,
+  laptop: Laptop,
+}
+
+let loadPopoverPromise: Promise<
+  typeof import("./ScreenSettingsPopover")
+> | null = null
+
+function preloadScreenSettingsPopover() {
+  if (!loadPopoverPromise) {
+    loadPopoverPromise = import("./ScreenSettingsPopover").catch((err) => {
+      loadPopoverPromise = null
+      throw err
+    })
+  }
+  return loadPopoverPromise
+}
+
+function warmScreenSettingsPopover() {
+  void preloadScreenSettingsPopover().catch(() => {})
+}
+
+const ScreenSettingsPopover = lazy(() =>
+  preloadScreenSettingsPopover().then((m) => ({
+    default: m.ScreenSettingsPopover,
+  }))
 )
 
 function ScreenPicker({
@@ -31,8 +74,33 @@ function ScreenPicker({
   height: number
   scale: number
 }) {
+  const [loaded, setLoaded] = useState(false)
   const [open, setOpen] = useState(false)
-  const quickPreset = matchViewportPreset(size, quickPresets)
+  const quickPreset = matchViewportPreset(size, QUICK_VIEWPORT_PRESETS)
+
+  const triggerButton = (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="screen-dim-trigger"
+      aria-label="Preview size"
+      aria-haspopup="dialog"
+      aria-expanded={false}
+      title={width + " × " + height + " px · Edit preview size"}
+      onPointerEnter={warmScreenSettingsPopover}
+      onFocus={warmScreenSettingsPopover}
+      onClick={() => {
+        setLoaded(true)
+        setOpen(true)
+      }}
+    >
+      <span>{width} px</span>
+      {scale < 1 && (
+        <span className="screen-zoom">{Math.round(scale * 100)}%</span>
+      )}
+      <ChevronDown aria-hidden="true" />
+    </Button>
+  )
 
   return (
     <div className="screen-picker">
@@ -41,15 +109,17 @@ function ScreenPicker({
           aria-label="Quick viewport presets"
           className="screen-quick"
           size="sm"
-          value={quickPreset?.quickLabel ? [quickPreset.quickLabel] : []}
+          value={quickPreset ? [quickPreset.quickLabel] : []}
           onValueChange={([next]) => {
-            const choice = quickPresets.find((p) => p.quickLabel === next)
+            const choice = QUICK_VIEWPORT_PRESETS.find(
+              (p) => p.quickLabel === next
+            )
             if (choice) change(applyViewportPreset(choice, size))
           }}
         >
-          {quickPresets.map(
-            ({ quickLabel, width: presetW, Icon, QuickIcon }) => {
-              const Glyph = QuickIcon ?? Icon
+          {QUICK_VIEWPORT_PRESETS.map(
+            ({ quickLabel, width: presetW, icon, quickIcon }) => {
+              const Glyph = QUICK_ICONS[quickIcon ?? icon]
               return (
                 <ToggleGroupItem
                   key={quickLabel}
@@ -68,15 +138,21 @@ function ScreenPicker({
           )}
         </ToggleGroup>
       )}
-      <ScreenSettingsPopover
-        open={open}
-        onOpenChange={setOpen}
-        size={size}
-        change={change}
-        width={width}
-        height={height}
-        scale={scale}
-      />
+      {loaded ? (
+        <Suspense fallback={triggerButton}>
+          <ScreenSettingsPopover
+            open={open}
+            onOpenChange={setOpen}
+            size={size}
+            change={change}
+            width={width}
+            height={height}
+            scale={scale}
+          />
+        </Suspense>
+      ) : (
+        triggerButton
+      )}
     </div>
   )
 }

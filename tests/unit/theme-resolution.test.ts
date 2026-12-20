@@ -33,6 +33,7 @@ import {
   catalogProfiles,
   partitionPresetNames,
 } from "../../src/shell/themeResolution.ts"
+import { collectionNames } from "../../src/collection/collectionMeta.ts"
 
 const themeCatalog = themeCatalogSchema.parse(themeCatalogRaw)
 
@@ -137,7 +138,8 @@ describe("themeResolution", () => {
   it("partitionPresetNames preserves collection order and pins Linear first in originals", () => {
     const result = partitionPresetNames(
       ["Nova", "Glass", "Linear", "Clay", "Atlas"],
-      "Linear"
+      "Linear",
+      collectionNames
     )
     assert.deepEqual(result.featured, ["Clay", "Glass"])
     assert.deepEqual(result.originals, ["Linear", "Atlas", "Nova"])
@@ -146,7 +148,8 @@ describe("themeResolution", () => {
 
     const customDefault = partitionPresetNames(
       ["Nova", "Glass", "Linear", "Clay", "Atlas"],
-      "Nova"
+      "Nova",
+      collectionNames
     )
     assert.deepEqual(customDefault.originals, ["Nova", "Atlas", "Linear"])
   })

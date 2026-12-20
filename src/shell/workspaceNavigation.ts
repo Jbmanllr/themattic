@@ -90,7 +90,7 @@ export function createCachedSelector<T>() {
   }
 }
 
-export type HistoryMode = "push" | "replace" | "none"
+type HistoryMode = "push" | "replace" | "none"
 
 export type HistoryIntent = {
   readonly mode: "push" | "replace"

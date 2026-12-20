@@ -18,52 +18,20 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import {
+  VIEWPORT_PRESETS,
+  applyViewportPreset,
+  matchViewportPreset,
+  type StageSize,
+  type ViewportIconName,
+} from "./viewportPresets"
 
-export type StageSize = {
-  width?: number
-  height?: number
-  actualSize?: boolean
-}
-
-export type ViewportPreset = {
-  readonly label: string
-  readonly width: number | undefined
-  readonly Icon: LucideIcon
-  readonly quickLabel?: string
-  readonly QuickIcon?: LucideIcon
-}
-
-export const VIEWPORT_PRESETS: readonly ViewportPreset[] = [
-  { label: "Auto", width: undefined, Icon: Monitor, quickLabel: "Auto" },
-  { label: "base", width: 390, Icon: Smartphone, quickLabel: "Mobile" },
-  { label: "sm", width: 640, Icon: TabletSmartphone },
-  { label: "md", width: 768, Icon: Tablet, quickLabel: "Tablet" },
-  { label: "lg", width: 1024, Icon: Laptop },
-  {
-    label: "xl",
-    width: 1280,
-    Icon: Monitor,
-    quickLabel: "Desktop",
-    QuickIcon: Laptop,
-  },
-  { label: "2xl", width: 1536, Icon: Monitor },
-]
-
-export function matchViewportPreset(
-  size: StageSize,
-  presets: readonly ViewportPreset[]
-): ViewportPreset | undefined {
-  return size.height ? undefined : presets.find((p) => p.width === size.width)
-}
-
-export function applyViewportPreset(
-  preset: ViewportPreset,
-  size: StageSize
-): StageSize {
-  return {
-    width: preset.width,
-    actualSize: preset.width ? size.actualSize : false,
-  }
+const PRESET_ICONS: Record<ViewportIconName, LucideIcon> = {
+  monitor: Monitor,
+  smartphone: Smartphone,
+  "tablet-smartphone": TabletSmartphone,
+  tablet: Tablet,
+  laptop: Laptop,
 }
 
 export function ScreenSettingsPopover({
@@ -126,21 +94,24 @@ export function ScreenSettingsPopover({
             if (choice) select(applyViewportPreset(choice, size))
           }}
         >
-          {VIEWPORT_PRESETS.map(({ label, width: presetW, Icon }) => (
-            <ToggleGroupItem
-              key={label}
-              value={label}
-              aria-label={"Preview " + label}
-              title={
-                presetW
-                  ? label + " · " + presetW + " px"
-                  : "Fill available space"
-              }
-            >
-              <Icon aria-hidden="true" />
-              <span>{label}</span>
-            </ToggleGroupItem>
-          ))}
+          {VIEWPORT_PRESETS.map(({ label, width: presetW, icon }) => {
+            const Icon = PRESET_ICONS[icon]
+            return (
+              <ToggleGroupItem
+                key={label}
+                value={label}
+                aria-label={"Preview " + label}
+                title={
+                  presetW
+                    ? label + " · " + presetW + " px"
+                    : "Fill available space"
+                }
+              >
+                <Icon aria-hidden="true" />
+                <span>{label}</span>
+              </ToggleGroupItem>
+            )
+          })}
         </ToggleGroup>
         <form
           onSubmit={(event) => {

@@ -1,27 +1,24 @@
 import { profilesSchema } from "@themattic/theme"
 import profileData from "../generated/profiles.json" with { type: "json" }
-import {
-  collectionNames,
-  type CollectionThemeName,
-} from "../collection/collectionMeta.ts"
 
 type CatalogProfiles = ReturnType<typeof profilesSchema.parse>
 
 export const catalogProfiles: Readonly<CatalogProfiles> =
   profilesSchema.parse(profileData)
 
-type PartitionedPresetNames = {
+type PartitionedPresetNames<TFeatured extends string = string> = {
   readonly themeNameSet: ReadonlySet<string>
-  readonly featured: readonly CollectionThemeName[]
+  readonly featured: readonly TFeatured[]
   readonly originals: readonly string[]
 }
 
-export function partitionPresetNames(
+export function partitionPresetNames<TFeatured extends string = string>(
   themeNames: readonly string[],
-  defaultThemeName: string
-): PartitionedPresetNames {
+  defaultThemeName: string,
+  featuredNames: readonly TFeatured[]
+): PartitionedPresetNames<TFeatured> {
   const themeNameSet = new Set<string>(themeNames)
-  const featured = collectionNames.filter((name) => themeNameSet.has(name))
+  const featured = featuredNames.filter((name) => themeNameSet.has(name))
   const featuredSet = new Set<string>(featured)
   const originals = themeNames
     .filter((name) => !featuredSet.has(name))

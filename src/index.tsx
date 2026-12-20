@@ -33,6 +33,7 @@ import type {
 import {
   defaultTheme,
   defaultThemeName,
+  featuredThemeNames as bootFeaturedThemeNames,
   paletteNames as bootPaletteNames,
   themeNames as bootThemeNames,
   typefaces as bootTypefaces,
@@ -87,7 +88,8 @@ const ColorDemo = lazy(() =>
 
 const { themeNameSet, featured, originals } = partitionPresetNames(
   bootThemeNames,
-  defaultThemeName
+  defaultThemeName,
+  bootFeaturedThemeNames
 )
 const paletteNames = [...bootPaletteNames]
 const paletteNameSet = new Set<string>(paletteNames)
