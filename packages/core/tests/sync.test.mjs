@@ -305,6 +305,91 @@ describe("Core sync module (sync.mjs)", () => {
     }
   })
 
+  it("rejects contradictory --check with --replace or --prune with SyncUsageError before any filesystem access", () => {
+    const ws = makeTempWorkspace()
+    try {
+      copyFileSync(join(stockDir, "button.tsx"), join(ws.src, "button.tsx"))
+      copyFileSync(join(stockDir, "card.tsx"), join(ws.src, "card.tsx"))
+      assert.equal(syncDirectory({ from: ws.src, out: ws.out }).exitCode, 0)
+
+      // Create both a drifted banner-marked file and a stale banner-marked orphan
+      const driftedContent = BANNER + "// drifted\n"
+      writeFileSync(join(ws.out, "button.tsx"), driftedContent)
+      rmSync(join(ws.src, "card.tsx"))
+
+      const missingFrom = join(ws.root, "does-not-exist")
+      const missingOut = join(ws.root, "should-not-be-created")
+
+      assert.throws(
+        () =>
+          syncDirectory({
+            from: ws.src,
+            out: ws.out,
+            check: true,
+            prune: true,
+          }),
+        (err) =>
+          err instanceof SyncUsageError &&
+          /--check/.test(err.message) &&
+          /--prune/.test(err.message)
+      )
+      assert.throws(
+        () =>
+          syncDirectory({
+            from: ws.src,
+            out: ws.out,
+            check: true,
+            replace: true,
+          }),
+        (err) =>
+          err instanceof SyncUsageError &&
+          /--check/.test(err.message) &&
+          /--replace/.test(err.message)
+      )
+      assert.throws(
+        () =>
+          syncDirectory({
+            from: ws.src,
+            out: ws.out,
+            check: true,
+            replace: true,
+            prune: true,
+          }),
+        (err) =>
+          err instanceof SyncUsageError &&
+          /--check/.test(err.message) &&
+          /--replace/.test(err.message) &&
+          /--prune/.test(err.message)
+      )
+
+      // Rejects before validating source/output directories
+      assert.throws(
+        () =>
+          syncDirectory({
+            from: missingFrom,
+            out: missingOut,
+            check: true,
+            prune: true,
+          }),
+        (err) =>
+          err instanceof SyncUsageError &&
+          /--check/.test(err.message) &&
+          /--prune/.test(err.message) &&
+          !/does not exist/i.test(err.message)
+      )
+
+      // Zero writes, zero deletions, zero created directories
+      assert.equal(
+        readFileSync(join(ws.out, "button.tsx"), "utf8"),
+        driftedContent
+      )
+      assert.equal(existsSync(join(ws.out, "card.tsx")), true)
+      assert.equal(existsSync(missingOut), false)
+    } finally {
+      ws.cleanup()
+    }
+  })
+
   it("supports bounded alternatives with deduplicated deprecation warnings and output equivalence via inline rules", () => {
     const ws = makeTempWorkspace()
     const currentWs = makeTempWorkspace("tm-cur-")

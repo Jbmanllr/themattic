@@ -192,8 +192,7 @@
         linear-gradient(black 0 0);
     }
   }
-  /* A bare cut length remains meaningful in previously exported CSS. */
-  @container style(--tm-frame-shape: cut) or (style(--tm-finish-cut) and (not style(--tm-frame-shape))) {
+  @container style(--tm-frame-shape: cut) {
     :where(
       [data-slot="card"],
       [data-slot="dialog-content"],

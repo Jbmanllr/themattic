@@ -159,8 +159,7 @@ export function FrameStyleControls({
   themeName: string
 }) {
   const { actual } = helpers
-  const defaultFrameShape = actual["tm-finish-cut"] ? "cut" : "auto"
-  const frameShape = actual["tm-frame-shape"] ?? defaultFrameShape
+  const frameShape = actual["tm-frame-shape"] ?? "auto"
   const gradientFrame = Boolean(
     actual["tm-frame-image"] &&
     actual["tm-frame-image"] !== "none" &&
@@ -179,7 +178,7 @@ export function FrameStyleControls({
           Rounded: "rounded",
           Cut: "cut",
         }}
-        fallback={defaultFrameShape}
+        fallback="auto"
       />
       {frameShape === "auto" && (
         <small className="hint">

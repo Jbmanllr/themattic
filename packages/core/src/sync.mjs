@@ -200,6 +200,16 @@ export function syncDirectory({
   rules,
   rulesPath,
 } = {}) {
+  if (check && (replace || prune)) {
+    const conflicting = [
+      ...(replace ? ["--replace"] : []),
+      ...(prune ? ["--prune"] : []),
+    ]
+    throw new SyncUsageError(
+      `Cannot combine --check with ${conflicting.join(" and ")} (use --check alone to verify drift and stale orphans)`
+    )
+  }
+
   const fromPath = resolve(from)
   const sourceStat = safeLstat(fromPath, "source")
   if (!sourceStat) {

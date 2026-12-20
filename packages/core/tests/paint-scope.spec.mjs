@@ -305,6 +305,24 @@ test("Core paint scopes, interactive states, nested glass, forced-colors, and un
     ["0px", "none", "block"],
     ["0px", "none", "none"],
   ])
+
+  // Bare --tm-finish-cut without --tm-frame-shape: cut must not activate cut frames.
+  await page.addStyleTag({
+    content: `:root { --tm-finish-cut: 10px; }`,
+  })
+  expect(await geometry()).toEqual([
+    ["4px", "none", "block"],
+    ["0px", "none", "block"],
+    ["0px", "none", "none"],
+  ])
+
+  await page.addStyleTag({
+    content: `:root { --tm-frame-shape: cut; }`,
+  })
+  const cutGeometry = await geometry()
+  expect(cutGeometry[0][1]).toMatch(/^polygon\(/)
+  expect(cutGeometry[1][1]).toMatch(/^polygon\(/)
+  expect(cutGeometry[2][2]).toBe("none")
   expect(errors, `Unexpected runtime errors:\n${errors.join("\n")}`).toEqual([])
 })
 

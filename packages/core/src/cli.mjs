@@ -9,14 +9,14 @@ import {
 } from "./sync.mjs"
 import { errorMessage } from "./validate.mjs"
 
-const HELP_TEXT = `Usage: themattic sync [options]
+const HELP_TEXT = `Usage: themattic sync [--from <dir>] [--out <dir>] [--check | [--replace] [--prune]]
 
 Sync shadcn/ui Base Nova Stock components into Themattic Synced adapters.
 
 Options:
   --from <dir>   Source directory of Stock components (default: "stock")
   --out <dir>    Destination directory for Synced adapters (default: "src/components/ui")
-  --check        Check for drift, protected conflicts, or banner-marked orphans without writing
+  --check        Check for drift, protected conflicts, or banner-marked orphans without writing (cannot be combined with --replace or --prune)
   --replace      Overwrite previously generated (banner-marked) files in --out
   --prune        Remove stale banner-marked orphan files in --out whose Stock component was removed
   -h, --help     Show this help message
@@ -68,7 +68,7 @@ function main() {
   }
   if (positionals.length !== 1 || positionals[0] !== "sync") {
     throw new SyncUsageError(
-      "Usage: themattic sync [--from stock] [--out src/components/ui] [--check] [--replace] [--prune]"
+      "Usage: themattic sync [--from stock] [--out src/components/ui] [--check | [--replace] [--prune]]"
     )
   }
 
