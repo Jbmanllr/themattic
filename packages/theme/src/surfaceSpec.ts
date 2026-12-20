@@ -123,14 +123,13 @@ const surfaceTargetPattern = /^tm-zone-([a-z-]+)-surface$/
  * Map from Surface background token names (derived from
  * `zone-defaults.json#zoneOverrides`) to their canonical `Surface` name.
  */
-export const surfaceByToken: Readonly<Record<string, Surface>> =
-  Object.fromEntries(
-    Object.entries(zoneOverrides).flatMap(([token, target]) => {
-      const match = surfaceTargetPattern.exec(target)
-      const zone = match?.[1]
-      return zone && isSurface(zone) ? [[token, zone]] : []
-    })
-  )
+const surfaceByToken: Readonly<Record<string, Surface>> = Object.fromEntries(
+  Object.entries(zoneOverrides).flatMap(([token, target]) => {
+    const match = surfaceTargetPattern.exec(target)
+    const zone = match?.[1]
+    return zone && isSurface(zone) ? [[token, zone]] : []
+  })
+)
 
 /**
  * Map from backdrop token names to their canonical `Surface` name for

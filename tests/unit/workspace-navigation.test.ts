@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   BREAKPOINT_DRAWER,
+  createCachedSelector,
   createWorkspaceNavigation,
   dispatchWorkspaceShortcut,
   shallowEqual,
@@ -739,12 +740,57 @@ describe("WorkspaceNavigation — Invariant 4 (pendingJump lifecycle, selection 
     nav.setInspectorTab("components")
     assert.equal(nav.getState().scaleVisible, false)
 
-    // shallowEqual handles primitives, matching objects, mismatched keys, and NaN
+    // shallowEqual handles primitives, matching objects, mismatched keys, arrays vs objects, and NaN
     assert.equal(shallowEqual({ a: 1, b: "x" }, { a: 1, b: "x" }), true)
     assert.equal(shallowEqual({ a: 1, b: "x" }, { a: 1, b: "y" }), false)
     assert.equal(shallowEqual({ a: 1 }, { a: 1, b: undefined }), false)
     assert.equal(shallowEqual(NaN, NaN), true)
     assert.equal(shallowEqual(null, {}), false)
+    assert.equal(shallowEqual<unknown>([], {}), false)
+    assert.equal(shallowEqual<unknown>([1], { 0: 1 }), false)
+    assert.equal(shallowEqual([1, 2], [1, 2]), true)
+
+    // createCachedSelector preserves referential identity on memo hits, inline selector recreation, and unrelated updates
+    const readSlice = createCachedSelector<{
+      readonly page: string
+      readonly expanded: boolean
+    }>()
+    let selectorCalls = 0
+    const stableSelector = (s: ReturnType<typeof nav.getState>) => {
+      selectorCalls += 1
+      return { page: s.page, expanded: s.expanded }
+    }
+    const first = readSlice(nav.getState(), stableSelector, shallowEqual)
+    const second = readSlice(nav.getState(), stableSelector, shallowEqual)
+    assert.equal(second, first)
+    assert.equal(selectorCalls, 1)
+
+    // Fresh inline selector returning equal fields keeps cached reference
+    const third = readSlice(
+      nav.getState(),
+      (s) => ({ page: s.page, expanded: s.expanded }),
+      shallowEqual
+    )
+    assert.equal(third, first)
+
+    // Unrelated navigation update changes state identity but keeps cached slice reference
+    nav.setSearchTerm("border")
+    const afterUnrelated = readSlice(
+      nav.getState(),
+      (s) => ({ page: s.page, expanded: s.expanded }),
+      shallowEqual
+    )
+    assert.equal(afterUnrelated, first)
+
+    // Relevant navigation update produces a new slice reference
+    nav.setExpanded(true)
+    const afterRelevant = readSlice(
+      nav.getState(),
+      (s) => ({ page: s.page, expanded: s.expanded }),
+      shallowEqual
+    )
+    assert.notEqual(afterRelevant, first)
+    assert.deepEqual(afterRelevant, { page: "Overview", expanded: true })
 
     unsubscribe()
   })

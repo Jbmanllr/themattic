@@ -125,7 +125,6 @@ export function measureLengthProbes<
 
 type LengthNodeLike = {
   readonly nodeType: number
-  hasAttribute(name: string): boolean
   getAttribute(name: string): string | null
   querySelectorAll(selector: string): Iterable<{
     getAttribute(name: string): string | null
@@ -150,15 +149,13 @@ export function hasUnmeasuredLengthInNode(
   measured: Readonly<Record<string, number>>
 ): boolean {
   if (!isLengthNodeLike(node)) return false
-  if (node.hasAttribute("data-length")) {
-    const expr = node.getAttribute("data-length") ?? ""
-    if (expr && !Object.hasOwn(measured, expr)) {
-      return true
-    }
+  const expr = node.getAttribute("data-length") ?? ""
+  if (expr && !Object.hasOwn(measured, expr)) {
+    return true
   }
   for (const el of node.querySelectorAll("[data-length]")) {
-    const expr = el.getAttribute("data-length") ?? ""
-    if (expr && !Object.hasOwn(measured, expr)) {
+    const childExpr = el.getAttribute("data-length") ?? ""
+    if (childExpr && !Object.hasOwn(measured, childExpr)) {
       return true
     }
   }
@@ -273,6 +270,12 @@ function isInspectElement(node: unknown): node is InspectElementLike {
     typeof node === "object" &&
     "nodeType" in node &&
     node.nodeType === 1 &&
+    "tagName" in node &&
+    typeof node.tagName === "string" &&
+    "getAttribute" in node &&
+    typeof node.getAttribute === "function" &&
+    "hasAttribute" in node &&
+    typeof node.hasAttribute === "function" &&
     "closest" in node &&
     typeof node.closest === "function" &&
     "getBoundingClientRect" in node &&

@@ -10,6 +10,7 @@ import {
 } from "react"
 import { formatStudioUrl } from "../routeCodec.ts"
 import {
+  createCachedSelector,
   dispatchWorkspaceShortcut,
   shallowEqual,
   type HistoryIntent,
@@ -53,53 +54,18 @@ export function useWorkspaceNavigation(): WorkspaceNavigation {
   return nav
 }
 
-type SelectorCache<T> =
-  | { readonly hasValue: false }
-  | {
-      readonly hasValue: true
-      readonly state: WorkspaceNavigationState
-      readonly selector: (state: WorkspaceNavigationState) => T
-      readonly isEqual: (a: T, b: T) => boolean
-      readonly value: T
-    }
-
 export function useWorkspaceSelector<T>(
   navigation: WorkspaceNavigation,
   selector: (state: WorkspaceNavigationState) => T,
   isEqual: (a: T, b: T) => boolean = Object.is
 ): T {
-  const cacheRef = useRef<SelectorCache<T>>({ hasValue: false })
+  const selectRef = useRef<ReturnType<typeof createCachedSelector<T>> | null>(
+    null
+  )
 
   const getSnapshot = useCallback((): T => {
-    const nextState = navigation.getState()
-    const cached = cacheRef.current
-    if (
-      cached.hasValue &&
-      cached.state === nextState &&
-      cached.selector === selector &&
-      cached.isEqual === isEqual
-    ) {
-      return cached.value
-    }
-    const nextValue = selector(nextState)
-    if (cached.hasValue && isEqual(cached.value, nextValue)) {
-      cacheRef.current = {
-        hasValue: true,
-        state: nextState,
-        selector,
-        isEqual,
-        value: cached.value,
-      }
-      return cached.value
-    }
-    cacheRef.current = {
-      hasValue: true,
-      state: nextState,
-      selector,
-      isEqual,
-      value: nextValue,
-    }
-    return nextValue
+    selectRef.current ??= createCachedSelector<T>()
+    return selectRef.current(navigation.getState(), selector, isEqual)
   }, [navigation, selector, isEqual])
 
   return useSyncExternalStore(navigation.subscribe, getSnapshot, getSnapshot)

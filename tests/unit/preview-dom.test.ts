@@ -127,7 +127,6 @@ describe("previewDom — measureLengthProbes & MutationObserver helpers", () => 
   it("detects both newly added [data-length] nodes and data-length attribute mutations", () => {
     const makeLengthEl = (attr: string | null, children: string[] = []) => ({
       nodeType: 1,
-      hasAttribute: (name: string) => name === "data-length" && attr !== null,
       getAttribute: (name: string) => (name === "data-length" ? attr : null),
       querySelectorAll: () =>
         children.map((val) => ({
@@ -327,6 +326,15 @@ describe("previewDom — mountInspectOverlay & hasOpenPopupInDocument", () => {
         blocked: () => prevented && stopped && immediateStopped,
       }
     }
+
+    // Incomplete DOM-like targets missing tagName/getAttribute/hasAttribute are ignored safely
+    const partialTarget = {
+      nodeType: 1,
+      closest: () => fakeButton,
+      getBoundingClientRect: () => rect,
+    }
+    docListeners.get("mousemove")!(makeEvent(partialTarget).event)
+    assert.equal(overlay.style.display, "none")
 
     // Hover near top (rect.top < 26) flips tag below element
     docListeners.get("mousemove")!(makeEvent(fakeButton).event)

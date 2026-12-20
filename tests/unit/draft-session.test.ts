@@ -915,9 +915,20 @@ describe("Studio createDraftSession store", () => {
     assert.equal(h.session.setMode("light"), true)
     assert.equal(h.session.getSnapshot().validationError, "")
 
-    // 6. Valid edit returning to unchanged value still clears validationError
+    // 6. Rejected invalid editTokens leaves validationError intact
     const ctxNow = h.resolveCurrent()
     h.session.setValidationError("Invalid color value.")
+    const rejected = h.session.editTokens(
+      { primary: "not-a-color(" },
+      { source: samplePreset, base: ctxNow.base, actual: ctxNow.actual }
+    )
+    assert.equal(rejected.ok, false)
+    assert.equal(
+      h.session.getSnapshot().validationError,
+      "Invalid color value."
+    )
+
+    // 7. Valid edit returning to unchanged value still clears validationError
     const okUnchanged = h.session.editTokens(
       { radius: samplePreset.light.radius },
       { source: samplePreset, base: ctxNow.base, actual: ctxNow.actual }
@@ -925,7 +936,46 @@ describe("Studio createDraftSession store", () => {
     assert.equal(okUnchanged.ok, true)
     assert.equal(h.session.getSnapshot().validationError, "")
 
-    // 7. Manual clearValidationError clears and is idempotent
+    // 8. importProject and importCss clear validationError (both mutating and no-op)
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(
+      h.session.importProject(createPresetDraft("Luma", "light")),
+      true
+    )
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(
+      h.session.importProject(createPresetDraft("Luma", "light")),
+      false
+    )
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(
+      h.session.importCss({
+        merge: false,
+        importedBase: { light: { primary: "#0f766e" }, dark: {} },
+        lightCount: 1,
+        darkCount: 0,
+      }),
+      true
+    )
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(
+      h.session.importCss({
+        merge: false,
+        importedBase: { light: { primary: "#0f766e" }, dark: {} },
+        lightCount: 1,
+        darkCount: 0,
+      }),
+      false
+    )
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    // 9. Manual clearValidationError clears and is idempotent
     h.session.setValidationError("Copy manually.")
     assert.equal(h.session.getSnapshot().validationError, "Copy manually.")
     h.session.clearValidationError()

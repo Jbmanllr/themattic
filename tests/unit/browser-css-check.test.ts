@@ -3,7 +3,7 @@ import { describe, it } from "node:test"
 import { activeEditedKeys } from "@themattic/theme"
 import { browserCssCheck } from "../../src/lib/browserCssCheck.ts"
 
-describe("Studio editor helpers", () => {
+describe("browserCssCheck", () => {
   it("activeEditedKeys excludes light-only edits to dark-owned tokens in dark mode", () => {
     const edits = {
       light: {

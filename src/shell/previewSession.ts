@@ -212,7 +212,7 @@ export function usePreviewSession({
     return () => {
       active = false
     }
-  }, [previewSheet, mode, enabled, page, scaleVisible])
+  }, [previewSheet, mode, enabled, scaleVisible])
 
   // Channel 2 (observer): Re-measure whenever lazy inspector tabs/sections add
   // or update unmeasured [data-length] elements without coupling to nav state

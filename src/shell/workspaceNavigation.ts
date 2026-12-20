@@ -28,6 +28,7 @@ export function shallowEqual<T>(a: T, b: T): boolean {
   ) {
     return false
   }
+  if (Array.isArray(a) !== Array.isArray(b)) return false
   const keysA = Object.keys(a)
   const keysB = Object.keys(b)
   if (keysA.length !== keysB.length) return false
@@ -40,6 +41,53 @@ export function shallowEqual<T>(a: T, b: T): boolean {
     }
   }
   return true
+}
+
+type SelectorCache<T> =
+  | { readonly hasValue: false }
+  | {
+      readonly hasValue: true
+      readonly state: WorkspaceNavigationState
+      readonly selector: (state: WorkspaceNavigationState) => T
+      readonly isEqual: (a: T, b: T) => boolean
+      readonly value: T
+    }
+
+export function createCachedSelector<T>() {
+  let cached: SelectorCache<T> = { hasValue: false }
+  return (
+    state: WorkspaceNavigationState,
+    selector: (state: WorkspaceNavigationState) => T,
+    isEqual: (a: T, b: T) => boolean = Object.is
+  ): T => {
+    if (
+      cached.hasValue &&
+      cached.state === state &&
+      cached.selector === selector &&
+      cached.isEqual === isEqual
+    ) {
+      return cached.value
+    }
+    const nextValue = selector(state)
+    if (cached.hasValue && isEqual(cached.value, nextValue)) {
+      cached = {
+        hasValue: true,
+        state,
+        selector,
+        isEqual,
+        value: cached.value,
+      }
+      return cached.value
+    }
+    cached = {
+      hasValue: true,
+      state,
+      selector,
+      isEqual,
+      value: nextValue,
+    }
+    return nextValue
+  }
 }
 
 export type HistoryMode = "push" | "replace" | "none"

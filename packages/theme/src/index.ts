@@ -60,7 +60,6 @@ export {
   origins,
   roleToKebab,
   roles,
-  surfaceByToken,
   surfaces,
   zoneRoleNames,
   zoneRoles,

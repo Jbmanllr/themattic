@@ -34,7 +34,6 @@ import {
   roles,
   sizes,
   spacingAxisKey,
-  surfaceByToken,
   swatch,
   themeCatalogSchema,
   titleOf,
@@ -120,6 +119,7 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       "DEFAULT_RECIPE_ID",
       "diffRecipe",
       "GLASS_SUFFIXES",
+      "surfaceByToken",
     ]) {
       assert.equal(
         internal in themeEntry,
@@ -291,10 +291,10 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       ...roles.map(roleToKebab),
       ...EXTRA_ZONE_ROLES,
     ])
-    for (const zone of Object.values(surfaceByToken)) {
+    for (const zone of Object.values(backdropSurfaceByToken)) {
       assert.equal(zones.includes(zone), true)
     }
-    assert.deepEqual(surfaceByToken, {
+    assert.deepEqual(backdropSurfaceByToken, {
       background: "page",
       card: "card",
       popover: "menu",
@@ -303,9 +303,6 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       "tm-dialog-fill": "dialog",
       "tm-menu-fill": "menu",
       "tm-tooltip-fill": "tooltip",
-    })
-    assert.deepEqual(backdropSurfaceByToken, {
-      ...surfaceByToken,
       accent: "selected",
     })
   })
