@@ -2,6 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from "react"
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
@@ -15,8 +16,8 @@ import { Segments } from "../Segments"
 import { Scale } from "../StudioControls"
 import { ColorSwatchInput } from "./ColorSwatchInput"
 import { SHADOW_TARGET_LABELS } from "./componentFamilies"
-import { NumericDraftInput } from "./NumericDraftInput"
 import { RawCssDisclosure } from "./RawCssDisclosure"
+import { useNumericEntry } from "./useValueEntry"
 import {
   SHADOW_LIMITS,
   encodeLayers,
@@ -49,18 +50,20 @@ function Measure({
   change: (v: number) => void
 }) {
   const [min, max] = SHADOW_LIMITS[kind]
+  const { inputProps } = useNumericEntry({
+    value,
+    min,
+    max,
+    step: 1,
+    shiftStep: 10,
+    altStep: 0.5,
+    onChange: change,
+  })
   return (
-    <NumericDraftInput
+    <Input
       className="shadow-number"
-      ariaLabel={"Layer " + labels[kind]}
-      value={value}
-      min={min}
-      max={max}
-      step={1}
-      shiftStep={10}
-      altStep={0.5}
-      commitOn="live"
-      onChange={change}
+      aria-label={"Layer " + labels[kind]}
+      {...inputProps}
     />
   )
 }

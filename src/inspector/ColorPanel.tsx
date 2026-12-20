@@ -15,9 +15,9 @@ import { samePlan } from "../editor"
 import { Picker } from "../Picker"
 import { Scale } from "../StudioControls"
 import { ColorSwatchInput } from "./ColorSwatchInput"
-import { useNumericDraft } from "./NumericDraftInput"
 import { StudioSubsection } from "./StudioField"
 import { TailwindColorPicker } from "./TailwindColorPicker"
+import { useNumericEntry, useValueEntry } from "./useValueEntry"
 import {
   buildTransferPlan,
   derivedZones,
@@ -134,13 +134,11 @@ function Measure({
   change: (value: number) => void
 }) {
   const id = useId()
-  const { invalid, inputProps } = useNumericDraft({
+  const { invalid, inputProps } = useNumericEntry({
     value,
     min,
     max,
     step,
-    commitOn: "blur",
-    escapeAction: "select",
     onChange: change,
   })
   return (
@@ -220,22 +218,37 @@ function CssColor({
   value: Color
   change: EditColor
 }) {
-  const [draft, setDraft] = useState<string>()
+  const committed = cssVal(value)
   const [error, setError] = useState("")
+  const [prevCommitted, setPrevCommitted] = useState(committed)
+  if (prevCommitted !== committed) {
+    setPrevCommitted(committed)
+    if (error) setError("")
+  }
   const id = useId()
-  const invalid = draft !== undefined && !fromCss(draft.trim())
   const canSample = typeof EyeDropper !== "undefined"
-  function apply(text: string) {
+  const { invalid, clear, inputProps } = useValueEntry<HTMLInputElement>({
+    value: committed,
+    validate: (text) => Boolean(fromCss(text)),
+    invalidBehavior: "retain",
+    onCommit: (text) => {
+      const color = fromCss(text)
+      if (!color) return
+      setError("")
+      change(color)
+    },
+  })
+  function applyExternal(text: string) {
     const color = fromCss(text.trim())
     if (!color) return
     setError("")
-    setDraft(undefined)
+    clear()
     change(color)
   }
   async function pick() {
     if (!canSample) return
     try {
-      apply((await new EyeDropper().open()).sRGBHex)
+      applyExternal((await new EyeDropper().open()).sRGBHex)
     } catch (reason) {
       if (!(reason instanceof DOMException && reason.name === "AbortError"))
         setError("Could not sample a color. Enter a CSS color instead.")
@@ -246,7 +259,7 @@ function CssColor({
     const color = fromCss(nextHex)
     if (!color) return
     setError("")
-    setDraft(undefined)
+    clear()
     change([color[0], color[1], color[2], value[3] === 0 ? 1 : value[3]])
   }
   return (
@@ -264,30 +277,22 @@ function CssColor({
           type="text"
           className="color-text-input"
           aria-label={name + " CSS"}
-          aria-invalid={invalid}
-          aria-describedby={invalid ? id + "-error" : undefined}
-          value={draft ?? cssVal(value)}
+          aria-describedby={invalid || error ? id + "-error" : undefined}
           title="Paste a CSS color, including HEX, LCH or OKLCH"
-          onFocus={(e) => e.currentTarget.select()}
+          {...inputProps}
           onChange={(e) => {
-            setError("")
-            setDraft(e.currentTarget.value)
+            if (error) setError("")
+            inputProps.onChange(e)
           }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault()
-              setDraft(undefined)
-              setError("")
-            } else if (e.key === "Enter" && !invalid) e.currentTarget.blur()
-          }}
-          onBlur={() => {
-            if (draft !== undefined) apply(draft)
+            if (e.key === "Escape" && error) setError("")
+            inputProps.onKeyDown(e)
           }}
         />
         <TailwindColorPicker
           label={name}
-          value={cssVal(value)}
-          onSelect={(swatch) => apply(swatch.oklch)}
+          value={committed}
+          onSelect={(swatch) => applyExternal(swatch.oklch)}
         />
       </div>
       {canSample && (
@@ -369,12 +374,7 @@ function Seed({
       </div>
       <CollapsibleContent>
         <div className="cp-settings">
-          <CssColor
-            key={cssVal(value)}
-            name={name}
-            value={value}
-            change={change}
-          />
+          <CssColor name={name} value={value} change={change} />
           <Channels
             name={name}
             value={value}
@@ -428,7 +428,6 @@ function SurfaceEditor({
         />
       </div>
       <CssColor
-        key={cssVal(row.surface)}
         name="Surface"
         value={row.surface}
         change={(color) =>
@@ -557,7 +556,6 @@ function RoleEditor({
         <div className="cp-settings" key={scope + rule.kind}>
           {rule.kind === "fixed" && (
             <CssColor
-              key={cssVal(rule.value)}
               name="Token"
               value={rule.value}
               change={(value) => change({ ...rule, value })}
