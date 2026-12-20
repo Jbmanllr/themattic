@@ -32,22 +32,22 @@ import {
 import { ContrastChecks } from "./ContrastChecks"
 import {
   auditSurfaceRow,
-  compile,
   cssVal,
   formatPaintedHex,
   getRule,
+  hasPlanOverride,
   isOutOfSrgbGamut,
   matrix,
-  sameColor,
+  previewPlanTokenChanges,
   zones,
   surfaces,
   roles,
   labels,
   type GeneratedContrastAudit,
   type Mode,
-  type Plan,
   type Role,
   type Surface,
+  type SurfacePlan,
   type Tokens,
   type TokensContrastAudit,
 } from "@themattic/theme"
@@ -64,10 +64,10 @@ const icons = {
 }
 const primaryZones = zones.slice(0, 3)
 type Props = {
-  plan: Plan
-  initial: Plan
-  other: Plan
-  otherSeed: Plan
+  plan: SurfacePlan
+  initial: SurfacePlan
+  other: SurfacePlan
+  otherSeed: SurfacePlan
   current: Tokens
   edits: Tokens
   material: boolean
@@ -76,7 +76,7 @@ type Props = {
   onJumpToken: (token: string) => void
   onApplyTokenEdits: (edits: Tokens, summary: string) => void
   onApplyContrastPlan: (
-    plan: Plan,
+    plan: SurfacePlan,
     focusRole: Role | undefined,
     summary: string
   ) => void
@@ -135,9 +135,11 @@ export function ColorDemo({
   const [filter, setFilter] = useState("")
   const [view, setView] = useState("")
   const [both, setBoth] = useState(false)
-  const [pin, setPin] = useState<{ plan: Plan; mode: Mode; seed: Plan } | null>(
-    null
-  )
+  const [pin, setPin] = useState<{
+    plan: SurfacePlan
+    mode: Mode
+    seed: SurfacePlan
+  } | null>(null)
   const { zone } = selection
   const visible = all
     ? zones
@@ -158,12 +160,10 @@ export function ColorDemo({
     () => (both && pin ? matrix(pin.plan, pin.mode) : null),
     [both, pin]
   )
-  const previewChanges = useMemo(() => {
-    if (enabled) return []
-    return Object.entries(compile(plan, mode)).filter(
-      ([k, v]) => !k.startsWith("tm-") && !sameColor(current[k], v)
-    )
-  }, [enabled, plan, mode, current])
+  const previewChanges = useMemo(
+    () => (enabled ? [] : previewPlanTokenChanges(plan, mode, current)),
+    [enabled, plan, mode, current]
+  )
   const columns = both
     ? [
         {
@@ -214,12 +214,7 @@ export function ColorDemo({
           .toLowerCase()
         if (!query.includes(filter.trim().toLowerCase())) return false
         if (view === "Rules") {
-          const field = col.z === "page" ? "base" : col.z
-          return (
-            !!getRule(col.plan, col.z, k) ||
-            (k === "surface" &&
-              col.plan[field].some((n, idx) => n !== col.seed[field][idx]))
-          )
+          return hasPlanOverride(col.plan, col.seed, col.z, k)
         }
         if (view === "Gamut") return isOutOfSrgbGamut(v)
         if (view === "Contrast") {
@@ -275,9 +270,9 @@ export function ColorDemo({
                   Switching to Generated mode recalculates both modes. Status
                   and chart colors stay in place.
                 </p>
-                {previewChanges.map(([k, v]) => (
-                  <p key={k}>
-                    {k} · {current[k] || "inherited"} → {v}
+                {previewChanges.map(({ key, before, after }) => (
+                  <p key={key}>
+                    {key} · {before || "inherited"} → {after}
                   </p>
                 ))}
               </CollapsibleContent>

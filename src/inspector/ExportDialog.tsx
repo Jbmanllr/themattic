@@ -23,8 +23,8 @@ import {
   serializeProjectFile,
   type Draft,
   type Mode,
-  type Plans,
   type Surface,
+  type SurfacePlans,
   type Theme,
   type Tokens,
 } from "@themattic/theme"
@@ -120,7 +120,7 @@ export function ExportDialog({
   draft: Draft
   theme: Theme
   activeTokens: Tokens
-  plans: Plans | null
+  plans: SurfacePlans | null
   selectedZone: Surface
   hasColorOverrides: boolean
   mode: Mode

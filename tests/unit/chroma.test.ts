@@ -14,6 +14,48 @@ const profiles = engine.profilesSchema.parse(profilesJson)
 const linearPlans = seedPlans(themes.Linear, profiles.Linear)
 const dark = linearPlans.dark
 const light = linearPlans.light
+const projectValidationOptions = {
+  knownThemes: new Set(["Linear"]),
+  knownPalettes: new Set<string>(),
+}
+
+function expectPlan(result: engine.PlanMutationResult): engine.SurfacePlan {
+  assert.equal(result.ok, true, result.ok ? "" : result.error)
+  return result.plan
+}
+
+function roundTripPlan(
+  plan: engine.SurfacePlan,
+  mode: engine.Mode
+): engine.SurfacePlan {
+  const raw = engine.serializeProjectFile({
+    source: { kind: "preset", name: "Linear" },
+    palette: "",
+    mode,
+    edits: { light: {}, dark: {} },
+    recipes: { default: { enabled: true, [mode]: plan } },
+  })
+  const parsed = engine.parseProjectFile(raw, projectValidationOptions)
+  assert.equal(parsed.ok, true, parsed.ok ? "" : parsed.error)
+  const recovered = parsed.draft.recipes?.default?.[mode]
+  assert.ok(recovered, `Expected round-tripped ${mode} SurfacePlan`)
+  return recovered
+}
+
+function parseRawPlanPayload(rawPlan: unknown): boolean {
+  const raw = JSON.stringify({
+    format: "themattic.project",
+    version: 1,
+    draft: {
+      source: { kind: "preset", name: "Linear" },
+      palette: "",
+      mode: "dark",
+      edits: { light: {}, dark: {} },
+      recipes: { default: { enabled: true, dark: rawPlan } },
+    },
+  })
+  return engine.parseProjectFile(raw, projectValidationOptions).ok
+}
 
 const dtcgColorValueSchema = z.object({
   colorSpace: z.string(),
@@ -46,7 +88,7 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     const cases: ReadonlyArray<
       readonly [
         engine.Mode,
-        engine.Plan,
+        engine.SurfacePlan,
         readonly (readonly [number, number, number])[],
       ]
     > = [
@@ -84,7 +126,11 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       }
     }
 
-    const ref = engine.compile(dark, "dark")
+    const ref = resolveTheme(
+      { light: {}, dark: {} },
+      { light: {}, dark: {} },
+      linearPlans
+    ).dark
     assert.equal(ref["tm-zone-page-control"], "lch(10.149% 0.689 272)")
     assert.equal(ref["tm-zone-menu-control"], "lch(17.349% 1.139 272)")
     assert.equal(ref["tm-zone-card-control"], "lch(17.574% 1.589 272)")
@@ -126,7 +172,7 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
               `${name} ${mode} ${token}`
             )
           }
-          assert.deepEqual(palette.overrides, {})
+          assert.equal(engine.countPlanOverrides(palette, palette), 0)
           for (const zone of engine.zones) {
             const row = rows[zone]
             for (const {
@@ -151,18 +197,18 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
               engine.formatPaintedHex(row.actionHover)
             )
           }
-          const changed = engine.setRule(palette, "dialog", "control", {
-            kind: "fixed",
-            value: [48, 7, 10, 1],
-          })
+          const changed = expectPlan(
+            engine.updatePlanRule(palette, "dialog", "control", {
+              kind: "fixed",
+              value: [48, 7, 10, 1],
+            })
+          )
           const updated = engine.matrix(changed, mode)
           assert.deepEqual(rows.page, updated.page)
           assert.deepEqual(updated.dialog.control, [48, 7, 10, 1])
           assert.notDeepEqual(rows.dialog.hover, updated.dialog.hover)
         }
-        const payload = engine.planSchema.parse(
-          JSON.parse(JSON.stringify(palette))
-        )
+        const payload = roundTripPlan(palette, mode)
         const parsed = dtcgDocumentSchema.parse(
           JSON.parse(engine.summarizeDtcg(payload, mode).data)
         )
@@ -196,11 +242,12 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     ).score
     assert.ok(darkHoverScore !== null && darkHoverScore < 4.01)
 
-    const fixCases: ReadonlyArray<readonly [engine.Plan, engine.Mode, string]> =
-      [
-        [dark, "dark", "generated:page:onPrimary:actionHover"],
-        [light, "light", "generated:page:onPrimary:primary"],
-      ]
+    const fixCases: ReadonlyArray<
+      readonly [engine.SurfacePlan, engine.Mode, string]
+    > = [
+      [dark, "dark", "generated:page:onPrimary:actionHover"],
+      [light, "light", "generated:page:onPrimary:primary"],
+    ]
     for (const [plan, mode, pairId] of fixCases) {
       const result = engine.solveGeneratedPairFix(plan, mode, {}, pairId)
       assert.equal(result.ok, true)
@@ -219,29 +266,34 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
   })
 
   it("supports linked/fixed/relative overrides, resets, CSS/LCH/OKLCH parsing, cycle detection, and schema validation", () => {
-    const linked = engine.setRule(dark, "all", "control", {
-      kind: "token",
-      from: "primary",
-    })
+    const linked = expectPlan(
+      engine.updatePlanRule(dark, "all", "control", {
+        kind: "token",
+        from: "primary",
+      })
+    )
     const customColor: engine.Color = [27.25, 12.5, 340, 0.5]
-    const local = engine.setRule(linked, "menu", "control", {
-      kind: "fixed",
-      value: customColor,
-    })
+    const local = expectPlan(
+      engine.updatePlanRule(linked, "menu", "control", {
+        kind: "fixed",
+        value: customColor,
+      })
+    )
     const rule: engine.Rule = {
       kind: "relative",
       from: "control",
       value: [4, 1, 25, 0.25],
     }
-    const relative = engine.setRule(local, "menu", "hover", rule)
+    const relative = expectPlan(
+      engine.updatePlanRule(local, "menu", "hover", rule)
+    )
     const colorMatrix = engine.matrix(relative, "dark")
     assert.deepEqual(colorMatrix.page.control, dark.accent)
     assert.deepEqual(colorMatrix.menu.hover, [31.25, 13.5, 5, 0.75])
-    assert.deepEqual(
-      engine.planSchema.parse(JSON.parse(JSON.stringify(relative))),
-      relative
+    assert.deepEqual(roundTripPlan(relative, "dark"), relative)
+    const reset = expectPlan(
+      engine.updatePlanRule(relative, "menu", "control", undefined)
     )
-    const reset = engine.setRule(relative, "menu", "control", undefined)
     assert.deepEqual(engine.matrix(reset, "dark").menu.control, dark.accent)
     assert.deepEqual(engine.matrix(relative, "dark").menu.control, customColor)
     const stored = dtcgDocumentSchema.parse(
@@ -268,43 +320,75 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
     assert.equal(engine.fromCss("red; color: black"), undefined)
     assert.equal(engine.isOutOfSrgbGamut([50, 150, 240, 1]), true)
     assert.equal(engine.isOutOfSrgbGamut([100, 0, 0, 1]), false)
-    assert.deepEqual(
-      engine.difference([30, 35, 350, 1], [40, 40, 5, 0.5]),
-      [-10, -5, -15, 0.5]
+    const hueBase = expectPlan(
+      engine.setSurfaceColor(dark, "page", [40, 40, 5, 0.5])
     )
-    const wrappedRelative = engine.setRule(
-      engine.setRule(dark, "menu", "control", {
+    const hueWrappedSurface = expectPlan(
+      engine.setSurfaceColor(hueBase, "menu", [30, 35, 350, 1])
+    )
+    assert.deepEqual(hueWrappedSurface.menu, [-10, -5, -15, 0.5])
+    assert.deepEqual(
+      engine.matrix(hueWrappedSurface, "dark").menu.surface,
+      [30, 35, 350, 1]
+    )
+
+    const wrappedControl = expectPlan(
+      engine.updatePlanRule(dark, "menu", "control", {
         kind: "fixed",
         value: [40, 40, 5, 0.5],
-      }),
-      "menu",
-      "hover",
-      {
+      })
+    )
+    const wrappedRelative = expectPlan(
+      engine.updatePlanRule(wrappedControl, "menu", "hover", {
         kind: "relative",
         from: "control",
-        value: engine.difference([30, 35, 350, 1], [40, 40, 5, 0.5]),
-      }
+        value: [-10, -5, -15, 0.5],
+      })
     )
     assert.deepEqual(
       engine.matrix(wrappedRelative, "dark").menu.hover,
       [30, 35, 350, 1]
     )
 
-    const loop = engine.setRule(dark, "all", "control", {
+    const loopAttempt = engine.updatePlanRule(dark, "all", "control", {
       kind: "token",
       from: "hover",
     })
-    assert.throws(() => engine.matrix(loop, "dark"), /cycle/i)
+    assert.equal(loopAttempt.ok, false)
+    if (!loopAttempt.ok) assert.match(loopAttempt.error, /cycle/i)
+
+    const crossLoopAttempt = engine.updatePlanRule(linked, "menu", "primary", {
+      kind: "token",
+      from: "control",
+    })
+    assert.equal(crossLoopAttempt.ok, false)
+    if (!crossLoopAttempt.ok) assert.match(crossLoopAttempt.error, /cycle/i)
+
+    assert.equal(
+      engine.setSurfaceColor(dark, "page", [40, Number.NaN, 20, 1]).ok,
+      false
+    )
+    assert.equal(
+      engine.setSurfaceColor(dark, "page", [40, 30, 20, 1.5]).ok,
+      false
+    )
+
     const invalidPlans: unknown[] = [
-      loop,
-      engine.setRule(linked, "menu", "primary", {
-        kind: "token",
-        from: "control",
-      }),
+      {
+        ...dark,
+        overrides: { "all/control": { kind: "token", from: "hover" } },
+      },
+      {
+        ...dark,
+        overrides: {
+          "all/control": { kind: "token", from: "primary" },
+          "menu/primary": { kind: "token", from: "control" },
+        },
+      },
       { ...dark, fake: 4 },
       { ...dark, contrast: 151 },
       { ...dark, base: [40, 30, 20, 1.5] },
-      { ...dark, base: [40, NaN, 20, 1] },
+      { ...dark, base: [40, null, 20, 1] },
       { ...dark, menu: [0, 1, 2] },
       ...["all/surface", "junk/menu", "page/-", "menu/control/a"].map((k) => ({
         ...dark,
@@ -319,19 +403,20 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       },
     ]
     for (const value of invalidPlans) {
-      assert.equal(engine.planSchema.safeParse(value).success, false)
+      assert.equal(parseRawPlanPayload(value), false)
     }
   })
 
   it("maintains readable contrast on inverted surfaces and handles fallback/neutral seeding", () => {
     const invertedCases: ReadonlyArray<
-      readonly [engine.Mode, engine.Plan, engine.Color]
+      readonly [engine.Mode, engine.SurfacePlan, engine.Color]
     > = [
       ["dark", dark, [100, 0, 0, 1]],
       ["light", light, [0, 0, 0, 1]],
     ]
     for (const [mode, plan, base] of invertedCases) {
-      const row = engine.compute(plan, mode, "all", base)
+      const inverted = expectPlan(engine.setSurfaceColor(plan, "card", base))
+      const row = engine.matrix(inverted, mode).card
       for (const measurement of engine
         .auditSurfaceRow(row)
         .pairs.filter(({ fgRole }) => fgRole === "text" || fgRole === "ink")) {
@@ -376,24 +461,27 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       kind: "fixed",
       value,
     })
-    let vividPlan = engine.setRule(dark, "menu", "control", fixed(vivid))
-    vividPlan = engine.setRule(
-      vividPlan,
-      "dialog",
-      "control",
-      fixed(customColor)
+    let vividPlan = expectPlan(
+      engine.updatePlanRule(dark, "menu", "control", fixed(vivid))
     )
-    vividPlan = engine.setRule(
-      vividPlan,
-      "card",
-      "control",
-      fixed([100, 5, 280, 0.4])
+    vividPlan = expectPlan(
+      engine.updatePlanRule(vividPlan, "dialog", "control", fixed(customColor))
     )
-    vividPlan = engine.setRule(
-      vividPlan,
-      "sidebar",
-      "control",
-      fixed([0, 5, 280, 0.4])
+    vividPlan = expectPlan(
+      engine.updatePlanRule(
+        vividPlan,
+        "card",
+        "control",
+        fixed([100, 5, 280, 0.4])
+      )
+    )
+    vividPlan = expectPlan(
+      engine.updatePlanRule(
+        vividPlan,
+        "sidebar",
+        "control",
+        fixed([0, 5, 280, 0.4])
+      )
     )
 
     const baseSummary = engine.summarizeDtcg(dark, "dark")
@@ -422,14 +510,18 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
   })
 
   it("writes the same sRGB HEX to DTCG as the CSS export for every token, in or out of gamut", () => {
-    let plan = engine.setRule(dark, "menu", "control", {
-      kind: "fixed",
-      value: [50, 150, 240, 0.3],
-    })
-    plan = engine.setRule(plan, "card", "primary", {
-      kind: "fixed",
-      value: [60, 120, 140, 1],
-    })
+    let plan = expectPlan(
+      engine.updatePlanRule(dark, "menu", "control", {
+        kind: "fixed",
+        value: [50, 150, 240, 0.3],
+      })
+    )
+    plan = expectPlan(
+      engine.updatePlanRule(plan, "card", "primary", {
+        kind: "fixed",
+        value: [60, 120, 140, 1],
+      })
+    )
     const rows = engine.matrix(plan, "dark")
     const summary = engine.summarizeDtcg(plan, "dark")
     const exported = dtcgDocumentSchema.parse(JSON.parse(summary.data))
@@ -488,10 +580,12 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       { role: "muted", value: [50, 150, 240, 1], belowTarget: 24 },
     ] as const
     for (const { role, value, belowTarget } of cases) {
-      const plan = engine.setRule(dark, "card", role, {
-        kind: "fixed",
-        value: [...value],
-      })
+      const plan = expectPlan(
+        engine.updatePlanRule(dark, "card", role, {
+          kind: "fixed",
+          value: [...value],
+        })
+      )
       const summary = engine.summarizeDtcg(plan, "dark")
       assert.equal(summary.belowTarget, belowTarget, `card ${role}`)
       assert.equal(
@@ -546,10 +640,12 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       themes.Glass,
       { light: {}, dark: {} },
       {
-        light: engine.setRule(glassPlans.light, "card", "border", {
-          kind: "fixed",
-          value: [56, 83, 357, 1],
-        }),
+        light: expectPlan(
+          engine.updatePlanRule(glassPlans.light, "card", "border", {
+            kind: "fixed",
+            value: [56, 83, 357, 1],
+          })
+        ),
         dark: glassPlans.dark,
       }
     )
@@ -610,10 +706,12 @@ describe("chroma color engine, contrast audits, DTCG export, and resolveTheme ca
       themes.Clay,
       { light: {}, dark: {} },
       {
-        light: engine.setRule(clayPlans.light, "card", "border", {
-          kind: "fixed",
-          value: [56, 83, 357, 1],
-        }),
+        light: expectPlan(
+          engine.updatePlanRule(clayPlans.light, "card", "border", {
+            kind: "fixed",
+            value: [56, 83, 357, 1],
+          })
+        ),
         dark: clayPlans.dark,
       }
     )

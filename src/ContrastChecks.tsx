@@ -21,9 +21,9 @@ import {
   type ContrastUnsolvedItem,
   type GeneratedContrastAudit,
   type Mode,
-  type Plan,
   type Role,
   type Surface,
+  type SurfacePlan,
   type Tokens,
   type TokensContrastAudit,
 } from "@themattic/theme"
@@ -43,7 +43,7 @@ export type ContrastChecksProps =
   | {
       kind: "generated"
       audit: GeneratedContrastAudit
-      plan: Plan
+      plan: SurfacePlan
       mode: Mode
       edits: Tokens
       resolvedTokens: Tokens
@@ -52,7 +52,7 @@ export type ContrastChecksProps =
       onSelectSurface: (zone: Surface) => void
       onJumpSurfaceRole: (zone: Surface, role: Role) => void
       onApplyPlan: (
-        plan: Plan,
+        plan: SurfacePlan,
         focusRole: Role | undefined,
         summary: string
       ) => void
@@ -69,7 +69,7 @@ type GeneratedSnapshot = {
   readonly kind: "generated"
   readonly mode: Mode
   readonly selectedZone: Surface
-  readonly plan: Plan
+  readonly plan: SurfacePlan
   readonly edits: Tokens
 }
 
@@ -91,7 +91,7 @@ type ActivePreview =
   | (ActivePreviewBase & {
       mode: "generated"
       snapshot: GeneratedSnapshot
-      nextPlan: Plan
+      nextPlan: SurfacePlan
       focusRole?: Role
     })
 

@@ -19,6 +19,23 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
     assert.equal("palettes" in themeEntry, false)
   })
 
+  it("keeps low-level SurfacePlan internals privatized off the default barrel", () => {
+    for (const internal of [
+      "compute",
+      "parent",
+      "planSchema",
+      "difference",
+      "compile",
+      "setRule",
+    ]) {
+      assert.equal(
+        internal in themeEntry,
+        false,
+        `Internal helper "${internal}" must not be exported from @themattic/theme root`
+      )
+    }
+  })
+
   it("exports canonical control sizes and resolves presetToken by mode without prototype pollution", () => {
     const allowed: readonly ControlSize[] = sizes
     assert.deepEqual(allowed, ["xs", "sm", "default", "lg"])

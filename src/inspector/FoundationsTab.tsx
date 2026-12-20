@@ -20,9 +20,9 @@ import {
   requirePaintTarget,
   type GeneratedContrastAudit,
   type PaintTarget,
-  type Plan,
   type Role,
   type Surface,
+  type SurfacePlan,
   type Tokens,
   type TokensContrastAudit,
 } from "@themattic/theme"
@@ -76,18 +76,18 @@ export type FoundationsColorSystem = {
   generatedAudit: GeneratedContrastAudit | null
   onApplyContrastTokens: (edits: Tokens, summary: string) => void
   onApplyContrastPlan: (
-    plan: Plan,
+    plan: SurfacePlan,
     focusRole: Role | undefined,
     summary: string
   ) => void
   onJumpSurfaceRole: (zone: Surface, role: Role) => void
   pendingTokenJump: { token: string; tick: number } | null
   onTokenJumpHandled: () => void
-  plan: Plan
-  initialPlan: Plan
-  otherPlan: Plan
-  onColorChange: (plan: Plan) => void
-  onUpdateOther: (plan: Plan) => void
+  plan: SurfacePlan
+  initialPlan: SurfacePlan
+  otherPlan: SurfacePlan
+  onColorChange: (plan: SurfacePlan) => void
+  onUpdateOther: (plan: SurfacePlan) => void
   onToggleContextual: (enabled: boolean) => void
   selection: { zone: Surface; key: Role }
   onSelectColor: (zone: Surface, key: Role) => void

@@ -11,7 +11,6 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ContrastChecks } from "../ContrastChecks"
-import { samePlan } from "../editor"
 import { Picker } from "../Picker"
 import { Scale } from "../StudioControls"
 import { ColorSwatchInput } from "./ColorSwatchInput"
@@ -19,39 +18,45 @@ import { StudioSubsection } from "./StudioField"
 import { TailwindColorPicker } from "./TailwindColorPicker"
 import { useNumericEntry, useValueEntry } from "./useValueEntry"
 import {
-  buildTransferPlan,
-  derivedZones,
-  diffColorPlans,
-  originColor,
-  resolveOriginAndDelta,
-  switchRuleKind,
-  type RuleKindChoice,
-} from "./colorPlanOps"
-import {
+  auditSurfaceRow,
+  countPlanOverrides,
   cssVal,
-  difference,
+  derivedZones,
+  diffPlanColors,
   formatOklch,
   formatPaintedHex,
   fromCss,
+  getScopedRule,
+  hasPlanOverride,
   isOutOfSrgbGamut,
   labels,
   matrix,
+  originColor,
   origins,
   otherMode,
-  planSchema,
+  planTransfer,
+  resetSurface,
+  resolveOriginAndDelta,
   roles,
-  setRule,
+  samePlan,
+  setSurfaceColor,
+  setSurfaceOffset,
   sources,
   surfaces,
+  switchPlanRuleKind,
+  updatePlanRule,
   zones,
   type Color,
   type GeneratedContrastAudit,
   type Mode,
-  type Plan,
+  type PlanMutationResult,
+  type PlanTransferDescriptor,
   type Role,
   type Row,
   type Rule,
+  type RuleKindChoice,
   type Surface,
+  type SurfacePlan,
   type Tokens,
 } from "@themattic/theme"
 import "./color-panel.css"
@@ -61,14 +66,14 @@ type PanelProps = {
   resolvedTokens: Tokens
   generatedAudit: GeneratedContrastAudit
   material: boolean
-  plan: Plan
-  initial: Plan
-  other: Plan
-  updateOther: (plan: Plan) => void
+  plan: SurfacePlan
+  initial: SurfacePlan
+  other: SurfacePlan
+  updateOther: (plan: SurfacePlan) => void
   mode: Mode
-  onChange: (plan: Plan) => void
+  onChange: (plan: SurfacePlan) => void
   onApplyContrastPlan: (
-    plan: Plan,
+    plan: SurfacePlan,
     focusRole: Role | undefined,
     summary: string
   ) => void
@@ -415,30 +420,35 @@ function SurfaceEditor({
   row: Row
 }) {
   const name = surfaces[zone]
-  const field = zone === "page" ? "base" : zone
-  const change = (color: Color) => onChange({ ...plan, [field]: color })
+  const apply = (result: PlanMutationResult) => {
+    if (result.ok) onChange(result.plan)
+  }
   return (
     <>
       <div className="cp-row">
         <p>{zone === "page" ? "Page base" : "Offsets from the page base"}</p>
         <Reset
           label={"Reset " + name + " surface"}
-          disabled={initial[field].every((n, i) => n === plan[field][i])}
-          reset={() => change(initial[field])}
+          disabled={!hasPlanOverride(plan, initial, zone, "surface")}
+          reset={() => apply(resetSurface(plan, initial, zone))}
         />
       </div>
       <CssColor
         name="Surface"
         value={row.surface}
-        change={(color) =>
-          change(zone === "page" ? color : difference(color, plan.base))
-        }
+        change={(color) => apply(setSurfaceColor(plan, zone, color))}
       />
       <Channels
         name="Surface"
         relative={zone !== "page"}
-        value={plan[field]}
-        change={change}
+        value={zone === "page" ? plan.base : plan[zone]}
+        change={(value) =>
+          apply(
+            zone === "page"
+              ? setSurfaceColor(plan, zone, value)
+              : setSurfaceOffset(plan, zone, value)
+          )
+        }
       />
     </>
   )
@@ -454,12 +464,12 @@ function RoleEditor({
   row: Row
 }) {
   const { zone, key } = selection
-  const own = plan.overrides[zone + "/" + key]
+  const own = getScopedRule(plan, zone, key)
   const [explicitLocal, setLocal] = useState<boolean>()
   const local = explicitLocal ?? Boolean(own)
   const [error, setError] = useState("")
   const scope = local ? zone : "all"
-  const rule = plan.overrides[scope + "/" + key]
+  const rule = getScopedRule(plan, scope, key)
   const scopeName = surfaces[zone] + " only"
   const {
     effective,
@@ -467,25 +477,28 @@ function RoleEditor({
     delta: visibleDelta,
   } = resolveOriginAndDelta(plan, row, zone, key)
 
-  function change(next: Rule | undefined) {
-    const checked = planSchema.safeParse(setRule(plan, scope, key, next))
-    if (!checked.success) {
-      setError(checked.error.issues[0].message)
+  function apply(result: PlanMutationResult) {
+    if (!result.ok) {
+      setError(result.error)
       return
     }
     setError("")
-    onChange(checked.data)
+    onChange(result.plan)
+  }
+
+  function change(next: Rule | undefined) {
+    apply(updatePlanRule(plan, scope, key, next))
   }
 
   function choose(kind: RuleKindChoice) {
-    change(
-      switchRuleKind({
+    apply(
+      switchPlanRuleKind({
         plan,
         mode,
         zone,
-        key,
+        role: key,
+        scope,
         row,
-        local,
         nextKind: kind,
       })
     )
@@ -593,17 +606,89 @@ function RoleEditor({
   )
 }
 
+function countContrastIssues(rows: Record<Surface, Row>): number {
+  return zones.reduce((sum, zone) => {
+    const summary = auditSurfaceRow(rows[zone], zone)
+    return sum + summary.failed + summary.unknown
+  }, 0)
+}
+
+function describeRule(rule: Rule | undefined): string {
+  if (!rule) return "Inherited"
+  if (rule.kind === "fixed") return cssVal(rule.value)
+  return (
+    origins[rule.from] +
+    (rule.kind === "token" ? "" : " Δ " + rule.value.join(" "))
+  )
+}
+
+function formatTransferItem(item: PlanTransferDescriptor): {
+  key: string
+  label: string
+  before: string
+  after: string
+} {
+  switch (item.kind) {
+    case "base":
+      return {
+        key: item.key,
+        label: "Base",
+        before: cssVal(item.before),
+        after: cssVal(item.after),
+      }
+    case "accent":
+      return {
+        key: item.key,
+        label: "Accent",
+        before: cssVal(item.before),
+        after: cssVal(item.after),
+      }
+    case "contrast":
+      return {
+        key: item.key,
+        label: "Contrast",
+        before: item.before + "%",
+        after: item.after + "%",
+      }
+    case "surfaceOffset":
+      return {
+        key: item.key,
+        label: surfaces[item.zone] + " offsets",
+        before: "Δ " + item.before.join(" "),
+        after: "Δ " + item.after.join(" "),
+      }
+    case "rule":
+      return {
+        key: item.key,
+        label:
+          labels[item.role] +
+          " · " +
+          (item.scope === "all" ? "All surfaces" : surfaces[item.scope]),
+        before: describeRule(item.before),
+        after: describeRule(item.after),
+      }
+    default: {
+      const _exhaustive: never = item
+      return _exhaustive
+    }
+  }
+}
+
 function ColorDiff({
   before,
   after,
   mode,
 }: {
-  before: Plan
-  after: Plan
+  before: SurfacePlan
+  after: SurfacePlan
   mode: Mode
 }) {
   const { changed, beforeIssues, afterIssues } = useMemo(
-    () => diffColorPlans(before, after, mode),
+    () => ({
+      changed: diffPlanColors(before, after, mode),
+      beforeIssues: countContrastIssues(matrix(before, mode)),
+      afterIssues: countContrastIssues(matrix(after, mode)),
+    }),
     [before, after, mode]
   )
   return (
@@ -644,9 +729,13 @@ function ColorDiff({
 function Transfer({ plan, mode, other, updateOther }: PanelProps) {
   const target = otherMode(mode)
   const [picked, choose] = useState<string[]>([])
-  const { items, attempt } = useMemo(
-    () => buildTransferPlan(plan, other, picked),
+  const { items: descriptors, candidate } = useMemo(
+    () => planTransfer(plan, other, picked),
     [plan, other, picked]
+  )
+  const items = useMemo(
+    () => descriptors.map(formatTransferItem),
+    [descriptors]
   )
   return (
     <Collapsible onOpenChange={() => choose([])}>
@@ -688,10 +777,14 @@ function Transfer({ plan, mode, other, updateOther }: PanelProps) {
               ))}
             </div>
           )}
-          {attempt &&
-            (attempt.success ? (
+          {candidate &&
+            (candidate.ok ? (
               <>
-                <ColorDiff before={other} after={attempt.data} mode={target} />
+                <ColorDiff
+                  before={other}
+                  after={candidate.plan}
+                  mode={target}
+                />
                 <div className="cp-row">
                   <Button variant="ghost" size="sm" onClick={() => choose([])}>
                     Clear selection
@@ -699,7 +792,7 @@ function Transfer({ plan, mode, other, updateOther }: PanelProps) {
                   <Button
                     size="sm"
                     onClick={() => {
-                      updateOther(attempt.data)
+                      updateOther(candidate.plan)
                       choose([])
                     }}
                   >
@@ -708,7 +801,7 @@ function Transfer({ plan, mode, other, updateOther }: PanelProps) {
                 </div>
               </>
             ) : (
-              <FieldError>{attempt.error.issues[0].message}</FieldError>
+              <FieldError>{candidate.error}</FieldError>
             ))}
         </div>
       </CollapsibleContent>
@@ -732,10 +825,7 @@ function ColorSettings(props: PanelProps) {
   const { zone, key } = selection
   const rows = useMemo(() => matrix(plan, mode), [plan, mode])
   const row = rows[zone]
-  const surfaceOverrideCount =
-    Object.keys(plan.overrides).length +
-    derivedZones.filter((z) => !initial[z].every((n, i) => n === plan[z][i]))
-      .length
+  const surfaceOverrideCount = countPlanOverrides(plan, initial)
   return (
     <>
       <div className="cp-settings">
@@ -754,7 +844,10 @@ function ColorSettings(props: PanelProps) {
           name="Base"
           value={plan.base}
           initial={initial.base}
-          change={(base) => onChange({ ...plan, base })}
+          change={(base) => {
+            const res = setSurfaceColor(plan, "page", base)
+            if (res.ok) onChange(res.plan)
+          }}
         />
         <Seed
           name="Accent"

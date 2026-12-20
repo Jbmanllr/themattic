@@ -9,14 +9,14 @@ import {
   custom,
   fromCss,
   type Surface,
-  type Plan,
+  type SurfacePlan,
 } from "./chroma.ts"
 import { modes, type Mode, type Theme, type Tokens } from "./types.ts"
 import { colorKeys } from "./model.ts"
 
 const { zoneDefaults, zoneRoles } = defaults
 const zoneDefaultSet = new Set<string>(zoneDefaults)
-export type Plans = Record<Mode, Plan>
+export type SurfacePlans = Record<Mode, SurfacePlan>
 
 export function shouldStripZoneDefault(key: string, tokens: Tokens): boolean {
   if (!zoneDefaultSet.has(key)) return false
@@ -44,7 +44,7 @@ export const profilesSchema = z.record(
   z.union([z.literal("palette"), toneCurve])
 )
 type Profile = z.infer<typeof profilesSchema>[string]
-export function seedPlans(theme: Theme, profile?: Profile): Plans {
+export function seedPlans(theme: Theme, profile?: Profile): SurfacePlans {
   const dark = { ...theme.light, ...theme.dark }
   const make = (values: Tokens, mode: Mode) => {
     const plan = seed(values, mode, profile === "palette" ? undefined : profile)
@@ -152,7 +152,11 @@ function pickFlatToken(value: string | undefined): string | undefined {
 
 const surfaceBorderZones = ["card", "dialog", "menu"] as const
 
-export function resolveTheme(base: Theme, edits: Theme, plans: Plans | null) {
+export function resolveTheme(
+  base: Theme,
+  edits: Theme,
+  plans: SurfacePlans | null
+) {
   const result: Theme = { light: { ...base.light }, dark: { ...base.dark } }
   const synthesizedLight = new Set<string>()
   for (const m of modes) {
@@ -262,7 +266,7 @@ export function resolveTheme(base: Theme, edits: Theme, plans: Plans | null) {
 
 // Custom backdrops in Primitives are named theme tokens. Resolve each distinct
 // color once, even when the catalog contains hundreds of examples.
-export function backdropRules(plan: Plan, mode: Mode, values: Tokens) {
+export function backdropRules(plan: SurfacePlan, mode: Mode, values: Tokens) {
   return colorKeys
     .map((key) => {
       const color = fromCss(values[key] || "")
@@ -274,7 +278,11 @@ export function backdropRules(plan: Plan, mode: Mode, values: Tokens) {
     })
     .join("\n")
 }
-export function flatten(theme: Theme, plans: Plans | null, zone: Surface) {
+export function flatten(
+  theme: Theme,
+  plans: SurfacePlans | null,
+  zone: Surface
+) {
   const out: Theme = { light: {}, dark: {} }
   for (const m of modes) {
     const t = out[m]

@@ -1,4 +1,4 @@
-import type { Plan, Role, Surface } from "../chroma.ts"
+import type { Role, Surface, SurfacePlan } from "../chroma.ts"
 import type { Mode, Tokens } from "../types.ts"
 
 export type ContrastStatus = "pass" | "fail" | "unknown"
@@ -125,7 +125,7 @@ export type TokensFixPreview = FixPreviewBase<
 
 export type GeneratedFixPreview = FixPreviewBase<
   GeneratedContrastColorChange,
-  { nextPlan: Plan }
+  { nextPlan: SurfacePlan }
 >
 
 export type DtcgSummary = {
