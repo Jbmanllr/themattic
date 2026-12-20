@@ -121,12 +121,6 @@ export function importSessionReducer(
       }
     }
     case "clearCss":
-      return {
-        ...state,
-        activeReadSeq: null,
-        fileError: "",
-        input: EMPTY_CSS_INPUT,
-      }
     case "clearProject":
       return {
         ...state,
@@ -190,17 +184,15 @@ export function importSessionReducer(
 }
 
 export function deriveCssDryRunState(state: ImportSessionState): {
-  readonly hasCss: boolean
   readonly activeDryRun: CssImportResult | null
   readonly isDryRunPending: boolean
 } {
   if (state.input.kind !== "css") {
-    return { hasCss: false, activeDryRun: null, isDryRunPending: false }
+    return { activeDryRun: null, isDryRunPending: false }
   }
   const hasCss = state.input.text.trim().length > 0
   const isFresh = hasCss && state.input.dryRunSource === state.input.text
   return {
-    hasCss,
     activeDryRun: isFresh ? state.input.dryRunResult : null,
     isDryRunPending: hasCss && !isFresh,
   }

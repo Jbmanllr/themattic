@@ -81,6 +81,9 @@ describe("@themattic/theme/export subpath seam and root barrel isolation", () =>
     for (const exportOnly of [
       "exportProjectFile",
       "exportThemeFiles",
+      "exportThemeCss",
+      "exportShadcnCss",
+      "exportDtcgFiles",
       "formatExportColor",
       "EXPORT_COLOR_FORMATS",
       "serializeConsumerThemeCss",

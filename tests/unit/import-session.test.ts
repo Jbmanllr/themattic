@@ -27,7 +27,6 @@ describe("importSession reducer and selectors", () => {
     state = importSessionReducer(state, { type: "editCss", text: cssA })
     assert.equal(state.input.kind, "css")
     assert.deepEqual(deriveCssDryRunState(state), {
-      hasCss: true,
       activeDryRun: null,
       isDryRunPending: true,
     })
@@ -57,7 +56,6 @@ describe("importSession reducer and selectors", () => {
     // Clearing to whitespace cancels pending dry-run state
     const blank = importSessionReducer(state, { type: "editCss", text: "   " })
     assert.deepEqual(deriveCssDryRunState(blank), {
-      hasCss: false,
       activeDryRun: null,
       isDryRunPending: false,
     })
@@ -103,7 +101,6 @@ describe("importSession reducer and selectors", () => {
       text: '{"format":"themattic-project"}',
     })
     assert.deepEqual(deriveCssDryRunState(state), {
-      hasCss: false,
       activeDryRun: null,
       isDryRunPending: false,
     })

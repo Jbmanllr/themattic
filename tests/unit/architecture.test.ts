@@ -1136,7 +1136,7 @@ describe("architecture invariants", () => {
     const studioCss = readFileSync(
       join(ROOT, "src/studio.css"),
       "utf8"
-    ).replace(/\/\*[\s\S]*?\*\//g, "")
+    ).replace(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ")
     const forbiddenPrefixes = [
       ".cp-",
       ".grad-",
@@ -1147,13 +1147,20 @@ describe("architecture invariants", () => {
       ".export-",
       ".import-",
       ".inks",
+      ".studio-section",
+      ".color-pill",
+      ".component-pill",
+      ".raw-css-",
+      ".axis-pair",
+      ".cd-",
+      ".contrast-checks",
     ] as const
     const cssViolations: string[] = []
     for (const prefix of forbiddenPrefixes) {
-      const escaped = prefix.replace(".", "\\.")
+      const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
       const pattern = prefix.endsWith("-")
-        ? new RegExp(`(?:^|[^\\w-])${escaped}[\\w-]+`, "g")
-        : new RegExp(`(?:^|[^\\w-])${escaped}\\b`, "g")
+        ? new RegExp(`${escaped}[\\w-]+`, "g")
+        : new RegExp(`${escaped}(?![\\w-])`, "g")
       for (const match of studioCss.matchAll(pattern)) {
         cssViolations.push(
           `src/studio.css: forbidden lazy selector "${match[0].trim()}"`
@@ -1168,7 +1175,11 @@ describe("architecture invariants", () => {
 
     const byPath = new Map(graphModules.map((m) => [m.relPath, m]))
     const lazyOnlyTargets = new Set([
+      "src/collection/Collection.tsx",
       "src/inspector/FoundationsTab.tsx",
+      "src/inspector/ComponentsTab.tsx",
+      "src/inspector/SearchPanel.tsx",
+      "src/inspector/StudioField.tsx",
       "src/inspector/ColorPanel.tsx",
       "src/workbench/ColorDemo.tsx",
       "src/workbench/ContrastChecks.tsx",

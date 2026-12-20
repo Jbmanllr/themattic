@@ -1,5 +1,7 @@
 import { useEffect, useMemo } from "react"
 import { Label } from "@/components/ui/label"
+import { Picker } from "@/components/Picker"
+import { loadAllDisplayFonts } from "../themeFonts"
 import {
   DEFAULT_MONO_STACK,
   DEFAULT_SANS_STACK,
@@ -8,10 +10,8 @@ import {
   PRESET_MONO_STACKS,
   PRESET_SANS_STACKS,
   PRESET_SERIF_STACKS,
-} from "../fontCatalog"
-import { Picker } from "@/components/Picker"
-import { loadAllDisplayFonts } from "../themeFonts"
-import { fontChoices } from "./foundationTokens"
+  fontChoices,
+} from "./foundationTokens"
 import { StudioSection, TokenField } from "./StudioField"
 import type { InspectorHelpers } from "./types"
 

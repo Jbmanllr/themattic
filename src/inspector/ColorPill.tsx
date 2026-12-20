@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { ColorSwatchInput } from "./ColorSwatchInput"
 import { TailwindColorPicker } from "./TailwindColorPicker"
 import type { TailwindSwatch } from "./tailwindColors"
+import "./inspector-fields.css"
 
 export function ColorPill({
   swatchId,
