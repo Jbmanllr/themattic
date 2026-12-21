@@ -47,6 +47,7 @@ async function readMediaMetadata(locator: Locator, kind: "video" | "audio") {
 
 test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range media", () => {
   test("clean lowercase routes, redirects, htmlHandling:none, _headers, 206/416 Range, notices, favicons, and zero dark flash @smoke", async ({
+    baseURL,
     page,
     request,
   }) => {
@@ -149,11 +150,18 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
       expect((await res.text()).length, noticePath).toBeGreaterThan(20)
     }
 
-    // 4. Favicons & Open Graph social card
+    // 4. Favicons & Open Graph / Twitter social card
     const favRes = await request.get("/favicon.svg", { maxRedirects: 0 })
     expect(favRes.status()).toBe(200)
     expect(favRes.headers()["content-type"]).toContain("svg")
     expect(await favRes.text()).toContain("<svg")
+
+    const appleIconRes = await request.get("/apple-touch-icon.png", {
+      maxRedirects: 0,
+    })
+    expect(appleIconRes.status()).toBe(200)
+    expect(appleIconRes.headers()["content-type"]).toContain("image/png")
+    expect((await appleIconRes.body()).byteLength).toBeGreaterThan(100)
 
     const ogRes = await request.get("/og-image.png", { maxRedirects: 0 })
     expect(ogRes.status()).toBe(200)
@@ -161,6 +169,24 @@ test.describe("workerd hosting, clean routes, HTTP headers, notices, and Range m
     const ogBody = await ogRes.body()
     expect(ogBody.byteLength).toBeGreaterThan(1000)
     expect(ogBody.byteLength).toBeLessThan(150 * 1024)
+
+    expect(rootHtml).toMatch(/<meta\s+property="og:title"\s+content="[^"]+"/i)
+    expect(rootHtml).toMatch(/<meta\s+name="twitter:card"\s+content="[^"]+"/i)
+    if (baseURL?.startsWith("https://")) {
+      expect(rootHtml).toMatch(
+        /<meta\s+property="og:url"\s+content="https:\/\/[^"]+"/i
+      )
+      expect(rootHtml).toMatch(
+        /<meta\s+property="og:image"\s+content="https:\/\/[^"]+\/og-image\.png"/i
+      )
+      expect(rootHtml).toMatch(
+        /<meta\s+name="twitter:image"\s+content="https:\/\/[^"]+\/og-image\.png"/i
+      )
+    } else {
+      expect(rootHtml).toMatch(
+        /<meta\s+property="og:image"\s+content="[^"]*\/og-image\.png"/i
+      )
+    }
 
     // 5. RFC 7233 206 Partial Content & 416 Range Not Satisfiable on .mp4 and .mp3
     for (const mediaPath of ["/screens/video/0.mp4", "/screens/music/0.mp3"]) {

@@ -233,6 +233,15 @@ export function checkInternalLinksWithContext(ctx: DocsContext): CheckResult {
           continue
         }
 
+        if (relFile === "packages/core/README.md" && resolved.rawPath !== "") {
+          report(
+            relFile,
+            `Relative ${token.kind} "${token.target}" is not allowed in packages/core/README.md (renders on npmjs.com; use an absolute HTTPS URL or same-page #anchor).`,
+            token.line
+          )
+          continue
+        }
+
         if (
           resolved.escapesRoot ||
           !resolved.resolvedAbs ||

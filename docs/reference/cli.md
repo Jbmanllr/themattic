@@ -69,7 +69,7 @@ Runs a read-only verification pass without creating directories, writing files, 
 - Type: `boolean`
 - Default: `false`
 
-Exits `0` when every **Synced adapter** in `--out` matches the generated output and no stale banner-marked orphans exist. Exits `1` if any file is pending creation or update, any hand-authored file collides, any rule or parse error occurs, or any stale banner-marked `.tsx` orphan exists in `--out`.
+Exits `0` when every **Synced adapter** in `--out` matches the generated output and no stale banner-marked orphans exist. Exits `1` if any file is pending creation or update, any hand-authored file collides, any rule or parse error occurs, or any stale banner-marked `.tsx` orphan exists in `--out`, printing each pending file and stale orphan path to stderr.
 
 Mutually exclusive with [`--replace`](#--replace) and [`--prune`](#--prune). Combining `--check` with either flag exits with code `2` before inspecting the filesystem.
 

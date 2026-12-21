@@ -66,10 +66,12 @@ describe("themattic CLI shell contract", () => {
       copyFileSync(join(stockDir, "button.tsx"), join(ws.src, "button.tsx"))
       copyFileSync(join(stockDir, "card.tsx"), join(ws.src, "card.tsx"))
 
-      // --check on missing output exits 1 with pending summary
+      // --check on missing output exits 1 with pending summary and lists pending filenames on stderr
       const dry = runCli(["sync", "--from", ws.src, "--out", ws.out, "--check"])
       assert.equal(dry.status, 1)
       assert.match(dry.stdout, /2 adapters, \d+ class lists, 2 pending/)
+      assert.match(dry.stderr, /Pending sync.*button\.tsx/)
+      assert.match(dry.stderr, /Pending sync.*card\.tsx/)
       assert.equal(existsSync(ws.out), false)
 
       // write exits 0 with written summary

@@ -1,6 +1,10 @@
 import { defineConfig } from "@playwright/test"
 
 const isCI = Boolean(process.env.CI)
+const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL?.trim().replace(
+  /\/+$/,
+  ""
+)
 
 export default defineConfig({
   testDir: ".",
@@ -22,16 +26,19 @@ export default defineConfig({
     ["html", { outputFolder: "playwright-report", open: "never" }],
   ],
   use: {
-    baseURL: "http://127.0.0.1:4173",
+    baseURL: externalBaseURL || "http://127.0.0.1:4173",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  webServer: {
-    command: "pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort",
-    url: "http://127.0.0.1:4173/",
-    reuseExistingServer: !isCI,
-    timeout: 60_000,
-  },
+  webServer: externalBaseURL
+    ? undefined
+    : {
+        command:
+          "pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort",
+        url: "http://127.0.0.1:4173/",
+        reuseExistingServer: !isCI,
+        timeout: 60_000,
+      },
   projects: [
     {
       name: "chromium",

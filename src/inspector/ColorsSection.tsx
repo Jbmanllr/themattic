@@ -1,10 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { activeEditedKeys, type Tokens } from "@themattic/theme"
 import { useContrastAudit } from "../workbench/colorWorkbench"
 import { ContrastChecks } from "../workbench/ContrastChecks"
 import { Picker, choices } from "@/components/Picker"
+import { createRetryableLazy, LazyErrorBoundary } from "../lib/lazy"
+import { LazyChunkFallback } from "../shell/LazyChunkFallback"
 import { Segments } from "../shell/Segments"
 import { useColorWorkspace } from "../shell/ColorWorkspaceProvider"
 import {
@@ -22,9 +24,10 @@ import {
 import { StudioSection, StudioSubsection, TokenField } from "./StudioField"
 import type { InspectorHelpers } from "./types"
 
-const ColorPanel = lazy(() =>
+const colorPanelLazy = createRetryableLazy(() =>
   import("./ColorPanel").then((m) => ({ default: m.ColorPanel }))
 )
+const ColorPanel = colorPanelLazy.Component
 
 function ChartDots({ actual }: { actual: Tokens }) {
   return (
@@ -169,11 +172,23 @@ export function ColorsSection({
       <ContrastChecks />
       {isGenerated ? (
         <>
-          <Suspense
-            fallback={<small className="hint">Loading color controls…</small>}
+          <LazyErrorBoundary
+            onError={() => {
+              colorPanelLazy.reset()
+            }}
+            onRetry={() => {
+              colorPanelLazy.reset()
+            }}
+            fallback={({ retry }) => (
+              <LazyChunkFallback label="color controls" onRetry={retry} />
+            )}
           >
-            <ColorPanel />
-          </Suspense>
+            <Suspense
+              fallback={<small className="hint">Loading color controls…</small>}
+            >
+              <ColorPanel />
+            </Suspense>
+          </LazyErrorBoundary>
           <StudioSubsection
             title="Charts & Status"
             count={chartsAndStatusCount}

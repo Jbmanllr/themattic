@@ -29,7 +29,7 @@ jobs:
       trailer_base: ${{ steps.classify.outputs.trailer_base }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -123,15 +123,15 @@ jobs:
       pull-requests: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
           cache: "pnpm"
@@ -147,10 +147,6 @@ jobs:
 
       - name: Check docs redirects
         run: node scripts/check-docs.ts --check-redirects --base "${{ needs.plan.outputs.base_sha }}"
-
-      - name: Verify Core README Preset coverage
-        if: needs.plan.outputs.core_readme_changed == 'true'
-        run: pnpm --filter @themattic/core run test
 
       - name: Run diff secret scan
         run: node scripts/ci-gate-integrity.ts --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
@@ -183,15 +179,15 @@ jobs:
       pull-requests: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
           cache: "pnpm"
@@ -204,10 +200,6 @@ jobs:
 
       - name: Check docs redirects
         run: node scripts/check-docs.ts --check-redirects --base "${{ needs.plan.outputs.base_sha }}"
-
-      - name: Verify Core README Preset coverage
-        if: needs.plan.outputs.core_readme_changed == 'true'
-        run: pnpm --filter @themattic/core run test
 
       - name: Run diff secret scan
         run: node scripts/ci-gate-integrity.ts --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
@@ -237,13 +229,13 @@ jobs:
     if: needs.plan.outputs.is_draft != 'true' && needs.plan.outputs.prose_only != 'true' && needs.t1.result == 'success'
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
           cache: "pnpm"
@@ -258,7 +250,7 @@ jobs:
         run: pnpm check:budgets
 
       - name: Upload prebuilt .cloudflare/output/v1 artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: studio-prebuilt-output
           path: .cloudflare/output/v1
@@ -272,13 +264,13 @@ jobs:
     if: needs.plan.outputs.is_draft != 'true' && needs.plan.outputs.prose_only != 'true' && needs.build.result == 'success'
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
           cache: "pnpm"
@@ -287,7 +279,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Download prebuilt .cloudflare/output/v1 artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: studio-prebuilt-output
           path: .cloudflare/output/v1
@@ -303,7 +295,7 @@ jobs:
 
       - name: Upload Playwright reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: smoke-failure-reports
           path: |

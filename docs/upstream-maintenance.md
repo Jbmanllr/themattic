@@ -52,7 +52,7 @@
    ```
 
 5. **Bump `@themattic/core` version and prune expired transitions.**
-   Update `version` in [`packages/core/package.json`](../packages/core/package.json) according to the `^0.x.y` release cadence below. On every minor bump (`0.x.0`), remove any transitions in `packages/core/gen/transitions.mjs` whose `removeIn <= version` (unit tests enforce `removeIn > package.json version`) and re-run `pnpm gen` + `pnpm check`. Any `shadcn` CLI bump must keep `packages/core/gen/upstream.json#shadcnVersion` and `packages/core/package.json#devDependencies.shadcn` aligned, and any PR touching `packages/core/package.json` requires a `Quality-change:` trailer (see [`docs/testing.md`](./testing.md)).
+   Update `version` in [`packages/core/package.json`](../packages/core/package.json) according to the `^0.x.y` release cadence below. On every minor bump (`0.x.0`), remove any transitions in `packages/core/gen/transitions.mjs` whose `removeIn <= version` (unit tests enforce `removeIn > package.json version`) and re-run `pnpm gen` + `pnpm check`. Any `shadcn` CLI bump must keep `package.json#dependencies.shadcn`, `packages/core/package.json#devDependencies.shadcn`, and `packages/core/gen/upstream.json#shadcnVersion` aligned, and any PR touching `package.json` or `packages/core/package.json` requires a `Quality-change:` trailer (see [`docs/testing.md`](./testing.md)).
 
 6. **Tag and publish via npm OIDC Trusted Publishing.**
    Merge the PR to `main`, then create and push the matching Core release tag:
@@ -62,9 +62,9 @@
    git push origin core-v0.1.1
    ```
 
-   [`.github/workflows/publish-core.yml`](../.github/workflows/publish-core.yml) runs clean-cache `pnpm test:pack` and the Node `20.18+` zero-TypeScript CLI smoke test before publishing `@themattic/core` with `--provenance --access public` inside the protected `npm-release` GitHub Environment.
+   [`.github/workflows/publish-core.yml`](../.github/workflows/publish-core.yml) runs clean-cache `pnpm test:pack` and the Node `20.18+` zero-TypeScript CLI smoke test before packing via `pnpm --filter @themattic/core pack` (rewriting `workspace:*` and `catalog:` devDependencies) and publishing the tarball via `npm publish <tarball>.tgz --provenance --access public` inside the protected `npm-release` GitHub Environment. Manual `workflow_dispatch` runs default to `dry_run: true`, exercising `verify` and `verify-node20` without queuing `npm-release`.
 
-   > **Initial `0.1.0` bootstrap note:** Because npm requires a package to exist before binding a Trusted Publisher, the very first `0.1.0` publish is performed interactively once with maintainer 2FA (`npm publish --access public` inside `packages/core`), after which `publish-core.yml` is bound as Trusted Publisher and token-based publishing is disabled. That manual publish bypasses the workflow's `verify` and `verify-node20` jobs, so run `pnpm test:pack` and a Node `20.18` CLI smoke test of the packed tarball (`themattic --version`, then `themattic sync` and `themattic sync --check` against `packages/core/stock`) by hand first.
+   > **Initial `0.1.0` bootstrap note:** Because npm requires a package to exist before binding a Trusted Publisher, run `publish-core.yml` via `workflow_dispatch` with `dry_run: true` on `main` first to verify clean-cache `pnpm test:pack` and the Linux Node `20.18` zero-TypeScript CLI smoke test. Then pack and publish `0.1.0` interactively once with maintainer 2FA (`pnpm --filter @themattic/core pack --pack-destination "$TMPDIR"` followed by `npm publish "$TMPDIR"/themattic-core-0.1.0.tgz --access public`), bind `publish-core.yml` as Trusted Publisher (`npm-release` environment, **explicitly checking `Allow npm publish`** because post-September-2026 Trusted Publisher configs default to `npm stage publish` only), validate an OIDC `0.1.1` tag publish within 2 days, and disable token-based publishing.
 
 ## `^0.x.y`-aligned patch vs minor release cadence
 

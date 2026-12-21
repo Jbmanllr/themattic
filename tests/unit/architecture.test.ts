@@ -213,6 +213,9 @@ function loadWorkspaceModules(): {
     ...walkFiles(join(ROOT, "worker"), {
       extensions: new Set([".ts"]),
     }),
+    ...walkFiles(join(ROOT, "scripts"), {
+      extensions: new Set([".ts"]),
+    }),
     ...walkFiles(join(ROOT, "src"), {
       extensions: new Set([".ts", ".tsx"]),
       excludePrefixes: ["src/components/ui", "src/generated"],
@@ -1705,6 +1708,102 @@ describe("architecture invariants", () => {
       violations,
       [],
       `Internal Core --_tm-* custom properties must not appear in Studio, demos, or primitives (use public Core tokens or data-tm-surface="custom"):\n  - ${violations.join("\n  - ")}`
+    )
+  })
+
+  it("bans bare React.lazy outside src/lib/lazy.ts so every lazy chunk uses createRetryableLazy", () => {
+    const violations: string[] = []
+
+    for (const mod of graphModules) {
+      if (
+        !mod.relPath.startsWith("src/") ||
+        mod.relPath === "src/lib/lazy.ts"
+      ) {
+        continue
+      }
+      const reactLazyLocals = new Set<string>()
+      const reactNamespaces = new Set<string>()
+
+      for (const stmt of mod.sourceFile.statements) {
+        if (
+          !ts.isImportDeclaration(stmt) ||
+          !ts.isStringLiteral(stmt.moduleSpecifier) ||
+          stmt.moduleSpecifier.text !== "react" ||
+          !stmt.importClause
+        ) {
+          continue
+        }
+        if (stmt.importClause.name) {
+          reactNamespaces.add(stmt.importClause.name.text)
+        }
+        const bindings = stmt.importClause.namedBindings
+        if (bindings && ts.isNamespaceImport(bindings)) {
+          reactNamespaces.add(bindings.name.text)
+        } else if (bindings && ts.isNamedImports(bindings)) {
+          for (const el of bindings.elements) {
+            if ((el.propertyName?.text ?? el.name.text) === "lazy") {
+              reactLazyLocals.add(el.name.text)
+            }
+          }
+        }
+      }
+
+      const report = (node: ts.Node, desc: string) => {
+        const { line } = mod.sourceFile.getLineAndCharacterOfPosition(
+          node.getStart(mod.sourceFile)
+        )
+        violations.push(`${mod.relPath}:${line + 1}: ${desc}`)
+      }
+
+      const visit = (node: ts.Node) => {
+        if (ts.isCallExpression(node)) {
+          if (
+            ts.isIdentifier(node.expression) &&
+            reactLazyLocals.has(node.expression.text)
+          ) {
+            report(node, `${node.expression.text}()`)
+          } else if (
+            ts.isPropertyAccessExpression(node.expression) &&
+            ts.isIdentifier(node.expression.expression) &&
+            reactNamespaces.has(node.expression.expression.text) &&
+            node.expression.name.text === "lazy"
+          ) {
+            report(node, `${node.expression.expression.text}.lazy()`)
+          }
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(mod.sourceFile)
+    }
+
+    assert.deepEqual(
+      violations,
+      [],
+      `Bare React.lazy() is banned outside src/lib/lazy.ts (use createRetryableLazy + LazyErrorBoundary):\n  - ${violations.join("\n  - ")}`
+    )
+  })
+
+  it("keeps shadcn CLI version aligned across root package.json, packages/core/package.json, and upstream.json", () => {
+    const rootPkg = JSON.parse(
+      readFileSync(join(ROOT, "package.json"), "utf8")
+    ) as { dependencies?: Record<string, string> }
+    const corePkg = JSON.parse(
+      readFileSync(join(ROOT, "packages/core/package.json"), "utf8")
+    ) as { devDependencies?: Record<string, string> }
+    const upstream = JSON.parse(
+      readFileSync(join(ROOT, "packages/core/gen/upstream.json"), "utf8")
+    ) as { shadcnVersion?: string }
+
+    assert.ok(rootPkg.dependencies?.shadcn, "Expected root dependencies.shadcn")
+    assert.equal(
+      rootPkg.dependencies?.shadcn,
+      corePkg.devDependencies?.shadcn,
+      "Root package.json dependencies.shadcn must match packages/core/package.json devDependencies.shadcn"
+    )
+    assert.equal(
+      corePkg.devDependencies?.shadcn,
+      upstream.shadcnVersion,
+      "packages/core/package.json devDependencies.shadcn must match packages/core/gen/upstream.json shadcnVersion"
     )
   })
 })

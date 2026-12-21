@@ -12,7 +12,7 @@ export type LazyModule<P extends object> = {
   readonly default: ComponentType<P>
 }
 
-type RetryableLazy<P extends object = Record<string, never>> = {
+export type RetryableLazy<P extends object = Record<string, never>> = {
   readonly preload: () => Promise<LazyModule<P>>
   readonly warm: () => void
   readonly getComponent: () => LazyExoticComponent<ComponentType<P>>

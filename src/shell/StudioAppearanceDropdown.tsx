@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { LEGAL_LINKS } from "./LegalFooter"
+import { ABOUT_LINKS } from "./LegalFooter"
 import { studioThemePrefSchema, type StudioThemePref } from "./storage"
 
 type StudioThemeOption = {
@@ -104,7 +104,7 @@ export function StudioAppearanceDropdown({
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>About</DropdownMenuLabel>
-          {LEGAL_LINKS.map(({ href, label }) => (
+          {ABOUT_LINKS.map(({ href, label }) => (
             <DropdownMenuItem
               key={href}
               render={
