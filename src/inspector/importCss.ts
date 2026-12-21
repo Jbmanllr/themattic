@@ -224,8 +224,9 @@ function groupSkipped(items: readonly SkippedItem[]): SkippedGroup[] {
 }
 
 /**
- * AST-based PostCSS + culori CSS importer supporting Studio/Core (`--tm-*` and
- * shadcn tokens), shadcn/ui v4 & tweakcn CSS, and Tailwind v3 bare HSL triplets.
+ * AST-based PostCSS + `@themattic/theme` CSS importer supporting Studio/Core
+ * (`--tm-*` and shadcn tokens), shadcn/ui v4 & tweakcn CSS, and Tailwind v3
+ * bare HSL triplets.
  */
 export function parseCssImport(
   text: string,

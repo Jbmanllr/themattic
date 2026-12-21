@@ -9,11 +9,11 @@ The product and theme ecosystem as a whole, encompassing **Studio** and **Core**
 _Avoid_: Themattic Core Lab, the theme editor
 
 **Studio**:
-The interactive web application where users browse themes, edit tokens, materials, and colors, inspect live demos, and export themes.
+The interactive web application where users browse **Presets**, edit tokens, materials, and colors, inspect live demos, and export **Themes**.
 _Avoid_: Core Lab, the lab, legacy editor
 
 **Core**:
-The standalone CSS token layer and component-sync CLI (`@themattic/core`) that consumer applications install to apply **Themattic** themes to stock shadcn/ui Base Nova components without shipping the **Studio** runtime.
+The standalone CSS token layer and component-sync CLI (`@themattic/core`) that consumer applications install to apply **Themattic** **Themes** to shadcn/ui Base Nova **Stock components** without shipping the **Studio** runtime.
 _Avoid_: local package, core tarball, prototype package
 
 **Stock component**:
@@ -47,6 +47,14 @@ _Avoid_: Color recipe, chroma plan, surface rules, color-generation settings
 **Role**:
 One of the named semantic color slots computed for every **Surface** in a **Surface plan** (such as surface, foreground, control, hover, border, primary, field, and ring).
 _Avoid_: Color key, token (when referring to a Surface slot)
+
+**Generated mode**:
+The **Studio** color-editing mode that derives the **Surface** and **Role** colors of a **Theme** from per-mode **Surface plans** and exports 105-token Figma DTCG files per mode.
+_Avoid_: Chroma mode, auto mode, surface-plan mode
+
+**Tokens mode**:
+The **Studio** color-editing mode that edits raw CSS color tokens directly without deriving them from a **Surface plan**.
+_Avoid_: Manual mode, raw mode, direct-token mode
 
 **Draft**:
 The user's single active working state in **Studio**—combining a chosen **Preset** or imported **Theme**, an optional **Palette**, **Surface plans**, and in-progress edits across light and dark modes.

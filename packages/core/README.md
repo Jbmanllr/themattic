@@ -1,6 +1,6 @@
 # @themattic/core
 
-Standalone CSS token layer, built-in theme presets, and component-sync CLI for [shadcn/ui](https://ui.shadcn.com) Base Nova projects using Tailwind CSS v4.
+Standalone CSS token layer, **Presets**, and component-sync CLI for [shadcn/ui](https://ui.shadcn.com) Base Nova projects using Tailwind CSS v4.
 
 - **Zero runtime dependencies and zero `peerDependencies`** (works with TypeScript 5, 6, 7, or no TypeScript installed).
 - **Requires Node.js `>=20.18.0`**.
@@ -72,48 +72,50 @@ themattic --version | -v
 | `--replace`    | Allow overwriting previously generated (banner-marked) files in `--out`.                                                                                                        |
 | `--prune`      | Delete stale banner-marked orphan files in `--out` whose source file was removed from `--from`.                                                                                 |
 
-| Exit code | Meaning                                                                                                                                                                  |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `0`       | Clean or written successfully (warnings from deprecated transition alternatives still exit `0`).                                                                         |
-| `1`       | Drift (`--check`), missing/ambiguous token mismatch, protected hand-authored output, or stale orphans (`--check`).                                                       |
-| `2`       | Invalid arguments (including combining `--check` with `--replace` or `--prune`), missing source directory, `--out` equal to `--from`, or unsafe symlink/hardlink output. |
+| Exit code | Meaning                                                                                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | Clean or written successfully (warnings from deprecated transition alternatives still exit `0`).                                                                                                |
+| `1`       | Drift (`--check`), modified generated output without `--replace`, TSX parse error, missing/ambiguous token mismatch, protected hand-authored output, or stale orphans (`--check`).              |
+| `2`       | Invalid arguments (including combining `--check` with `--replace` or `--prune`), missing source directory, `--out` equal to `--from`, unsafe symlink/hardlink paths, or malformed `rules.json`. |
 
 ## Built-in presets & consumer-owned fonts
 
-`@themattic/core` ships 23 built-in theme stylesheets under `@themattic/core/themes/<name>.css` (each containing light and dark modes; `linear.css` and the 14 curated collection sheets also declare contextual **Surface** tokens, while the other eight measured sheets leave **Surfaces** on the standard shadcn/ui variables) and **zero font binaries**. Install and import the matching `@fontsource*` package(s) in your app before importing the theme stylesheet.
+`@themattic/core` ships 23 **Preset** stylesheets under `@themattic/core/themes/<name>.css` (each containing light and dark modes; `linear.css` and the 14 curated collection sheets also declare contextual **Surface** tokens, while the other eight measured sheets leave **Surfaces** on the standard shadcn/ui variables) and **zero font binaries**. Install and import the matching `@fontsource*` package(s) in your app before importing the **Preset** stylesheet.
 
 ### Measured shadcn/ui presets
 
-| Theme import                        | Recommended fonts                                                   |
-| ----------------------------------- | ------------------------------------------------------------------- |
-| `@themattic/core/themes/nova.css`   | `@fontsource-variable/geist`, `@fontsource-variable/jetbrains-mono` |
-| `@themattic/core/themes/vega.css`   | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
-| `@themattic/core/themes/mira.css`   | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
-| `@themattic/core/themes/lyra.css`   | `@fontsource-variable/jetbrains-mono`                               |
-| `@themattic/core/themes/maia.css`   | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
-| `@themattic/core/themes/luma.css`   | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
-| `@themattic/core/themes/rhea.css`   | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
-| `@themattic/core/themes/sera.css`   | `@fontsource-variable/source-serif-4`, `@fontsource-variable/inter` |
-| `@themattic/core/themes/linear.css` | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
+`nova.css` through `sera.css` declare system font stacks only (override `--font-*` if you want a custom webfont). `linear.css` uses `@fontsource-variable/inter` for `--font-sans` and prefers commercial `Berkeley Mono` for `--font-mono` with a system monospace fallback.
+
+| Theme import                        | Font packages                                                                             |
+| ----------------------------------- | ----------------------------------------------------------------------------------------- |
+| `@themattic/core/themes/nova.css`   | System fonts only (no package needed)                                                     |
+| `@themattic/core/themes/vega.css`   | System fonts only (no package needed)                                                     |
+| `@themattic/core/themes/mira.css`   | System fonts only (no package needed)                                                     |
+| `@themattic/core/themes/lyra.css`   | System fonts only (no package needed)                                                     |
+| `@themattic/core/themes/maia.css`   | System fonts only (no package needed)                                                     |
+| `@themattic/core/themes/luma.css`   | System fonts only (no package needed)                                                     |
+| `@themattic/core/themes/rhea.css`   | System fonts only (no package needed)                                                     |
+| `@themattic/core/themes/sera.css`   | System fonts only (no package needed)                                                     |
+| `@themattic/core/themes/linear.css` | `@fontsource-variable/inter` (`--font-mono` prefers `Berkeley Mono` with system fallback) |
 
 ### Curated collection presets
 
-| Theme import                            | Body font package                         | Display font package                         |
-| --------------------------------------- | ----------------------------------------- | -------------------------------------------- |
-| `@themattic/core/themes/clay.css`       | `@fontsource-variable/nunito`             | Same                                         |
-| `@themattic/core/themes/relief.css`     | `@fontsource-variable/nunito`             | Same                                         |
-| `@themattic/core/themes/mochi.css`      | `@fontsource-variable/nunito`             | Same                                         |
-| `@themattic/core/themes/studio.css`     | `@fontsource-variable/archivo`            | Same                                         |
-| `@themattic/core/themes/raster.css`     | `@fontsource-variable/archivo`            | Same                                         |
-| `@themattic/core/themes/glass.css`      | `@fontsource-variable/source-sans-3`      | `@fontsource-variable/newsreader`            |
-| `@themattic/core/themes/folio.css`      | `@fontsource-variable/source-sans-3`      | `@fontsource-variable/newsreader`            |
-| `@themattic/core/themes/liquid.css`     | `system-ui` (no package needed)           | Same                                         |
-| `@themattic/core/themes/blockprint.css` | `@fontsource-variable/space-grotesk`      | Same                                         |
-| `@themattic/core/themes/velocity.css`   | `@fontsource/barlow` (`400`–`700`)        | `@fontsource/barlow-condensed` (`600`–`800`) |
-| `@themattic/core/themes/relay.css`      | `@fontsource/ibm-plex-mono` (`400`–`700`) | Same                                         |
-| `@themattic/core/themes/ecrin.css`      | `@fontsource-variable/source-sans-3`      | `@fontsource/josefin-sans` (`400`–`700`)     |
-| `@themattic/core/themes/prisme.css`     | `@fontsource-variable/inter`              | Same                                         |
-| `@themattic/core/themes/bitmap.css`     | `@fontsource-variable/source-sans-3`      | `@fontsource/jersey-10` (`400`)              |
+| Theme import                            | Body font package                         | Display font package                         | Mono font package                         |
+| --------------------------------------- | ----------------------------------------- | -------------------------------------------- | ----------------------------------------- |
+| `@themattic/core/themes/clay.css`       | `@fontsource-variable/nunito`             | Same                                         | System monospace                          |
+| `@themattic/core/themes/relief.css`     | `@fontsource-variable/nunito`             | Same                                         | `@fontsource/ibm-plex-mono` (`400`–`700`) |
+| `@themattic/core/themes/mochi.css`      | `@fontsource-variable/nunito`             | Same                                         | System monospace                          |
+| `@themattic/core/themes/studio.css`     | `@fontsource-variable/archivo`            | Same                                         | `@fontsource/ibm-plex-mono` (`400`–`700`) |
+| `@themattic/core/themes/raster.css`     | `@fontsource-variable/archivo`            | Same                                         | System monospace                          |
+| `@themattic/core/themes/glass.css`      | `@fontsource-variable/source-sans-3`      | `@fontsource-variable/newsreader`            | System monospace                          |
+| `@themattic/core/themes/folio.css`      | `@fontsource-variable/source-sans-3`      | `@fontsource-variable/newsreader`            | System monospace                          |
+| `@themattic/core/themes/liquid.css`     | `system-ui` (no package needed)           | Same                                         | System monospace                          |
+| `@themattic/core/themes/blockprint.css` | `@fontsource-variable/space-grotesk`      | Same                                         | System monospace                          |
+| `@themattic/core/themes/velocity.css`   | `@fontsource/barlow` (`400`–`700`)        | `@fontsource/barlow-condensed` (`600`–`800`) | System monospace                          |
+| `@themattic/core/themes/relay.css`      | `@fontsource/ibm-plex-mono` (`400`–`700`) | Same                                         | Same                                      |
+| `@themattic/core/themes/ecrin.css`      | `@fontsource-variable/source-sans-3`      | `@fontsource/josefin-sans` (`400`–`700`)     | System monospace                          |
+| `@themattic/core/themes/prisme.css`     | `@fontsource-variable/inter`              | Same                                         | System monospace                          |
+| `@themattic/core/themes/bitmap.css`     | `@fontsource-variable/source-sans-3`      | `@fontsource/jersey-10` (`400`)              | System monospace                          |
 
 ## Public HTML hooks
 
@@ -146,12 +148,12 @@ To change card spacing for a whole theme, set `--tm-card-space` / `--tm-card-spa
 
 ### Contextual surfaces
 
-Optional `--tm-zone-{surface}-{role}` tokens define surface-specific foreground, control, border, hover, active, and focus colors. `zone` is the token-family name for a **Surface**; `--tm-surface-*` is a different family: the material tokens that card, dialog, and menu panels share (see below). Controls resolve against their nearest ancestor Surface (`page`, `card`, `dialog`, `menu`, `sidebar`, `selected`, `tooltip`, or `custom`). Portaled content starts a clean surface context at its shadcn `data-slot`, inheriting root theme variables automatically.
+Optional `--tm-zone-{surface}-{role}` tokens define surface-specific foreground, control, border, hover, active, and focus colors. `zone` is the token-family name for a **Surface**; `--tm-surface-*` is a different family: the panel material tokens (such as `--tm-surface-image`, shared by card, dialog, and menu panels; see below). Controls resolve against their nearest ancestor Surface (`page`, `card`, `dialog`, `menu`, `sidebar`, `selected`, `tooltip`, or `custom`). Portaled content starts a clean surface context at its shadcn `data-slot`, inheriting root theme variables automatically.
 
 ### Finishes and materials
 
-- **Inset frames & edge rules:** `--tm-finish-frame`, `--tm-card-frame`, `--tm-dialog-frame`, `--tm-frame-shape` (`auto`, `square`, `rounded`, `cut`), `--tm-frame-style`, `--tm-frame-image`, `--tm-card-rule`, `--tm-dialog-rule`, and `--tm-title-rule-height` / `--tm-title-rule-image`.
-- **Materials & glass:** CSS `background-image` layers inherit from `--tm-material-image` → family (`--tm-surface-image`, `--tm-primary-image`, `--tm-secondary-image`, `--tm-field-image`, `--tm-selected-image`, `--tm-thumb-image`, `--tm-range-image`, `--tm-switch-image`) → per-component (`--tm-card-image`, `--tm-button-outline-hover-image`, etc.). Set `none` to block inheritance or `initial` to restore the fallback. Surface and control glass filters (`--tm-surface-filter`, `--tm-surface-opacity`, `--tm-control-filter`, `--tm-control-opacity`, and per-component equivalents) degrade gracefully under `prefers-reduced-transparency`, `prefers-contrast: more`, and `forced-colors: active`.
+- **Inset frames & edge rules:** `--tm-finish-frame`, `--tm-card-frame`, `--tm-dialog-frame`, `--tm-frame-shape` (`auto`, `square`, `rounded`, `cut`), `--tm-finish-cut` (active only when `--tm-frame-shape: cut`), `--tm-frame-style`, `--tm-frame-image`, `--tm-card-rule`, `--tm-dialog-rule`, and `--tm-title-rule-height` / `--tm-title-rule-image`.
+- **Materials & glass:** CSS `background-image` layers inherit from `--tm-material-image` → family (`--tm-surface-image`, `--tm-primary-image`, `--tm-secondary-image`, `--tm-field-image`, `--tm-selected-image`, `--tm-thumb-image`, `--tm-range-image`, `--tm-switch-image`) → per-component (`--tm-card-image`, `--tm-button-outline-hover-image`, etc.). Set `none` to block inheritance or `initial` to restore the fallback. Surface, finish, and control glass filters (`--tm-surface-filter` / `--tm-surface-opacity` on cards and dialogs, `--tm-finish-filter` / `--tm-finish-opacity` used by `.tm-menu` and segmented controls, `--tm-control-filter` / `--tm-control-opacity`, and per-component equivalents such as `--tm-menu-filter` / `--tm-menu-opacity`) degrade gracefully under `prefers-reduced-transparency`, `prefers-contrast: more`, and `forced-colors: active`.
 - **Segmented controls:** Configure `--tm-segment-fill`, `--tm-segment-gap`, `--tm-segment-padding`, `--tm-segment-radius`, `--tm-segment-shadow`, `--tm-segment-cut`, `--tm-segment-active-fill`, `--tm-segment-active-foreground`, and branch-specific `--tm-segment-{button,toggle,tab}-active-{fill,foreground}`.
 
 ## Package exports

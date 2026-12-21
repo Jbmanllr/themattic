@@ -23,7 +23,7 @@ pnpm sync           # Sync Stock components into src/components/ui/
 pnpm format         # Format workspace files with Prettier (pnpm format:check to verify)
 pnpm lint           # Run workspace ESLint checks
 pnpm typecheck      # Run TypeScript project-reference checks (tsc -b)
-pnpm check          # Run format:check, lint, typecheck, gen:check, and test:unit (pre-push hook)
+pnpm check          # Run format:check, lint, typecheck, gen:check, test:unit, and ci-gate-integrity --check-only (pre-push hook)
 pnpm check:budgets  # Verify .cloudflare/output/v1/ and public/screens/ asset ceilings
 pnpm test           # Run unit and CLI test suites (alias for pnpm test:unit)
 pnpm test:smoke     # Run Chromium @smoke tests against prebuilt workerd output
@@ -39,7 +39,7 @@ See [`docs/testing.md`](./docs/testing.md) for the full four-tier verification p
 - **Studio** (repository root) — React + Vite + Tailwind CSS v4 web application (`index.html`, `preview.html`, `consumer.html`, `src/`, `public/`, `worker/`) hosted on Cloudflare Workers Static Assets (`cloudflare.config.ts`).
 - **Core** ([`packages/core/`](./packages/core/)) — standalone `@themattic/core` CSS token layer, 23 built-in **Preset** stylesheets, 58 canonical Base Nova **Stock components** (`packages/core/stock/`), generators (`packages/core/gen/`), and the `themattic sync` CLI.
 - **Theme model** ([`packages/theme/`](./packages/theme/)) — private internal `@themattic/theme` package containing shared `Mode`/`Tokens`/`Theme` types, LCH color/contrast/surface solver, paint targets, finish definitions, and base foundation/palette data with zero DOM or Studio dependencies.
-- **Tests** ([`tests/`](./tests/)) — unit (`tests/unit/`), end-to-end (`tests/e2e/`), visual/layout audit (`tests/audit/`), and Core CLI/CSS cascade tests (`packages/core/tests/`).
+- **Tests** ([`tests/`](./tests/)) — Theme model unit (`packages/theme/tests/`), Studio unit (`tests/unit/`), end-to-end (`tests/e2e/`), visual/layout audit (`tests/audit/`), and Core CLI/CSS cascade tests (`packages/core/tests/`).
 
 ## Using Core (`@themattic/core`)
 
