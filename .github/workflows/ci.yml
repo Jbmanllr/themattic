@@ -24,6 +24,7 @@ jobs:
     outputs:
       is_draft: ${{ steps.classify.outputs.is_draft }}
       prose_only: ${{ steps.classify.outputs.prose_only }}
+      core_readme_changed: ${{ steps.classify.outputs.core_readme_changed }}
       base_sha: ${{ steps.classify.outputs.base_sha }}
       trailer_base: ${{ steps.classify.outputs.trailer_base }}
     steps:
@@ -65,6 +66,7 @@ jobs:
           if [ "$EVENT_NAME" = "pull_request" ] && [ "$PR_DRAFT" = "true" ]; then
             echo "is_draft=true" >> "$GITHUB_OUTPUT"
             echo "prose_only=false" >> "$GITHUB_OUTPUT"
+            echo "core_readme_changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -72,22 +74,24 @@ jobs:
 
           if ! git merge-base --is-ancestor "$BASE_SHA" HEAD 2>/dev/null; then
             echo "prose_only=false" >> "$GITHUB_OUTPUT"
+            echo "core_readme_changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           CHANGED="$(git diff --name-only "$BASE_SHA...HEAD")"
           if [ -z "$CHANGED" ]; then
             echo "prose_only=false" >> "$GITHUB_OUTPUT"
+            echo "core_readme_changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           PROSE_ONLY="true"
+          CORE_README_CHANGED="false"
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             case "$file" in
               packages/core/README.md)
-                PROSE_ONLY="false"
-                break
+                CORE_README_CHANGED="true"
                 ;;
               docs/*|GLOSSARY.md)
                 ;;
@@ -107,6 +111,7 @@ jobs:
           done <<< "$CHANGED"
 
           echo "prose_only=$PROSE_ONLY" >> "$GITHUB_OUTPUT"
+          echo "core_readme_changed=$CORE_README_CHANGED" >> "$GITHUB_OUTPUT"
 
   prose:
     name: Prose checks (format, docs & secrets)
@@ -142,6 +147,10 @@ jobs:
 
       - name: Check docs redirects
         run: node scripts/check-docs.ts --check-redirects --base "${{ needs.plan.outputs.base_sha }}"
+
+      - name: Verify Core README Preset coverage
+        if: needs.plan.outputs.core_readme_changed == 'true'
+        run: pnpm --filter @themattic/core run test
 
       - name: Run diff secret scan
         run: node scripts/ci-gate-integrity.ts --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
@@ -195,6 +204,10 @@ jobs:
 
       - name: Check docs redirects
         run: node scripts/check-docs.ts --check-redirects --base "${{ needs.plan.outputs.base_sha }}"
+
+      - name: Verify Core README Preset coverage
+        if: needs.plan.outputs.core_readme_changed == 'true'
+        run: pnpm --filter @themattic/core run test
 
       - name: Run diff secret scan
         run: node scripts/ci-gate-integrity.ts --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
@@ -308,6 +321,7 @@ jobs:
         env:
           IS_DRAFT: ${{ needs.plan.outputs.is_draft }}
           PROSE_ONLY: ${{ needs.plan.outputs.prose_only }}
+          CORE_README_CHANGED: ${{ needs.plan.outputs.core_readme_changed }}
           PLAN_RESULT: ${{ needs.plan.result }}
           PROSE_RESULT: ${{ needs.prose.result }}
           T1_RESULT: ${{ needs.t1.result }}
@@ -328,8 +342,12 @@ jobs:
             {
               echo "### Gate Verdict (Prose-only fast path)"
               echo ""
-              echo "- **Ran:** \`format:check\`, \`check:docs\`, docs redirect check, diff secret scan, gate-integrity diff check"
-              echo "- **Skipped:** \`t1\` code checks, \`build\`, \`smoke\` (unbuilt docs/root prose only)"
+              if [ "$CORE_README_CHANGED" = "true" ]; then
+                echo "- **Ran:** \`format:check\`, \`check:docs\`, docs redirect check, \`@themattic/core\` README tests, diff secret scan, gate-integrity diff check"
+              else
+                echo "- **Ran:** \`format:check\`, \`check:docs\`, docs redirect check, diff secret scan, gate-integrity diff check"
+              fi
+              echo "- **Skipped:** \`t1\` full code checks, \`build\`, \`smoke\` (docs/Markdown only; no runtime/build files changed)"
               echo "- **Result:** \`prose=$PROSE_RESULT\`"
             } >> "$GITHUB_STEP_SUMMARY"
             if [ "$PROSE_RESULT" != "success" ]; then
