@@ -228,6 +228,7 @@ describe("ci-gate-integrity seam", () => {
         "eslint.config.js",
         "tsconfig.node.json",
         "scripts/check-budgets.ts",
+        "scripts/check-docs.ts",
         "scripts/ci-gate-integrity.ts",
         "scripts/gen.ts",
         "scripts/gen-keys.ts",

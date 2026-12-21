@@ -23,6 +23,7 @@ export const GATE_SENSITIVE_PATHS: readonly string[] = [
   "packages/core/tsconfig.json",
   "playwright.config.ts",
   "scripts/check-budgets.ts",
+  "scripts/check-docs.ts",
   "scripts/ci-gate-integrity.ts",
   "scripts/gen.ts",
   "scripts/gen-keys.ts",

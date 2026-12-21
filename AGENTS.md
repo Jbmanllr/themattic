@@ -25,8 +25,10 @@ Run workspace commands from the repository root (`Node >= 24`, pinned in `.node-
 - `pnpm format` / `pnpm format:check` — run or verify Prettier formatting
 - `pnpm lint` — run workspace ESLint checks
 - `pnpm typecheck` — run TypeScript project-reference checks (`tsc -b`)
-- `pnpm check` — run `format:check`, `lint`, `typecheck`, `gen:check`, `test:unit`, and `ci-gate-integrity.ts --check-only` (also run on push via `.githooks/pre-push`)
+- `pnpm check` — run `format:check`, `lint`, `typecheck`, `gen:check`, `test:unit`, `ci-gate-integrity.ts --check-only`, and `check:docs` (also run on push via `.githooks/pre-push`)
 - `pnpm check:budgets` — verify `.cloudflare/output/v1/` and `public/screens/` against asset ceilings (see `docs/testing.md`)
+- `pnpm check:docs` — verify all 5 Perfect Docs gates (`scripts/check-docs.ts`: TS/CSS/JSON/CLI examples, 2-way Reference coverage, cross-links, links/anchors, `docs/urls.json` & `docs/redirects.json`)
+- `pnpm docs:urls` — regenerate committed `docs/urls.json` URL and heading-anchor inventory after adding or renaming docs pages/headings
 - `pnpm test` / `pnpm test:unit` — run unit and CLI test suites
 - `pnpm test:smoke` — run Chromium `@smoke` blocking Playwright tests against prebuilt `workerd`
 - `pnpm test:e2e` — run Chromium + WebKit Playwright Core CSS and E2E test suites against prebuilt `workerd`
@@ -44,6 +46,7 @@ Never hand-edit generated files. Edit their sources and run `pnpm gen` (or `pnpm
 - Core outputs: `packages/core/core.css`, `packages/core/rules.json`, `packages/core/themes/*.css` (sources: `packages/core/gen/`, `packages/core/stock/`, `packages/core/reference/`, `@themattic/theme`). Running `@themattic/core`'s standalone build writes strictly inside `packages/core/` and never reads or writes Studio's `src/`.
 - Studio manifests: `src/generated/{themes,collection,profiles,keys}.json` (produced via `themes.mjs --meta-out src/generated` and `scripts/gen-keys.ts`, which inspects exported `@themattic/theme` runtime values alongside serialized `rules.json` and `core.css`—never raw cross-package source scraping).
 - Synced adapters: `src/components/ui/*.tsx` (generated from `packages/core/stock/*.tsx` via `themattic sync`).
+- Docs URL inventory: `docs/urls.json` (regenerated via `pnpm docs:urls`; any removed page or anchor must be mapped in `docs/redirects.json`).
 - Adapter counts are derived directly from `@themattic/core/rules.json` (no separate coverage manifest).
 - Build artifacts and scratch directories (`.cloudflare/`, `dist/`, `*.tgz`, `fixture/`, `.tmp/`, `test-results/`, `playwright-report/`) must remain gitignored.
 

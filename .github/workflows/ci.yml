@@ -109,7 +109,7 @@ jobs:
           echo "prose_only=$PROSE_ONLY" >> "$GITHUB_OUTPUT"
 
   prose:
-    name: Prose checks (format & secrets)
+    name: Prose checks (format, docs & secrets)
     runs-on: ubuntu-latest
     needs: [plan]
     if: needs.plan.outputs.is_draft != 'true' && needs.plan.outputs.prose_only == 'true'
@@ -136,6 +136,12 @@ jobs:
 
       - name: Check formatting
         run: pnpm format:check
+
+      - name: Run Perfect Docs checks
+        run: pnpm check:docs
+
+      - name: Check docs redirects
+        run: node scripts/check-docs.ts --check-redirects --base "${{ needs.plan.outputs.base_sha }}"
 
       - name: Run diff secret scan
         run: node scripts/ci-gate-integrity.ts --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
@@ -186,6 +192,9 @@ jobs:
 
       - name: Run T1 verification suite
         run: pnpm check
+
+      - name: Check docs redirects
+        run: node scripts/check-docs.ts --check-redirects --base "${{ needs.plan.outputs.base_sha }}"
 
       - name: Run diff secret scan
         run: node scripts/ci-gate-integrity.ts --check-secrets --base "${{ needs.plan.outputs.base_sha }}"
@@ -319,7 +328,7 @@ jobs:
             {
               echo "### Gate Verdict (Prose-only fast path)"
               echo ""
-              echo "- **Ran:** \`format:check\`, diff secret scan, gate-integrity diff check"
+              echo "- **Ran:** \`format:check\`, \`check:docs\`, docs redirect check, diff secret scan, gate-integrity diff check"
               echo "- **Skipped:** \`t1\` code checks, \`build\`, \`smoke\` (unbuilt docs/root prose only)"
               echo "- **Result:** \`prose=$PROSE_RESULT\`"
             } >> "$GITHUB_STEP_SUMMARY"
