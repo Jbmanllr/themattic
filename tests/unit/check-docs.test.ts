@@ -1239,6 +1239,41 @@ Case mismatch [wrong case](learn/01-Why-Themattic.md).
       ])
     })
   })
+
+  it("bans relative repository links in packages/core/README.md while allowing absolute URLs and same-page anchors", () => {
+    withTempDocsRepo((dir) => {
+      writeFile(
+        dir,
+        "packages/core/README.md",
+        `# @themattic/core
+
+See [Docs](https://github.com/Jbmanllr/themattic/tree/main/docs) and [Quickstart](#quickstart).
+
+## Quickstart
+
+OK.
+`
+      )
+      assertPass(checkInternalLinks(dir))
+
+      writeFile(dir, "packages/core/LICENSE", "MIT\n")
+      writeFile(
+        dir,
+        "packages/core/README.md",
+        `# @themattic/core
+
+See [LICENSE](./LICENSE).
+`
+      )
+      const failRes = checkInternalLinks(dir)
+      assert.equal(failRes.ok, false)
+      assertContainsAll(formatViolations(failRes.violations), [
+        "packages/core/README.md:3:",
+        "./LICENSE",
+        "npmjs.com",
+      ])
+    })
+  })
 })
 
 describe("URL inventory, redirects, and git history checks", () => {

@@ -805,4 +805,186 @@ describe("RFC 7233 byte-range media Worker", () => {
     assert.equal(calls.length, passthroughHeaders.length)
     assert.equal(cancelCount, 0)
   })
+
+  it("streams GET 206 byte ranges when Content-Length is known, canceling upstream once end is sent without full buffering", async () => {
+    const CHUNK_SIZE = 1024
+    const TOTAL_CHUNKS = sampleBytes.byteLength / CHUNK_SIZE // 4 chunks of 1024 B
+
+    function createChunkedEnv() {
+      let pullCount = 0
+      let cancelCount = 0
+      const env: RangeWorkerEnv = {
+        ASSETS: {
+          async fetch() {
+            let chunkIndex = 0
+            const body = new ReadableStream<Uint8Array>(
+              {
+                pull(controller) {
+                  pullCount += 1
+                  if (chunkIndex >= TOTAL_CHUNKS) {
+                    controller.close()
+                    return
+                  }
+                  const start = chunkIndex * CHUNK_SIZE
+                  chunkIndex += 1
+                  controller.enqueue(
+                    sampleBytes.subarray(start, start + CHUNK_SIZE)
+                  )
+                  if (chunkIndex >= TOTAL_CHUNKS) {
+                    controller.close()
+                  }
+                },
+                cancel() {
+                  cancelCount += 1
+                },
+              },
+              { highWaterMark: 0 }
+            )
+            return new Response(body, {
+              status: 200,
+              headers: {
+                "Content-Type": "video/mp4",
+                "Content-Length": String(sampleBytes.byteLength),
+                ETag: '"video-stream-1"',
+              },
+            })
+          },
+        },
+      }
+      return {
+        env,
+        getPullCount: () => pullCount,
+        getCancelCount: () => cancelCount,
+      }
+    }
+
+    // 1. Prefix slice within chunk 0: never pulls chunks 1..3 and cancels upstream immediately
+    {
+      const { env, getPullCount, getCancelCount } = createChunkedEnv()
+      const res = await worker.fetch(
+        new Request("https://themattic.example/screens/video/1.mp4", {
+          headers: { Range: "bytes=0-511" },
+        }),
+        env
+      )
+      assert.equal(res.status, 206)
+      assert.equal(res.headers.get("Content-Range"), "bytes 0-511/4096")
+      assert.equal(res.headers.get("Content-Length"), "512")
+      assert.equal(res.headers.get("Accept-Ranges"), "bytes")
+      assert.equal(res.headers.get("Cache-Control"), "public, max-age=604800")
+      assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff")
+      assert.equal(
+        getPullCount(),
+        0,
+        "GET 206 with known Content-Length must return before pulling upstream chunks"
+      )
+
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      assert.deepEqual(bytes, sampleBytes.subarray(0, 512))
+      assert.equal(
+        getPullCount(),
+        1,
+        "Range 0-511 should only pull the first 1024-byte chunk"
+      )
+      assert.equal(
+        getCancelCount(),
+        1,
+        "Range 0-511 should cancel the upstream stream as soon as byte 511 is sent"
+      )
+    }
+
+    // 2. Cross-chunk slice spanning chunks 0 and 1 (bytes=1000-1500)
+    {
+      const { env, getPullCount, getCancelCount } = createChunkedEnv()
+      const res = await worker.fetch(
+        new Request("https://themattic.example/screens/video/1.mp4", {
+          headers: { Range: "bytes=1000-1500" },
+        }),
+        env
+      )
+      assert.equal(res.status, 206)
+      assert.equal(res.headers.get("Content-Range"), "bytes 1000-1500/4096")
+      assert.equal(res.headers.get("Content-Length"), "501")
+      assert.equal(getPullCount(), 0)
+
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      assert.deepEqual(bytes, sampleBytes.subarray(1000, 1501))
+      assert.equal(getPullCount(), 2)
+      assert.equal(getCancelCount(), 1)
+    }
+
+    // 3. Mid-file slice starting in chunk 2 (bytes=2500-3000) & exact chunk boundary (bytes=1024-2047)
+    for (const [start, end, expectedPulls] of [
+      [2500, 3000, 3],
+      [1024, 2047, 2],
+      [4095, 4095, 4],
+    ] as const) {
+      const { env, getPullCount } = createChunkedEnv()
+      const res = await worker.fetch(
+        new Request("https://themattic.example/screens/video/1.mp4", {
+          headers: { Range: `bytes=${start}-${end}` },
+        }),
+        env
+      )
+      assert.equal(res.status, 206)
+      assert.equal(
+        res.headers.get("Content-Range"),
+        `bytes ${start}-${end}/4096`
+      )
+      assert.equal(res.headers.get("Content-Length"), String(end - start + 1))
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      assert.deepEqual(bytes, sampleBytes.subarray(start, end + 1))
+      assert.equal(getPullCount(), expectedPulls)
+    }
+
+    // 4. Consumer canceling the 206 response body cancels the upstream stream
+    {
+      const { env, getCancelCount } = createChunkedEnv()
+      const res = await worker.fetch(
+        new Request("https://themattic.example/screens/video/1.mp4", {
+          headers: { Range: "bytes=0-3000" },
+        }),
+        env
+      )
+      assert.equal(res.status, 206)
+      await res.body?.cancel("client aborted")
+      assert.equal(
+        getCancelCount(),
+        1,
+        "Canceling the 206 response stream must propagate cancel() upstream"
+      )
+    }
+
+    // 5. Truncated upstream stream closing before range end rejects consumer read cleanly
+    {
+      const truncatedEnv: RangeWorkerEnv = {
+        ASSETS: {
+          async fetch() {
+            const body = new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(sampleBytes.subarray(0, 100))
+                controller.close()
+              },
+            })
+            return new Response(body, {
+              status: 200,
+              headers: {
+                "Content-Type": "video/mp4",
+                "Content-Length": "4096",
+                ETag: '"video-truncated"',
+              },
+            })
+          },
+        },
+      }
+      const res = await worker.fetch(
+        new Request("https://themattic.example/screens/video/1.mp4", {
+          headers: { Range: "bytes=0-511" },
+        }),
+        truncatedEnv
+      )
+      assert.equal(res.status, 206)
+      await assert.rejects(() => res.arrayBuffer(), /Unexpected end of media/)
+    }
+  })
 })

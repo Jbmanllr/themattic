@@ -120,6 +120,71 @@ function buildUnsatisfiableResponse(total: number): Response {
   })
 }
 
+function sliceReadableStream(
+  source: ReadableStream<Uint8Array>,
+  start: number,
+  end: number
+): ReadableStream<Uint8Array> {
+  const reader = source.getReader()
+  let offset = 0
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) {
+            if (offset <= end) {
+              controller.error(
+                new RangeError(
+                  "Unexpected end of media stream before range end"
+                )
+              )
+            } else {
+              controller.close()
+            }
+            return
+          }
+          if (value.byteLength === 0) continue
+          const chunkStart = offset
+          const chunkEnd = offset + value.byteLength - 1
+          offset += value.byteLength
+          if (chunkEnd < start) continue
+          const sliceStart = Math.max(0, start - chunkStart)
+          const sliceEnd = Math.min(value.byteLength, end - chunkStart + 1)
+          const slice =
+            sliceStart === 0 && sliceEnd === value.byteLength
+              ? value
+              : value.subarray(sliceStart, sliceEnd)
+          controller.enqueue(slice)
+          if (offset > end) {
+            await reader.cancel()
+            controller.close()
+          }
+          return
+        }
+      },
+      async cancel(reason) {
+        await reader.cancel(reason)
+      },
+    },
+    { highWaterMark: 0 }
+  )
+}
+
+function buildPartialMediaResponse(
+  assetHeaders: Headers,
+  total: number,
+  start: number,
+  end: number,
+  body: ArrayBuffer | ReadableStream<Uint8Array> | null
+): Response {
+  const length = end - start + 1
+  const headers = buildMediaHeaders(assetHeaders)
+  headers.set("Content-Range", `bytes ${start}-${end}/${total}`)
+  headers.set("Content-Length", String(length))
+  return new Response(body, { status: 206, headers })
+}
+
 function buildRangeResponse(
   assetHeaders: Headers,
   total: number,
@@ -131,17 +196,14 @@ function buildRangeResponse(
       return buildFullMediaResponse(assetHeaders, total, body)
     case "unsatisfiable":
       return buildUnsatisfiableResponse(total)
-    case "satisfiable": {
-      const { start, end } = parsed
-      const length = end - start + 1
-      const headers = buildMediaHeaders(assetHeaders)
-      headers.set("Content-Range", `bytes ${start}-${end}/${total}`)
-      headers.set("Content-Length", String(length))
-      return new Response(body !== null ? body.slice(start, end + 1) : null, {
-        status: 206,
-        headers,
-      })
-    }
+    case "satisfiable":
+      return buildPartialMediaResponse(
+        assetHeaders,
+        total,
+        parsed.start,
+        parsed.end,
+        body !== null ? body.slice(parsed.start, parsed.end + 1) : null
+      )
     default: {
       const _exhaustive: never = parsed
       return _exhaustive
@@ -222,6 +284,15 @@ export default {
       if (parsed.kind === "unsatisfiable") {
         await assetResponse.body?.cancel()
         return buildUnsatisfiableResponse(knownLength)
+      }
+      if (assetResponse.body !== null) {
+        return buildPartialMediaResponse(
+          assetResponse.headers,
+          knownLength,
+          parsed.start,
+          parsed.end,
+          sliceReadableStream(assetResponse.body, parsed.start, parsed.end)
+        )
       }
     }
 

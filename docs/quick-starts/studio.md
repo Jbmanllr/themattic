@@ -9,13 +9,13 @@ This quick start assumes no Learn section.
 - Node.js `>=20.18.0`.
 - A React application using Tailwind CSS v4 and shadcn/ui Base Nova.
 - Unmodified [Stock components](../learn/02-stock-and-sync.md#stock-component) in `stock/`, with `@/components/ui` mapped to `src/components/ui`.
-- Access to [Studio](../learn/01-why-themattic.md#studio).
+- Access to [Studio](../learn/01-why-themattic.md#studio) (either the hosted web app or locally from this repository with `pnpm install && pnpm dev` at `http://localhost:5173`).
 
 ## Steps
 
 ### 1. Edit a Draft in Studio
 
-1. Open [Studio](../learn/01-why-themattic.md#studio).
+1. Open [Studio](../learn/01-why-themattic.md#studio) in your browser (or run `pnpm install && pnpm dev` from a local clone and open `http://localhost:5173`).
 2. Select a starting [Preset](../learn/03-themes-and-presets.md#preset) from the **Theme** picker or click **Themes** to browse.
 3. Adjust colors, [Palettes](../learn/05-surfaces-and-colors.md#palette), typography, spacing, or materials in the inspector. Edits accumulate in your active [Draft](../learn/07-studio-workflows.md#draft).
 4. Switch between **Light preview** and **Dark preview** in the top bar to verify both modes.

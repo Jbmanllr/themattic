@@ -1,42 +1,44 @@
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { lazy, Suspense } from "react"
+import { Suspense } from "react"
 import { Bell, Compass, Newspaper, MessagesSquare, Luggage } from "lucide-react"
 import type { RovePage } from "@/routeCodec"
 import { DemoLink } from "@/components/DemoLink"
+import { PreviewChunkFallback } from "@/components/PreviewChunkFallback"
+import { createRetryableLazy, LazyErrorBoundary } from "@/lib/lazy"
 import { portraits, roveRoute, useRove } from "./model"
 import "./rove.css"
-const Travel = lazy(() => import("./Travel"))
-const Journal = lazy(() => import("./Journal"))
-const Account = lazy(() => import("./Account"))
-const Community = lazy(() => import("./Community"))
+const travelLazy = createRetryableLazy(() => import("./Travel"))
+const journalLazy = createRetryableLazy(() => import("./Journal"))
+const accountLazy = createRetryableLazy(() => import("./Account"))
+const communityLazy = createRetryableLazy(() => import("./Community"))
 const sections = [
   {
     page: "Rentals",
     name: "Stays",
     icon: Compass,
     group: ["Rentals", "Rental"] as readonly RovePage[],
-    View: Travel,
+    view: travelLazy,
   },
   {
     page: "Blog",
     name: "Journal",
     icon: Newspaper,
     group: ["Blog", "Post", "Category"] as readonly RovePage[],
-    View: Journal,
+    view: journalLazy,
   },
   {
     page: "Board",
     name: "Community",
     icon: MessagesSquare,
     group: ["Board", "Thread"] as readonly RovePage[],
-    View: Community,
+    view: communityLazy,
   },
   {
     page: "Trips",
     name: "Trips",
     icon: Luggage,
     group: ["Trips"] as readonly RovePage[],
-    View: Travel,
+    view: travelLazy,
   },
 ] as const
 
@@ -51,9 +53,11 @@ export default function App({
   const s = useRove()
   const unread = s.inbox.filter((n) => !n.read && !n.archived).length
   const props = { s, page, detail: detail ?? "" }
-  const View = ACCOUNT_PAGES.includes(page)
-    ? Account
-    : (sections.find((section) => section.group.includes(page))?.View ?? Travel)
+  const activeView = ACCOUNT_PAGES.includes(page)
+    ? accountLazy
+    : (sections.find((section) => section.group.includes(page))?.view ??
+      travelLazy)
+  const View = activeView.Component
   return (
     <div className="rove" data-page={page}>
       <header className="rove-top">
@@ -109,9 +113,22 @@ export default function App({
           <AlertDescription>{s.warning}</AlertDescription>
         </Alert>
       )}
-      <Suspense fallback="Loading…">
-        <View {...props} />
-      </Suspense>
+      <LazyErrorBoundary
+        resetKey={page}
+        onError={() => {
+          activeView.reset()
+        }}
+        onRetry={() => {
+          activeView.reset()
+        }}
+        fallback={({ retry }) => (
+          <PreviewChunkFallback label="view" onRetry={retry} />
+        )}
+      >
+        <Suspense fallback="Loading…">
+          <View {...props} />
+        </Suspense>
+      </LazyErrorBoundary>
     </div>
   )
 }

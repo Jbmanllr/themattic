@@ -37,6 +37,7 @@ export const GATE_SENSITIVE_PATHS: readonly string[] = [
   "scripts/gen-keys.ts",
   "scripts/lib.ts",
   "scripts/test-pack.ts",
+  "packages/core/gen/io.mjs",
   "tests/helpers/fixtures.ts",
   "tests/helpers/studio.ts",
   "packages/core/tests/helpers.mjs",

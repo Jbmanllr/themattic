@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react"
+import { Suspense, useMemo, useState } from "react"
 import { Copy, Scan } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -26,6 +26,8 @@ import {
   type Tokens,
 } from "@themattic/theme"
 import { Picker } from "@/components/Picker"
+import { createRetryableLazy, LazyErrorBoundary } from "../lib/lazy"
+import { LazyChunkFallback } from "../shell/LazyChunkFallback"
 import type { PaintSelectionSpec } from "./componentFamilies"
 import {
   finishes,
@@ -39,9 +41,10 @@ import { RawCssDisclosure } from "./RawCssDisclosure"
 import type { InspectorHelpers } from "./types"
 import "./material-paint.css"
 
-const GradientEditor = lazy(() =>
+const gradientEditorLazy = createRetryableLazy(() =>
   import("./GradientEditor").then((m) => ({ default: m.GradientEditor }))
 )
+const GradientEditor = gradientEditorLazy.Component
 
 type Props = {
   helpers: InspectorHelpers
@@ -373,17 +376,30 @@ export function MaterialPaint({
           Separate settings for {overrides.join(", ")}.
         </small>
       )}
-      <Suspense
-        fallback={<small className="hint">Loading gradient editor…</small>}
+      <LazyErrorBoundary
+        resetKey={key}
+        onError={() => {
+          gradientEditorLazy.reset()
+        }}
+        onRetry={() => {
+          gradientEditorLazy.reset()
+        }}
+        fallback={({ retry }) => (
+          <LazyChunkFallback label="gradient editor" onRetry={retry} />
+        )}
       >
-        <GradientEditor
-          key={key}
-          value={value}
-          colors={tokens}
-          baseColor={previewFill(target, tokens)}
-          commit={commit}
-        />
-      </Suspense>
+        <Suspense
+          fallback={<small className="hint">Loading gradient editor…</small>}
+        >
+          <GradientEditor
+            key={key}
+            value={value}
+            colors={tokens}
+            baseColor={previewFill(target, tokens)}
+            commit={commit}
+          />
+        </Suspense>
+      </LazyErrorBoundary>
       <RawCssDisclosure
         className="paint-code"
         meta={<code className="raw-css-meta">--{key}</code>}

@@ -227,18 +227,22 @@ function auditTarball(
 
   const preRootTgz = readdirSync(repoRoot).filter((f) => f.endsWith(".tgz"))
   const preCoreTgz = readdirSync(coreRoot).filter((f) => f.endsWith(".tgz"))
-  runOrThrow("npm", ["pack", "--pack-destination", packDir, coreRoot], {
-    cwd: repoRoot,
-  })
+  runOrThrow(
+    "pnpm",
+    ["--filter", "@themattic/core", "pack", "--pack-destination", packDir],
+    {
+      cwd: repoRoot,
+    }
+  )
   assert.deepEqual(
     readdirSync(repoRoot).filter((f) => f.endsWith(".tgz")),
     preRootTgz,
-    "npm pack must not write .tgz files to repo root"
+    "pnpm pack must not write .tgz files to repo root"
   )
   assert.deepEqual(
     readdirSync(coreRoot).filter((f) => f.endsWith(".tgz")),
     preCoreTgz,
-    "npm pack must not write .tgz files to packages/core"
+    "pnpm pack must not write .tgz files to packages/core"
   )
   assert.equal(
     existsSync(join(repoRoot, "fixture")),
@@ -317,10 +321,16 @@ function auditTarball(
     0,
     "Packed @themattic/core must declare zero peerDependencies"
   )
+  const packedPkgRaw = JSON.stringify(packedPkg)
   assert.equal(
-    JSON.stringify(packedPkg).includes("@fontsource"),
+    packedPkgRaw.includes("@fontsource"),
     false,
     "Packed @themattic/core must not reference @fontsource packages"
+  )
+  assert.equal(
+    /"(?:workspace|catalog):/.test(packedPkgRaw),
+    false,
+    "Packed @themattic/core package.json must not leak pnpm workspace: or catalog: protocols"
   )
 
   const packedRules = JSON.parse(

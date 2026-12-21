@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import {
   SyncUsageError,
   formatSyncOrphan,
+  formatSyncPending,
   formatSyncSummary,
   formatSyncWarning,
   syncDirectory,
@@ -90,6 +91,10 @@ function main() {
     values.check && result.orphans.length > 0
       ? result.orphans.map(formatSyncOrphan)
       : []
+  const pendingErrors =
+    values.check && result.pending.length > 0
+      ? result.pending.map(formatSyncPending)
+      : []
 
   if (result.errors.length > 0) {
     process.stderr.write(
@@ -99,8 +104,8 @@ function main() {
     return result.exitCode
   }
 
-  if (values.check && orphanErrors.length > 0) {
-    process.stderr.write(orphanErrors.join("\n") + "\n")
+  if (values.check && (pendingErrors.length > 0 || orphanErrors.length > 0)) {
+    process.stderr.write([...pendingErrors, ...orphanErrors].join("\n") + "\n")
   }
 
   process.stdout.write(

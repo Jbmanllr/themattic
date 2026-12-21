@@ -704,4 +704,91 @@ describe("LazyErrorBoundary", () => {
       }
     })
   })
+
+  it("isolates a nested retryable lazy failure from an outer boundary and recovers on inner retry", async () => {
+    await withReactDomContainer(async (container) => {
+      const innerAttempt1 = deferred<LazyModule<{ readonly label: string }>>()
+      const innerAttempt2 = deferred<LazyModule<{ readonly label: string }>>()
+      let innerCalls = 0
+      const innerLazy = createRetryableLazy(() => {
+        innerCalls += 1
+        if (innerCalls === 1) return innerAttempt1.promise
+        if (innerCalls === 2) return innerAttempt2.promise
+        return Promise.reject(new Error(`unexpected inner call #${innerCalls}`))
+      })
+      const InnerView = innerLazy.Component
+
+      let outerErrors = 0
+      let innerRetry!: () => void
+
+      const root = createRoot(container as unknown as Container, {
+        onCaughtError: () => {},
+      })
+      try {
+        await act(async () => {
+          root.render(
+            createElement(
+              LazyErrorBoundary,
+              {
+                onError: () => {
+                  outerErrors += 1
+                },
+                fallback: createElement("p", null, "outer-failed"),
+              },
+              createElement(
+                "div",
+                null,
+                createElement("span", null, "outer-ok:"),
+                createElement(
+                  LazyErrorBoundary,
+                  {
+                    onError: () => {
+                      innerLazy.reset()
+                    },
+                    onRetry: () => {
+                      innerLazy.reset()
+                    },
+                    fallback: ({ retry }) => {
+                      innerRetry = retry
+                      return createElement("span", null, "inner-failed")
+                    },
+                  },
+                  createElement(
+                    Suspense,
+                    { fallback: createElement("span", null, "inner-loading") },
+                    createElement(InnerView, { label: "inner-ready" })
+                  )
+                )
+              )
+            )
+          )
+        })
+        assert.equal(container.textContent, "outer-ok:inner-loading")
+        assert.equal(innerCalls, 1)
+
+        await act(async () => {
+          innerAttempt1.reject(new Error("inner chunk aborted"))
+          await Promise.resolve()
+        })
+        assert.equal(outerErrors, 0, "Outer boundary must remain unaffected")
+        assert.equal(container.textContent, "outer-ok:inner-failed")
+
+        await act(async () => {
+          innerRetry()
+        })
+        assert.equal(innerCalls, 2)
+
+        await act(async () => {
+          innerAttempt2.resolve({ default: SampleView })
+          await Promise.resolve()
+        })
+        assert.equal(outerErrors, 0)
+        assert.equal(container.textContent, "outer-ok:inner-ready")
+      } finally {
+        await act(async () => {
+          root.unmount()
+        })
+      }
+    })
+  })
 })

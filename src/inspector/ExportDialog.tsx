@@ -29,6 +29,7 @@ import {
 import { useClipboardCopy } from "../lib/clipboard"
 import { createRetryableLazy, LazyErrorBoundary } from "../lib/lazy"
 import { LazyChunkFallback } from "../shell/LazyChunkFallback"
+import { CORE_QUICK_START_URL } from "../shell/LegalFooter"
 import {
   getPresetExportGate,
   getResolvedExportGate,
@@ -328,6 +329,14 @@ export function ExportDialog({
               >
                 Standalone Core demo (Linear){" "}
                 <ArrowUpRight data-icon="inline-end" />
+              </a>
+              <a
+                className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+                href={CORE_QUICK_START_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Core setup docs <ArrowUpRight data-icon="inline-end" />
               </a>
             </DialogFooter>
           </TabsContent>

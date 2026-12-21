@@ -6,7 +6,7 @@ Standalone CSS token layer, **Presets**, and component-sync CLI for [shadcn/ui](
 - **Requires Node.js `>=20.18.0`**.
 - **Ships zero font binaries** — consumers load only the `@fontsource*` packages needed for their chosen theme.
 
-Full documentation (Quick starts, Learn, Guides, and complete Reference) lives in [the Themattic docs](https://github.com/Jbmanllr/themattic/tree/main/docs).
+Full documentation (Quick starts, Learn, Guides, and complete Reference) lives in [the Themattic docs](https://github.com/Jbmanllr/themattic/tree/main/docs). To design and export custom themes visually, open [Studio](https://github.com/Jbmanllr/themattic/blob/main/docs/quick-starts/studio.md) in the [Themattic repository](https://github.com/Jbmanllr/themattic).
 
 ## Quickstart
 
@@ -170,4 +170,4 @@ Optional `--tm-zone-{surface}-{role}` tokens define surface-specific foreground,
 
 ## License
 
-MIT — see [`LICENSE`](./LICENSE), [`NOTICE`](./NOTICE), and [`notices/`](./notices/).
+MIT — see [`LICENSE`](https://github.com/Jbmanllr/themattic/blob/main/packages/core/LICENSE), [`NOTICE`](https://github.com/Jbmanllr/themattic/blob/main/packages/core/NOTICE), and [`notices/`](https://github.com/Jbmanllr/themattic/tree/main/packages/core/notices).

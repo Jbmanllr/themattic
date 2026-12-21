@@ -5,6 +5,12 @@ on:
     tags:
       - "core-v*"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Verify tarball & Node 20 CLI only (skip npm-release publish)"
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -15,13 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
 
@@ -43,11 +49,11 @@ jobs:
       - name: Pack tarball for Node 20 CLI smoke test
         run: |
           mkdir -p "$RUNNER_TEMP/core-pack"
-          npm pack --pack-destination "$RUNNER_TEMP/core-pack" ./packages/core
+          pnpm --filter @themattic/core pack --pack-destination "$RUNNER_TEMP/core-pack"
           mv "$RUNNER_TEMP"/core-pack/*.tgz "$RUNNER_TEMP/core-pack/themattic-core.tgz"
 
       - name: Upload packed tarball
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: themattic-core-tarball
           path: ${{ runner.temp }}/core-pack/themattic-core.tgz
@@ -59,15 +65,15 @@ jobs:
     needs: [verify]
     steps:
       - name: Checkout repository (stock fixtures only)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 20.18+
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "20.18.1"
 
       - name: Download packed tarball
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: themattic-core-tarball
           path: ${{ runner.temp }}/core-pack
@@ -89,22 +95,22 @@ jobs:
     name: Publish @themattic/core via npm OIDC
     runs-on: ubuntu-latest
     needs: [verify, verify-node20]
+    if: github.ref_type == 'tag' || inputs.dry_run != true
     environment: npm-release
     permissions:
       contents: read
       id-token: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: ".node-version"
-          registry-url: "https://registry.npmjs.org"
 
       - name: Verify tag matches packages/core/package.json version
         if: github.ref_type == 'tag'
@@ -119,9 +125,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build bundled CLI
-        run: pnpm --filter @themattic/core run build:cli
-
-      - name: Publish to npm with OIDC provenance
-        working-directory: packages/core
-        run: npm publish --provenance --access public
+      - name: Pack release tarball and publish to npm with OIDC provenance
+        run: |
+          mkdir -p "$RUNNER_TEMP/core-release"
+          pnpm --filter @themattic/core pack --pack-destination "$RUNNER_TEMP/core-release"
+          TARBALL="$(ls "$RUNNER_TEMP"/core-release/*.tgz)"
+          npm publish "$TARBALL" --provenance --access public

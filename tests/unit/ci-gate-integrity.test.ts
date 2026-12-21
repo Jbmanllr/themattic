@@ -17,6 +17,7 @@ import {
   gitEnvForCwd,
   inspectGateDiff,
   scanDiffSecrets,
+  verifyStructuredReports,
 } from "../../scripts/ci-gate-integrity.ts"
 
 const ROOT = resolve(import.meta.dirname, "../..")
@@ -241,6 +242,7 @@ describe("ci-gate-integrity seam", () => {
         "scripts/gen-keys.ts",
         "scripts/lib.ts",
         "scripts/test-pack.ts",
+        "packages/core/gen/io.mjs",
         "tests/helpers/fixtures.ts",
         "tests/helpers/studio.ts",
         "packages/core/tests/helpers.mjs",
@@ -620,6 +622,117 @@ describe("ci-gate-integrity seam", () => {
     } finally {
       repo.cleanup()
       rmSync(linkRoot, { recursive: true, force: true })
+    }
+  })
+
+  it("verifyStructuredReports and CLI --check-reports validate JSON and JUnit Playwright outputs", () => {
+    const dir = mkdtempSync(join(tmpdir(), "themattic-reports-"))
+    try {
+      const resultsDir = join(dir, "test-results")
+      mkdirSync(resultsDir, { recursive: true })
+      const jsonPath = join(resultsDir, "results.json")
+      const junitPath = join(resultsDir, "junit.xml")
+      const localScript = stageGateScript(dir)
+
+      // 1. Both missing -> fails with both errors
+      const missing = verifyStructuredReports({ jsonPath, junitPath })
+      assert.equal(missing.ok, false)
+      assert.equal(missing.stats, null)
+      assert.equal(missing.errors.length, 2)
+      assert.match(missing.errors[0], /Missing structured JSON report/)
+      assert.match(missing.errors[1], /Missing structured JUnit report/)
+
+      const cliMissing = spawnSync(
+        process.execPath,
+        [localScript, "--check-reports"],
+        { cwd: dir, encoding: "utf8" }
+      )
+      assert.equal(cliMissing.status, 1)
+      assert.match(cliMissing.stderr, /Missing structured JSON report/)
+
+      // 2. Valid JSON + valid JUnit -> passes (unit + CLI)
+      const validJunit =
+        '<?xml version="1.0"?><testsuites><testsuite><testcase name="smoke"/></testsuite></testsuites>\n'
+      writeFileSync(
+        jsonPath,
+        JSON.stringify({
+          stats: { expected: 12, unexpected: 0, flaky: 0, skipped: 0 },
+        })
+      )
+      writeFileSync(junitPath, validJunit)
+
+      const valid = verifyStructuredReports({ jsonPath, junitPath })
+      assert.equal(valid.ok, true)
+      assert.deepEqual(valid.errors, [])
+      assert.equal(valid.stats?.expected, 12)
+
+      const cliValid = spawnSync(
+        process.execPath,
+        [localScript, "--check-reports"],
+        { cwd: dir, encoding: "utf8" }
+      )
+      assert.equal(cliValid.status, 0, cliValid.stderr)
+      assert.match(cliValid.stdout, /PASS:.*expected=12.*unexpected=0/)
+
+      // 3. Flaky-only passing run with 0 unexpected -> passes
+      writeFileSync(
+        jsonPath,
+        JSON.stringify({
+          stats: { expected: 0, unexpected: 0, flaky: 2, skipped: 0 },
+        })
+      )
+      const flakyOnly = verifyStructuredReports({ jsonPath, junitPath })
+      assert.equal(flakyOnly.ok, true)
+
+      // 4. Zero passing tests -> fails
+      writeFileSync(
+        jsonPath,
+        JSON.stringify({
+          stats: { expected: 0, unexpected: 0, flaky: 0, skipped: 3 },
+        })
+      )
+      const zeroPass = verifyStructuredReports({ jsonPath, junitPath })
+      assert.equal(zeroPass.ok, false)
+      assert.match(zeroPass.errors[0], /0 passing tests/)
+
+      // 5. Unexpected failure -> fails (unit + CLI)
+      writeFileSync(
+        jsonPath,
+        JSON.stringify({
+          stats: { expected: 10, unexpected: 2, flaky: 0, skipped: 0 },
+        })
+      )
+      const unexpectedFail = verifyStructuredReports({ jsonPath, junitPath })
+      assert.equal(unexpectedFail.ok, false)
+      assert.match(unexpectedFail.errors[0], /2 unexpected failure/)
+
+      const cliFail = spawnSync(
+        process.execPath,
+        [localScript, "--check-reports"],
+        { cwd: dir, encoding: "utf8" }
+      )
+      assert.equal(cliFail.status, 1)
+      assert.match(cliFail.stderr, /2 unexpected failure/)
+
+      // 6. Corrupt JSON -> fails cleanly
+      writeFileSync(jsonPath, "{not valid json")
+      const corrupt = verifyStructuredReports({ jsonPath, junitPath })
+      assert.equal(corrupt.ok, false)
+      assert.match(corrupt.errors[0], /Failed to parse JSON report/)
+
+      // 7. Incomplete JUnit XML -> fails cleanly
+      writeFileSync(
+        jsonPath,
+        JSON.stringify({
+          stats: { expected: 1, unexpected: 0, flaky: 0, skipped: 0 },
+        })
+      )
+      writeFileSync(junitPath, "<testsuites></testsuites>\n")
+      const emptyJunit = verifyStructuredReports({ jsonPath, junitPath })
+      assert.equal(emptyJunit.ok, false)
+      assert.match(emptyJunit.errors[0], /incomplete or empty/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 })

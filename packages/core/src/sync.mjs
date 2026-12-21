@@ -64,6 +64,14 @@ export function formatSyncOrphan(file) {
 }
 
 /**
+ * @param {string} file
+ * @returns {string}
+ */
+export function formatSyncPending(file) {
+  return `Pending sync ${file} (re-run without --check to update)`
+}
+
+/**
  * @param {Pick<SyncDirectoryResult, "adapted" | "changed" | "pending" | "written" | "orphans" | "pruned">} result
  * @param {{ check?: boolean }} [options]
  * @returns {string}

@@ -2,8 +2,14 @@
 
 import * as React from "react"
 
+import { PreviewChunkFallback } from "@/components/PreviewChunkFallback"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  createRetryableLazy,
+  LazyErrorBoundary,
+  type RetryableLazy,
+} from "@/lib/lazy"
 import {
   chartCategories,
   isChartCategory,
@@ -20,17 +26,14 @@ const chartCategoryLabels: Record<ChartCategory, string> = {
   tooltip: "Tooltips",
 }
 
-const categoryViews: Record<
-  ChartCategory,
-  React.LazyExoticComponent<React.ComponentType>
-> = {
-  area: React.lazy(() => import("./categories/area")),
-  bar: React.lazy(() => import("./categories/bar")),
-  line: React.lazy(() => import("./categories/line")),
-  pie: React.lazy(() => import("./categories/pie")),
-  radar: React.lazy(() => import("./categories/radar")),
-  radial: React.lazy(() => import("./categories/radial")),
-  tooltip: React.lazy(() => import("./categories/tooltip")),
+const categoryViews: Record<ChartCategory, RetryableLazy> = {
+  area: createRetryableLazy(() => import("./categories/area")),
+  bar: createRetryableLazy(() => import("./categories/bar")),
+  line: createRetryableLazy(() => import("./categories/line")),
+  pie: createRetryableLazy(() => import("./categories/pie")),
+  radar: createRetryableLazy(() => import("./categories/radar")),
+  radial: createRetryableLazy(() => import("./categories/radial")),
+  tooltip: createRetryableLazy(() => import("./categories/tooltip")),
 }
 
 function CategoryFallback() {
@@ -77,13 +80,30 @@ export default function ChartsDemo({
           </TabsList>
         </div>
         {chartCategories.map((id) => {
-          const CategoryView = categoryViews[id]
+          const entry = categoryViews[id]
+          const CategoryView = entry.Component
           return (
             <TabsContent key={id} value={id} className="min-w-0">
               {category === id ? (
-                <React.Suspense fallback={<CategoryFallback />}>
-                  <CategoryView />
-                </React.Suspense>
+                <LazyErrorBoundary
+                  resetKey={id}
+                  onError={() => {
+                    entry.reset()
+                  }}
+                  onRetry={() => {
+                    entry.reset()
+                  }}
+                  fallback={({ retry }) => (
+                    <PreviewChunkFallback
+                      label={chartCategoryLabels[id].toLowerCase()}
+                      onRetry={retry}
+                    />
+                  )}
+                >
+                  <React.Suspense fallback={<CategoryFallback />}>
+                    <CategoryView />
+                  </React.Suspense>
+                </LazyErrorBoundary>
               ) : null}
             </TabsContent>
           )
