@@ -20,8 +20,6 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 
-export const description = "A radar chart with icons"
-
 const chartData = [
   { month: "January", desktop: 186, mobile: 80 },
   { month: "February", desktop: 305, mobile: 200 },

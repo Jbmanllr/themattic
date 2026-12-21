@@ -16,10 +16,6 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 
-export const description = "A stacked bar chart with a legend"
-export const containerClassName =
-  "[&>div]:w-full [&>div]:max-w-md flex items-center justify-center min-h-svh"
-
 const chartData = [
   { date: "2024-07-15", running: 450, swimming: 300 },
   { date: "2024-07-16", running: 380, swimming: 420 },

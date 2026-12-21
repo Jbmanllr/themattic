@@ -1,9 +1,10 @@
-import { execFileSync } from "node:child_process"
 import { appendFileSync, existsSync, readFileSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { isDirectRun } from "../packages/core/gen/io.mjs"
-import { walkFiles } from "./lib.ts"
+import { formatError, gitEnvForCwd, runGit, toPosix, walkFiles } from "./lib.ts"
+
+export { gitEnvForCwd }
 
 const ROOT = resolve(import.meta.dirname, "..")
 const TEST_ROOTS = ["tests", "packages/core/tests", "packages/theme/tests"]
@@ -25,6 +26,13 @@ export const GATE_SENSITIVE_PATHS: readonly string[] = [
   "scripts/check-budgets.ts",
   "scripts/check-docs.ts",
   "scripts/ci-gate-integrity.ts",
+  "scripts/docs/context.ts",
+  "scripts/docs/coverage.ts",
+  "scripts/docs/examples.ts",
+  "scripts/docs/links.ts",
+  "scripts/docs/markdown.ts",
+  "scripts/docs/types.ts",
+  "scripts/docs/urls.ts",
   "scripts/gen.ts",
   "scripts/gen-keys.ts",
   "scripts/lib.ts",
@@ -111,7 +119,7 @@ export function scanForOnly(rootDir: string = ROOT): OnlyAnnotationHit[] {
       for (const [idx, line] of lines.entries()) {
         if (ONLY_RE.test(line)) {
           hits.push({
-            file: relative(rootDir, filePath).split("\\").join("/"),
+            file: toPosix(relative(rootDir, filePath)),
             line: idx + 1,
             text: line.trim(),
           })
@@ -120,59 +128,6 @@ export function scanForOnly(rootDir: string = ROOT): OnlyAnnotationHit[] {
     }
   }
   return hits
-}
-
-// `git rev-parse --local-env-vars`: git exports these to hooks, where they
-// override repository discovery from `cwd`.
-const GIT_REPOSITORY_ENV = [
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_CONFIG",
-  "GIT_CONFIG_PARAMETERS",
-  "GIT_CONFIG_COUNT",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_IMPLICIT_WORK_TREE",
-  "GIT_GRAFT_FILE",
-  "GIT_INDEX_FILE",
-  "GIT_NO_REPLACE_OBJECTS",
-  "GIT_REPLACE_REF_BASE",
-  "GIT_PREFIX",
-  "GIT_SHALLOW_FILE",
-  "GIT_COMMON_DIR",
-]
-
-/** Environment for a git child that must act on the repository at its `cwd`. */
-export function gitEnvForCwd(
-  env: NodeJS.ProcessEnv = process.env
-): NodeJS.ProcessEnv {
-  const scoped = { ...env }
-  for (const name of GIT_REPOSITORY_ENV) delete scoped[name]
-  return scoped
-}
-
-function runGit(args: string[], rootDir: string, context: string): string {
-  try {
-    return execFileSync("git", args, {
-      cwd: rootDir,
-      env: gitEnvForCwd(),
-      encoding: "utf8",
-      maxBuffer: 20 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "pipe"],
-    })
-  } catch (err) {
-    const stderr =
-      typeof err === "object" &&
-      err !== null &&
-      "stderr" in err &&
-      typeof err.stderr === "string"
-        ? err.stderr.trim()
-        : ""
-    const detail = stderr || (err instanceof Error ? err.message : String(err))
-    throw new Error(`git ${args[0]} failed in ${context}: ${detail}`, {
-      cause: err,
-    })
-  }
 }
 
 export function scanDiffSecrets(
@@ -514,7 +469,7 @@ if (isDirectRun(import.meta.url)) {
   try {
     cli = parseCliArgs(process.argv.slice(2))
   } catch (err) {
-    console.error(`FAIL: ${err instanceof Error ? err.message : String(err)}`)
+    console.error(`FAIL: ${formatError(err)}`)
     console.error(USAGE)
     process.exit(2)
   }
@@ -588,7 +543,7 @@ if (isDirectRun(import.meta.url)) {
       )
     }
   } catch (err) {
-    console.error(`FAIL: ${err instanceof Error ? err.message : String(err)}`)
+    console.error(`FAIL: ${formatError(err)}`)
     process.exit(1)
   }
 }

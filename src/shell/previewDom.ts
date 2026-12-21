@@ -8,7 +8,7 @@ import {
 
 const SCALE_PROBE_KEYS = ["spacing", ...SPACING_AXIS_KEYS] as const
 
-export type PopupDocumentLike = {
+type PopupDocumentLike = {
   querySelectorAll(selector: string): Iterable<{
     closest(selector: string): unknown
     getClientRects(): { readonly length: number }
@@ -51,7 +51,7 @@ export type ProbeDocumentLike<
   createElement(tag: "span"): E
 }
 
-export type ProbeRootLike = {
+type ProbeRootLike = {
   querySelectorAll(selector: string): Iterable<{
     getAttribute(name: string): string | null
   }>
@@ -165,7 +165,7 @@ export function hasUnmeasuredLengthInNode(
   return false
 }
 
-export type LengthMutationRecordLike = {
+type LengthMutationRecordLike = {
   readonly type: string
   readonly attributeName?: string | null
   readonly target: unknown
@@ -286,12 +286,12 @@ function isInspectElement(node: unknown): node is InspectElementLike {
   )
 }
 
-export type ColorsPortalHostElementLike = {
+type ColorsPortalHostElementLike = {
   readonly isConnected: boolean
   readonly ownerDocument: { readonly defaultView: unknown } | null
 }
 
-export type ColorsPortalHostEntry<
+type ColorsPortalHostEntry<
   E extends ColorsPortalHostElementLike = ColorsPortalHostElementLike,
 > = {
   readonly key: string

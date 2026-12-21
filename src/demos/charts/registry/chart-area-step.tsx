@@ -18,8 +18,6 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 
-export const description = "A step area chart"
-
 const chartData = [
   { month: "January", desktop: 186 },
   { month: "February", desktop: 305 },

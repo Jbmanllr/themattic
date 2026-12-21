@@ -20,9 +20,9 @@ import {
   type WorkspaceNavigationState,
 } from "./workspaceNavigation.ts"
 
-export { isEditableTarget, shallowEqual }
+export { shallowEqual }
 
-export type KeyDownContext = {
+type KeyDownContext = {
   readonly popupWasOpen: boolean
   readonly hasOpenPopup: () => boolean
 }
@@ -36,7 +36,7 @@ export type KeyDownEventSource = {
   subscribeKeyDown(listener: KeyDownListener): () => void
 }
 
-export type WorkspaceShortcutBindings = {
+type WorkspaceShortcutBindings = {
   readonly preview: KeyDownEventSource
   readonly onAnnounce?: (message: string) => void
   readonly onRestoreDrawerFocus?: () => void

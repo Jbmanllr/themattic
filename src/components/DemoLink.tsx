@@ -1,10 +1,7 @@
 import type { ComponentPropsWithoutRef } from "react"
 import { demoHref, isPlainLeftClick, navigateDemoRoute } from "@/lib/navigation"
 
-export type DemoLinkProps = Omit<
-  ComponentPropsWithoutRef<"a">,
-  "href" | "target"
-> & {
+type DemoLinkProps = Omit<ComponentPropsWithoutRef<"a">, "href" | "target"> & {
   route: string
   onNavigate?: () => void
 }

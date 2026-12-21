@@ -1,6 +1,6 @@
 import type { CoalesceKey, GetCoalesceKey } from "./draftSession.ts"
 
-export type GestureNodeLike = {
+type GestureNodeLike = {
   contains(other: unknown): boolean
 }
 
@@ -19,12 +19,12 @@ export type GestureFocusEventLike = {
   readonly target: unknown
 }
 
-export type GestureDocumentLike = {
+type GestureDocumentLike = {
   readonly activeElement: GestureElementLike | null
   readonly body: GestureNodeLike | null
 }
 
-export type GestureWindowLike = {
+type GestureWindowLike = {
   addEventListener(
     type: "pointerdown" | "pointerup" | "pointercancel" | "blur" | "focusin",
     listener: (event: unknown) => void,
@@ -105,12 +105,12 @@ function defaultWindow(): GestureWindowLike | null {
     : null
 }
 
-export type BrowserGestureAdapter = {
+type BrowserGestureAdapter = {
   readonly getCoalesceKey: GetCoalesceKey
   readonly attach: () => () => void
 }
 
-export type BrowserGestureAdapterOptions = {
+type BrowserGestureAdapterOptions = {
   readonly doc?: GestureDocumentLike | null
   readonly win?: GestureWindowLike | null
 }

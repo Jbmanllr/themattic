@@ -102,7 +102,7 @@ export type ColorSelection = {
   readonly key: Role
 }
 
-export type PendingJump =
+type PendingJump =
   | {
       readonly id: number
       readonly kind: "token"
@@ -115,9 +115,9 @@ export type PendingJump =
       readonly role: Role
     }
 
-export type ActiveDialog = "export" | "import" | null
+type ActiveDialog = "export" | "import" | null
 
-export type EscapeOutcome =
+type EscapeOutcome =
   | { readonly kind: "ignored" }
   | { readonly kind: "exited-inspect"; readonly announcement: string }
   | { readonly kind: "closed-search"; readonly announcement: string }
@@ -160,7 +160,7 @@ export type WorkspaceNavigationState = {
   readonly documentTitle: string
 }
 
-export type WorkspaceNavigationOptions = {
+type WorkspaceNavigationOptions = {
   readonly initialLocation?: {
     readonly pathname: string
     readonly search: string
@@ -870,7 +870,7 @@ export type ShortcutKeyEvent = {
   preventDefault(): void
 }
 
-export type ShortcutOutcome =
+type ShortcutOutcome =
   | EscapeOutcome
   | { readonly kind: "opened-search"; readonly alreadyOpen: boolean }
   | { readonly kind: "undid"; readonly announcement: string }

@@ -35,7 +35,7 @@ import {
 } from "./workspaceAdapters.ts"
 import type { WorkspaceNavigation } from "./workspaceNavigation.ts"
 
-export type UsePreviewSessionOptions = {
+type UsePreviewSessionOptions = {
   readonly navigation: WorkspaceNavigation
   readonly previewSheet: string
   readonly actual: Tokens
@@ -45,7 +45,7 @@ export type UsePreviewSessionOptions = {
   readonly onAnnounce?: (message: string) => void
 }
 
-export type PreviewSession = KeyDownEventSource & {
+type PreviewSession = KeyDownEventSource & {
   readonly attachFrame: (iframe: HTMLIFrameElement | null) => void
   readonly attachInspector: (aside: HTMLElement | null) => void
   readonly colorsPortalHost: HTMLElement | null

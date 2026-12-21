@@ -100,7 +100,7 @@ const paletteNameSet = new Set<string>(paletteNames)
 const defaultName = defaultThemeName
 const typefaces = [...bootTypefaces]
 
-export function Studio() {
+function Studio() {
   const toggleInspectorRef = useRef<HTMLButtonElement>(null)
   const themeTriggerRef = useRef<HTMLButtonElement>(null)
 
