@@ -1,6 +1,6 @@
 # Themattic
 
-Themattic is a visual theme system for shadcn/ui Base Nova applications, comprising **Studio** (the interactive theme editor and live preview workbench) and **Core** (`@themattic/core`, the standalone CSS token layer and component-sync CLI).
+Themattic is a visual theme system for shadcn/ui Base Nova applications, comprising **Studio** (the interactive web application and live preview workbench) and **Core** (`@themattic/core`, the standalone CSS token layer and component-sync CLI).
 
 ## Quickstart
 
@@ -23,8 +23,10 @@ pnpm sync           # Sync Stock components into src/components/ui/
 pnpm format         # Format workspace files with Prettier (pnpm format:check to verify)
 pnpm lint           # Run workspace ESLint checks
 pnpm typecheck      # Run TypeScript project-reference checks (tsc -b)
-pnpm check          # Run format:check, lint, typecheck, gen:check, test:unit, and ci-gate-integrity --check-only (pre-push hook)
+pnpm check          # Run format:check, lint, typecheck, gen:check, test:unit, ci-gate-integrity --check-only, and check:docs (pre-push hook)
 pnpm check:budgets  # Verify .cloudflare/output/v1/ and public/screens/ asset ceilings
+pnpm check:docs     # Verify docs examples, Reference coverage, cross-links, links, and URLs/redirects
+pnpm docs:urls      # Regenerate committed docs/urls.json page and heading-anchor inventory
 pnpm test           # Run unit and CLI test suites (alias for pnpm test:unit)
 pnpm test:smoke     # Run Chromium @smoke tests against prebuilt workerd output
 pnpm test:e2e       # Run Chromium + WebKit Core CSS and E2E suites against prebuilt workerd
@@ -37,31 +39,23 @@ See [`docs/testing.md`](./docs/testing.md) for the full four-tier verification p
 ## Workspace overview
 
 - **Studio** (repository root) — React + Vite + Tailwind CSS v4 web application (`index.html`, `preview.html`, `consumer.html`, `src/`, `public/`, `worker/`) hosted on Cloudflare Workers Static Assets (`cloudflare.config.ts`).
-- **Core** ([`packages/core/`](./packages/core/)) — standalone `@themattic/core` CSS token layer, 23 built-in **Preset** stylesheets, 58 canonical Base Nova **Stock components** (`packages/core/stock/`), generators (`packages/core/gen/`), and the `themattic sync` CLI.
+- **Core** ([`packages/core/`](./packages/core/)) — standalone `@themattic/core` CSS token layer, 23 **Preset** CSS files, 58 canonical Base Nova **Stock components** (`packages/core/stock/`), generators (`packages/core/gen/`), and the `themattic sync` CLI.
 - **Theme model** ([`packages/theme/`](./packages/theme/)) — private internal `@themattic/theme` package containing shared `Mode`/`Tokens`/`Theme` types, LCH color/contrast/surface solver, paint targets, finish definitions, and base foundation/palette data with zero DOM or Studio dependencies.
 - **Tests** ([`tests/`](./tests/)) — Theme model unit (`packages/theme/tests/`), Studio unit (`tests/unit/`), end-to-end (`tests/e2e/`), visual/layout audit (`tests/audit/`), and Core CLI/CSS cascade tests (`packages/core/tests/`).
 
+## Documentation
+
+Browse the full documentation starting at [`docs/README.md`](./docs/README.md):
+
+- **Quick starts** — [Core CLI and CSS](./docs/quick-starts/core.md) and [Studio to Core](./docs/quick-starts/studio.md)
+- **Learn** — concepts in learning-graph order from [Why Themattic](./docs/learn/01-why-themattic.md) through [Studio workflows](./docs/learn/07-studio-workflows.md)
+- **Guides** — task-focused recipes in [`docs/guides/`](./docs/README.md#guides)
+- **Reference** — complete entries for [package exports](./docs/reference/package-exports.md), [CLI](./docs/reference/cli.md), [Presets](./docs/reference/presets.md), [HTML hooks](./docs/reference/html-hooks.md), [tokens](./docs/reference/tokens.md), and [environment variables](./docs/reference/environment.md)
+- **Maintainer docs** — [`docs/testing.md`](./docs/testing.md), [`docs/upstream-maintenance.md`](./docs/upstream-maintenance.md), [`docs/adr/`](./docs/adr/0001-workspace-and-package-boundaries.md), and [`GLOSSARY.md`](./GLOSSARY.md)
+
 ## Using Core (`@themattic/core`)
 
-Install Core alongside your shadcn/ui Base Nova project, keep unmodified **Stock components** in a source directory (such as `stock/`), and generate **Synced adapters** into `src/components/ui`:
-
-```bash
-pnpm add -D @themattic/core
-pnpm exec themattic sync --from stock --out src/components/ui
-pnpm exec themattic sync --check
-```
-
-Import the stylesheet layers in order:
-
-```css
-@import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-@import "@themattic/core";
-@import "./theme.css";
-```
-
-See [`packages/core/README.md`](./packages/core/README.md) for the full Core usage guide, token cascade rules, and `themattic sync` options, and [`docs/upstream-maintenance.md`](./docs/upstream-maintenance.md) for the upstream shadcn/ui Base Nova refresh runbook and release cadence.
+Follow the [Core quick start](./docs/quick-starts/core.md) for setup steps and [`packages/core/README.md`](./packages/core/README.md) for the published npm package summary.
 
 ## License and notices
 

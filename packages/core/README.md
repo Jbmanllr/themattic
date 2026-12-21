@@ -6,6 +6,8 @@ Standalone CSS token layer, **Presets**, and component-sync CLI for [shadcn/ui](
 - **Requires Node.js `>=20.18.0`**.
 - **Ships zero font binaries** — consumers load only the `@fontsource*` packages needed for their chosen theme.
 
+Full documentation (Quick starts, Learn, Guides, and complete Reference) lives in [the Themattic docs](https://github.com/Jbmanllr/themattic/tree/main/docs).
+
 ## Quickstart
 
 Keep unmodified shadcn/ui Base Nova **Stock components** in a separate source directory (such as `stock/`) while keeping your application's existing `@/components/ui` imports pointed at a dedicated generated output directory (`src/components/ui/`).

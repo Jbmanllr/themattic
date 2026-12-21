@@ -1,0 +1,223 @@
+{
+  "pages": {
+    "docs/README.md": [
+      "themattic-documentation",
+      "quick-starts",
+      "learn",
+      "guides",
+      "reference",
+      "maintainer-docs"
+    ],
+    "docs/guides/configure-tailwind-sources.md": [
+      "exclude-stock-components-from-tailwind-css-v4",
+      "what-it-assumes",
+      "steps",
+      "1-exclude-the-stock-components-directory-with-source-not",
+      "2-use-explicit-source-roots-when-automatic-scanning-is-off",
+      "3-keep-core-css-and-theme-imports-in-cascade-order",
+      "4-verify-source-and-output-directories-stay-separate",
+      "complete-result"
+    ],
+    "docs/guides/customize-card-spacing-and-surfaces.md": [
+      "override-card-spacing-and-contextual-surfaces",
+      "what-it-assumes",
+      "steps",
+      "1-override-spacing-on-a-single-card",
+      "2-change-card-spacing-across-a-whole-theme",
+      "3-apply-a-named-contextual-surface-to-a-wrapper",
+      "4-define-a-custom-surface-with-local-role-tokens",
+      "complete-result"
+    ],
+    "docs/guides/export-studio-theme-to-core.md": [
+      "export-a-studio-draft-to-core-and-figma",
+      "what-it-assumes",
+      "steps",
+      "1-export-themecss-for-core",
+      "2-wire-themecss-into-core",
+      "3-save-a-lossless-project-file",
+      "4-export-flattened-shadcncss-without-core",
+      "5-export-figma-dtcg-color-files",
+      "complete-result"
+    ],
+    "docs/guides/load-preset-fonts.md": [
+      "install-fonts-for-a-preset",
+      "what-it-assumes",
+      "steps",
+      "1-look-up-the-font-packages-for-your-preset",
+      "2-install-the-fontsource-packages",
+      "3-import-font-css-before-tailwind-and-core",
+      "4-override-font-stacks-optional",
+      "complete-result"
+    ],
+    "docs/guides/sync-components-in-ci.md": [
+      "check-synced-components-in-ci",
+      "what-it-assumes",
+      "steps",
+      "1-add-sync-and-check-scripts-to-packagejson",
+      "2-run-the-read-only-check-locally",
+      "3-re-sync-after-changing-or-removing-stock-components",
+      "4-add-the-check-step-to-github-actions",
+      "complete-result"
+    ],
+    "docs/learn/01-why-themattic.md": [
+      "why-themattic",
+      "themattic",
+      "studio",
+      "core",
+      "next"
+    ],
+    "docs/learn/02-stock-and-sync.md": [
+      "stock-components-and-sync",
+      "stock-component",
+      "synced-adapter",
+      "token-level-sync",
+      "next"
+    ],
+    "docs/learn/03-themes-and-presets.md": [
+      "themes-and-presets",
+      "theme",
+      "preset",
+      "stylesheet-cascade",
+      "consumer-owned-fonts",
+      "next"
+    ],
+    "docs/learn/04-sizing-and-spacing.md": [
+      "sizing-and-spacing",
+      "axis-spacing",
+      "control-scale",
+      "per-card-spacing",
+      "next"
+    ],
+    "docs/learn/05-surfaces-and-colors.md": [
+      "surfaces-and-colors",
+      "surface",
+      "role",
+      "surface-plan",
+      "palette",
+      "generated-mode",
+      "tokens-mode",
+      "next"
+    ],
+    "docs/learn/06-finishes-and-materials.md": [
+      "finishes-and-materials",
+      "finishes-and-frames",
+      "segmented-controls",
+      "materials-and-glass",
+      "next"
+    ],
+    "docs/learn/07-studio-workflows.md": [
+      "studio-workflows",
+      "draft",
+      "project",
+      "next"
+    ],
+    "docs/quick-starts/core.md": [
+      "quick-start-core-cli-and-css",
+      "what-it-assumes",
+      "steps",
+      "1-install-core-and-the-preset-font",
+      "2-sync-stock-components-into-synced-adapters",
+      "3-import-core-css-and-the-preset",
+      "4-render-a-synced-adapter-and-toggle-dark-mode",
+      "complete-result",
+      "next"
+    ],
+    "docs/quick-starts/studio.md": [
+      "quick-start-studio-to-core",
+      "what-it-assumes",
+      "steps",
+      "1-edit-a-draft-in-studio",
+      "2-export-themecss-and-check-font-packages",
+      "3-install-core-and-sync-stock-components",
+      "4-import-core-css-and-themecss",
+      "complete-result",
+      "next"
+    ],
+    "docs/reference/cli.md": [
+      "cli",
+      "themattic-sync",
+      "--from",
+      "--out",
+      "--check",
+      "--replace",
+      "--prune",
+      "--help",
+      "--version"
+    ],
+    "docs/reference/environment.md": [
+      "environment-variables",
+      "vite_site_url",
+      "vite_media_base"
+    ],
+    "docs/reference/html-hooks.md": [
+      "html-hooks",
+      "data-tm-surface",
+      "data-tm-segmented"
+    ],
+    "docs/reference/package-exports.md": [
+      "package-exports",
+      "thematticcore",
+      "thematticcorecorecss",
+      "thematticcorethemescss",
+      "thematticcorerulesjson",
+      "thematticcorepackagejson"
+    ],
+    "docs/reference/presets.md": [
+      "presets",
+      "thematticcorethemesbitmapcss",
+      "thematticcorethemesblockprintcss",
+      "thematticcorethemesclaycss",
+      "thematticcorethemesecrincss",
+      "thematticcorethemesfoliocss",
+      "thematticcorethemesglasscss",
+      "thematticcorethemeslinearcss",
+      "thematticcorethemesliquidcss",
+      "thematticcorethemeslumacss",
+      "thematticcorethemeslyracss",
+      "thematticcorethemesmaiacss",
+      "thematticcorethemesmiracss",
+      "thematticcorethemesmochicss",
+      "thematticcorethemesnovacss",
+      "thematticcorethemesprismecss",
+      "thematticcorethemesrastercss",
+      "thematticcorethemesrelaycss",
+      "thematticcorethemesreliefcss",
+      "thematticcorethemesrheacss",
+      "thematticcorethemesseracss",
+      "thematticcorethemesstudiocss",
+      "thematticcorethemesvegacss",
+      "thematticcorethemesvelocitycss"
+    ],
+    "docs/reference/tokens.md": [
+      "tokens",
+      "--card-inline",
+      "--card-gap",
+      "--tm-scale",
+      "--tm-spacing-x",
+      "--tm-spacing-y",
+      "--tm-padding-x",
+      "--tm-padding-y",
+      "--tm-gap-x",
+      "--tm-gap-y",
+      "--tm-control-scale",
+      "--tm-control-base-height",
+      "--tm-card-space",
+      "--tm-card-steps",
+      "--tm-zone-",
+      "--tm-finish-frame",
+      "--tm-frame-shape",
+      "--tm-finish-cut",
+      "--tm-material-image",
+      "--tm-surface-image",
+      "--tm-surface-filter",
+      "--tm-surface-opacity",
+      "--tm-finish-filter",
+      "--tm-finish-opacity",
+      "--tm-control-filter",
+      "--tm-control-opacity",
+      "--tm-segment-fill",
+      "--tm-segment-active-fill",
+      "--tm--component-token-families"
+    ]
+  }
+}
