@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { requirePaintTarget, type PaintTarget } from "@themattic/theme"
 import type {
   ComponentFamilySpec,
@@ -58,15 +58,11 @@ export function FamilyMaterialSections({
         badge={shadows.label}
         active={shadows.active}
       >
-        <Suspense
-          fallback={<small className="hint">Loading shadow editor…</small>}
-        >
-          <ShadowEditor
-            key={`${themeName}-${spec.id}-shadows`}
-            helpers={helpers}
-            allowedTargets={spec.shadowKeys}
-          />
-        </Suspense>
+        <ShadowEditor
+          key={`${themeName}-${spec.id}-shadows`}
+          helpers={helpers}
+          allowedTargets={spec.shadowKeys}
+        />
       </StudioSection>
 
       <StudioSection
@@ -76,17 +72,13 @@ export function FamilyMaterialSections({
         badge={paint.label}
         active={paint.active}
       >
-        <Suspense
-          fallback={<small className="hint">Loading paint editor…</small>}
-        >
-          <MaterialPaint
-            key={`${themeName}${mode}-${spec.id}-paint`}
-            helpers={helpers}
-            target={paintTarget}
-            choose={setPaintTarget}
-            selection={spec.paint}
-          />
-        </Suspense>
+        <MaterialPaint
+          key={`${themeName}${mode}-${spec.id}-paint`}
+          helpers={helpers}
+          target={paintTarget}
+          choose={setPaintTarget}
+          selection={spec.paint}
+        />
         {renderGlass?.(paintTarget)}
       </StudioSection>
     </>
@@ -136,17 +128,13 @@ export function InlinePaintDisclosure({
         </span>
       }
     >
-      <Suspense
-        fallback={<small className="hint">Loading paint editor…</small>}
-      >
-        <MaterialPaint
-          key={themeName + mode + targetKey}
-          helpers={helpers}
-          target={target}
-          selection={selection}
-          labelOverrides={labelOverrides}
-        />
-      </Suspense>
+      <MaterialPaint
+        key={themeName + mode + targetKey}
+        helpers={helpers}
+        target={target}
+        selection={selection}
+        labelOverrides={labelOverrides}
+      />
     </StudioSubsection>
   )
 }

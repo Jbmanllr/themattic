@@ -45,9 +45,16 @@ export function ExportGateNotice({
   return (
     <div className="export-gate export-gate-error" role="alert">
       <span>{gate.message}</span>
-      <Button variant="outline" size="xs" type="button" onClick={gate.onRetry}>
-        Retry
-      </Button>
+      {gate.onRetry && (
+        <Button
+          variant="outline"
+          size="xs"
+          type="button"
+          onClick={gate.onRetry}
+        >
+          Retry
+        </Button>
+      )}
     </div>
   )
 }

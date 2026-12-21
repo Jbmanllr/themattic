@@ -77,6 +77,7 @@ export function StudioAppearanceMenu({
       key={currentAttempt}
       fallback={triggerButton}
       onError={() => {
+        appearanceDropdown.reset()
         setOpenState((prev) => (prev?.attempt === currentAttempt ? null : prev))
       }}
     >

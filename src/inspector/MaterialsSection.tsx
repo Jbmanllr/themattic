@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import {
   bars,
   dots,
@@ -69,15 +69,11 @@ export function MaterialsSection({
     >
       <div className="studio-subgroup studio-subgroup-first">
         <b className="subgroup-title">Shared shadows</b>
-        <Suspense
-          fallback={<small className="hint">Loading shadow editor…</small>}
-        >
-          <ShadowEditor
-            key={themeName + "-shared-shadows"}
-            helpers={helpers}
-            allowedTargets={SHARED_SHADOW_KEYS}
-          />
-        </Suspense>
+        <ShadowEditor
+          key={themeName + "-shared-shadows"}
+          helpers={helpers}
+          allowedTargets={SHARED_SHADOW_KEYS}
+        />
       </div>
 
       <div className="studio-subgroup">
@@ -114,18 +110,14 @@ export function MaterialsSection({
         <small className="hint">
           Styles the Overview activity bars. Chart series colors live in Colors.
         </small>
-        <Suspense
-          fallback={<small className="hint">Loading paint editor…</small>}
-        >
-          <MaterialPaint
-            key={themeName + mode + "-shared-paint"}
-            helpers={helpers}
-            target={sharedPaint}
-            choose={setSharedPaint}
-            selection={SHARED_PAINT_SELECTION}
-            labelOverrides={SHARED_PAINT_LABELS}
-          />
-        </Suspense>
+        <MaterialPaint
+          key={themeName + mode + "-shared-paint"}
+          helpers={helpers}
+          target={sharedPaint}
+          choose={setSharedPaint}
+          selection={SHARED_PAINT_SELECTION}
+          labelOverrides={SHARED_PAINT_LABELS}
+        />
       </div>
 
       <div className="studio-subgroup">

@@ -68,6 +68,7 @@ export function TailwindColorPicker({
       key={loadAttempt}
       fallback={triggerButton}
       onError={() => {
+        tailwindColorPickerPopover.reset()
         setLoadAttempt((cur) => (cur === loadAttempt ? 0 : cur))
         setOpen(false)
       }}

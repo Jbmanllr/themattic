@@ -91,7 +91,11 @@ export function usePreviewSession({
   const inspectorElRef = useRef<HTMLElement | null>(null)
   const measuredPixelsRef = useRef<Record<string, number>>({})
   const keyDownListenersRef = useRef(new Set<KeyDownListener>())
-  const colorsReadyCleanupRef = useRef<(() => void) | null>(null)
+  const colorsReadyCleanupRef = useRef<{
+    readonly key: string
+    readonly frame: HTMLIFrameElement
+    readonly cleanup: () => void
+  } | null>(null)
 
   const [frameEl, setFrameEl] = useState<HTMLIFrameElement | null>(null)
   const [hostEntry, setHostEntry] = useState<{
@@ -112,9 +116,14 @@ export function usePreviewSession({
     const prev = frameRef.current
     frameRef.current = iframe
     if (iframe === null || iframe !== prev) {
-      colorsReadyCleanupRef.current?.()
-      colorsReadyCleanupRef.current = null
-      setHostEntry(null)
+      const pending = colorsReadyCleanupRef.current
+      if (pending && pending.frame !== iframe) {
+        pending.cleanup()
+        colorsReadyCleanupRef.current = null
+      }
+      setHostEntry((current) =>
+        current && iframe !== null && current.frame === iframe ? current : null
+      )
     }
     if (iframe !== prev) {
       setFrameEl(iframe)
@@ -254,11 +263,29 @@ export function usePreviewSession({
   }, [inspectorEl])
 
   // Channel 3: Clean up pending colors-ready listener & stale portal host on previewKey change or unmount
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const ownedKey = previewKey
+    const ownedFrame = frameRef.current
     return () => {
-      colorsReadyCleanupRef.current?.()
-      colorsReadyCleanupRef.current = null
-      setHostEntry(null)
+      const pending = colorsReadyCleanupRef.current
+      if (
+        pending &&
+        (pending.key === ownedKey ||
+          (ownedFrame !== null && pending.frame === ownedFrame))
+      ) {
+        pending.cleanup()
+        colorsReadyCleanupRef.current = null
+      }
+      setHostEntry((current) => {
+        if (!current) return null
+        if (
+          current.key === ownedKey ||
+          (ownedFrame !== null && current.frame === ownedFrame)
+        ) {
+          return null
+        }
+        return current
+      })
     }
   }, [previewKey])
 
@@ -340,21 +367,22 @@ export function usePreviewSession({
   // Frame load handler: Channels 1, 2, 0, 3, plus internal generation bump for Channels 4 & 5
   const onFrameLoad = useCallback(
     (event: SyntheticEvent<HTMLIFrameElement>) => {
+      const iframe = event.currentTarget
+      if (frameRef.current !== iframe) return
+
       syncPreviewStyle()
       measurePreviewLengths()
       sendPreviewFonts()
       setFrameGeneration((n) => n + 1)
 
-      colorsReadyCleanupRef.current?.()
+      colorsReadyCleanupRef.current?.cleanup()
       colorsReadyCleanupRef.current = null
 
       if (page === "Colors") {
-        const iframe = event.currentTarget
         const doc = iframe.contentDocument
         const win = iframe.contentWindow
         const root = doc?.getElementById("root") ?? null
         if (
-          frameRef.current === iframe &&
           root?.getAttribute(COLORS_READY_ATTR) === "true" &&
           root.isConnected &&
           root.ownerDocument.defaultView !== null
@@ -362,7 +390,9 @@ export function usePreviewSession({
           setHostEntry({ key: previewKey, frame: iframe, el: root })
         } else if (root && win) {
           const onColorsReady = () => {
-            colorsReadyCleanupRef.current = null
+            if (colorsReadyCleanupRef.current === cleanupEntry) {
+              colorsReadyCleanupRef.current = null
+            }
             if (
               frameRef.current === iframe &&
               iframe.contentDocument === doc &&
@@ -372,12 +402,17 @@ export function usePreviewSession({
               setHostEntry({ key: previewKey, frame: iframe, el: root })
             }
           }
+          const cleanupEntry = {
+            key: previewKey,
+            frame: iframe,
+            cleanup: () => {
+              win.removeEventListener(COLORS_READY_EVENT, onColorsReady)
+            },
+          }
           win.addEventListener(COLORS_READY_EVENT, onColorsReady, {
             once: true,
           })
-          colorsReadyCleanupRef.current = () => {
-            win.removeEventListener(COLORS_READY_EVENT, onColorsReady)
-          }
+          colorsReadyCleanupRef.current = cleanupEntry
         } else {
           setHostEntry(null)
         }

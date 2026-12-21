@@ -5,20 +5,26 @@ export function LazyChunkFallback({
   onRetry,
   onClose,
   className,
+  role = "alert",
+  messageId,
 }: {
   label: string
   onRetry: () => void
   onClose?: () => void
   className?: string
+  role?: "alert" | "status" | null
+  messageId?: string
 }) {
   return (
     <div
       className={
         className ? `studio-lazy-fallback ${className}` : "studio-lazy-fallback"
       }
-      role="alert"
+      role={role ?? undefined}
     >
-      <small className="hint">Failed to load {label}.</small>
+      <small id={messageId} className="hint">
+        Failed to load {label}.
+      </small>
       <div className="studio-lazy-actions">
         <Button variant="outline" size="xs" type="button" onClick={onRetry}>
           Retry

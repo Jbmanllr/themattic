@@ -1,4 +1,4 @@
-import { Suspense } from "react"
+import { Suspense, useEffect, useEffectEvent, useId, useRef } from "react"
 import {
   isColorToken,
   modes,
@@ -35,28 +35,61 @@ function LazyDialogErrorFallback({
   onRetry: () => void
   onClose: () => void
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const messageId = useId()
+  const handleClose = useEffectEvent(onClose)
+
+  useEffect(() => {
+    const dialogEl = dialogRef.current
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    dialogEl?.focus()
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      event.stopPropagation()
+      handleClose()
+    }
+    window.addEventListener("keydown", onKeyDown, true)
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true)
+      if (
+        previousFocus &&
+        previousFocus !== dialogEl &&
+        previousFocus.isConnected
+      ) {
+        previousFocus.focus()
+      }
+    }
+  }, [])
+
   return (
     <div
       className="studio-lazy-dialog-backdrop"
-      role="alertdialog"
-      aria-modal="true"
-      aria-label={`Failed to load ${label}`}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation()
-          onClose()
-        }
-      }}
     >
-      <LazyChunkFallback
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="studio-lazy-dialog"
-        label={label}
-        onRetry={onRetry}
-        onClose={onClose}
-      />
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={messageId}
+      >
+        <LazyChunkFallback
+          label={label}
+          onRetry={onRetry}
+          onClose={onClose}
+          role={null}
+          messageId={messageId}
+        />
+      </div>
     </div>
   )
 }

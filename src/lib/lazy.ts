@@ -25,9 +25,12 @@ export type RetryableLazy<P extends object = Record<string, never>> = {
  * Wraps `React.lazy` with a retryable loader and generation-based reset.
  *
  * React 19 caches rejected `React.lazy` payloads permanently on the wrapper
- * object (`_status = Rejected`). Calling `reset()` clears any cached promise
- * and swaps to a fresh `React.lazy(...)` wrapper on the next render so retries
- * recover cleanly.
+ * object (`_status = Rejected`). Only pre-mount `warm()`/`preload()` failures
+ * (before `getComponent()` creates a `React.lazy` wrapper) auto-clear the
+ * cached promise; once mounted, the rejected wrapper stays intact so React 19
+ * propagates the error into `LazyErrorBoundary` instead of looping on Suspense.
+ * Calling `reset()` clears both the cached promise and wrapper so the next
+ * render or retry attempt calls `loader()` cleanly.
  */
 export function createRetryableLazy<P extends object = Record<string, never>>(
   loader: () => Promise<LazyModule<P>>
@@ -45,10 +48,8 @@ export function createRetryableLazy<P extends object = Record<string, never>>(
         pending = Promise.reject(err)
       }
       const tracked = pending.catch((err: unknown) => {
-        if (promise === tracked) {
+        if (promise === tracked && component === null) {
           promise = null
-          component = null
-          generation += 1
         }
         throw err
       })

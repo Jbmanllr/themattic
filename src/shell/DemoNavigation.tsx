@@ -115,6 +115,7 @@ export function DemoNavigation({
     const container = navPagesRef.current
     if (!container) return
     let userScrolled = false
+    let rafId = 0
     const markUserScrolled = () => {
       userScrolled = true
     }
@@ -122,20 +123,46 @@ export function DemoNavigation({
       const left = container.scrollLeft > 1
       const right =
         container.scrollLeft + container.clientWidth < container.scrollWidth - 1
-      container.toggleAttribute("data-overflow-left", left)
-      container.toggleAttribute("data-overflow-right", right)
+      if (container.hasAttribute("data-overflow-left") !== left) {
+        container.toggleAttribute("data-overflow-left", left)
+      }
+      if (container.hasAttribute("data-overflow-right") !== right) {
+        container.toggleAttribute("data-overflow-right", right)
+      }
     }
     const scrollActiveIntoView = () => {
       const active = container.querySelector<HTMLElement>(
         '[aria-current="page"], .choose.active'
       )
-      active?.scrollIntoView({ block: "nearest", inline: "nearest" })
+      if (active) {
+        const containerRect = container.getBoundingClientRect()
+        const activeRect = active.getBoundingClientRect()
+        if (containerRect.width > 0) {
+          if (activeRect.left < containerRect.left) {
+            container.scrollLeft += activeRect.left - containerRect.left
+          } else if (activeRect.right > containerRect.right) {
+            container.scrollLeft += Math.min(
+              activeRect.right - containerRect.right,
+              activeRect.left - containerRect.left
+            )
+          }
+        }
+      }
       updateOverflow()
     }
+    const scheduleSync = () => {
+      if (rafId !== 0) return
+      rafId = requestAnimationFrame(() => {
+        rafId = 0
+        if (!userScrolled) {
+          scrollActiveIntoView()
+        } else {
+          updateOverflow()
+        }
+      })
+    }
     scrollActiveIntoView()
-    const rafId = requestAnimationFrame(() => {
-      if (!userScrolled) scrollActiveIntoView()
-    })
+    scheduleSync()
     container.addEventListener("pointerdown", markUserScrolled, {
       passive: true,
     })
@@ -147,16 +174,12 @@ export function DemoNavigation({
     const observer =
       typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(() => {
-            if (!userScrolled) {
-              scrollActiveIntoView()
-            } else {
-              updateOverflow()
-            }
+            scheduleSync()
           })
         : null
     observer?.observe(container)
     return () => {
-      cancelAnimationFrame(rafId)
+      if (rafId !== 0) cancelAnimationFrame(rafId)
       container.removeEventListener("pointerdown", markUserScrolled)
       container.removeEventListener("wheel", markUserScrolled)
       container.removeEventListener("touchstart", markUserScrolled)

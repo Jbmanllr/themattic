@@ -766,12 +766,14 @@ describe("createStudioCatalogs", () => {
     assert.equal(presetOnlyGate.kind, "error")
     assert.match(presetOnlyGate.message, /preset/i)
     assert.match(presetOnlyGate.message, /unavailable/i)
+    assert.equal(presetOnlyGate.onRetry, undefined)
 
     const presetFontGate = getPresetExportGate(
       readinessFor(store, missingPreset)
     )
     assert.equal(presetFontGate.kind, "error")
     assert.match(presetFontGate.message, /unavailable/i)
+    assert.equal(presetFontGate.onRetry, undefined)
 
     const paletteOnlyGate = getResolvedExportGate(
       readinessFor(store, missingPalette)
@@ -779,12 +781,14 @@ describe("createStudioCatalogs", () => {
     assert.equal(paletteOnlyGate.kind, "error")
     assert.match(paletteOnlyGate.message, /palette/i)
     assert.match(paletteOnlyGate.message, /unavailable/i)
+    assert.equal(paletteOnlyGate.onRetry, undefined)
 
     const bothGate = getResolvedExportGate(readinessFor(store, missingBoth))
     assert.equal(bothGate.kind, "error")
     assert.match(bothGate.message, /preset/i)
     assert.match(bothGate.message, /palette/i)
     assert.match(bothGate.message, /unavailable/i)
+    assert.equal(bothGate.onRetry, undefined)
   })
 
   it("resets dismissedPresets and dismissedPalettes when switching directly to a different non-default preset or palette", async () => {

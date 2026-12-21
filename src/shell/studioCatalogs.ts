@@ -53,7 +53,7 @@ export type ExportGateState =
   | {
       readonly kind: "error"
       readonly message: string
-      readonly onRetry: () => void
+      readonly onRetry?: () => void
     }
 
 export type StudioCatalogsOptions = {
@@ -262,21 +262,18 @@ export function getResolvedExportGate(
       kind: "error",
       message:
         "The active Preset and Palette are unavailable in the loaded catalogs.",
-      onRetry: readiness.retryAll,
     }
   }
   if (presetMissing) {
     return {
       kind: "error",
       message: "The active Preset is unavailable in the loaded catalog.",
-      onRetry: readiness.retryPresets,
     }
   }
   if (paletteMissing) {
     return {
       kind: "error",
       message: "The active Palette is unavailable in the loaded catalog.",
-      onRetry: readiness.retryPalettes,
     }
   }
   if (presetBlocked && paletteBlocked) {
@@ -312,7 +309,6 @@ export function getPresetExportGate(
     return {
       kind: "error",
       message: "The active Preset is unavailable in the loaded catalog.",
-      onRetry: readiness.retryPresets,
     }
   }
   return {

@@ -126,6 +126,7 @@ function ScreenPicker({
           key={loadAttempt}
           fallback={triggerButton}
           onError={() => {
+            screenSettingsPopover.reset()
             setLoadAttempt((cur) => (cur === loadAttempt ? 0 : cur))
             setOpen(false)
           }}
