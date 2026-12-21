@@ -6,6 +6,7 @@ import {
   hasUnmeasuredLengthMutation,
   measureLengthProbes,
   mountInspectOverlay,
+  resolveColorsPortalHost,
   type InspectDocumentLike,
   type InspectElementLike,
   type InspectEventLike,
@@ -419,5 +420,125 @@ describe("previewDom — mountInspectOverlay & hasOpenPopupInDocument", () => {
       }),
       true
     )
+  })
+
+  it("removes all appended length probes in finally when getComputedStyle throws mid-loop", () => {
+    const appended: FakeProbeElement[] = []
+    const rootEl = Object.assign(new FakeProbeElement(), {
+      append(...nodes: FakeProbeElement[]) {
+        appended.push(...nodes)
+      },
+    })
+    const previewDoc: ProbeDocumentLike<FakeProbeElement> = {
+      head: {},
+      documentElement: rootEl,
+      createElement() {
+        return new FakeProbeElement()
+      },
+    }
+    const probeRoot = {
+      querySelectorAll: () => [
+        { getAttribute: () => "var(--radius)" },
+        { getAttribute: () => "var(--spacing)" },
+        { getAttribute: () => "var(--tm-control-height)" },
+      ],
+    }
+
+    let calls = 0
+    assert.throws(
+      () =>
+        measureLengthProbes({
+          previewDoc,
+          probeRoot,
+          scaleVisible: false,
+          getComputedStyle: () => {
+            calls += 1
+            if (calls === 2) {
+              throw new Error("detached iframe view")
+            }
+            return {
+              fontSize: "16px",
+              marginLeft: "8px",
+              getPropertyValue: () => "",
+            }
+          },
+        }),
+      /detached iframe view/
+    )
+    assert.equal(appended.length, 3)
+    assert.ok(appended.every((node) => node.removed))
+  })
+
+  it("rejects stale, mismatched-frame, disconnected, or detached-document portal hosts in resolveColorsPortalHost", () => {
+    const frameA = { id: "iframe-a" }
+    const frameB = { id: "iframe-b" }
+    const liveView = { name: "window-a" }
+
+    const makeHost = (isConnected: boolean, defaultView: unknown) => ({
+      isConnected,
+      ownerDocument: { defaultView },
+    })
+
+    const liveHost = makeHost(true, liveView)
+    assert.equal(
+      resolveColorsPortalHost(
+        { key: "Colors#0", frame: frameA, el: liveHost },
+        "Colors#0",
+        frameA
+      ),
+      liveHost
+    )
+
+    // Stale previewKey
+    assert.equal(
+      resolveColorsPortalHost(
+        { key: "Colors#0", frame: frameA, el: liveHost },
+        "Dashboard#0",
+        frameA
+      ),
+      null
+    )
+
+    // Rapid /colors -> /dashboard -> /colors remounted a new iframe with the same previewKey
+    assert.equal(
+      resolveColorsPortalHost(
+        { key: "Colors#0", frame: frameA, el: liveHost },
+        "Colors#0",
+        frameB
+      ),
+      null
+    )
+
+    // Active frame detached (attachFrame(null))
+    assert.equal(
+      resolveColorsPortalHost(
+        { key: "Colors#0", frame: frameA, el: liveHost },
+        "Colors#0",
+        null
+      ),
+      null
+    )
+
+    // Disconnected element
+    assert.equal(
+      resolveColorsPortalHost(
+        { key: "Colors#0", frame: frameA, el: makeHost(false, liveView) },
+        "Colors#0",
+        frameA
+      ),
+      null
+    )
+
+    // Detached document (ownerDocument.defaultView === null)
+    assert.equal(
+      resolveColorsPortalHost(
+        { key: "Colors#0", frame: frameA, el: makeHost(true, null) },
+        "Colors#0",
+        frameA
+      ),
+      null
+    )
+
+    assert.equal(resolveColorsPortalHost(null, "Colors#0", frameA), null)
   })
 })

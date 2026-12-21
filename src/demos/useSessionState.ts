@@ -39,14 +39,14 @@ export function readInitialSessionState<T extends Record<string, unknown>>({
   SessionStateOptions<T>,
   "key" | "schema" | "fallback" | "normalize" | "readError"
 >): SessionSnapshot<T> {
-  if (typeof sessionStorage === "undefined") {
-    const initial = fallback()
-    return {
-      data: normalize ? normalize(initial) : initial,
-      warning: "",
-    }
-  }
   try {
+    if (typeof sessionStorage === "undefined") {
+      const initial = fallback()
+      return {
+        data: normalize ? normalize(initial) : initial,
+        warning: "",
+      }
+    }
     const raw = sessionStorage.getItem(key)
     const parsed = raw ? schema.parse(JSON.parse(raw)) : fallback()
     return {
@@ -106,13 +106,13 @@ export function applySessionPatch<T extends Record<string, unknown>>({
   const merged = { ...base, ...patch }
   latestRef.current = { version, data: merged }
   let persisted = false
-  if (typeof sessionStorage !== "undefined") {
-    try {
+  try {
+    if (typeof sessionStorage !== "undefined") {
       sessionStorage.setItem(key, JSON.stringify(merged))
       persisted = true
-    } catch {
-      persisted = false
     }
+  } catch {
+    persisted = false
   }
   setState((prev) =>
     prev.version === version

@@ -12,6 +12,7 @@ import { formatStudioUrl } from "../routeCodec.ts"
 import {
   createCachedSelector,
   dispatchWorkspaceShortcut,
+  isEditableTarget,
   shallowEqual,
   type HistoryIntent,
   type ShortcutDraftController,
@@ -19,7 +20,7 @@ import {
   type WorkspaceNavigationState,
 } from "./workspaceNavigation.ts"
 
-export { shallowEqual }
+export { isEditableTarget, shallowEqual }
 
 export type KeyDownContext = {
   readonly popupWasOpen: boolean
@@ -113,22 +114,6 @@ export function useBrowserHistory(navigation: WorkspaceNavigation): void {
       window.removeEventListener("popstate", onPopState)
     }
   }, [navigation])
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (
-    target === null ||
-    typeof target !== "object" ||
-    !("closest" in target) ||
-    typeof target.closest !== "function"
-  ) {
-    return false
-  }
-  return Boolean(
-    target.closest(
-      'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
-    )
-  )
 }
 
 function focusStudioSearchInput(): void {

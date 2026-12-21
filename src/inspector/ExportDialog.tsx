@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react"
+import { Suspense, useMemo, useState } from "react"
 import { ArrowUpRight, Check, Copy } from "lucide-react"
 import { cn } from "cn"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -27,6 +27,8 @@ import {
   type ExportColorFormat,
 } from "@themattic/theme/export"
 import { useClipboardCopy } from "../lib/clipboard"
+import { createRetryableLazy, LazyErrorBoundary } from "../lib/lazy"
+import { LazyChunkFallback } from "../shell/LazyChunkFallback"
 import {
   getPresetExportGate,
   getResolvedExportGate,
@@ -45,9 +47,10 @@ import {
 } from "./exportSnippets"
 import "./export-dialog.css"
 
-const StockClassesTab = lazy(() =>
+const stockClassesTabLazy = createRetryableLazy(() =>
   import("./StockClassesTab").then((m) => ({ default: m.StockClassesTab }))
 )
+const StockClassesTab = stockClassesTabLazy.Component
 
 const tabs = ["CSS", "Files", "Install", "Stock classes"] as const
 type ExportTab = (typeof tabs)[number]
@@ -331,9 +334,24 @@ export function ExportDialog({
 
           <TabsContent value="Stock classes" className="export-tab-panel">
             {panel === "Stock classes" && (
-              <Suspense fallback={<p>Loading stock class transforms…</p>}>
-                <StockClassesTab />
-              </Suspense>
+              <LazyErrorBoundary
+                onError={() => {
+                  stockClassesTabLazy.reset()
+                }}
+                onRetry={() => {
+                  stockClassesTabLazy.reset()
+                }}
+                fallback={({ retry }) => (
+                  <LazyChunkFallback
+                    label="stock class transforms"
+                    onRetry={retry}
+                  />
+                )}
+              >
+                <Suspense fallback={<p>Loading stock class transforms…</p>}>
+                  <StockClassesTab />
+                </Suspense>
+              </LazyErrorBoundary>
             )}
           </TabsContent>
         </Tabs>

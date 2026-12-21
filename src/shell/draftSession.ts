@@ -43,6 +43,8 @@ const STORAGE_UNAVAILABLE_NOTICE =
   "Browser storage is unavailable. Edits remain active in memory — export a themattic.json Project to save your work."
 const STORAGE_FULL_NOTICE =
   "Browser storage is full or unavailable. Your edits remain active in memory — export a themattic.json Project to save your work."
+const LATE_RECOVERY_SAVED_NOTICE =
+  "The previously unreadable saved draft was saved to recovery storage."
 
 export type DraftStorage = {
   readonly readDraft: () => string | null
@@ -54,7 +56,7 @@ export type DraftClock = () => number
 
 export type CoalesceKey =
   | { readonly kind: "gesture"; readonly token: symbol }
-  | { readonly kind: "input"; readonly token: object }
+  | { readonly kind: "input"; readonly token: symbol | object }
   | null
 
 export type GetCoalesceKey = () => CoalesceKey
@@ -210,7 +212,7 @@ function loadInitialDraft({
       storageUnavailable: true,
     }
   }
-  if (!raw) {
+  if (!raw || raw.trim() === "") {
     return {
       draft: createPresetDraft(defaultName, "dark"),
       statusNotice: "",
@@ -314,9 +316,16 @@ export function createDraftSession({
     if (autosavePaused) return
     if (pendingRecoveryRaw !== null) {
       // Never overwrite the unreadable payload until recovery backup succeeds.
-      if (!writeRecoveryOnce(storage, pendingRecoveryRaw)) return
+      if (!writeRecoveryOnce(storage, pendingRecoveryRaw)) {
+        if (!storageWarned && statusNotice === "") {
+          storageWarned = true
+          statusNotice = STORAGE_FULL_NOTICE
+        }
+        return
+      }
       pendingRecoveryRaw = null
-      statusNotice = unreadableDraftNotice(defaultName, true)
+      storageWarned = false
+      statusNotice = LATE_RECOVERY_SAVED_NOTICE
     }
     try {
       storage.writeDraft(serializeStoredDraft(history.present))
@@ -466,11 +475,15 @@ export function createDraftSession({
         { [mode]: plan },
         context
       )
-      return commit(next, { discrete: false })
+      const changed = commit(next, { discrete: false })
+      if (!changed) clearValidationError()
+      return changed
     },
     toggleContextual(enabled, context) {
       const next = applySurfacePlanChange(history.present, { enabled }, context)
-      return commit(next, { discrete: true })
+      const changed = commit(next, { discrete: true })
+      if (!changed) clearValidationError()
+      return changed
     },
     applyContrastFix(fix) {
       if (fix.kind === "tokens") {
@@ -505,6 +518,7 @@ export function createDraftSession({
         history.present.source.kind === "preset" &&
         history.present.source.name === name
       ) {
+        clearValidationError()
         return { changed: false, replacesEdits: false }
       }
       const replacesEdits =
@@ -515,10 +529,15 @@ export function createDraftSession({
         discrete: true,
         switchNotice: replacesEdits,
       })
+      if (!changed) clearValidationError()
       return { changed, replacesEdits: changed && replacesEdits }
     },
     setMode(mode) {
-      return commit(applySetMode(history.present, mode), { discrete: true })
+      const changed = commit(applySetMode(history.present, mode), {
+        discrete: true,
+      })
+      if (!changed) clearValidationError()
+      return changed
     },
     toggleMode() {
       const nextMode = otherMode(history.present.mode)
@@ -527,14 +546,18 @@ export function createDraftSession({
     },
     setPalette(palette) {
       if (palette !== "" && !knownPalettes.has(palette)) return false
-      return commit(applySetPalette(history.present, palette), {
+      const changed = commit(applySetPalette(history.present, palette), {
         discrete: true,
       })
+      if (!changed) clearValidationError()
+      return changed
     },
     setLink(group, linked) {
-      return commit(applySetLink(history.present, group, linked), {
+      const changed = commit(applySetLink(history.present, group, linked), {
         discrete: true,
       })
+      if (!changed) clearValidationError()
+      return changed
     },
     importProject(draft) {
       const changed = commit(draft, { discrete: true })
@@ -549,7 +572,11 @@ export function createDraftSession({
       return changed
     },
     reset() {
-      return commit(applyResetDraft(history.present), { discrete: true })
+      const changed = commit(applyResetDraft(history.present), {
+        discrete: true,
+      })
+      if (!changed) clearValidationError()
+      return changed
     },
     undo() {
       return move(true)

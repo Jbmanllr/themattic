@@ -188,12 +188,17 @@ export default function Dashboard() {
 
   // The resizable preview can cross the sidebar breakpoint without a window resize.
   useEffect(() => {
+    const el = dashboard.current
+    if (!el) return
     const observer = new ResizeObserver(([entry]) => {
-      const wide = entry.borderBoxSize[0].inlineSize >= 768
-      setWide(wide)
-      if (wide) setMenuOpen(false)
+      if (!entry) return
+      const inlineSize =
+        entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width
+      const nextWide = inlineSize >= 768
+      setWide(nextWide)
+      if (nextWide) setMenuOpen(false)
     })
-    observer.observe(dashboard.current!)
+    observer.observe(el)
     return () => observer.disconnect()
   }, [])
 

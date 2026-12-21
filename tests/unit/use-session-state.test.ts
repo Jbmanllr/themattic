@@ -549,4 +549,64 @@ describe("useSessionState helpers", () => {
       })
     })
   })
+
+  it("catches SecurityError when accessing the sessionStorage getter itself throws", () => {
+    const prevDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "sessionStorage"
+    )
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      get() {
+        throw new Error("SecurityError: access denied for this document")
+      },
+    })
+    try {
+      const initial = readInitialSessionState({
+        key: "demo.blocked",
+        schema: sampleSchema,
+        fallback: () => ({ count: 2, filter: "safe", saved: false }),
+        readError: "Storage access blocked.",
+      })
+      assert.deepEqual(initial, {
+        data: { count: 2, filter: "safe", saved: false },
+        warning: "Storage access blocked.",
+      })
+
+      let committed: KeyedSessionState<SampleState> = {
+        key: "demo.blocked",
+        version: 0,
+        initialData: initial.data,
+        data: initial.data,
+        warning: initial.warning,
+      }
+      const latestRef: { current: VersionedSessionData<SampleState> } = {
+        current: { version: 0, data: initial.data },
+      }
+      const persisted = applySessionPatch({
+        key: "demo.blocked",
+        version: 0,
+        baseData: initial.data,
+        patch: { count: 3 },
+        latestRef,
+        setState: (updater) => {
+          committed = updater(committed)
+        },
+        writeError: "Storage blocked on write.",
+      })
+      assert.equal(persisted, false)
+      assert.deepEqual(committed.data, {
+        count: 3,
+        filter: "safe",
+        saved: false,
+      })
+      assert.equal(committed.warning, "Storage blocked on write.")
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, "sessionStorage", prevDescriptor)
+      } else {
+        Reflect.deleteProperty(globalThis, "sessionStorage")
+      }
+    }
+  })
 })

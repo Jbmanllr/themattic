@@ -1,5 +1,6 @@
-import { lazy, Suspense, useMemo, useState } from "react"
+import { Suspense, useMemo, useState } from "react"
 import { cn } from "cn"
+import { createRetryableLazy, LazyErrorBoundary } from "../lib/lazy"
 import {
   TAILWIND_MARK_PATH,
   findTailwindMatch,
@@ -7,11 +8,12 @@ import {
 } from "./tailwindColors"
 import "./tailwind-color-picker-trigger.css"
 
-const TailwindColorPickerPopover = lazy(() =>
+const tailwindColorPickerPopover = createRetryableLazy(() =>
   import("./TailwindColorPickerPopover").then((m) => ({
     default: m.TailwindColorPickerPopover,
   }))
 )
+const TailwindColorPickerPopover = tailwindColorPickerPopover.Component
 
 export function TailwindColorPicker({
   label,
@@ -22,7 +24,7 @@ export function TailwindColorPicker({
   value?: string
   onSelect: (swatch: TailwindSwatch) => void
 }) {
-  const [hasOpened, setHasOpened] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [open, setOpen] = useState(false)
   const active = useMemo(() => findTailwindMatch(value), [value])
 
@@ -41,8 +43,10 @@ export function TailwindColorPicker({
       aria-haspopup="dialog"
       aria-expanded={open}
       title={triggerTitle}
+      onPointerEnter={tailwindColorPickerPopover.warm}
+      onFocus={tailwindColorPickerPopover.warm}
       onClick={() => {
-        setHasOpened(true)
+        setLoadAttempt((n) => n + 1)
         setOpen(true)
       }}
     >
@@ -57,18 +61,27 @@ export function TailwindColorPicker({
     </button>
   )
 
-  if (!hasOpened) return triggerButton
+  if (loadAttempt === 0) return triggerButton
 
   return (
-    <Suspense fallback={triggerButton}>
-      <TailwindColorPickerPopover
-        open={open}
-        onOpenChange={setOpen}
-        active={active}
-        triggerLabel={triggerLabel}
-        triggerTitle={triggerTitle}
-        onSelect={onSelect}
-      />
-    </Suspense>
+    <LazyErrorBoundary
+      key={loadAttempt}
+      fallback={triggerButton}
+      onError={() => {
+        setLoadAttempt((cur) => (cur === loadAttempt ? 0 : cur))
+        setOpen(false)
+      }}
+    >
+      <Suspense fallback={triggerButton}>
+        <TailwindColorPickerPopover
+          open={open}
+          onOpenChange={setOpen}
+          active={active}
+          triggerLabel={triggerLabel}
+          triggerTitle={triggerTitle}
+          onSelect={onSelect}
+        />
+      </Suspense>
+    </LazyErrorBoundary>
   )
 }

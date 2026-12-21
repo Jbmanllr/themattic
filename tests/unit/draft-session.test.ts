@@ -18,6 +18,12 @@ import {
   type CoalesceKey,
   type DraftStorage,
 } from "../../src/shell/draftSession.ts"
+import {
+  createBrowserGestureAdapter,
+  type GestureElementLike,
+  type GestureFocusEventLike,
+  type GesturePointerEventLike,
+} from "../../src/shell/browserGestureAdapter.ts"
 
 const knownThemes = new Set(["Linear", "Nova", "Luma", "Clay"])
 const knownPalettes = new Set(["Default", "Bubblegum", "Amber Minimal"])
@@ -995,5 +1001,203 @@ describe("Studio createDraftSession store", () => {
       }),
       IMPORTED_THEME_LABEL
     )
+  })
+
+  it("treats whitespace-only stored drafts as empty, warns on edit after dismissing quota-failed recovery, and omits wrong preset name on late recovery", () => {
+    // 1. Whitespace-only stored draft boots cleanly without recovery backup or error notice
+    const hEmpty = createHarness({ initialRaw: "   \n\t  " })
+    assert.deepEqual(
+      hEmpty.session.getSnapshot().draft,
+      createPresetDraft("Linear", "dark")
+    )
+    assert.equal(hEmpty.session.getSnapshot().statusNotice, "")
+    assert.equal(hEmpty.getStoredRecovery(), null)
+
+    // 2. Corrupt draft + quota-blocked recovery: dismissing boot notice must NOT silence edit save warnings
+    const corruptRaw = "{corrupt-json"
+    const hQuota = createHarness({
+      initialRaw: corruptRaw,
+      writeRecoveryThrows: true,
+    })
+    assert.match(hQuota.session.getSnapshot().statusNotice, /could not/i)
+    hQuota.session.dismissStatusNotice()
+    assert.equal(hQuota.session.getSnapshot().statusNotice, "")
+
+    // Switching presets while recovery still fails surfaces storage-full warning instead of silent failure
+    assert.equal(hQuota.session.switchPreset("Nova").changed, true)
+    assert.match(
+      hQuota.session.getSnapshot().statusNotice,
+      /Browser storage is full or unavailable/i
+    )
+    assert.equal(hQuota.getStoredDraft(), corruptRaw)
+    assert.equal(hQuota.getStoredRecovery(), null)
+
+    // Once quota frees after switching to Nova, late recovery must NOT claim "Previewing Linear"
+    hQuota.setFailWriteRecovery(false)
+    assert.equal(hQuota.session.setMode("light"), true)
+    assert.equal(hQuota.getStoredRecovery(), corruptRaw)
+    assert.ok(hQuota.getStoredDraft()?.includes('"Nova"'))
+    assert.match(
+      hQuota.session.getSnapshot().statusNotice,
+      /saved to recovery storage/i
+    )
+    assert.doesNotMatch(
+      hQuota.session.getSnapshot().statusNotice,
+      /Previewing Linear/i
+    )
+  })
+
+  it("clears validationError consistently on no-op updateSurfacePlan, toggleContextual, switchPreset, setMode, setPalette, setLink, and reset", () => {
+    const h = createHarness()
+    const ctx = h.resolveCurrent()
+
+    const assertNoOpClearsError = (label: string, run: () => void) => {
+      h.session.setValidationError(`stale error before ${label}`)
+      assert.equal(
+        h.session.getSnapshot().validationError,
+        `stale error before ${label}`
+      )
+      run()
+      assert.equal(
+        h.session.getSnapshot().validationError,
+        "",
+        `${label} no-op should clear validationError`
+      )
+    }
+
+    assertNoOpClearsError("updateSurfacePlan", () => {
+      assert.equal(
+        h.session.updateSurfacePlan("dark", ctx.seeds.dark, ctx),
+        false
+      )
+    })
+    assertNoOpClearsError("toggleContextual", () => {
+      assert.equal(h.session.toggleContextual(ctx.contextual, ctx), false)
+    })
+    assertNoOpClearsError("switchPreset", () => {
+      assert.deepEqual(h.session.switchPreset("Linear"), {
+        changed: false,
+        replacesEdits: false,
+      })
+    })
+    assertNoOpClearsError("setMode", () => {
+      assert.equal(h.session.setMode("dark"), false)
+    })
+    assertNoOpClearsError("setPalette", () => {
+      assert.equal(h.session.setPalette(""), false)
+    })
+    assertNoOpClearsError("setLink", () => {
+      assert.equal(h.session.setLink("spacing", true), false)
+    })
+    assertNoOpClearsError("reset", () => {
+      assert.equal(h.session.reset(), false)
+    })
+  })
+
+  it("uses opaque WeakMap symbols for focused inputs and clears detached slider gestures in createBrowserGestureAdapter", () => {
+    const listeners = new Map<string, Set<(event: unknown) => void>>()
+    let activeElement: GestureElementLike | null = null
+    const body = { contains: () => false }
+
+    const makeFakeElement = ({
+      matchesSelector = false,
+      sliderAncestor = null as GestureElementLike | null,
+    } = {}): GestureElementLike & { isConnected: boolean } => {
+      const el: GestureElementLike & { isConnected: boolean } = {
+        isConnected: true,
+        contains(other: unknown) {
+          return other === el
+        },
+        closest(selector: string) {
+          if (selector === '[data-slot="slider"]') {
+            return sliderAncestor ?? (matchesSelector ? el : null)
+          }
+          return null
+        },
+        matches() {
+          return matchesSelector
+        },
+      }
+      return el
+    }
+
+    const adapter = createBrowserGestureAdapter({
+      doc: {
+        get activeElement() {
+          return activeElement
+        },
+        body,
+      },
+      win: {
+        addEventListener(type, listener) {
+          let set = listeners.get(type)
+          if (!set) {
+            set = new Set()
+            listeners.set(type, set)
+          }
+          set.add(listener as (event: unknown) => void)
+        },
+        removeEventListener(type, listener) {
+          listeners.get(type)?.delete(listener as (event: unknown) => void)
+        },
+      },
+    })
+
+    const detach = adapter.attach()
+    try {
+      const emit = (type: string, event: unknown) => {
+        for (const fn of listeners.get(type) ?? []) fn(event)
+      }
+
+      // 1. Focused input returns an opaque symbol (never the DOM Element), stable per element
+      const inputA = makeFakeElement({ matchesSelector: true })
+      const inputB = makeFakeElement({ matchesSelector: true })
+      activeElement = inputA
+      const keyA1 = adapter.getCoalesceKey()
+      const keyA2 = adapter.getCoalesceKey()
+      assert.equal(keyA1?.kind, "input")
+      assert.equal(typeof keyA1?.token, "symbol")
+      assert.notEqual(keyA1?.token, inputA)
+      assert.equal(keyA2?.token, keyA1?.token)
+
+      activeElement = inputB
+      const keyB = adapter.getCoalesceKey()
+      assert.equal(keyB?.kind, "input")
+      assert.equal(typeof keyB?.token, "symbol")
+      assert.notEqual(keyB?.token, keyA1?.token)
+
+      // 2. Active slider gesture returns gesture symbol while connected, then clears when slider detaches
+      const slider = makeFakeElement({ matchesSelector: true })
+      activeElement = slider
+      const pointerDown: GesturePointerEventLike = {
+        isPrimary: true,
+        target: slider,
+      }
+      emit("pointerdown", pointerDown)
+
+      const gestureKey = adapter.getCoalesceKey()
+      assert.equal(gestureKey?.kind, "gesture")
+      assert.equal(typeof gestureKey?.token, "symbol")
+
+      // Detach slider before pointerup -> gesture clears and falls back cleanly without retaining slider
+      slider.isConnected = false
+      activeElement = null
+      assert.equal(adapter.getCoalesceKey(), null)
+
+      // Re-attach another slider, detach it, and confirm focusin also clears detached gesture safely
+      const slider2 = makeFakeElement({ matchesSelector: true })
+      activeElement = slider2
+      emit("pointerdown", { isPrimary: true, target: slider2 })
+      assert.equal(adapter.getCoalesceKey()?.kind, "gesture")
+      slider2.isConnected = false
+      const focusEvent: GestureFocusEventLike = { target: inputA }
+      emit("focusin", focusEvent)
+      activeElement = inputA
+      const afterDetach = adapter.getCoalesceKey()
+      assert.equal(afterDetach?.kind, "input")
+      assert.equal(afterDetach?.token, keyA1?.token)
+    } finally {
+      detach()
+    }
   })
 })

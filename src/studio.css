@@ -250,6 +250,44 @@ body {
   font-size: 12.5px;
 }
 
+.studio-lazy-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.studio-lazy-fallback.collection-loading {
+  align-items: center;
+  justify-content: center;
+}
+
+.studio-lazy-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-lazy-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.36);
+}
+
+.studio-lazy-dialog {
+  width: min(320px, 100%);
+  padding: 14px 16px;
+  border-radius: var(--tm-dialog-radius);
+  background: var(--studio-popover-bg);
+  border: var(--studio-divider);
+  box-shadow: var(--studio-menu-shadow);
+}
+
 .drawer-scrim {
   display: none;
 }
@@ -522,6 +560,24 @@ body {
 
 .nav-pages::-webkit-scrollbar {
   display: none;
+}
+
+.nav-pages[data-overflow-left]:not([data-overflow-right]) {
+  mask-image: linear-gradient(to right, transparent, #000 14px);
+}
+
+.nav-pages[data-overflow-right]:not([data-overflow-left]) {
+  mask-image: linear-gradient(to left, transparent, #000 14px);
+}
+
+.nav-pages[data-overflow-left][data-overflow-right] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 14px,
+    #000 calc(100% - 14px),
+    transparent
+  );
 }
 
 .nav-tabs {
@@ -1141,11 +1197,19 @@ code {
     min-height: 36px;
   }
   .top .icon,
+  .top .brand,
+  .top .themes-toggle,
+  .top .reset-btn,
+  .top .cta,
   .top .mode button,
   .stage nav .icon,
+  .stage nav .inspect-toggle,
   .stage nav .demo-paging button {
     min-width: 36px;
     min-height: 36px;
+  }
+  .top .brand {
+    justify-content: center;
   }
   .stage nav {
     height: auto;
@@ -1169,6 +1233,38 @@ code {
   .shell > aside .search-toggle {
     min-width: 32px;
     min-height: 32px;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 540px) {
+  .shell {
+    --studio-top-h: 84px;
+  }
+  .top {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    padding: 4px 8px;
+    gap: 4px;
+  }
+  .top-left,
+  .top-right {
+    width: 100%;
+    gap: 4px;
+  }
+  .top-right {
+    justify-content: flex-end;
+  }
+  .history-tools {
+    margin-right: auto;
+  }
+  .themePick {
+    flex: 1 1 auto;
+    min-width: 80px;
+    max-width: none;
+  }
+  .top .cta-label {
+    display: none;
   }
 }
 
@@ -1273,5 +1369,8 @@ code {
   }
   .themePick i {
     forced-color-adjust: none;
+  }
+  .nav-pages {
+    mask-image: none;
   }
 }

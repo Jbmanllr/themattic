@@ -196,7 +196,11 @@ export function RentalMap({
         }}
         onPointerMove={(e) => {
           const d = drag.current
-          if (d)
+          if (
+            d &&
+            e.currentTarget.clientWidth > 0 &&
+            e.currentTarget.clientHeight > 0
+          )
             move({
               x: limit(
                 d.left + ((d.x - e.clientX) / e.currentTarget.clientWidth) * 100
@@ -206,7 +210,15 @@ export function RentalMap({
               ),
             })
         }}
-        onLostPointerCapture={() => (drag.current = null)}
+        onPointerUp={() => {
+          drag.current = null
+        }}
+        onPointerCancel={() => {
+          drag.current = null
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null
+        }}
       >
         <Coast />
         {homes.map((h) => (

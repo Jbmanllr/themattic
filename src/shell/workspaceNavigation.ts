@@ -690,7 +690,7 @@ export function createWorkspaceNavigation(
         announcement: "Exited element inspect mode.",
       }
     }
-    if (core.searchOpen) {
+    if (core.searchOpen && !core.hidden && !core.browsing && !core.expanded) {
       commit(clearedSearch(core))
       return {
         kind: "closed-search",
@@ -700,7 +700,8 @@ export function createWorkspaceNavigation(
     if (
       getViewportWidth() <= BREAKPOINT_DRAWER &&
       !core.hidden &&
-      !core.browsing
+      !core.browsing &&
+      !core.expanded
     ) {
       commit({ ...core, hidden: true, pendingJump: null })
       return {
@@ -875,6 +876,86 @@ export type ShortcutOutcome =
   | { readonly kind: "undid"; readonly announcement: string }
   | { readonly kind: "redid"; readonly announcement: string }
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  "color",
+  "checkbox",
+  "radio",
+  "range",
+  "button",
+  "submit",
+  "reset",
+  "file",
+  "hidden",
+  "image",
+])
+
+type EditableElementLike = {
+  readonly isContentEditable?: unknown
+  readonly type?: unknown
+  getAttribute?: (name: string) => string | null
+  closest: (selector: string) => EditableElementLike | null
+}
+
+function isEditableElementLike(value: unknown): value is EditableElementLike {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "closest" in value &&
+    typeof value.closest === "function"
+  )
+}
+
+export function isEditableTarget(target: unknown): boolean {
+  if (target === null || typeof target !== "object") {
+    return false
+  }
+  let element: EditableElementLike | null = null
+  if (isEditableElementLike(target)) {
+    element = target
+  } else if (
+    "parentElement" in target &&
+    isEditableElementLike(target.parentElement)
+  ) {
+    element = target.parentElement
+  }
+  if (!element) {
+    return false
+  }
+  if (element.closest("textarea, select")) {
+    return true
+  }
+  const input = element.closest("input")
+  if (input) {
+    const rawType =
+      (typeof input.getAttribute === "function"
+        ? input.getAttribute("type")
+        : null) ?? (typeof input.type === "string" ? input.type : "")
+    if (!NON_TEXT_INPUT_TYPES.has(rawType.trim().toLowerCase())) {
+      return true
+    }
+  }
+  if (typeof element.isContentEditable === "boolean") {
+    return element.isContentEditable
+  }
+  const editableHost = element.closest("[contenteditable]")
+  if (!editableHost) {
+    return false
+  }
+  const attr =
+    typeof editableHost.getAttribute === "function"
+      ? editableHost.getAttribute("contenteditable")
+      : null
+  if (attr === null) {
+    return false
+  }
+  const normalized = attr.trim().toLowerCase()
+  return (
+    normalized === "" ||
+    normalized === "true" ||
+    normalized === "plaintext-only"
+  )
+}
+
 export function dispatchWorkspaceShortcut(
   event: ShortcutKeyEvent,
   navigation: WorkspaceNavigation,
@@ -898,9 +979,12 @@ export function dispatchWorkspaceShortcut(
   if (event.altKey) return { kind: "ignored" }
   if (!(event.metaKey || event.ctrlKey)) return { kind: "ignored" }
   if (event.isEditableTarget) return { kind: "ignored" }
+  if (event.popupOpen || navigation.getState().activeDialog !== null) {
+    return { kind: "ignored" }
+  }
 
   const lower = event.key.toLowerCase()
-  if (lower === "k") {
+  if (!event.shiftKey && lower === "k") {
     event.preventDefault()
     const { alreadyOpen } = navigation.openSearchFromShortcut()
     return { kind: "opened-search", alreadyOpen }

@@ -1,5 +1,4 @@
 import {
-  lazy,
   Suspense,
   useCallback,
   useDeferredValue,
@@ -40,6 +39,7 @@ import {
 } from "virtual:themattic-bootstrap"
 import type { InspectorHelpers } from "./inspector/types"
 import { browserCssCheck } from "./lib/browserCssCheck"
+import { createRetryableLazy, LazyErrorBoundary } from "./lib/lazy"
 import { choices } from "@/components/Picker"
 import { formatPreviewUrl } from "./routeCodec"
 import { createBrowserGestureAdapter } from "./shell/browserGestureAdapter"
@@ -55,6 +55,7 @@ import {
   createDraftSession,
   draftThemeLabel,
 } from "./shell/draftSession"
+import { LazyChunkFallback } from "./shell/LazyChunkFallback"
 import { usePreviewSession } from "./shell/previewSession"
 import { PreviewStage } from "./shell/PreviewStage"
 import {
@@ -79,12 +80,15 @@ import { createWorkspaceNavigation } from "./shell/workspaceNavigation"
 import { createBrowserDraftStorage } from "./shell/storage"
 import "./studio.css"
 
-const Collection = lazy(() =>
+const collectionLazy = createRetryableLazy(() =>
   import("./collection/Collection").then((m) => ({ default: m.Collection }))
 )
-const ColorDemo = lazy(() =>
+const Collection = collectionLazy.Component
+
+const colorDemoLazy = createRetryableLazy(() =>
   import("./workbench/ColorDemo").then((m) => ({ default: m.ColorDemo }))
 )
+const ColorDemo = colorDemoLazy.Component
 
 const { themeNameSet, featured, originals } = partitionPresetNames(
   bootThemeNames,
@@ -597,21 +601,37 @@ export function Studio() {
             collection={
               browsing &&
               (catalog.presetsStatus === "ready" ? (
-                <Suspense
-                  fallback={
-                    <div className="collection-loading">Loading themes…</div>
-                  }
+                <LazyErrorBoundary
+                  onError={() => {
+                    collectionLazy.reset()
+                  }}
+                  onRetry={() => {
+                    collectionLazy.reset()
+                  }}
+                  fallback={({ retry }) => (
+                    <LazyChunkFallback
+                      className="collection-loading"
+                      label="themes gallery"
+                      onRetry={retry}
+                    />
+                  )}
                 >
-                  <Collection
-                    mode={mode}
-                    current={themeLabel}
-                    onPick={changeTheme}
-                    themes={catalog.themes}
-                    featured={featured}
-                    originals={originals}
-                    page={page}
-                  />
-                </Suspense>
+                  <Suspense
+                    fallback={
+                      <div className="collection-loading">Loading themes…</div>
+                    }
+                  >
+                    <Collection
+                      mode={mode}
+                      current={themeLabel}
+                      onPick={changeTheme}
+                      themes={catalog.themes}
+                      featured={featured}
+                      originals={originals}
+                      page={page}
+                    />
+                  </Suspense>
+                </LazyErrorBoundary>
               ) : catalog.presetsStatus === "error" ? (
                 <div className="collection-loading" role="alert">
                   <div className="flex flex-col items-center gap-2">
@@ -641,9 +661,37 @@ export function Studio() {
             {page === "Colors" &&
               colorsPortalHost &&
               createPortal(
-                <Suspense fallback={<div className="p-4">Loading colors…</div>}>
-                  <ColorDemo />
-                </Suspense>,
+                <LazyErrorBoundary
+                  resetKey={previewKey}
+                  onError={() => {
+                    colorDemoLazy.reset()
+                  }}
+                  onRetry={() => {
+                    colorDemoLazy.reset()
+                  }}
+                  fallback={({ retry }) => (
+                    <div
+                      className="flex flex-col items-start gap-2 p-4"
+                      role="alert"
+                    >
+                      <p className="text-sm">Failed to load color workbench.</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        type="button"
+                        onClick={retry}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  )}
+                >
+                  <Suspense
+                    fallback={<div className="p-4">Loading colors…</div>}
+                  >
+                    <ColorDemo />
+                  </Suspense>
+                </LazyErrorBoundary>,
                 colorsPortalHost
               )}
           </PreviewStage>

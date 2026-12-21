@@ -38,26 +38,34 @@ export function StudioAppearanceDropdown({
   initialOpenIntent?: OpenIntent
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const didReplayKeyRef = useRef(false)
 
   useEffect(() => {
-    if (
-      didReplayKeyRef.current ||
-      (initialOpenIntent !== "first" && initialOpenIntent !== "last")
-    ) {
+    if (initialOpenIntent !== "first" && initialOpenIntent !== "last") {
       return
     }
     const trigger = triggerRef.current
     if (!trigger) return
-    didReplayKeyRef.current = true
-    trigger.focus()
-    trigger.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: initialOpenIntent === "last" ? "ArrowUp" : "ArrowDown",
-        bubbles: true,
-        cancelable: true,
-      })
-    )
+    let cancelled = false
+    queueMicrotask(() => {
+      if (
+        cancelled ||
+        !trigger.isConnected ||
+        trigger.getAttribute("aria-expanded") === "true"
+      ) {
+        return
+      }
+      trigger.focus()
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: initialOpenIntent === "last" ? "ArrowUp" : "ArrowDown",
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+    })
+    return () => {
+      cancelled = true
+    }
   }, [initialOpenIntent])
 
   return (

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react"
 import {
   TreePalm,
   House,
@@ -108,9 +109,64 @@ export function DemoNavigation({
   const index = examples.findIndex((x) => x.value === page)
   const selected = examples[index]
   const Glyph = selected?.icon ?? Boxes
+  const navPagesRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const container = navPagesRef.current
+    if (!container) return
+    let userScrolled = false
+    const markUserScrolled = () => {
+      userScrolled = true
+    }
+    const updateOverflow = () => {
+      const left = container.scrollLeft > 1
+      const right =
+        container.scrollLeft + container.clientWidth < container.scrollWidth - 1
+      container.toggleAttribute("data-overflow-left", left)
+      container.toggleAttribute("data-overflow-right", right)
+    }
+    const scrollActiveIntoView = () => {
+      const active = container.querySelector<HTMLElement>(
+        '[aria-current="page"], .choose.active'
+      )
+      active?.scrollIntoView({ block: "nearest", inline: "nearest" })
+      updateOverflow()
+    }
+    scrollActiveIntoView()
+    const rafId = requestAnimationFrame(() => {
+      if (!userScrolled) scrollActiveIntoView()
+    })
+    container.addEventListener("pointerdown", markUserScrolled, {
+      passive: true,
+    })
+    container.addEventListener("wheel", markUserScrolled, { passive: true })
+    container.addEventListener("touchstart", markUserScrolled, {
+      passive: true,
+    })
+    container.addEventListener("scroll", updateOverflow, { passive: true })
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            if (!userScrolled) {
+              scrollActiveIntoView()
+            } else {
+              updateOverflow()
+            }
+          })
+        : null
+    observer?.observe(container)
+    return () => {
+      cancelAnimationFrame(rafId)
+      container.removeEventListener("pointerdown", markUserScrolled)
+      container.removeEventListener("wheel", markUserScrolled)
+      container.removeEventListener("touchstart", markUserScrolled)
+      container.removeEventListener("scroll", updateOverflow)
+      observer?.disconnect()
+    }
+  }, [page])
 
   return (
-    <div className="nav-pages">
+    <div ref={navPagesRef} className="nav-pages">
       <div className="nav-tabs">
         {primaryPages.map((p) => (
           <Button

@@ -24,6 +24,7 @@ import {
   hasUnmeasuredLengthMutation,
   measureLengthProbes,
   mountInspectOverlay,
+  resolveColorsPortalHost,
   type InspectElementLike,
 } from "./previewDom.ts"
 import {
@@ -92,17 +93,32 @@ export function usePreviewSession({
   const keyDownListenersRef = useRef(new Set<KeyDownListener>())
   const colorsReadyCleanupRef = useRef<(() => void) | null>(null)
 
+  const [frameEl, setFrameEl] = useState<HTMLIFrameElement | null>(null)
   const [hostEntry, setHostEntry] = useState<{
     readonly key: string
+    readonly frame: HTMLIFrameElement
     readonly el: HTMLElement
   } | null>(null)
-  const colorsPortalHost = hostEntry?.key === previewKey ? hostEntry.el : null
+  const colorsPortalHost = resolveColorsPortalHost(
+    hostEntry,
+    previewKey,
+    frameEl
+  )
   const [pixels, setPixels] = useState<Record<string, number>>({})
   const [frameGeneration, setFrameGeneration] = useState(0)
   const [inspectorEl, setInspectorEl] = useState<HTMLElement | null>(null)
 
   const attachFrame = useCallback((iframe: HTMLIFrameElement | null) => {
+    const prev = frameRef.current
     frameRef.current = iframe
+    if (iframe === null || iframe !== prev) {
+      colorsReadyCleanupRef.current?.()
+      colorsReadyCleanupRef.current = null
+      setHostEntry(null)
+    }
+    if (iframe !== prev) {
+      setFrameEl(iframe)
+    }
   }, [])
 
   const attachInspector = useCallback((aside: HTMLElement | null) => {
@@ -237,16 +253,18 @@ export function usePreviewSession({
     return () => observer.disconnect()
   }, [inspectorEl])
 
-  // Channel 3 cleanup on unmount
+  // Channel 3: Clean up pending colors-ready listener & stale portal host on previewKey change or unmount
   useEffect(() => {
     return () => {
       colorsReadyCleanupRef.current?.()
       colorsReadyCleanupRef.current = null
+      setHostEntry(null)
     }
-  }, [])
+  }, [previewKey])
 
   // Channel 4: Capture- and bubble-phase parent + child keydown forwarding with synchronous hasOpenPopup
   useEffect(() => {
+    if (!previewKey) return
     const captureHadPopup = new WeakSet<KeyboardEvent>()
 
     const onCaptureKeyDown = (event: KeyboardEvent) => {
@@ -266,7 +284,7 @@ export function usePreviewSession({
     window.addEventListener("keydown", onCaptureKeyDown, true)
     window.addEventListener("keydown", onBubbleKeyDown)
 
-    const child = frameRef.current?.contentWindow
+    const child = (frameEl ?? frameRef.current)?.contentWindow
     const attachChild = child && child !== window ? child : null
     attachChild?.addEventListener("keydown", onCaptureKeyDown, true)
     attachChild?.addEventListener("keydown", onBubbleKeyDown)
@@ -277,7 +295,7 @@ export function usePreviewSession({
       attachChild?.removeEventListener("keydown", onCaptureKeyDown, true)
       attachChild?.removeEventListener("keydown", onBubbleKeyDown)
     }
-  }, [frameGeneration, hasOpenPopup])
+  }, [previewKey, frameEl, frameGeneration, hasOpenPopup])
 
   // Channel 5: Element-inspect crosshair/highlight overlay + capture-phase pointer/click/scroll listeners
   const emitInspectSelect = useEffectEvent(
@@ -331,16 +349,27 @@ export function usePreviewSession({
       colorsReadyCleanupRef.current = null
 
       if (page === "Colors") {
-        const doc = event.currentTarget.contentDocument
-        const win = event.currentTarget.contentWindow
+        const iframe = event.currentTarget
+        const doc = iframe.contentDocument
+        const win = iframe.contentWindow
         const root = doc?.getElementById("root") ?? null
-        if (root?.getAttribute(COLORS_READY_ATTR) === "true") {
-          setHostEntry({ key: previewKey, el: root })
+        if (
+          frameRef.current === iframe &&
+          root?.getAttribute(COLORS_READY_ATTR) === "true" &&
+          root.isConnected &&
+          root.ownerDocument.defaultView !== null
+        ) {
+          setHostEntry({ key: previewKey, frame: iframe, el: root })
         } else if (root && win) {
           const onColorsReady = () => {
             colorsReadyCleanupRef.current = null
-            if (frameRef.current?.contentDocument === doc) {
-              setHostEntry({ key: previewKey, el: root })
+            if (
+              frameRef.current === iframe &&
+              iframe.contentDocument === doc &&
+              root.isConnected &&
+              root.ownerDocument.defaultView !== null
+            ) {
+              setHostEntry({ key: previewKey, frame: iframe, el: root })
             }
           }
           win.addEventListener(COLORS_READY_EVENT, onColorsReady, {

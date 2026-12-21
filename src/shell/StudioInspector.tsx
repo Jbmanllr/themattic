@@ -1,10 +1,12 @@
-import { lazy, Suspense } from "react"
+import { Suspense } from "react"
 import { Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 import type { SpacingGroup } from "@themattic/theme"
 import type { Links } from "../inspector/Sizing"
 import type { InspectorHelpers } from "../inspector/types"
+import { createRetryableLazy, LazyErrorBoundary } from "../lib/lazy"
+import { LazyChunkFallback } from "./LazyChunkFallback"
 import { LegalFooter } from "./LegalFooter"
 import { Segments } from "./Segments"
 import {
@@ -14,19 +16,24 @@ import {
 } from "./workspaceAdapters"
 import { BREAKPOINT_DRAWER } from "./workspaceNavigation"
 
-const FoundationsTab = lazy(() =>
+const foundationsTabLazy = createRetryableLazy(() =>
   import("../inspector/FoundationsTab").then((m) => ({
     default: m.FoundationsTab,
   }))
 )
-const ComponentsTab = lazy(() =>
+const FoundationsTab = foundationsTabLazy.Component
+
+const componentsTabLazy = createRetryableLazy(() =>
   import("../inspector/ComponentsTab").then((m) => ({
     default: m.ComponentsTab,
   }))
 )
-const SearchPanel = lazy(() =>
+const ComponentsTab = componentsTabLazy.Component
+
+const searchPanelLazy = createRetryableLazy(() =>
   import("../inspector/SearchPanel").then((m) => ({ default: m.SearchPanel }))
 )
+const SearchPanel = searchPanelLazy.Component
 
 export function StudioInspector({
   attachInspector,
@@ -105,47 +112,98 @@ export function StudioInspector({
 
       <div className="scroll">
         {searchOpen ? (
-          <Suspense
-            fallback={
-              <div className="fields">
-                <small className="hint">Loading token search…</small>
-              </div>
-            }
+          <LazyErrorBoundary
+            key="search"
+            onError={() => {
+              searchPanelLazy.reset()
+            }}
+            onRetry={() => {
+              searchPanelLazy.reset()
+            }}
+            fallback={({ retry }) => (
+              <LazyChunkFallback
+                className="fields"
+                label="token search"
+                onRetry={retry}
+              />
+            )}
           >
-            <SearchPanel
-              helpers={helpers}
-              themeKeys={themeKeys}
-              modifiedKeys={modifiedKeys}
-              otherModeModifiedCount={otherModeModifiedCount}
-              hasColorSystemEdits={hasColorSystemEdits}
-            />
-          </Suspense>
+            <Suspense
+              fallback={
+                <div className="fields">
+                  <small className="hint">Loading token search…</small>
+                </div>
+              }
+            >
+              <SearchPanel
+                helpers={helpers}
+                themeKeys={themeKeys}
+                modifiedKeys={modifiedKeys}
+                otherModeModifiedCount={otherModeModifiedCount}
+                hasColorSystemEdits={hasColorSystemEdits}
+              />
+            </Suspense>
+          </LazyErrorBoundary>
         ) : inspectorTab === "foundations" ? (
-          <Suspense
-            fallback={
-              <div className="fields">
-                <small className="hint">Loading inspector…</small>
-              </div>
-            }
+          <LazyErrorBoundary
+            key="foundations"
+            onError={() => {
+              foundationsTabLazy.reset()
+            }}
+            onRetry={() => {
+              foundationsTabLazy.reset()
+            }}
+            fallback={({ retry }) => (
+              <LazyChunkFallback
+                className="fields"
+                label="inspector"
+                onRetry={retry}
+              />
+            )}
           >
-            <FoundationsTab
-              helpers={helpers}
-              themeName={themeName}
-              links={links}
-              onLinkChange={onLinkChange}
-              typefaces={typefaces}
-            />
-          </Suspense>
+            <Suspense
+              fallback={
+                <div className="fields">
+                  <small className="hint">Loading inspector…</small>
+                </div>
+              }
+            >
+              <FoundationsTab
+                helpers={helpers}
+                themeName={themeName}
+                links={links}
+                onLinkChange={onLinkChange}
+                typefaces={typefaces}
+              />
+            </Suspense>
+          </LazyErrorBoundary>
         ) : (
-          <Suspense
-            fallback={
-              <div className="fields">
-                <small className="hint">Loading components…</small>
-              </div>
-            }
+          <LazyErrorBoundary
+            key="components"
+            onError={() => {
+              componentsTabLazy.reset()
+            }}
+            onRetry={() => {
+              componentsTabLazy.reset()
+            }}
+            fallback={({ retry }) => (
+              <LazyChunkFallback
+                className="fields"
+                label="components"
+                onRetry={retry}
+              />
+            )}
           >
-            <ComponentsTab helpers={helpers} themeName={themeName} />
-          </Suspense>
+            <Suspense
+              fallback={
+                <div className="fields">
+                  <small className="hint">Loading components…</small>
+                </div>
+              }
+            >
+              <ComponentsTab helpers={helpers} themeName={themeName} />
+            </Suspense>
+          </LazyErrorBoundary>
         )}
 
         <LegalFooter className="inspector-footer" />

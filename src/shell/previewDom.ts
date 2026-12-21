@@ -111,13 +111,16 @@ export function measureLengthProbes<
 
   if (probes.length > 0) {
     previewDoc.documentElement.append(...probes.map(({ probe }) => probe))
-    for (const { probe, value } of probes) {
-      const distance = computeStyle(probe).marginLeft
-      if (probe.style.marginLeft && distance.endsWith("px")) {
-        lengths[value] = parseFloat(distance)
+    try {
+      for (const { probe, value } of probes) {
+        const distance = computeStyle(probe).marginLeft
+        if (probe.style.marginLeft && distance.endsWith("px")) {
+          lengths[value] = parseFloat(distance)
+        }
       }
+    } finally {
+      for (const { probe } of probes) probe.remove()
     }
-    for (const { probe } of probes) probe.remove()
   }
 
   return lengths
@@ -281,6 +284,38 @@ function isInspectElement(node: unknown): node is InspectElementLike {
     "getBoundingClientRect" in node &&
     typeof node.getBoundingClientRect === "function"
   )
+}
+
+export type ColorsPortalHostElementLike = {
+  readonly isConnected: boolean
+  readonly ownerDocument: { readonly defaultView: unknown } | null
+}
+
+export type ColorsPortalHostEntry<
+  E extends ColorsPortalHostElementLike = ColorsPortalHostElementLike,
+> = {
+  readonly key: string
+  readonly frame: unknown
+  readonly el: E
+}
+
+export function resolveColorsPortalHost<E extends ColorsPortalHostElementLike>(
+  entry: ColorsPortalHostEntry<E> | null,
+  previewKey: string,
+  activeFrame: unknown
+): E | null {
+  if (
+    !entry ||
+    entry.key !== previewKey ||
+    activeFrame === null ||
+    entry.frame !== activeFrame ||
+    !entry.el.isConnected ||
+    entry.el.ownerDocument?.defaultView === null ||
+    entry.el.ownerDocument?.defaultView === undefined
+  ) {
+    return null
+  }
+  return entry.el
 }
 
 export function mountInspectOverlay<O extends OverlayElementLike<O>>({

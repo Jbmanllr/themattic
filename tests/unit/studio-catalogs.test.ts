@@ -683,4 +683,174 @@ describe("createStudioCatalogs", () => {
     assert.equal(readinessFor(store, linearOnly).activePresetReady, true)
     assert.equal(readinessFor(store, linearOnly).catalogAlert, null)
   })
+
+  it("transitions synchronous loader throws to error instead of wedging loading and allows subsequent retry", async () => {
+    let themeCalls = 0
+    let paletteCalls = 0
+    const themeRetry = deferred<Record<string, Theme>>()
+    const paletteRetry = deferred<Record<string, Theme>>()
+    const store = createStudioCatalogs({
+      defaultThemeName: "Linear",
+      defaultTheme: LINEAR,
+      loadThemes: () => {
+        themeCalls += 1
+        if (themeCalls === 1) throw new Error("sync themes throw")
+        return themeRetry.promise
+      },
+      loadPalettes: () => {
+        paletteCalls += 1
+        if (paletteCalls === 1) throw new Error("sync palettes throw")
+        return paletteRetry.promise
+      },
+    })
+
+    const demand: CatalogDemand = {
+      activePresetName: "Clay",
+      activePaletteName: "Bubblegum",
+      needFullThemes: false,
+    }
+    store.ensureDemand(demand)
+    assert.equal(themeCalls, 1)
+    assert.equal(paletteCalls, 1)
+    assert.equal(store.getSnapshot().presetsStatus, "error")
+    assert.equal(store.getSnapshot().palettesStatus, "error")
+    assert.equal(readinessFor(store, demand).catalogAlert?.kind, "both")
+
+    // Retry recovers both cleanly
+    store.retryAll()
+    assert.equal(themeCalls, 2)
+    assert.equal(paletteCalls, 2)
+    assert.equal(store.getSnapshot().presetsStatus, "loading")
+    assert.equal(store.getSnapshot().palettesStatus, "loading")
+
+    themeRetry.resolve({ Linear: LINEAR, Clay: CLAY })
+    paletteRetry.resolve({ Bubblegum: BUBBLEGUM })
+    await Promise.resolve()
+    assert.equal(store.getSnapshot().presetsStatus, "ready")
+    assert.equal(store.getSnapshot().palettesStatus, "ready")
+    assert.equal(readinessFor(store, demand).isResolvedReady, true)
+  })
+
+  it("returns explicit error export gates when catalogs are ready but active preset or palette is missing", async () => {
+    const store = createStudioCatalogs({
+      defaultThemeName: "Linear",
+      defaultTheme: LINEAR,
+      loadThemes: () => Promise.resolve({ Linear: LINEAR, Clay: CLAY }),
+      loadPalettes: () => Promise.resolve({ Bubblegum: BUBBLEGUM }),
+    })
+
+    const missingPreset: CatalogDemand = {
+      activePresetName: "GhostPreset",
+      activePaletteName: "",
+      needFullThemes: false,
+    }
+    const missingPalette: CatalogDemand = {
+      activePresetName: "Linear",
+      activePaletteName: "GhostPalette",
+      needFullThemes: false,
+    }
+    const missingBoth: CatalogDemand = {
+      activePresetName: "GhostPreset",
+      activePaletteName: "GhostPalette",
+      needFullThemes: false,
+    }
+
+    store.ensureDemand(missingBoth)
+    await Promise.resolve()
+    assert.equal(store.getSnapshot().presetsStatus, "ready")
+    assert.equal(store.getSnapshot().palettesStatus, "ready")
+
+    const presetOnlyGate = getResolvedExportGate(
+      readinessFor(store, missingPreset)
+    )
+    assert.equal(presetOnlyGate.kind, "error")
+    assert.match(presetOnlyGate.message, /preset/i)
+    assert.match(presetOnlyGate.message, /unavailable/i)
+
+    const presetFontGate = getPresetExportGate(
+      readinessFor(store, missingPreset)
+    )
+    assert.equal(presetFontGate.kind, "error")
+    assert.match(presetFontGate.message, /unavailable/i)
+
+    const paletteOnlyGate = getResolvedExportGate(
+      readinessFor(store, missingPalette)
+    )
+    assert.equal(paletteOnlyGate.kind, "error")
+    assert.match(paletteOnlyGate.message, /palette/i)
+    assert.match(paletteOnlyGate.message, /unavailable/i)
+
+    const bothGate = getResolvedExportGate(readinessFor(store, missingBoth))
+    assert.equal(bothGate.kind, "error")
+    assert.match(bothGate.message, /preset/i)
+    assert.match(bothGate.message, /palette/i)
+    assert.match(bothGate.message, /unavailable/i)
+  })
+
+  it("resets dismissedPresets and dismissedPalettes when switching directly to a different non-default preset or palette", async () => {
+    const themeAttempt = deferred<Record<string, Theme>>()
+    const paletteAttempt = deferred<Record<string, Theme>>()
+    let themeLoads = 0
+    let paletteLoads = 0
+    const store = createStudioCatalogs({
+      defaultThemeName: "Linear",
+      defaultTheme: LINEAR,
+      loadThemes: () => {
+        themeLoads += 1
+        return themeAttempt.promise
+      },
+      loadPalettes: () => {
+        paletteLoads += 1
+        return paletteAttempt.promise
+      },
+    })
+
+    const clayOnly: CatalogDemand = {
+      activePresetName: "Clay",
+      activePaletteName: "",
+      needFullThemes: false,
+    }
+    const novaOnly: CatalogDemand = {
+      activePresetName: "Nova",
+      activePaletteName: "",
+      needFullThemes: false,
+    }
+    const linearBubblegum: CatalogDemand = {
+      activePresetName: "Linear",
+      activePaletteName: "Bubblegum",
+      needFullThemes: false,
+    }
+    const linearCandyland: CatalogDemand = {
+      activePresetName: "Linear",
+      activePaletteName: "Candyland",
+      needFullThemes: false,
+    }
+
+    // Fail Presets on Clay and dismiss banner
+    store.ensureDemand(clayOnly)
+    themeAttempt.reject(new Error("themes offline"))
+    await Promise.resolve()
+    store.dismissCatalogAlert("presets")
+    assert.equal(readinessFor(store, clayOnly).catalogAlert, null)
+
+    // Switching directly to Nova resets dismissedPresets without refetching
+    store.ensureDemand(novaOnly)
+    assert.equal(themeLoads, 1)
+    assert.equal(readinessFor(store, novaOnly).catalogAlert?.kind, "presets")
+
+    // Fail Palettes on Bubblegum and dismiss banner
+    store.ensureDemand(linearBubblegum)
+    paletteAttempt.reject(new Error("palettes offline"))
+    await Promise.resolve()
+    store.dismissCatalogAlert("palettes")
+    assert.equal(readinessFor(store, linearBubblegum).catalogAlert, null)
+
+    // Switching directly to Candyland resets dismissedPalettes without refetching
+    store.ensureDemand(linearCandyland)
+    assert.equal(paletteLoads, 1)
+    assert.equal(
+      readinessFor(store, linearCandyland).catalogAlert?.kind,
+      "palettes"
+    )
+  })
 })

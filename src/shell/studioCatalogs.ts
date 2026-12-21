@@ -103,13 +103,27 @@ function createAsyncResource<T>({
       if (status === "ready" || inFlight !== null) return false
       dismissed = false
       status = "loading"
-      const pending = load()
+      let pending: Promise<T>
+      try {
+        pending = load()
+      } catch {
+        status = "error"
+        dismissed = false
+        return true
+      }
       inFlight = pending
       void pending.then(
         (loaded) => {
           if (inFlight !== pending) return
           inFlight = null
-          data = normalize ? normalize(loaded) : loaded
+          try {
+            data = normalize ? normalize(loaded) : loaded
+          } catch {
+            status = "error"
+            dismissed = false
+            onSettled()
+            return
+          }
           status = "ready"
           dismissed = false
           onSettled()
@@ -219,6 +233,8 @@ export function getResolvedExportGate(
   const paletteBlocked = !readiness.activePaletteReady
   const presetErrored = presetBlocked && readiness.presetsStatus === "error"
   const paletteErrored = paletteBlocked && readiness.palettesStatus === "error"
+  const presetMissing = presetBlocked && readiness.presetsStatus === "ready"
+  const paletteMissing = paletteBlocked && readiness.palettesStatus === "ready"
 
   if (presetErrored && paletteErrored) {
     return {
@@ -238,6 +254,28 @@ export function getResolvedExportGate(
     return {
       kind: "error",
       message: `${CATALOG_ERROR_MESSAGES.palettes} Retry to enable this export.`,
+      onRetry: readiness.retryPalettes,
+    }
+  }
+  if (presetMissing && paletteMissing) {
+    return {
+      kind: "error",
+      message:
+        "The active Preset and Palette are unavailable in the loaded catalogs.",
+      onRetry: readiness.retryAll,
+    }
+  }
+  if (presetMissing) {
+    return {
+      kind: "error",
+      message: "The active Preset is unavailable in the loaded catalog.",
+      onRetry: readiness.retryPresets,
+    }
+  }
+  if (paletteMissing) {
+    return {
+      kind: "error",
+      message: "The active Palette is unavailable in the loaded catalog.",
       onRetry: readiness.retryPalettes,
     }
   }
@@ -267,6 +305,13 @@ export function getPresetExportGate(
     return {
       kind: "error",
       message: `${CATALOG_ERROR_MESSAGES.presets} Retry to view active theme font setup.`,
+      onRetry: readiness.retryPresets,
+    }
+  }
+  if (readiness.presetsStatus === "ready") {
+    return {
+      kind: "error",
+      message: "The active Preset is unavailable in the loaded catalog.",
       onRetry: readiness.retryPresets,
     }
   }
@@ -313,6 +358,8 @@ export function createStudioCatalogs({
   }
 
   let snapshot = buildSnapshot()
+  let lastPresetName: string | null | undefined = undefined
+  let lastPaletteName: string | undefined = undefined
 
   function emitIfChanged() {
     const next = buildSnapshot()
@@ -333,13 +380,33 @@ export function createStudioCatalogs({
   }
 
   function ensureDemand(demand: CatalogDemand) {
+    const presetChanged =
+      lastPresetName !== undefined && demand.activePresetName !== lastPresetName
+    const paletteChanged =
+      lastPaletteName !== undefined &&
+      demand.activePaletteName !== lastPaletteName
+    lastPresetName = demand.activePresetName
+    lastPaletteName = demand.activePaletteName
+
     const presetsNeeded =
       !isPresetReady(snapshot, demand) ||
       (demand.needFullThemes && presets.getStatus() !== "ready")
     const palettesNeeded = !isPaletteReady(snapshot, demand)
 
-    if (!presetsNeeded) presets.resetDismissed()
-    if (!palettesNeeded) palettes.resetDismissed()
+    if (
+      !presetsNeeded ||
+      (presetChanged &&
+        demand.activePresetName !== null &&
+        demand.activePresetName !== defaultThemeName)
+    ) {
+      presets.resetDismissed()
+    }
+    if (
+      !palettesNeeded ||
+      (paletteChanged && demand.activePaletteName !== "")
+    ) {
+      palettes.resetDismissed()
+    }
 
     if (presetsNeeded && presets.getStatus() === "idle") {
       presets.startLoad()

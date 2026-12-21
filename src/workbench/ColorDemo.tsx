@@ -223,7 +223,6 @@ export function ColorDemo() {
 
   const surfaceCardRefs = useRef(new Map<Surface, HTMLDivElement>())
   const lastScrolledJumpIdRef = useRef<number | null>(null)
-  const scrollRafRef = useRef(0)
 
   useEffect(() => {
     if (
@@ -232,20 +231,19 @@ export function ColorDemo() {
     ) {
       return
     }
-    lastScrolledJumpIdRef.current = pendingJump.id
+    const { id, zone: targetZone } = pendingJump
     if (window.innerWidth > BREAKPOINT_COLORS_SPLIT) return
-    const targetZone = pendingJump.zone
     surfaceCardRefs.current.get(targetZone)?.scrollIntoView({ block: "center" })
-    cancelAnimationFrame(scrollRafRef.current)
-    scrollRafRef.current = requestAnimationFrame(() => {
-      scrollRafRef.current = 0
+    const rafId = requestAnimationFrame(() => {
+      lastScrolledJumpIdRef.current = id
       surfaceCardRefs.current
         .get(targetZone)
         ?.scrollIntoView({ block: "center" })
     })
+    return () => {
+      cancelAnimationFrame(rafId)
+    }
   }, [pendingJump])
-
-  useEffect(() => () => cancelAnimationFrame(scrollRafRef.current), [])
 
   function inspectColor(z: Surface, key: Role) {
     if (!isGenerated) {
