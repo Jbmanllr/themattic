@@ -25,7 +25,7 @@ export type ActiveContrastPreview = {
   readonly result: ContrastFixSuccess
 }
 
-export type ActiveContrastUnsolvable = {
+type ActiveContrastUnsolvable = {
   readonly snapshot: ContrastSnapshot
   readonly message: string
 }

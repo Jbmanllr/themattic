@@ -56,20 +56,20 @@ export type ChartCategory = (typeof chartCategories)[number]
 
 const slugPages = ["Rental", "Category", "Post", "Thread", "Settings"] as const
 
-export type StudioPanel = "surfaces" | "materials"
+type StudioPanel = "surfaces" | "materials"
 
 export type StudioTarget =
   | { kind: "themes" }
   | { kind: "demo"; page: DemoPage; route: string; detail?: string }
 
-export type ParsedStudioLocation = {
+type ParsedStudioLocation = {
   target: StudioTarget
   panel: StudioPanel | null
   canonicalUrl: string
   needsReplace: boolean
 }
 
-export type ParsedPreviewRoute = {
+type ParsedPreviewRoute = {
   page: DemoPage
   route: string
   detail?: string

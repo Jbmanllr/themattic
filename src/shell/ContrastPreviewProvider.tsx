@@ -24,7 +24,7 @@ import {
   type ContrastSnapshot,
 } from "./contrastPreview"
 
-export type ContrastPreviewContextValue = {
+type ContrastPreviewContextValue = {
   readonly activePreview: ActiveContrastPreview | null
   readonly unsolvableMsg: string
   readonly setPreview: (

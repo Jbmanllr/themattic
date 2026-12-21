@@ -18,8 +18,6 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 
-export const description = "A radial chart with stacked sections"
-
 const chartData = [{ month: "january", mobile: 570, desktop: 1260 }]
 
 const chartConfig = {

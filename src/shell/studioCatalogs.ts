@@ -1,6 +1,6 @@
 import type { Theme } from "@themattic/theme"
 
-export type CatalogStatus = "idle" | "loading" | "ready" | "error"
+type CatalogStatus = "idle" | "loading" | "ready" | "error"
 
 export type CatalogDemand = {
   readonly activePresetName: string | null
@@ -8,7 +8,7 @@ export type CatalogDemand = {
   readonly needFullThemes: boolean
 }
 
-export type CatalogAlertKind = "presets" | "palettes" | "both"
+type CatalogAlertKind = "presets" | "palettes" | "both"
 
 export const CATALOG_ERROR_MESSAGES = {
   presets: "Failed to load the Preset catalog.",
@@ -22,13 +22,13 @@ export type CatalogAlert = {
   readonly retry: () => void
 }
 
-export type CatalogRetryActions = {
+type CatalogRetryActions = {
   readonly retryPresets: () => void
   readonly retryPalettes: () => void
   readonly retryAll: () => void
 }
 
-export type StudioCatalogsSnapshot = {
+type StudioCatalogsSnapshot = {
   readonly defaultThemeName: string
   readonly themes: Readonly<Record<string, Theme>>
   readonly palettes: Readonly<Record<string, Theme>>
@@ -56,7 +56,7 @@ export type ExportGateState =
       readonly onRetry?: () => void
     }
 
-export type StudioCatalogsOptions = {
+type StudioCatalogsOptions = {
   readonly defaultThemeName: string
   readonly defaultTheme: Theme
   readonly loadThemes: () => Promise<Record<string, Theme>>

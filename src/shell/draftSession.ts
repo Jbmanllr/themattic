@@ -52,7 +52,7 @@ export type DraftStorage = {
   readonly writeRecovery: (payload: string) => void
 }
 
-export type DraftClock = () => number
+type DraftClock = () => number
 
 export type CoalesceKey =
   | { readonly kind: "gesture"; readonly token: symbol }
@@ -61,7 +61,7 @@ export type CoalesceKey =
 
 export type GetCoalesceKey = () => CoalesceKey
 
-export type DraftSessionSnapshot = {
+type DraftSessionSnapshot = {
   readonly draft: Draft
   readonly canUndo: boolean
   readonly canRedo: boolean
@@ -71,19 +71,19 @@ export type DraftSessionSnapshot = {
   readonly compareOriginal: boolean
 }
 
-export type TokenEditContext = {
+type TokenEditContext = {
   readonly source: Theme
   readonly base: Theme
   readonly actual: Readonly<Tokens>
 }
 
-export type SurfacePlanContext = Pick<ResolvedDraft, "contextual" | "seeds">
+type SurfacePlanContext = Pick<ResolvedDraft, "contextual" | "seeds">
 
-export type EditTokensResult =
+type EditTokensResult =
   | { readonly ok: true; readonly changed: boolean }
   | { readonly ok: false; readonly key: string; readonly error: string }
 
-export type ContrastFixInput =
+type ContrastFixInput =
   | {
       readonly kind: "tokens"
       readonly changes: Readonly<Tokens>
@@ -99,12 +99,12 @@ export type ContrastFixInput =
       readonly seeds: SurfacePlans
     }
 
-export type SwitchPresetResult = {
+type SwitchPresetResult = {
   readonly changed: boolean
   readonly replacesEdits: boolean
 }
 
-export type DraftSessionOptions = {
+type DraftSessionOptions = {
   readonly defaultName: string
   readonly knownThemes: ReadonlySet<string>
   readonly knownPalettes: ReadonlySet<string>

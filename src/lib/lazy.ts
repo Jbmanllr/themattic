@@ -12,7 +12,7 @@ export type LazyModule<P extends object> = {
   readonly default: ComponentType<P>
 }
 
-export type RetryableLazy<P extends object = Record<string, never>> = {
+type RetryableLazy<P extends object = Record<string, never>> = {
   readonly preload: () => Promise<LazyModule<P>>
   readonly warm: () => void
   readonly getComponent: () => LazyExoticComponent<ComponentType<P>>
@@ -88,12 +88,12 @@ export function createRetryableLazy<P extends object = Record<string, never>>(
   }
 }
 
-export type LazyErrorFallbackContext = {
+type LazyErrorFallbackContext = {
   readonly error: unknown
   readonly retry: () => void
 }
 
-export type LazyErrorBoundaryProps = {
+type LazyErrorBoundaryProps = {
   readonly children?: ReactNode
   readonly fallback?:
     ReactNode | ((context: LazyErrorFallbackContext) => ReactNode)

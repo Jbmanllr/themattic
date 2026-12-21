@@ -10,7 +10,7 @@ interface SessionStateOptions<T> {
   writeError?: string
 }
 
-export type SessionSnapshot<T> = {
+type SessionSnapshot<T> = {
   readonly data: T
   readonly warning: string
 }

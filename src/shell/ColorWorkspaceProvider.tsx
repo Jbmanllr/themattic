@@ -35,7 +35,7 @@ export type ColorWorkspaceInput = {
   ) => void
 }
 
-export type ColorWorkspaceValue = Omit<ColorWorkspaceInput, "resolved"> & {
+type ColorWorkspaceValue = Omit<ColorWorkspaceInput, "resolved"> & {
   readonly mode: Mode
   readonly otherMode: Mode
   readonly colorMode: ContrastColorMode
