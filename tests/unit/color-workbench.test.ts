@@ -270,7 +270,7 @@ describe("Lazy Color Workbench single-run audit cache & Transfer summary", () =>
     const resolved1: Tokens = { ...lightTokens, "chart-1": "#111111" }
     const resolved2: Tokens = { ...lightTokens, "chart-1": "#dddddd" }
 
-    // 4 simultaneous consumers (FoundationsTab, ColorPanel, ColorDemo, ContrastChecks)
+    // Simultaneous consumers (ColorsSection, ColorDemo, and both ContrastChecks panels)
     const a1 = cache.get({
       colorMode: "generated",
       mode: "light",

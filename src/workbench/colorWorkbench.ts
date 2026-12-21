@@ -46,8 +46,8 @@ type ContrastAuditCache = {
 
 /**
  * Single-run last-snapshot cache so simultaneously mounted lazy workbench
- * consumers (`FoundationsTab`, `ColorPanel`, `ColorDemo`, and both
- * `ContrastChecks` panels) evaluate `auditContrast` strictly once per Draft edit.
+ * consumers (`ColorsSection`, `ColorDemo`, and both `ContrastChecks` panels)
+ * evaluate `auditContrast` strictly once per Draft edit.
  */
 export function createContrastAuditCache(
   runAudit: (target: ContrastTarget) => ContrastAudit = auditContrast

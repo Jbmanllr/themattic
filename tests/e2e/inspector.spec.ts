@@ -253,7 +253,7 @@ test("Mobile viewport two-step Escape exits ColorPanel CssColor, ColorPanel Meas
     }
   }
 
-  // 1. ColorPanel.CssColor: Escape #1 cancels invalid edit, clears error, blurs input,
+  // 1. ColorInputs.CssColor: Escape #1 cancels invalid edit, clears error, blurs input,
   //    keeps the mobile bottom-sheet open; Escape #2 closes drawer and restores focus.
   await ensureDrawerOpen()
   await page.getByRole("button", { name: "Base color", exact: true }).click()
@@ -275,7 +275,7 @@ test("Mobile viewport two-step Escape exits ColorPanel CssColor, ColorPanel Meas
   await expect(page.locator(".shell.closed")).toBeVisible()
   await expect(toggleInspector).toBeFocused()
 
-  // 2. ColorPanel.Measure: Escape #1 cancels out-of-range edit, clears error, blurs input,
+  // 2. ColorInputs.Measure: Escape #1 cancels out-of-range edit, clears error, blurs input,
   //    keeps the mobile bottom-sheet open; Escape #2 closes drawer and restores focus.
   await ensureDrawerOpen()
   const contrast = page.getByLabel("Theme contrast", { exact: true })
@@ -334,7 +334,7 @@ test("Numeric measure inputs support ArrowUp/ArrowDown stepping with Shift/Alt m
   await previewFrame(page).locator(".cd-sample").first().waitFor()
   await settleFrames(page)
 
-  // ColorPanel.Measure: Theme contrast (min 50, max 150, step 1, Shift 10, Alt 0.1)
+  // ColorInputs.Measure: Theme contrast (min 50, max 150, step 1, Shift 10, Alt 0.1)
   const contrast = page.getByLabel("Theme contrast", { exact: true })
   await contrast.waitFor()
   await expect(contrast).toHaveValue("100")

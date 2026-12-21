@@ -159,7 +159,7 @@ test("Embedded sync-url and navigate messages while Themes is open preserve /the
   await expect(browseThemes).toHaveAttribute("aria-pressed", "true")
 
   // Clicking Charts from /themes must reload the preview back to Area Charts
-  // because syncedRouteRef recorded the hidden move to Charts/bar.
+  // because WorkspaceNavigation's syncedRoute recorded the hidden move to Charts/bar.
   await page.getByRole("button", { name: "Charts", exact: true }).click()
   await page.waitForURL(/\/charts$/)
   await expect(

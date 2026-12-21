@@ -2,21 +2,21 @@
 
 Release status: `pre-release`
 
-Read `GLOSSARY.md` and `docs/adr/0001`–`0005` before changing package boundaries, domain seams, routing, hosting, or CLI contracts. Use canonical glossary terms (**Themattic**, **Studio**, **Core**, **Stock component**, **Synced adapter**, **Theme**, **Preset**, **Palette**, **Surface**, **Draft**, **Project**) consistently in code, docs, and tests.
+Read `GLOSSARY.md` and `docs/adr/0001`–`0005` before changing package boundaries, domain seams, routing, hosting, or CLI contracts. Use canonical glossary terms (**Themattic**, **Studio**, **Core**, **Stock component**, **Synced adapter**, **Theme**, **Preset**, **Palette**, **Surface**, **Surface plan**, **Role**, **Generated mode**, **Tokens mode**, **Draft**, **Project**) consistently in code, docs, and tests.
 
 ## Workspace layout and dependency DAG
 
 The repository is a `pnpm` workspace (`packages: ["packages/*"]`) with a strict one-way dependency DAG:
 
-- **Studio** (repository root, `themattic`, private) — interactive web application (`index.html`, `preview.html`, `consumer.html`, `src/`, `public/`, `worker/`). Consumes `@themattic/theme` (`dependencies`) and `@themattic/core` (`workspace:*`).
-- **Core** (`packages/core`, `@themattic/core`) — standalone CSS token layer, theme sheets, and `themattic sync` CLI. Owns `packages/core/stock/` (58 canonical shadcn/ui Base Nova **Stock components**), `packages/core/gen/` (CSS parts and generators), `packages/core/reference/` (11 measured baselines), and `packages/core/tests/`. Consumes `@themattic/theme` **only in `devDependencies`** for build-time codegen and keeps zero runtime `dependencies`.
-- **Theme model** (`packages/theme`, `@themattic/theme`, `"private": true`) — pure, non-UI color/surface/finish/paint-target modules, extracted `Mode`/`Tokens`/`Theme` types, and shared data (`foundation.json`, `palettes.json`, `zone-defaults.json`). Declares `culori` and `zod` directly in its own `dependencies`, runs under Node with zero DOM globals, and has zero upward imports into **Studio**.
+- **Studio** (repository root, `themattic`, private) — interactive web application (`index.html`, `preview.html`, `consumer.html`, `src/`, `public/`, `worker/`). Consumes `@themattic/theme` and `@themattic/core` (`workspace:*` in `dependencies`).
+- **Core** (`packages/core`, `@themattic/core`) — standalone CSS token layer, theme sheets, and `themattic sync` CLI. Owns `packages/core/stock/` (58 canonical shadcn/ui Base Nova **Stock components**), `packages/core/gen/` (CSS parts and generators), `packages/core/reference/` (9 measured **Preset** baselines across 11 reference files), and `packages/core/tests/`. Consumes `@themattic/theme` **only in `devDependencies`** for build-time codegen and keeps zero runtime `dependencies`.
+- **Theme model** (`packages/theme`, `@themattic/theme`, `"private": true`, `"sideEffects": false`) — pure, non-UI color/surface/finish/paint-target/`draft`/`project` modules, extracted `Mode`/`Tokens`/`Theme` types, subpath exports (`./palettes`, `./palettes.json`, `./contrast`, `./export`), and shared data (`foundation.json`, `palettes.json`, `zone-defaults.json`). Declares `culori` and `zod` directly in its own `dependencies`, runs under Node with zero DOM globals, and has zero upward imports into **Studio**.
 
 ## Root commands
 
 Run workspace commands from the repository root (`Node >= 24`, pinned in `.node-version`, `pnpm@12.24.0`):
 
-- `pnpm dev` — start local `workerd`-backed Vite dev server (`@cloudflare/vite-plugin@2.0`)
+- `pnpm dev` — start local `workerd`-backed Vite dev server (`@cloudflare/vite-plugin` 2.x)
 - `pnpm build` — build Worker and client assets to `.cloudflare/output/v1/` (ambient types in `.cloudflare/types/`)
 - `pnpm preview` — preview the built `.cloudflare/output/v1/` output in local `workerd`
 - `pnpm gen` — regenerate Core (`core.css`, `rules.json`, `themes/*.css`), Studio manifests (`src/generated/*.json`), and Synced adapters (`src/components/ui/*.tsx`) via `scripts/gen.ts`
@@ -31,6 +31,7 @@ Run workspace commands from the repository root (`Node >= 24`, pinned in `.node-
 - `pnpm test:smoke` — run Chromium `@smoke` blocking Playwright tests against prebuilt `workerd`
 - `pnpm test:e2e` — run Chromium + WebKit Playwright Core CSS and E2E test suites against prebuilt `workerd`
 - `pnpm test:audit` — run Chromium + WebKit heavy visual/layout/contrast audits (`examples-layout` on Chromium only)
+- `pnpm test:quarantine` — run quarantined `@quarantine` Playwright tests (passes when none are quarantined; non-blocking in T3)
 - `pnpm test:pack` — pack `@themattic/core` into `os.tmpdir()` and verify an isolated external Vite + Tailwind v4 consumer (zero `typescript`, Chromium + WebKit)
 - `pnpm --filter @themattic/core stock:update` — refresh tracked Base Nova **Stock components** from upstream (see `docs/upstream-maintenance.md`)
 
@@ -48,9 +49,9 @@ Never hand-edit generated files. Edit their sources and run `pnpm gen` (or `pnpm
 
 ## Cloudflare and Range Worker invariants
 
-- **Hosting & output:** Cloudflare Workers Static Assets (`cf` 1.0, `@cloudflare/vite-plugin@2.0`, typed `cloudflare.config.ts`, Worker name `themattic`, `base: "/"`). Local dev and preview run in `workerd` (`pnpm dev` / `pnpm preview`); do not use a static `dist/` HTTP server.
+- **Hosting & output:** Cloudflare Workers Static Assets (`cf` 1.x, `@cloudflare/vite-plugin` 2.x, typed `cloudflare.config.ts`, Worker name `themattic`, `base: "/"`). Local dev and preview run in `workerd` (`pnpm dev` / `pnpm preview`); do not use a static `dist/` HTTP server.
 - **HTML & SPA routing:** `htmlHandling: "none"` prevents `307` redirects on `/preview.html?...` and `/consumer.html?...`; `notFoundHandling: "single-page-application"` serves `/index.html` for unmatched paths.
-- **Caching & narrow Range Worker:** Top-level Workers Caching (`cache.enabled`) stays `false` so non-media static assets remain free and unlimited. `worker/index.ts` is wired via `runWorkerFirst` **only** for `/screens/video/*.mp4` and `/screens/music/*.mp3`, makes a single `env.ASSETS.fetch()` call per request (no per-request config reads), and returns RFC 7233 `206 Partial Content` / `416` responses with `Accept-Ranges: bytes`, `Cache-Control: public, max-age=604800`, and `X-Content-Type-Options: nosniff` directly (`_headers` does not apply to `runWorkerFirst` responses).
+- **Caching & narrow Range Worker:** Top-level Workers Caching (`cache.enabled`) stays `false` so non-media static assets remain free and unlimited. `worker/index.ts` is wired via `runWorkerFirst` **only** for `/screens/video/*.mp4` and `/screens/music/*.mp3`, makes a single `env.ASSETS.fetch()` call per request (no per-request config reads), parses/clamps byte ranges with `BigInt`, and streams ranges or cancels `GET` bodies without buffering when `Content-Length` is known. It emits `Accept-Ranges: bytes`, `Cache-Control: public, max-age=604800`, and `X-Content-Type-Options: nosniff` directly on `200`/`206 Partial Content` responses, and `Accept-Ranges: bytes`, `Content-Range: bytes */<total>`, and `X-Content-Type-Options: nosniff` without caching on `416` responses (`_headers` does not apply to `runWorkerFirst` responses).
 - **Headers:** `public/_headers` uses UTF-8 byte-order `! Header-Name` detachment. `/*` enforces `X-Frame-Options: DENY` and CSP `frame-ancestors 'none'`; `/preview.html` detaches and sets `SAMEORIGIN`, `frame-ancestors 'self'`, and `X-Robots-Tag: noindex`; `/consumer.html` adds `X-Robots-Tag: noindex` while keeping `DENY`; `/NOTICE`, `/LICENSES/*`, and `/dependencies.md` emit `Content-Type: text/plain; charset=utf-8`. Never add a `/*.tgz` rule.
 - **Media prefix & notices:** Route all `/screens/` references through `src/lib/media.ts` (`VITE_MEDIA_BASE`) as the R2 offload escape hatch. Keep canonical notices only at root `NOTICE` and `LICENSES/*`; Vite dev middleware and client build emission expose them at `/NOTICE` and `/LICENSES/*` alongside `/dependencies.md` without duplicating files into `public/`.
 

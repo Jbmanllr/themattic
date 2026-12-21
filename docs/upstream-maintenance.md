@@ -9,7 +9,7 @@
 - Fetches the live `base-nova` registry index once per run via `shadcn/registry` and materializes both canonical (`rtl: false`) and `rtl: true` component trees through the shared consumer-faithful materializer ([`packages/core/gen/upstream-fetch.mjs`](../packages/core/gen/upstream-fetch.mjs)).
 - Retries transient upstream failures 3× with exponential backoff; if retries fail, the job exits non-zero without mutating any GitHub issues.
 - Runs **Core**'s sync engine (`syncDirectory` in [`packages/core/src/sync.mjs`](../packages/core/src/sync.mjs)) in-process against both canonical and `rtl: true` outputs (the bundled `dist/cli.mjs` is verified separately on every PR by `cli.test.mjs` and on release by `pnpm test:pack`) and classifies drift into three tiers:
-  - **Tier A (Breaking sync):** One or more Stock components fail `themattic sync` on canonical or `rtl: true` output.
+  - **Tier A (Breaking sync):** One or more Stock components fail `themattic sync` on canonical or `rtl: true` output, or a tracked Stock component was removed upstream.
   - **Tier B (Non-breaking digest drift):** Upstream file digests changed, but both canonical and `rtl: true` `themattic sync` passes cleanly.
   - **Tier C (New upstream component):** A new `registry:ui` component appeared in `base-nova` outside the tracked set and outside `upstream.json`'s `ignored` allowlist.
 - Maintains a single rolling GitHub issue labeled `upstream-drift` deduplicated via `<!-- drift-fingerprint: <sha256> -->`:
@@ -32,14 +32,14 @@
    pnpm --filter @themattic/core stock:update --components button,dialog
    # Or add a new component from base-nova:
    pnpm --filter @themattic/core stock:update --add <component-name>
-   # Optional explicit pin override:
-   pnpm --filter @themattic/core stock:update --commit <40-char-sha>
+   # Optional explicit pin overrides:
+   pnpm --filter @themattic/core stock:update --commit <40-char-sha> --date <YYYY-MM-DD>
    ```
 
 3. **Update Core token rules and declare bounded transitions when needed.**
-   - Update [`packages/core/gen/prepare.mjs`](../packages/core/gen/prepare.mjs), [`packages/core/gen/actions.mjs`](../packages/core/gen/actions.mjs), or [`packages/core/gen/surfaces.mjs`](../packages/core/gen/surfaces.mjs) for any changed or newly added Stock classes.
-   - If an upstream token rename breaks existing consumers on the previous `base-nova` snapshot and you want to ship a non-breaking patch within the current `0.x` minor, declare a declarative token delta in [`packages/core/gen/transitions.mjs`](../packages/core/gen/transitions.mjs) (`{ deprecatedIn, removeIn, note, match?, remove?, replace?, add? }`).
-   - Transitions are strictly bounded: max **2** alternatives per `(file, key)`, at most **one `0.x` minor release window** (e.g. `deprecatedIn: "0.1.1"` → `removeIn: "0.2.0"`), declarative token deltas only, and strictly fail-closed on structural or primitive breaks.
+   - Update [`packages/core/gen/prepare.mjs`](../packages/core/gen/prepare.mjs), [`packages/core/gen/actions.mjs`](../packages/core/gen/actions.mjs), [`packages/core/gen/fields-rules.mjs`](../packages/core/gen/fields-rules.mjs), [`packages/core/gen/surfaces.mjs`](../packages/core/gen/surfaces.mjs), or [`packages/core/gen/zones.mjs`](../packages/core/gen/zones.mjs) (`SURFACE_HOSTS`) for any changed or newly added Stock classes.
+   - If an upstream token rename breaks existing consumers on the previous `base-nova` snapshot and you want to ship a non-breaking patch within the current `0.x` minor, declare a declarative token delta in [`packages/core/gen/transitions.mjs`](../packages/core/gen/transitions.mjs) (`{ targetMatch?, deprecatedIn, removeIn, note, match?, remove?, replace?, add? }`, with `targetMatch` required when a `(file, key)` has multiple rules).
+   - Transitions are strictly bounded: max **2** alternatives per `(file, key)` site rule, at most **one `0.x` minor release window** (e.g. `deprecatedIn: "0.1.1"` → `removeIn: "0.2.0"`), declarative token deltas only, and strictly fail-closed on structural or primitive breaks.
 
 4. **Regenerate and run full local verification.**
 
@@ -52,7 +52,7 @@
    ```
 
 5. **Bump `@themattic/core` version and prune expired transitions.**
-   Update `version` in [`packages/core/package.json`](../packages/core/package.json) according to the `^0.x.y` release cadence below. On every minor bump (`0.x.0`), remove any transitions in `packages/core/gen/transitions.mjs` whose `removeIn <= version` (unit tests enforce `removeIn > package.json version`) and re-run `pnpm gen` + `pnpm check`.
+   Update `version` in [`packages/core/package.json`](../packages/core/package.json) according to the `^0.x.y` release cadence below. On every minor bump (`0.x.0`), remove any transitions in `packages/core/gen/transitions.mjs` whose `removeIn <= version` (unit tests enforce `removeIn > package.json version`) and re-run `pnpm gen` + `pnpm check`. Any `shadcn` CLI bump must keep `packages/core/gen/upstream.json#shadcnVersion` and `packages/core/package.json#devDependencies.shadcn` aligned, and any PR touching `packages/core/package.json` requires a `Quality-change:` trailer (see [`docs/testing.md`](./testing.md)).
 
 6. **Tag and publish via npm OIDC Trusted Publishing.**
    Merge the PR to `main`, then create and push the matching Core release tag:
