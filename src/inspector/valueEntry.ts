@@ -46,7 +46,7 @@ export type ValueEntryEvent =
   | { readonly type: "reset" }
   | { readonly type: "clear" }
 
-export type ValueEntryEffects = {
+type ValueEntryEffects = {
   readonly preventDefault?: boolean
   readonly stopPropagation?: boolean
   readonly blur?: boolean
@@ -55,12 +55,12 @@ export type ValueEntryEffects = {
   readonly commitNumber?: number
 }
 
-export type ValueEntryTransition = {
+type ValueEntryTransition = {
   readonly state: ValueEntryState
   readonly effects: ValueEntryEffects
 }
 
-export type ValueEntryView = {
+type ValueEntryView = {
   readonly displayValue: string
   readonly invalid: boolean
   readonly ariaInvalid: true | undefined
@@ -68,6 +68,12 @@ export type ValueEntryView = {
 
 const EMPTY_EFFECTS: ValueEntryEffects = {}
 const DECIMAL_RE = /^[-+]?(?:\d+[.,]?\d*|[.,]\d+)$/
+
+function stepDecimals(delta: number): number {
+  const abs = Math.abs(delta)
+  if (!Number.isFinite(abs) || abs === 0) return 5
+  return Math.min(10, Math.max(5, Math.ceil(-Math.log10(abs)) + 2))
+}
 
 function normalizeText(config: ValueEntryConfig, text: string): string {
   return config.normalize ? config.normalize(text) : text.trim()
@@ -167,7 +173,11 @@ export function stepValueEntry(
             : parseNumericText(state.pendingText, min, max)
         const base = parsedPending ?? value
         const raw = base + (event.key === "ArrowUp" ? delta : -delta)
-        const rounded = Number(raw.toFixed(5))
+        const precisionRef =
+          Math.abs(delta) > 0 && Math.abs(step) > 0
+            ? Math.min(Math.abs(step), Math.abs(delta))
+            : Math.abs(delta) || Math.abs(step)
+        const rounded = Number(raw.toFixed(stepDecimals(precisionRef)))
         const clamped = Math.min(
           max,
           Math.max(min, rounded === 0 ? 0 : rounded)

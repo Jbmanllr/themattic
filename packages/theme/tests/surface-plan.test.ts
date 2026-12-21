@@ -7,6 +7,7 @@ import {
   diffPlanColors,
   formatOklch,
   formatPaintedHex,
+  fromCss,
   getRule,
   getScopedRule,
   hasPlanOverride,
@@ -14,6 +15,7 @@ import {
   originColor,
   planTransfer,
   previewPlanTokenChanges,
+  profilesSchema,
   resetSurface,
   resolveOriginAndDelta,
   samePlan,
@@ -21,12 +23,14 @@ import {
   setSurfaceColor,
   setSurfaceOffset,
   switchPlanRuleKind,
+  themeCatalogSchema,
   updatePlanRule,
   type Color,
   type PlanMutationResult,
   type SurfacePlan,
   type Theme,
 } from "../src/index.ts"
+import { planSchema } from "../src/surfacePlan.ts"
 
 const sampleTheme: Theme = {
   light: {
@@ -785,5 +789,142 @@ describe("@themattic/theme SurfacePlan overrides, diffs, transfers, and token pr
     assert.ok(borderChange, "missing token must be reported")
     assert.equal(borderChange.before, undefined)
     assert.equal(borderChange.after, cssVal(rows.page.border))
+  })
+
+  it("planSchema rejects own __proto__ keys at root, overrides, reference, and curve under Zod 4", () => {
+    const basePlan = seedPlans(sampleTheme, "palette").light
+    assert.equal(planSchema.safeParse(basePlan).success, true)
+
+    const sampleCurve = {
+      light: {
+        control: [-1, 0] as [number, number],
+        hover: [-2, 0] as [number, number],
+        ink: [15, 0] as [number, number],
+        muted: [40, 0] as [number, number],
+        border: [-8, 0] as [number, number],
+        actionHover: [-6, 0] as [number, number],
+        field: [2, 0] as [number, number],
+        fieldEdge: [-12, 0] as [number, number],
+        fieldHover: [-8, 0] as [number, number],
+        active: [-3, 0] as [number, number],
+      },
+      dark: {
+        control: [5, 0] as [number, number],
+        hover: [5, 0] as [number, number],
+        ink: [90, 0] as [number, number],
+        muted: [65, 0] as [number, number],
+        border: [8, 0] as [number, number],
+        actionHover: [5, 0] as [number, number],
+        field: [7, 0] as [number, number],
+        fieldEdge: [16, 0] as [number, number],
+        fieldHover: [6, 0] as [number, number],
+        active: [15, 0] as [number, number],
+      },
+    }
+    const curvedPlan: SurfacePlan = { ...basePlan, curve: sampleCurve }
+    assert.equal(planSchema.safeParse(curvedPlan).success, true)
+
+    const json = JSON.stringify(basePlan)
+    const curvedJson = JSON.stringify(curvedPlan)
+    const cases: Record<string, unknown> = {
+      "root __proto__": JSON.parse(json.replace("{", '{"__proto__":{},')),
+      "overrides __proto__": JSON.parse(
+        json.replace(
+          '"overrides":{}',
+          '"overrides":{"__proto__":{"kind":"fixed","value":[50,0,0,1]}}'
+        )
+      ),
+      "reference.page __proto__": JSON.parse(
+        json.replace('"page":{', '"page":{"__proto__":[50,0,0,1],')
+      ),
+      "reference.surfaces __proto__": JSON.parse(
+        json.replace(
+          '"surfaces":{',
+          '"surfaces":{"__proto__":{"text":[50,0,0,1]},'
+        )
+      ),
+      "reference.surfaces.card __proto__": JSON.parse(
+        json.replace('"card":{', '"card":{"__proto__":[50,0,0,1],')
+      ),
+      "curve __proto__": JSON.parse(
+        curvedJson.replace('"curve":{', '"curve":{"__proto__":{},')
+      ),
+      "curve.light __proto__": JSON.parse(
+        curvedJson.replace('"light":{', '"light":{"__proto__":[0,0],')
+      ),
+    }
+
+    for (const [label, candidate] of Object.entries(cases)) {
+      assert.equal(
+        planSchema.safeParse(candidate).success,
+        false,
+        `planSchema must reject ${label}`
+      )
+    }
+  })
+
+  it("rejectOwnProto schemas return { success: false } on cyclic JS objects and arrays without overflowing the stack", () => {
+    const cyclicObj: Record<string, unknown> = {}
+    cyclicObj.self = cyclicObj
+
+    const cyclicWithProto = JSON.parse('{"nested":{"__proto__":{}}}') as Record<
+      string,
+      unknown
+    >
+    cyclicWithProto.self = cyclicWithProto
+
+    const cyclicArr: unknown[] = []
+    cyclicArr.push(cyclicArr)
+
+    const basePlan = seedPlans(sampleTheme, "palette").light
+    const cyclicPlanOverrides = { ...basePlan, overrides: cyclicObj }
+
+    for (const input of [
+      cyclicObj,
+      cyclicWithProto,
+      cyclicArr,
+      cyclicPlanOverrides,
+    ]) {
+      assert.equal(planSchema.safeParse(input).success, false)
+      assert.equal(profilesSchema.safeParse(input).success, false)
+      assert.equal(themeCatalogSchema.safeParse(input).success, false)
+    }
+  })
+
+  it("fromCss handles CSS Color 4 none channels and normalizes rounded 360/-0 hues to 0 alongside surface offsets", () => {
+    assert.deepEqual(fromCss("lch(none 50 240)"), [0, 50, 240, 1])
+    assert.deepEqual(fromCss("lch(50% none 240)"), [50, 0, 240, 1])
+    const labNone = fromCss("lab(none 40 59.5)")
+    assert.ok(labNone)
+    assert.equal(labNone[0], 0)
+    assert.deepEqual(fromCss("lch(50% 10 240 / none)"), [50, 10, 240, 0])
+
+    const negEps = fromCss("lch(50% 10 -0.0000001)")
+    assert.deepEqual(negEps, [50, 10, 0, 1])
+    assert.equal(Object.is(negEps[2], 0), true)
+
+    const near360 = fromCss("lch(50% 10 359.9999999)")
+    assert.deepEqual(near360, [50, 10, 0, 1])
+    assert.equal(Object.is(near360[2], 0), true)
+
+    const baseAtZero = expectOk(
+      setSurfaceColor(sampleLightPlan(), "page", [50, 10, 0, 1])
+    )
+    const offsetNegEps = expectOk(
+      setSurfaceOffset(baseAtZero, "card", [0, 0, -0.0000001, 0])
+    )
+    const cardSurface = matrix(offsetNegEps, "light").card.surface
+    assert.equal(cardSurface[2], 0)
+    assert.equal(Object.is(cardSurface[2], 0), true)
+
+    const baseNear360 = expectOk(
+      setSurfaceColor(sampleLightPlan(), "page", [50, 10, 359.9999999, 1])
+    )
+    const offsetZero = expectOk(
+      setSurfaceOffset(baseNear360, "card", [0, 0, 0, 0])
+    )
+    const cardNear360 = matrix(offsetZero, "light").card.surface
+    assert.equal(cardNear360[2], 0)
+    assert.equal(Object.is(cardNear360[2], 0), true)
   })
 })

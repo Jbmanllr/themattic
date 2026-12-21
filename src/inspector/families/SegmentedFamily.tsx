@@ -1,8 +1,9 @@
 import { useState } from "react"
 import { Label } from "@/components/ui/label"
-import { Picker } from "../../Picker"
+import { Picker } from "@/components/Picker"
 import { COMPONENT_FAMILIES } from "../componentFamilies"
-import { SharedGlassControls, StudioSection, TokenField } from "../StudioField"
+import { SharedGlassControls } from "../GlassControls"
+import { StudioSection, TokenField } from "../StudioField"
 import type { InspectorHelpers } from "../types"
 import { FamilyMaterialSections } from "./shared"
 

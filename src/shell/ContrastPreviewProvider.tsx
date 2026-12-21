@@ -2,14 +2,15 @@ import {
   createContext,
   useCallback,
   useContext,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react"
 import type { ContrastFixSuccess } from "@themattic/theme/contrast"
 import {
   INITIAL_CONTRAST_PREVIEW_STATE,
-  applyContrastPreview,
   cancelContrastPreview,
   invalidateContrastPreview,
   openContrastPreview,
@@ -24,15 +25,13 @@ import {
 } from "./contrastPreview"
 
 export type ContrastPreviewContextValue = {
-  readonly snapshot: ContrastSnapshot
   readonly activePreview: ActiveContrastPreview | null
   readonly unsolvableMsg: string
   readonly setPreview: (
     scope: "single" | "all",
-    snapshot: ContrastSnapshot,
     result: ContrastFixSuccess
   ) => void
-  readonly setUnsolvable: (snapshot: ContrastSnapshot, message: string) => void
+  readonly setUnsolvable: (message: string) => void
   readonly cancelPreview: () => void
   readonly applyPreview: () => void
   readonly setPanelOpen: (panelId: string, open: boolean) => void
@@ -48,46 +47,49 @@ export function ContrastPreviewProvider({
   snapshot: ContrastSnapshot
   children: ReactNode
 }) {
-  const [prevSnapshot, setPrevSnapshot] = useState(snapshot)
   const [state, setState] = useState<ContrastPreviewState>(
     INITIAL_CONTRAST_PREVIEW_STATE
   )
+  const snapshotRef = useRef(snapshot)
+  useLayoutEffect(() => {
+    snapshotRef.current = snapshot
+  }, [snapshot])
 
-  if (!sameContrastSnapshot(prevSnapshot, snapshot)) {
-    setPrevSnapshot(snapshot)
-    if (state.preview !== null || state.unsolvable !== null) {
-      setState((prev) => invalidateContrastPreview(prev))
-    }
+  const previewStale =
+    state.preview !== null &&
+    !sameContrastSnapshot(state.preview.snapshot, snapshot)
+  const unsolvableStale =
+    state.unsolvable !== null &&
+    !sameContrastSnapshot(state.unsolvable.snapshot, snapshot)
+  if (previewStale || unsolvableStale) {
+    setState(invalidateContrastPreview)
   }
 
   const setPreview = useCallback(
-    (
-      scope: "single" | "all",
-      forSnapshot: ContrastSnapshot,
-      result: ContrastFixSuccess
-    ) => {
+    (scope: "single" | "all", result: ContrastFixSuccess) => {
       setState((prev) =>
-        openContrastPreview(prev, { scope, snapshot: forSnapshot, result })
+        openContrastPreview(prev, {
+          scope,
+          snapshot: snapshotRef.current,
+          result,
+        })
       )
     },
     []
   )
 
-  const setUnsolvable = useCallback(
-    (forSnapshot: ContrastSnapshot, message: string) => {
-      setState((prev) =>
-        setContrastUnsolvable(prev, { snapshot: forSnapshot, message })
-      )
-    },
-    []
-  )
+  const setUnsolvable = useCallback((message: string) => {
+    setState((prev) =>
+      setContrastUnsolvable(prev, { snapshot: snapshotRef.current, message })
+    )
+  }, [])
 
   const cancelPreview = useCallback(() => {
-    setState((prev) => cancelContrastPreview(prev))
+    setState(cancelContrastPreview)
   }, [])
 
   const applyPreview = useCallback(() => {
-    setState((prev) => applyContrastPreview(prev))
+    setState(invalidateContrastPreview)
   }, [])
 
   const setPanelOpen = useCallback((panelId: string, open: boolean) => {
@@ -99,7 +101,6 @@ export function ContrastPreviewProvider({
 
   const value = useMemo<ContrastPreviewContextValue>(
     () => ({
-      snapshot,
       activePreview,
       unsolvableMsg,
       setPreview,
@@ -109,7 +110,6 @@ export function ContrastPreviewProvider({
       setPanelOpen,
     }),
     [
-      snapshot,
       activePreview,
       unsolvableMsg,
       setPreview,

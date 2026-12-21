@@ -4,10 +4,9 @@ import {
   parseColorToken,
   shadowUtility,
   typed,
-  unit,
   v,
 } from "./css-helpers.mjs"
-import { gx, gy, px, py, times } from "./spacing.mjs"
+import { gx, gy, px, py, twSpacing, twTimes } from "./spacing.mjs"
 import { hoverColor, semantic } from "./zones.mjs"
 
 // Prepared once for the pinned Base stock. The consumer sees ordinary utilities.
@@ -96,7 +95,7 @@ function actionSize(role, kind, plan) {
   const iconKind = icon ? "icon" : role
   const iconSize = v(
     iconKind + "-svg" + suffix,
-    unit(
+    twSpacing(
       icon
         ? size === "xs"
           ? 3
@@ -128,7 +127,7 @@ function actionSize(role, kind, plan) {
       v(role + "-base-padding", family("padding", v("action-padding")))
     )
   )
-  const cut = v("action-inset" + suffix, times(px, size === "sm" ? 1 : 0.5))
+  const cut = v("action-inset" + suffix, twTimes(px, size === "sm" ? 1 : 0.5))
   const edge = "max(0px,calc(" + pad + "_-_" + cut + "))"
 
   plan.replaceOrAdd(/^px-[\d.]+$/, "px-[" + pad + "]")
@@ -145,7 +144,7 @@ function actionSize(role, kind, plan) {
     if (!compact) {
       plan.replaceOrAdd(
         /^gap-[\d.]+$/,
-        "gap-[" + v("button-gap", times(gx, 1.5)) + "]"
+        "gap-[" + v("button-gap", twTimes(gx, 1.5)) + "]"
       )
     } else if (!plan.has("gap-1")) {
       plan.add("gap-1")
@@ -156,7 +155,7 @@ function actionSize(role, kind, plan) {
       "[--_tm-joined-padding:" +
         select(
           "padding",
-          v("toggle-padding", v("toggle-group-padding", times(px, 2)))
+          v("toggle-padding", v("toggle-group-padding", twTimes(px, 2)))
         ) +
         "]"
     )
@@ -202,18 +201,28 @@ function groupClasses(role, key, plan) {
     plan.replace("rounded-lg", "rounded-[" + base + "]")
     plan.replace(
       "bg-muted",
-      "bg-[color:var(--tm-button-group-fill,var(--muted))]"
+      "bg-[color:" + v("button-group-fill", "var(--muted)") + "]"
     )
     plan.replace(
       "text-sm",
       typed(v("action-size", "var(--text-sm)"), v("action-leading", "20px"))
     )
-    plan.replace("font-medium", "font-[number:var(--tm-action-weight,500)]")
-    plan.replace(svg + "4", svg + "[" + v("button-svg", unit(4)) + "]")
+    plan.replace(
+      "font-medium",
+      "font-[number:" + v("action-weight", "500") + "]"
+    )
+    plan.replace(svg + "4", svg + "[" + v("button-svg", twSpacing(4)) + "]")
     plan.add(
-      "[text-transform:var(--tm-action-case,none)]",
-      "border-[color:var(--tm-button-group-border,var(--_tm-zone-border,var(--border)))]",
-      "border-b-[color:var(--tm-button-group-bottom,var(--tm-button-group-border,var(--_tm-zone-border,var(--border))))]",
+      "[text-transform:" + v("action-case", "none") + "]",
+      "border-[color:" +
+        v("button-group-border", "var(--_tm-zone-border,var(--border))") +
+        "]",
+      "border-b-[color:" +
+        v(
+          "button-group-bottom",
+          v("button-group-border", "var(--_tm-zone-border,var(--border))")
+        ) +
+        "]",
       shadowUtility("action-outline")
     )
     return
@@ -223,9 +232,9 @@ function groupClasses(role, key, plan) {
     plan.replace(
       "gap-[--spacing(var(--gap))]",
       "gap-[var(--_tm-segment-gap," +
-        times(gy, "var(--gap)") +
+        twTimes(gy, "var(--gap)") +
         "_" +
-        times(gx, "var(--gap)") +
+        twTimes(gx, "var(--gap)") +
         ")]"
     )
     plan.replace("rounded-lg", ["tm-toggle-group", "rounded-[" + rest + "]"])
@@ -244,7 +253,7 @@ function groupClasses(role, key, plan) {
   if (key === "ToggleGroupItem/cn") {
     const edge =
       "max(0px,calc(var(--_tm-joined-padding)_-_" +
-      v("toggle-group-inset", times(px, 0.5)) +
+      v("toggle-group-inset", twTimes(px, 0.5)) +
       "))"
     plan.replace(/:px-2$/, ":px-[var(--_tm-joined-padding)]")
     plan.replace(/:(pl|pr)-1\.5$/, ":$1-[" + edge + "]")
@@ -261,28 +270,40 @@ function switchClasses(plan) {
     inset = v("switch-inset", "0px")
   plan.replace(
     "bg-background",
-    "bg-[color:var(--tm-thumb-fill,var(--_tm-zone-surface,var(--background)))]"
+    "bg-[color:" +
+      v("thumb-fill", "var(--_tm-zone-surface,var(--background))") +
+      "]"
   )
   plan.replace(
     "dark:data-unchecked:bg-foreground",
-    "dark:data-unchecked:bg-[color:var(--tm-thumb-fill,var(--_tm-zone-text,var(--foreground)))]"
+    "dark:data-unchecked:bg-[color:" +
+      v("thumb-fill", "var(--_tm-zone-text,var(--foreground))") +
+      "]"
   )
   plan.replace(
     "dark:data-checked:bg-primary-foreground",
-    "dark:data-checked:bg-[color:var(--tm-thumb-fill,var(--_tm-zone-on-primary,var(--primary-foreground)))]"
+    "dark:data-checked:bg-[color:" +
+      v("thumb-fill", "var(--_tm-zone-on-primary,var(--primary-foreground))") +
+      "]"
   )
   plan.replace("rounded-full", "rounded-[" + v("switch-radius", "9999px") + "]")
   if (plan.has("border") && plan.has("border-transparent")) {
     plan.replace("border", "border-[length:" + border + "]")
     plan.add(
-      "data-checked:border-[color:var(--tm-switch-on-border,transparent)]",
-      "data-unchecked:border-[color:var(--tm-switch-off-border,transparent)]",
+      "data-checked:border-[color:" +
+        v("switch-on-border", "transparent") +
+        "]",
+      "data-unchecked:border-[color:" +
+        v("switch-off-border", "transparent") +
+        "]",
       shadowUtility("switch")
     )
   }
   plan.replace(
     "data-checked:bg-primary",
-    "data-checked:bg-[color:var(--tm-switch-on-fill,var(--_tm-zone-primary,var(--primary)))]"
+    "data-checked:bg-[color:" +
+      v("switch-on-fill", "var(--_tm-zone-primary,var(--primary))") +
+      "]"
   )
   if (
     plan.has("data-unchecked:bg-input") &&
@@ -290,7 +311,12 @@ function switchClasses(plan) {
   ) {
     plan.replace("data-unchecked:bg-input", [
       "tm-switch",
-      "data-unchecked:bg-[color:var(--tm-switch-off-fill,var(--_tm-switch-off,var(--_tm-zone-field-edge,var(--input))))]",
+      "data-unchecked:bg-[color:" +
+        v(
+          "switch-off-fill",
+          "var(--_tm-switch-off,var(--_tm-zone-field-edge,var(--input)))"
+        ) +
+        "]",
     ])
     plan.remove("dark:data-unchecked:bg-input/80")
   }
@@ -340,7 +366,7 @@ function switchClasses(plan) {
   if (plan.has("ring-0") && plan.has("transition-transform")) {
     plan.add(
       "shrink-0",
-      "not-dark:[background-clip:var(--tm-thumb-clip,border-box)]",
+      "not-dark:[background-clip:" + v("thumb-clip", "border-box") + "]",
       shadowUtility("thumb")
     )
   }
@@ -358,7 +384,7 @@ export function actionClasses(site, plan) {
   if (role === "switch" || role === "button")
     plan.replace(
       "aria-invalid:ring-3",
-      "aria-invalid:ring-[length:var(--tm-action-invalid-width,3px)]"
+      "aria-invalid:ring-[length:" + v("action-invalid-width", "3px") + "]"
     )
   if (role === "switch") {
     switchClasses(plan)
@@ -376,34 +402,42 @@ export function actionClasses(site, plan) {
   if (part === "base") {
     if (button) {
       if (plan.has("border") && plan.has("border-transparent")) {
-        plan.replace("border", "border-[length:var(--tm-control-edge,1px)]")
+        plan.replace(
+          "border",
+          "border-[length:" + v("control-edge", "1px") + "]"
+        )
       }
       plan.replace(
         /^(.*)translate-y-px$/,
-        "$1[translate:var(--tm-button-press,0_1px)]"
+        "$1[translate:" + v("button-press", "0_1px") + "]"
       )
       plan.replace(
         "focus-visible:border-ring",
-        "focus-visible:border-[color:var(--tm-button-focus-border,var(--_tm-zone-ring,var(--ring)))]"
+        "focus-visible:border-[color:" +
+          v("button-focus-border", "var(--_tm-zone-ring,var(--ring))") +
+          "]"
       )
     }
     plan.add(button ? "tm-action" : ["tm-action", "tm-toggle"])
     plan.remove("rounded-lg")
     plan.replace("text-sm", typed("var(--_tm-type)", "var(--_tm-leading)"))
-    plan.replace("font-medium", "font-[number:var(--tm-action-weight,500)]")
+    plan.replace(
+      "font-medium",
+      "font-[number:" + v("action-weight", "500") + "]"
+    )
     plan.replace(
       "bg-clip-padding",
-      "[background-clip:var(--tm-button-clip,padding-box)]"
+      "[background-clip:" + v("button-clip", "padding-box") + "]"
     )
     plan.remove(svg + "4")
-    plan.replace("gap-1", "gap-[var(--tm-toggle-gap," + gx + ")]")
+    plan.replace("gap-1", "gap-[" + v("toggle-gap", gx) + "]")
     plan.add(
-      "[text-transform:var(--tm-action-case,none)]",
-      "tracking-[var(--tm-action-tracking,normal)]"
+      "[text-transform:" + v("action-case", "none") + "]",
+      "tracking-[" + v("action-tracking", "normal") + "]"
     )
   }
   if (button && part === "variant") {
-    if (["primary", "destructive"].includes(variant)) {
+    if (variant && ["primary", "destructive"].includes(variant)) {
       if (variant === "primary") plan.add("tm-primary")
       plan.add(
         "shadow-[shadow:var(--_tm-press-depth," +
@@ -414,28 +448,48 @@ export function actionClasses(site, plan) {
           ")]"
       )
     }
-    if (["secondary", "outline"].includes(variant)) {
+    if (variant && ["secondary", "outline"].includes(variant)) {
       plan.add("tm-raised", "shadow-(shadow:--_tm-raised-shadow)")
     }
     if (variant === "secondary") {
       plan.replace(
         /^(.*)bg-secondary$/,
-        "$1bg-[color:var(--tm-button-secondary-fill,var(--tm-action-secondary-fill,var(--_tm-pressed-fill,var(--_tm-frost-control,var(--_tm-zone-control,var(--secondary))))))]"
+        "$1bg-[color:" +
+          v(
+            "button-secondary-fill",
+            v(
+              "action-secondary-fill",
+              "var(--_tm-pressed-fill,var(--_tm-frost-control,var(--_tm-zone-control,var(--secondary))))"
+            )
+          ) +
+          "]"
       )
       plan.replace(
         /^(.*)text-secondary-foreground$/,
-        "$1text-[color:var(--tm-button-secondary-foreground,var(--_tm-pressed-ink,var(--_tm-zone-ink,var(--secondary-foreground))))]"
+        "$1text-[color:" +
+          v(
+            "button-secondary-foreground",
+            "var(--_tm-pressed-ink,var(--_tm-zone-ink,var(--secondary-foreground)))"
+          ) +
+          "]"
       )
       plan.add("tm-secondary", "border-(color:--_tm-raised-border)")
     }
     if (variant === "outline") {
       plan.add(
-        "text-[color:var(--tm-button-outline-foreground,var(--_tm-zone-ink,inherit))]"
+        "text-[color:" +
+          v("button-outline-foreground", "var(--_tm-zone-ink,inherit)") +
+          "]"
       )
       plan.replace("border-border", "border-(color:--_tm-raised-border)")
       plan.replace(
         "bg-background",
-        "bg-[color:var(--_tm-segment-rest,var(--_tm-frost-outline,var(--tm-outline-base,var(--_tm-zone-control,var(--_tm-outline-tint,var(--_tm-outline-fill))))))]"
+        "bg-[color:var(--_tm-segment-rest,var(--_tm-frost-outline," +
+          v(
+            "outline-base",
+            "var(--_tm-zone-control,var(--_tm-outline-tint,var(--_tm-outline-fill)))"
+          ) +
+          "))]"
       )
       plan.replace(
         "hover:bg-muted",
@@ -443,7 +497,9 @@ export function actionClasses(site, plan) {
       )
       plan.add(
         "tm-outline",
-        "dark:focus-visible:border-[color:var(--tm-outline-focus,var(--_tm-zone-ring,var(--ring)))]"
+        "dark:focus-visible:border-[color:" +
+          v("outline-focus", "var(--_tm-zone-ring,var(--ring))") +
+          "]"
       )
       plan.remove("dark:border-input")
       plan.remove("dark:bg-input/30")
@@ -451,7 +507,9 @@ export function actionClasses(site, plan) {
     }
     if (variant === "ghost") {
       plan.add(
-        "text-[color:var(--tm-button-ghost-foreground,var(--_tm-zone-muted,inherit))]"
+        "text-[color:" +
+          v("button-ghost-foreground", "var(--_tm-zone-muted,inherit)") +
+          "]"
       )
       plan.replace("hover:bg-muted", [
         "tm-ghost",
@@ -462,19 +520,29 @@ export function actionClasses(site, plan) {
     if (variant === "primary") {
       plan.replace(
         "bg-primary",
-        "bg-[color:var(--tm-button-primary,var(--_tm-zone-primary,var(--primary)))]"
+        "bg-[color:" +
+          v("button-primary", "var(--_tm-zone-primary,var(--primary))") +
+          "]"
       )
       plan.replace(
         "text-primary-foreground",
-        "text-[color:var(--tm-button-foreground,var(--_tm-zone-on-primary,var(--primary-foreground)))]"
+        "text-[color:" +
+          v(
+            "button-foreground",
+            "var(--_tm-zone-on-primary,var(--primary-foreground))"
+          ) +
+          "]"
       )
     }
-    if (["ghost", "outline"].includes(variant)) {
+    if (variant && ["ghost", "outline"].includes(variant)) {
       plan.replace(
         "aria-expanded:bg-muted",
-        "aria-expanded:bg-[color:var(--tm-button-" +
-          variant +
-          "-expanded,var(--_tm-zone-active,var(--muted)))]"
+        "aria-expanded:bg-[color:" +
+          v(
+            "button-" + variant + "-expanded",
+            "var(--_tm-zone-active,var(--muted))"
+          ) +
+          "]"
       )
     }
     if (variant === "destructive") {
@@ -490,27 +558,38 @@ export function actionClasses(site, plan) {
       plan.remove("dark:hover:bg-destructive/30")
     }
     if (variant === "link") {
-      plan.add("[text-decoration-line:var(--tm-link-decoration,none)]")
+      plan.add("[text-decoration-line:" + v("link-decoration", "none") + "]")
     }
   }
   if (!button && part === "base") {
     plan.replace(
       /^(?!hover:)(.*):bg-muted$/,
-      "$1:bg-[var(--tm-toggle-active-fill,var(--_tm-zone-active,var(--muted)))]"
+      "$1:bg-[" +
+        v("toggle-active-fill", "var(--_tm-zone-active,var(--muted))") +
+        "]"
     )
     plan.add(
-      "text-[color:var(--tm-toggle-foreground,var(--_tm-zone-ink,inherit))]",
-      "aria-pressed:text-[color:var(--tm-toggle-active-foreground,var(--tm-toggle-foreground,var(--_tm-zone-text,inherit)))]"
+      "text-[color:" +
+        v("toggle-foreground", "var(--_tm-zone-ink,inherit)") +
+        "]",
+      "aria-pressed:text-[color:" +
+        v(
+          "toggle-active-foreground",
+          v("toggle-foreground", "var(--_tm-zone-text,inherit)")
+        ) +
+        "]"
     )
   }
   if (!button && part === "variant" && kind === "default") {
     plan.replace(
       "bg-transparent",
-      "bg-[color:var(--tm-toggle-fill,var(--_tm-zone-control,transparent))]"
+      "bg-[color:" +
+        v("toggle-fill", "var(--_tm-zone-control,transparent)") +
+        "]"
     )
     plan.add(
-      "border-[length:var(--tm-toggle-edge,0px)]",
-      "border-[color:var(--tm-toggle-border,transparent)]",
+      "border-[length:" + v("toggle-edge", "0px") + "]",
+      "border-[color:" + v("toggle-border", "transparent") + "]",
       shadowUtility("toggle"),
       "aria-pressed:" +
         shadowUtility("toggle-active", v("toggle-shadow", NO_SHADOW_UTILITY))
@@ -541,25 +620,30 @@ export function badgeClasses(site, plan) {
     )
   )
   if (group === "base") {
-    plan.replace("h-5", "h-[var(--tm-badge-height,calc(var(--spacing)*5))]")
-    plan.replace("px-2", "px-[var(--tm-badge-padding,calc(" + px + "*2))]")
-    plan.replace("font-medium", "font-[number:var(--tm-badge-weight,500)]")
+    plan.replace("h-5", "h-[" + v("badge-height", twSpacing(5)) + "]")
+    plan.replace("px-2", "px-[" + v("badge-padding", twTimes(px, 2)) + "]")
+    plan.replace(
+      "font-medium",
+      "font-[number:" + v("badge-weight", "500") + "]"
+    )
     if (plan.has("border") && plan.has("border-transparent")) {
-      plan.replace("border", "border-[length:var(--tm-badge-edge,1px)]")
+      plan.replace("border", "border-[length:" + v("badge-edge", "1px") + "]")
     }
-    plan.replace("py-0.5", "py-[var(--tm-badge-inset,calc(" + py + "*0.5))]")
-    plan.replace("gap-1", "gap-[var(--tm-badge-gap," + gx + ")]")
+    plan.replace("py-0.5", "py-[" + v("badge-inset", twTimes(py, 0.5)) + "]")
+    plan.replace("gap-1", "gap-[" + v("badge-gap", gx) + "]")
     plan.add(
-      "[text-transform:var(--tm-badge-case,none)]",
-      "tracking-[var(--tm-badge-tracking,normal)]"
+      "[text-transform:" + v("badge-case", "none") + "]",
+      "tracking-[" + v("badge-tracking", "normal") + "]"
     )
   }
   if (group === "variant") {
     if (kind === "secondary")
-      plan.add("border-[color:var(--tm-badge-secondary-border,transparent)]")
+      plan.add(
+        "border-[color:" + v("badge-secondary-border", "transparent") + "]"
+      )
     if (kind === "outline")
-      plan.add("bg-[color:var(--tm-badge-outline-fill,transparent)]")
-    if (["default", "secondary", "destructive"].includes(kind)) {
+      plan.add("bg-[color:" + v("badge-outline-fill", "transparent") + "]")
+    if (kind && ["default", "secondary", "destructive"].includes(kind)) {
       plan.replace(
         /^bg-([^\s]+)$/,
         (_, bg) =>
@@ -587,6 +671,6 @@ export function badgeClasses(site, plan) {
       { firstOnly: true }
     )
     if (kind === "ghost")
-      plan.add("text-[color:var(--tm-badge-ghost-foreground,inherit)]")
+      plan.add("text-[color:" + v("badge-ghost-foreground", "inherit") + "]")
   }
 }

@@ -1,23 +1,16 @@
-import { control, gx, gy, px, py, times } from "./spacing.mjs"
-import {
-  expandPalette,
-  fadedAction,
-  flat,
-  grid,
-  inset,
-  shared,
-} from "./theme-kit.mjs"
+import { NO_SHADOW } from "@themattic/theme"
+import { control, cssSpacing, cssTimes, gx, gy, px, py } from "./spacing.mjs"
+import { expandPalette, fadedAction, inset, shared } from "./theme-kit.mjs"
 
-const palette = (t) =>
-  expandPalette(t, (c) => ({
-    "tm-sidebar-hover": c.secondary,
-    "tm-field-hover-border": c.primary,
-    "tm-tooltip-fill": c.popover,
-    "tm-tooltip-foreground": c.foreground,
-  }))
-
-// Let light collect along the curved lips of the four overlapping petals.
-// Keep the centre open so the page colour shows through the frost.
+/**
+ * Let light collect along the curved lips of the four overlapping petals.
+ * Keep the centre open so the page colour shows through the frost.
+ *
+ * @param {string} rose
+ * @param {string} apricot
+ * @param {string} plum
+ * @param {string} pearl
+ */
 function petals(rose, apricot, plum, pearl) {
   return [
     `radial-gradient(ellipse 51% 71% at 116% -18%, transparent 47%, ${apricot} 71%, ${rose} 91%, ${pearl} 99.5%, ${plum} 100%, transparent 113%)`,
@@ -28,7 +21,13 @@ function petals(rose, apricot, plum, pearl) {
   ].join(", ")
 }
 
-// The shorter folds sit behind the date choices, away from the card title.
+/**
+ * The shorter folds sit behind the date choices, away from the card title.
+ *
+ * @param {string} rose
+ * @param {string} plum
+ * @param {string} pearl
+ */
 function bloom(rose, plum, pearl) {
   return [
     `radial-gradient(ellipse 39% 92% at 101% -20%, ${rose}, ${pearl} 99%, ${plum} 100%, transparent 132%)`,
@@ -37,40 +36,48 @@ function bloom(rose, plum, pearl) {
   ].join(", ")
 }
 
+const paletteOpts = /** @type {const} */ ({
+  tooltip: "popover",
+  sidebarHover: "secondary",
+})
+
 const Glass = {
   style: "Glassmorphism",
   intent: "Frosted panels over folds of rose, apricot and plum",
   light: {
     ...shared,
-    ...palette({
-      background: "#fff5f3",
-      foreground: "#30152c",
-      card: "#fffafd",
-      popover: "#fffbfc",
-      primary: "#82144e",
-      "primary-foreground": "#ffffff",
-      secondary: "#ffeff4",
-      muted: "#f7e5ec",
-      "muted-foreground": "#592742",
-      accent: "#ffd3e5",
-      destructive: "#920524",
-      "destructive-foreground": "#ffffff",
-      border: "#d09aaf",
-      input: "#804561",
-      ring: "#63114d",
-      "chart-1": "#b1215e",
-      "chart-2": "#864a88",
-      "chart-3": "#a64425",
-      "chart-4": "#0e6766",
-      "chart-5": "#8a5b17",
-      sidebar: "#fbe4ed",
-      "tm-dialog-fill": "#fff7fa",
-      "tm-action-primary-hover": "#670935",
-      "tm-action-secondary-hover": "#ffc6db",
-      "tm-action-destructive-hover": "#ffdfe3",
-      "tm-field-fill": "#fffafc",
-      "tm-overlay-fill": "rgb(60 9 42 / 32%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#fff5f3",
+        foreground: "#30152c",
+        card: "#fffafd",
+        popover: "#fffbfc",
+        primary: "#82144e",
+        "primary-foreground": "#ffffff",
+        secondary: "#ffeff4",
+        muted: "#f7e5ec",
+        "muted-foreground": "#592742",
+        accent: "#ffd3e5",
+        destructive: "#920524",
+        "destructive-foreground": "#ffffff",
+        border: "#d09aaf",
+        input: "#804561",
+        ring: "#63114d",
+        "chart-1": "#b1215e",
+        "chart-2": "#864a88",
+        "chart-3": "#a64425",
+        "chart-4": "#0e6766",
+        "chart-5": "#8a5b17",
+        sidebar: "#fbe4ed",
+        "tm-dialog-fill": "#fff7fa",
+        "tm-action-primary-hover": "#670935",
+        "tm-action-secondary-hover": "#ffc6db",
+        "tm-action-destructive-hover": "#ffdfe3",
+        "tm-field-fill": "#fffafc",
+        "tm-overlay-fill": "rgb(60 9 42 / 32%)",
+      },
+      paletteOpts
+    ),
     "font-sans": '"Source Sans 3 Variable", "Segoe UI", sans-serif',
     "font-serif": '"Newsreader Variable", Georgia, serif',
     "tm-heading-font": "var(--font-serif)",
@@ -93,26 +100,25 @@ const Glass = {
     "tm-input-weight": "500",
     "tm-select-size": "0.9375rem",
     radius: "0.875rem",
-    "tm-control-radius": "var(--radius)",
-    "tm-control-base-height": times(control, 10),
-    "tm-control-height-lg": times(control, 12),
-    "tm-action-padding": times(px, 4.5),
-    "tm-action-padding-lg": times(px, 5),
-    "tm-field-padding": times(px, 3.5),
+    "tm-control-base-height": cssTimes(control, 10),
+    "tm-control-height-lg": cssTimes(control, 12),
+    "tm-action-padding": cssTimes(px, 4.5),
+    "tm-action-padding-lg": cssTimes(px, 5),
+    "tm-field-padding": cssTimes(px, 3.5),
     "tm-card-radius": "calc(var(--radius) * 2)",
     "tm-card-inner-radius": "var(--radius)",
     "tm-card-steps": "6",
     "tm-card-steps-sm": "4.5",
-    "tm-card-footer-inset": times(py, 5),
+    "tm-card-footer-inset": cssTimes(py, 5),
     "tm-card-footer-width": "0px",
     "tm-card-footer-fill": "transparent",
     "tm-dialog-radius": "var(--tm-card-radius)",
     "tm-overlay-blur": "7px",
-    "tm-region-gap": times(gy, 6) + " " + times(gx, 6),
+    "tm-region-gap": cssTimes(gy, 6) + " " + cssTimes(gx, 6),
     "tm-surface-width": "1px",
     "tm-surface-border": "rgb(255 255 255 / 85%)",
     "tm-badge-radius": "var(--radius)",
-    "tm-badge-padding": times(px, 2),
+    "tm-badge-padding": cssTimes(px, 2),
     "tm-menu-radius": "calc(var(--radius) * 1.4)",
     "tm-menu-item-radius": "calc(var(--radius) * 0.8)",
     "tm-menu-padding": inset(1.5),
@@ -129,25 +135,25 @@ const Glass = {
     "tm-tab-line-foreground": "var(--primary)",
     "tm-tab-active-border": "transparent",
     "tm-tab-shadow": "var(--tm-button-primary-shadow)",
-    "tm-tab-list-gap": times(gx, 0.5),
+    "tm-tab-list-gap": cssTimes(gx, 0.5),
     "tm-segment-fill": "var(--card)",
     "tm-segment-radius": "var(--radius)",
-    "tm-segment-padding": times(py, 1),
-    "tm-segment-gap": times(gx, 0.5),
+    "tm-segment-padding": cssTimes(py, 1),
+    "tm-segment-gap": cssTimes(gx, 0.5),
     "tm-segment-rest-fill": "transparent",
-    "tm-segment-rest-shadow": flat,
+    "tm-segment-rest-shadow": NO_SHADOW,
     "tm-segment-border": "transparent",
     "tm-switch-radius": "var(--radius)",
-    "tm-switch-height": grid(6),
-    "tm-switch-width": grid(11),
-    "tm-switch-height-sm": grid(5),
-    "tm-switch-width-sm": grid(9),
-    "tm-thumb": grid(5),
-    "tm-thumb-sm": grid(4),
+    "tm-switch-height": cssSpacing(6),
+    "tm-switch-width": cssSpacing(11),
+    "tm-switch-height-sm": cssSpacing(5),
+    "tm-switch-width-sm": cssSpacing(9),
+    "tm-thumb": cssSpacing(5),
+    "tm-thumb-sm": cssSpacing(4),
     "tm-slider-radius": "var(--radius)",
-    "tm-slider-thumb-width": grid(4.5),
-    "tm-slider-thumb-height": grid(4.5),
-    "tm-slider-track-thickness": grid(1.5),
+    "tm-slider-thumb-width": cssSpacing(4.5),
+    "tm-slider-thumb-height": cssSpacing(4.5),
+    "tm-slider-track-thickness": cssSpacing(1.5),
     "tm-switch-shadow":
       "inset 0px 2px 4px -1px rgb(45 8 39 / 48%), 0px 1px 1px 0px rgb(255 248 240 / 47%)",
     "tm-slider-shadow":
@@ -275,35 +281,38 @@ const Glass = {
       "inset 0px 0px 0px 1px rgb(255 255 255 / 83%), 0px 2px 7px -2px rgb(101 12 66 / 25%)",
   },
   dark: {
-    ...palette({
-      background: "#1c1025",
-      foreground: "#fff8fa",
-      card: "#321d35",
-      popover: "#35203a",
-      primary: "#ffc2d6",
-      "primary-foreground": "#370f2b",
-      secondary: "#4d2542",
-      muted: "#44253f",
-      "muted-foreground": "#f9daea",
-      accent: "#682347",
-      destructive: "#ffb9ab",
-      "destructive-foreground": "#3d0a0f",
-      border: "#955174",
-      input: "#e1aacb",
-      ring: "#ffdc9e",
-      "chart-1": "#ff8fa8",
-      "chart-2": "#d2acff",
-      "chart-3": "#ffb595",
-      "chart-4": "#8bdace",
-      "chart-5": "#f9d77a",
-      sidebar: "#2e1028",
-      "tm-dialog-fill": "#321a35",
-      "tm-action-primary-hover": "#ffcee1",
-      "tm-action-secondary-hover": "#743054",
-      "tm-action-destructive-hover": "#631b30",
-      "tm-field-fill": "#1f0e23",
-      "tm-overlay-fill": "rgb(22 3 22 / 56%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#1c1025",
+        foreground: "#fff8fa",
+        card: "#321d35",
+        popover: "#35203a",
+        primary: "#ffc2d6",
+        "primary-foreground": "#370f2b",
+        secondary: "#4d2542",
+        muted: "#44253f",
+        "muted-foreground": "#f9daea",
+        accent: "#682347",
+        destructive: "#ffb9ab",
+        "destructive-foreground": "#3d0a0f",
+        border: "#955174",
+        input: "#e1aacb",
+        ring: "#ffdc9e",
+        "chart-1": "#ff8fa8",
+        "chart-2": "#d2acff",
+        "chart-3": "#ffb595",
+        "chart-4": "#8bdace",
+        "chart-5": "#f9d77a",
+        sidebar: "#2e1028",
+        "tm-dialog-fill": "#321a35",
+        "tm-action-primary-hover": "#ffcee1",
+        "tm-action-secondary-hover": "#743054",
+        "tm-action-destructive-hover": "#631b30",
+        "tm-field-fill": "#1f0e23",
+        "tm-overlay-fill": "rgb(22 3 22 / 56%)",
+      },
+      paletteOpts
+    ),
     "tm-canvas-image": petals(
       "rgb(236 43 119 / 18%)",
       "rgb(255 140 99 / 13%)",

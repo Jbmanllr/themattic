@@ -1,5 +1,10 @@
 // One fallback chain for generated presets, component recipes and numeric Tailwind utilities.
+/** @param {string} direction */
 const axis = (direction) => "var(--tm-spacing-" + direction + ",var(--spacing))"
+/**
+ * @param {string} group
+ * @param {string} direction
+ */
 const step = (group, direction) =>
   "var(--tm-" + group + "-" + direction + "," + axis(direction) + ")"
 export const px = step("padding", "x"),
@@ -7,12 +12,49 @@ export const px = step("padding", "x"),
 export const gx = step("gap", "x"),
   gy = step("gap", "y")
 export const control = "var(--_tm-control-unit)"
-export const times = (unit, n) => "calc(" + unit + "*" + n + ")"
+/**
+ * Spaced CSS `calc()` multiplication for theme and stylesheet declarations.
+ *
+ * @param {string} unit
+ * @param {string | number} n
+ */
+export const cssTimes = (unit, n) => `calc(${unit} * ${n})`
 
-// Preset generators express their measurements as multiples of the stock step.
-// Keep physical sizes (icons, sliders and switches) on the native square grid.
+/**
+ * Spaced CSS `--spacing` multiple for theme and stylesheet declarations.
+ *
+ * @param {string | number} n
+ */
+export const cssSpacing = (n) => cssTimes("var(--spacing)", n)
+
+/**
+ * Compact `calc()` multiplication (zero spaces) for Tailwind arbitrary utility
+ * values in `rules.json` only.
+ *
+ * @param {string} unit
+ * @param {string | number} n
+ */
+export const twTimes = (unit, n) => `calc(${unit}*${n})`
+
+/**
+ * Compact `--spacing` multiple (zero spaces) for Tailwind arbitrary utility
+ * values in `rules.json` only.
+ *
+ * @param {string | number} n
+ */
+export const twSpacing = (n) => twTimes("var(--spacing)", n)
+
+/**
+ * Preset generators express their measurements as multiples of the stock step.
+ * Keep physical sizes (icons, sliders and switches) on the native square grid.
+ *
+ * @param {string} key
+ * @param {string} value
+ * @returns {string}
+ */
 export function dimension(key, value) {
   if (!value.includes("var(--spacing)")) return value
+  /** @param {string} unit */
   const using = (unit) => value.replaceAll("var(--spacing)", unit)
   if (/^tm-(control-height|tabs-height)/.test(key)) return using(control)
   if (key === "tm-card-header-gap") return using(gy)
@@ -30,7 +72,12 @@ export function dimension(key, value) {
 
 // Leave arbitrary values, fractions, auto margins and responsive precedence to Tailwind.
 export function utilities() {
+  /** @type {string[]} */
   const rules = []
+  /**
+   * @param {string} name
+   * @param {string} body
+   */
   function add(name, body) {
     rules.push("@utility " + name + "-* {\n  " + body + "\n}")
   }
@@ -40,6 +87,7 @@ export function utilities() {
     ["-m", "margin", axis("x"), axis("y")],
     ["gap", "gap", gx, gy],
   ]) {
+    /** @param {string} unit */
     const value = (unit) =>
       "calc(" +
       unit +

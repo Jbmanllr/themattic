@@ -1,9 +1,4 @@
-import {
-  roleToKebab,
-  roles as chromaRoles,
-  zoneRoles,
-  zones,
-} from "@themattic/theme"
+import { zoneRoleNames, zoneRoles, zones } from "@themattic/theme"
 
 /**
  * @typedef {"panel" | "shadow-only" | "custom" | "zone-only"} SurfaceChrome
@@ -181,10 +176,6 @@ export const SURFACE_HOSTS = Object.freeze([
   },
 ])
 
-// CSS-only role outside @themattic/theme's computed chroma rows, allowing
-// outline borders to override a surface edge before falling back to --_tm-zone-border.
-const EXTRA_CSS_ROLES = ["outline-edge"]
-
 const VALID_CHROME_MODES = new Set([
   "panel",
   "shadow-only",
@@ -194,12 +185,10 @@ const VALID_CHROME_MODES = new Set([
 
 const zoneNames = [...zones, "custom"]
 
-const zoneRoleNames = [
-  ...new Set([
-    ...Object.values(zoneRoles),
-    ...chromaRoles.map(roleToKebab),
-    ...EXTRA_CSS_ROLES,
-  ]),
+// Preserve core.css declaration order (semantic zoneRoles first, then the rest
+// of @themattic/theme's canonical zoneRoleNames including EXTRA_ZONE_ROLES).
+const orderedZoneRoles = [
+  ...new Set([...Object.values(zoneRoles), ...zoneRoleNames]),
 ]
 
 /**
@@ -282,7 +271,7 @@ export function zoneCss() {
     const automatic = targets.length
       ? ":where(" + targets.join(", ") + "):not([data-tm-surface]),\n  "
       : ""
-    const vars = zoneRoleNames.map(
+    const vars = orderedZoneRoles.map(
       (role) =>
         "    --_tm-zone-" + role + ": var(--tm-zone-" + name + "-" + role + ");"
     )

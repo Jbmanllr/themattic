@@ -12,10 +12,18 @@ import {
   type Theme,
 } from "@themattic/theme"
 import {
+  IMPORTED_THEME_LABEL,
   createDraftSession,
+  draftThemeLabel,
   type CoalesceKey,
   type DraftStorage,
 } from "../../src/shell/draftSession.ts"
+import {
+  createBrowserGestureAdapter,
+  type GestureElementLike,
+  type GestureFocusEventLike,
+  type GesturePointerEventLike,
+} from "../../src/shell/browserGestureAdapter.ts"
 
 const knownThemes = new Set(["Linear", "Nova", "Luma", "Clay"])
 const knownPalettes = new Set(["Default", "Bubblegum", "Amber Minimal"])
@@ -183,8 +191,8 @@ describe("Studio createDraftSession store", () => {
     assert.equal(snap0.canRedo, false)
     assert.equal(snap0.statusNotice, "")
     assert.equal(snap0.switchNotice, false)
+    assert.equal(snap0.validationError, "")
     assert.equal(snap0.compareOriginal, false)
-    assert.equal(snap0.version, 0)
     assert.equal(session.getSnapshot(), snap0)
     assert.ok(getStoredDraft()?.includes('"Linear"'))
 
@@ -200,14 +208,15 @@ describe("Studio createDraftSession store", () => {
     assert.equal(session.redo(), false)
     session.dismissStatusNotice()
     session.dismissSwitchNotice()
+    session.clearValidationError()
     session.setCompareOriginal(false)
     assert.equal(notifications, 0)
     assert.equal(session.getSnapshot(), snap0)
 
-    // Mutating call notifies once and increments version
+    // Mutating call notifies once and replaces snapshot
     assert.equal(session.setMode("light"), true)
     assert.equal(notifications, 1)
-    assert.equal(session.getSnapshot().version, 1)
+    assert.notEqual(session.getSnapshot(), snap0)
     assert.equal(session.getSnapshot().draft.mode, "light")
 
     unsubscribe()
@@ -543,16 +552,20 @@ describe("Studio createDraftSession store", () => {
     assert.equal(h.session.undo(), true)
     assert.equal(h.session.getSnapshot().canUndo, false)
 
-    // 4. Away-and-back returns to step start -> drops empty step, clears coalesce key, advances version
+    // 4. Away-and-back returns to step start -> drops empty step, clears coalesce key, notifies twice
     h.setCoalesceKey({ kind: "input", token: inputA })
-    const versionBeforeAway = h.session.getSnapshot().version
+    let awayNotifications = 0
+    const unsubAway = h.session.subscribe(() => {
+      awayNotifications += 1
+    })
     assert.equal(h.session.updateSurfacePlan("dark", plan99, r0), true)
     assert.equal(h.session.getSnapshot().canUndo, true)
     h.advance(50)
     assert.equal(h.session.updateSurfacePlan("dark", r0.seeds.dark, r0), true)
     assert.equal(h.session.getSnapshot().canUndo, false)
     assert.equal(h.session.getSnapshot().canRedo, false)
-    assert.equal(h.session.getSnapshot().version, versionBeforeAway + 2)
+    assert.equal(awayNotifications, 2)
+    unsubAway()
 
     // Very next move in the same input run starts a fresh step
     h.advance(50)
@@ -575,7 +588,7 @@ describe("Studio createDraftSession store", () => {
     assert.equal(h.session.getSnapshot().draft.edits.light.radius, "5px")
   })
 
-  it("preserves Redo stack and version on no-op transitions including unchanged Project re-imports across Live Bug 1 triggers", () => {
+  it("preserves Redo stack and snapshot identity on no-op transitions including unchanged Project re-imports across Live Bug 1 triggers", () => {
     const h = createHarness()
     const ctx = h.resolveCurrent()
 
@@ -618,17 +631,17 @@ describe("Studio createDraftSession store", () => {
     }
     assert.equal(h.session.importProject(permutedReimport), false)
     assert.equal(h.session.getSnapshot().canRedo, true)
-    assert.equal(h.session.getSnapshot().version, beforeNoOps.version)
+    assert.equal(h.session.getSnapshot(), beforeNoOps)
 
-    // 2. Same-Preset pick preserves edits, Redo, and version
+    // 2. Same-Preset pick preserves edits, Redo, and snapshot identity
     assert.deepEqual(h.session.switchPreset("Linear"), {
       changed: false,
       replacesEdits: false,
     })
     assert.equal(h.session.getSnapshot().canRedo, true)
-    assert.equal(h.session.getSnapshot().version, beforeNoOps.version)
+    assert.equal(h.session.getSnapshot(), beforeNoOps)
 
-    // 3. Unchanged CSS merge re-import preserves Redo and version
+    // 3. Unchanged CSS merge re-import preserves Redo and snapshot identity
     assert.equal(
       h.session.importCss({
         merge: true,
@@ -638,7 +651,7 @@ describe("Studio createDraftSession store", () => {
       false
     )
     assert.equal(h.session.getSnapshot().canRedo, true)
-    assert.equal(h.session.getSnapshot().version, beforeNoOps.version)
+    assert.equal(h.session.getSnapshot(), beforeNoOps)
 
     // 4. Unchanged mode, palette, link, invalid editTokens, and unknown preset/palette are no-ops
     assert.equal(h.session.setMode("dark"), false)
@@ -652,14 +665,14 @@ describe("Studio createDraftSession store", () => {
     )
     assert.equal(bad.ok, false)
     assert.equal(h.session.getSnapshot().canRedo, true)
-    assert.equal(h.session.getSnapshot().version, beforeNoOps.version)
+    assert.equal(h.session.getSnapshot(), beforeNoOps)
 
     // 5. Canonical setLink re-link removes key and collapses links to undefined
     assert.equal(h.session.setLink("padding", true), true)
     assert.equal(h.session.getSnapshot().draft.links, undefined)
   })
 
-  it("manages switchNotice and compareOriginal lifecycles cleanly without advancing version on UI-only toggles", () => {
+  it("manages switchNotice and compareOriginal lifecycles cleanly without altering draft on UI-only toggles", () => {
     const h = createHarness()
     const ctx = h.resolveCurrent()
 
@@ -670,11 +683,11 @@ describe("Studio createDraftSession store", () => {
     })
     assert.equal(h.session.getSnapshot().switchNotice, false)
 
-    // Toggle compareOriginal does not advance version, and clears on any mutation, Undo, or Redo
-    const vBeforeCompare = h.session.getSnapshot().version
+    // Toggle compareOriginal keeps draft unchanged, and clears on any mutation, Undo, or Redo
+    const draftBeforeCompare = h.session.getSnapshot().draft
     h.session.setCompareOriginal(true)
     assert.equal(h.session.getSnapshot().compareOriginal, true)
-    assert.equal(h.session.getSnapshot().version, vBeforeCompare)
+    assert.equal(h.session.getSnapshot().draft, draftBeforeCompare)
 
     // Mutation clears compareOriginal
     h.session.editTokens(
@@ -690,11 +703,11 @@ describe("Studio createDraftSession store", () => {
     })
     assert.equal(h.session.getSnapshot().switchNotice, true)
 
-    // Dismissing switchNotice clears it without advancing version
-    const vBeforeDismiss = h.session.getSnapshot().version
+    // Dismissing switchNotice clears it without altering draft
+    const draftBeforeDismiss = h.session.getSnapshot().draft
     h.session.dismissSwitchNotice()
     assert.equal(h.session.getSnapshot().switchNotice, false)
-    assert.equal(h.session.getSnapshot().version, vBeforeDismiss)
+    assert.equal(h.session.getSnapshot().draft, draftBeforeDismiss)
 
     // Undo restores Nova + edits; switching again re-shows switchNotice; Undo clears switchNotice and compareOriginal
     h.session.setCompareOriginal(true)
@@ -835,10 +848,10 @@ describe("Studio createDraftSession store", () => {
       h1.session.getSnapshot().statusNotice,
       /Removed 1 invalid CSS declaration.*Unknown palette was reset/
     )
-    const vBeforeDismiss = h1.session.getSnapshot().version
+    const draftBeforeDismiss = h1.session.getSnapshot().draft
     h1.session.dismissStatusNotice()
     assert.equal(h1.session.getSnapshot().statusNotice, "")
-    assert.equal(h1.session.getSnapshot().version, vBeforeDismiss)
+    assert.equal(h1.session.getSnapshot().draft, draftBeforeDismiss)
 
     // 2. Storage unavailable at boot warns once and keeps editing working in memory
     const h2 = createHarness({ readThrows: true, writeDraftThrows: true })
@@ -863,5 +876,328 @@ describe("Studio createDraftSession store", () => {
     assert.equal(h3.session.setMode("dark"), true)
     assert.equal(h3.session.getSnapshot().draft.mode, "dark")
     assert.equal(h3.session.getSnapshot().statusNotice, "")
+  })
+
+  it("auto-clears validationError on undo, redo, reset, preset switch, mode/palette change, and valid edits", () => {
+    const h = createHarness()
+    const ctx = h.resolveCurrent()
+
+    // Create a baseline edit so undo/redo/reset have history
+    h.session.editTokens(
+      { primary: "#0f766e" },
+      { source: samplePreset, base: ctx.base, actual: ctx.actual }
+    )
+
+    // 1. Undo clears validationError
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(
+      h.session.getSnapshot().validationError,
+      "Invalid color value."
+    )
+    assert.equal(h.session.undo(), true)
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    // 2. Redo clears validationError
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(h.session.redo(), true)
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    // 3. Reset clears validationError
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(h.session.reset(), true)
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    // 4. Preset switch clears validationError
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(h.session.switchPreset("Nova").changed, true)
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    // 5. Palette & mode changes clear validationError
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(h.session.setPalette("Bubblegum"), true)
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(h.session.setMode("light"), true)
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    // 6. Rejected invalid editTokens leaves validationError intact
+    const ctxNow = h.resolveCurrent()
+    h.session.setValidationError("Invalid color value.")
+    const rejected = h.session.editTokens(
+      { primary: "not-a-color(" },
+      { source: samplePreset, base: ctxNow.base, actual: ctxNow.actual }
+    )
+    assert.equal(rejected.ok, false)
+    assert.equal(
+      h.session.getSnapshot().validationError,
+      "Invalid color value."
+    )
+
+    // 7. Valid edit returning to unchanged value still clears validationError
+    const okUnchanged = h.session.editTokens(
+      { radius: samplePreset.light.radius },
+      { source: samplePreset, base: ctxNow.base, actual: ctxNow.actual }
+    )
+    assert.equal(okUnchanged.ok, true)
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    // 8. importProject and importCss clear validationError (both mutating and no-op)
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(
+      h.session.importProject(createPresetDraft("Luma", "light")),
+      true
+    )
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(
+      h.session.importProject(createPresetDraft("Luma", "light")),
+      false
+    )
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(
+      h.session.importCss({
+        merge: false,
+        importedBase: { light: { primary: "#0f766e" }, dark: {} },
+        lightCount: 1,
+        darkCount: 0,
+      }),
+      true
+    )
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    h.session.setValidationError("Invalid color value.")
+    assert.equal(
+      h.session.importCss({
+        merge: false,
+        importedBase: { light: { primary: "#0f766e" }, dark: {} },
+        lightCount: 1,
+        darkCount: 0,
+      }),
+      false
+    )
+    assert.equal(h.session.getSnapshot().validationError, "")
+
+    // 9. Manual clearValidationError clears and is idempotent
+    h.session.setValidationError("Copy manually.")
+    assert.equal(h.session.getSnapshot().validationError, "Copy manually.")
+    h.session.clearValidationError()
+    const clearedSnap = h.session.getSnapshot()
+    assert.equal(clearedSnap.validationError, "")
+    h.session.clearValidationError()
+    assert.equal(h.session.getSnapshot(), clearedSnap)
+  })
+
+  it("draftThemeLabel returns the Preset name or IMPORTED_THEME_LABEL for imported Draft sources", () => {
+    assert.equal(IMPORTED_THEME_LABEL, "Imported")
+    assert.equal(draftThemeLabel({ kind: "preset", name: "Linear" }), "Linear")
+    assert.equal(
+      draftThemeLabel({
+        kind: "imported",
+        theme: { light: { primary: "#2563eb" }, dark: {} },
+      }),
+      IMPORTED_THEME_LABEL
+    )
+  })
+
+  it("treats whitespace-only stored drafts as empty, warns on edit after dismissing quota-failed recovery, and omits wrong preset name on late recovery", () => {
+    // 1. Whitespace-only stored draft boots cleanly without recovery backup or error notice
+    const hEmpty = createHarness({ initialRaw: "   \n\t  " })
+    assert.deepEqual(
+      hEmpty.session.getSnapshot().draft,
+      createPresetDraft("Linear", "dark")
+    )
+    assert.equal(hEmpty.session.getSnapshot().statusNotice, "")
+    assert.equal(hEmpty.getStoredRecovery(), null)
+
+    // 2. Corrupt draft + quota-blocked recovery: dismissing boot notice must NOT silence edit save warnings
+    const corruptRaw = "{corrupt-json"
+    const hQuota = createHarness({
+      initialRaw: corruptRaw,
+      writeRecoveryThrows: true,
+    })
+    assert.match(hQuota.session.getSnapshot().statusNotice, /could not/i)
+    hQuota.session.dismissStatusNotice()
+    assert.equal(hQuota.session.getSnapshot().statusNotice, "")
+
+    // Switching presets while recovery still fails surfaces storage-full warning instead of silent failure
+    assert.equal(hQuota.session.switchPreset("Nova").changed, true)
+    assert.match(
+      hQuota.session.getSnapshot().statusNotice,
+      /Browser storage is full or unavailable/i
+    )
+    assert.equal(hQuota.getStoredDraft(), corruptRaw)
+    assert.equal(hQuota.getStoredRecovery(), null)
+
+    // Once quota frees after switching to Nova, late recovery must NOT claim "Previewing Linear"
+    hQuota.setFailWriteRecovery(false)
+    assert.equal(hQuota.session.setMode("light"), true)
+    assert.equal(hQuota.getStoredRecovery(), corruptRaw)
+    assert.ok(hQuota.getStoredDraft()?.includes('"Nova"'))
+    assert.match(
+      hQuota.session.getSnapshot().statusNotice,
+      /saved to recovery storage/i
+    )
+    assert.doesNotMatch(
+      hQuota.session.getSnapshot().statusNotice,
+      /Previewing Linear/i
+    )
+  })
+
+  it("clears validationError consistently on no-op updateSurfacePlan, toggleContextual, switchPreset, setMode, setPalette, setLink, and reset", () => {
+    const h = createHarness()
+    const ctx = h.resolveCurrent()
+
+    const assertNoOpClearsError = (label: string, run: () => void) => {
+      h.session.setValidationError(`stale error before ${label}`)
+      assert.equal(
+        h.session.getSnapshot().validationError,
+        `stale error before ${label}`
+      )
+      run()
+      assert.equal(
+        h.session.getSnapshot().validationError,
+        "",
+        `${label} no-op should clear validationError`
+      )
+    }
+
+    assertNoOpClearsError("updateSurfacePlan", () => {
+      assert.equal(
+        h.session.updateSurfacePlan("dark", ctx.seeds.dark, ctx),
+        false
+      )
+    })
+    assertNoOpClearsError("toggleContextual", () => {
+      assert.equal(h.session.toggleContextual(ctx.contextual, ctx), false)
+    })
+    assertNoOpClearsError("switchPreset", () => {
+      assert.deepEqual(h.session.switchPreset("Linear"), {
+        changed: false,
+        replacesEdits: false,
+      })
+    })
+    assertNoOpClearsError("setMode", () => {
+      assert.equal(h.session.setMode("dark"), false)
+    })
+    assertNoOpClearsError("setPalette", () => {
+      assert.equal(h.session.setPalette(""), false)
+    })
+    assertNoOpClearsError("setLink", () => {
+      assert.equal(h.session.setLink("spacing", true), false)
+    })
+    assertNoOpClearsError("reset", () => {
+      assert.equal(h.session.reset(), false)
+    })
+  })
+
+  it("uses opaque WeakMap symbols for focused inputs and clears detached slider gestures in createBrowserGestureAdapter", () => {
+    const listeners = new Map<string, Set<(event: unknown) => void>>()
+    let activeElement: GestureElementLike | null = null
+    const body = { contains: () => false }
+
+    const makeFakeElement = ({
+      matchesSelector = false,
+      sliderAncestor = null as GestureElementLike | null,
+    } = {}): GestureElementLike & { isConnected: boolean } => {
+      const el: GestureElementLike & { isConnected: boolean } = {
+        isConnected: true,
+        contains(other: unknown) {
+          return other === el
+        },
+        closest(selector: string) {
+          if (selector === '[data-slot="slider"]') {
+            return sliderAncestor ?? (matchesSelector ? el : null)
+          }
+          return null
+        },
+        matches() {
+          return matchesSelector
+        },
+      }
+      return el
+    }
+
+    const adapter = createBrowserGestureAdapter({
+      doc: {
+        get activeElement() {
+          return activeElement
+        },
+        body,
+      },
+      win: {
+        addEventListener(type, listener) {
+          let set = listeners.get(type)
+          if (!set) {
+            set = new Set()
+            listeners.set(type, set)
+          }
+          set.add(listener as (event: unknown) => void)
+        },
+        removeEventListener(type, listener) {
+          listeners.get(type)?.delete(listener as (event: unknown) => void)
+        },
+      },
+    })
+
+    const detach = adapter.attach()
+    try {
+      const emit = (type: string, event: unknown) => {
+        for (const fn of listeners.get(type) ?? []) fn(event)
+      }
+
+      // 1. Focused input returns an opaque symbol (never the DOM Element), stable per element
+      const inputA = makeFakeElement({ matchesSelector: true })
+      const inputB = makeFakeElement({ matchesSelector: true })
+      activeElement = inputA
+      const keyA1 = adapter.getCoalesceKey()
+      const keyA2 = adapter.getCoalesceKey()
+      assert.equal(keyA1?.kind, "input")
+      assert.equal(typeof keyA1?.token, "symbol")
+      assert.notEqual(keyA1?.token, inputA)
+      assert.equal(keyA2?.token, keyA1?.token)
+
+      activeElement = inputB
+      const keyB = adapter.getCoalesceKey()
+      assert.equal(keyB?.kind, "input")
+      assert.equal(typeof keyB?.token, "symbol")
+      assert.notEqual(keyB?.token, keyA1?.token)
+
+      // 2. Active slider gesture returns gesture symbol while connected, then clears when slider detaches
+      const slider = makeFakeElement({ matchesSelector: true })
+      activeElement = slider
+      const pointerDown: GesturePointerEventLike = {
+        isPrimary: true,
+        target: slider,
+      }
+      emit("pointerdown", pointerDown)
+
+      const gestureKey = adapter.getCoalesceKey()
+      assert.equal(gestureKey?.kind, "gesture")
+      assert.equal(typeof gestureKey?.token, "symbol")
+
+      // Detach slider before pointerup -> gesture clears and falls back cleanly without retaining slider
+      slider.isConnected = false
+      activeElement = null
+      assert.equal(adapter.getCoalesceKey(), null)
+
+      // Re-attach another slider, detach it, and confirm focusin also clears detached gesture safely
+      const slider2 = makeFakeElement({ matchesSelector: true })
+      activeElement = slider2
+      emit("pointerdown", { isPrimary: true, target: slider2 })
+      assert.equal(adapter.getCoalesceKey()?.kind, "gesture")
+      slider2.isConnected = false
+      const focusEvent: GestureFocusEventLike = { target: inputA }
+      emit("focusin", focusEvent)
+      activeElement = inputA
+      const afterDetach = adapter.getCoalesceKey()
+      assert.equal(afterDetach?.kind, "input")
+      assert.equal(afterDetach?.token, keyA1?.token)
+    } finally {
+      detach()
+    }
   })
 })

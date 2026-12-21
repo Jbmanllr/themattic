@@ -1,31 +1,32 @@
 import { useCallback, useLayoutEffect, useState } from "react"
 import type { Mode } from "@themattic/theme"
 import {
+  readStorage,
   STUDIO_THEME_STORAGE_KEY,
   studioThemePrefSchema,
+  writeStorage,
   type StudioThemePref,
-} from "../storage"
+} from "./storage"
 
 function loadStudioThemePref(): StudioThemePref {
-  try {
-    const parsed = studioThemePrefSchema.safeParse(
-      localStorage.getItem(STUDIO_THEME_STORAGE_KEY)
-    )
-    if (parsed.success) return parsed.data
-  } catch {
-    /* Storage is optional. */
-  }
-  return "light"
+  const parsed = studioThemePrefSchema.safeParse(
+    readStorage(STUDIO_THEME_STORAGE_KEY)
+  )
+  return parsed.success ? parsed.data : "light"
 }
 
 function applyStudioThemeToDom(resolved: Mode): void {
-  document.documentElement.dataset.studioTheme = resolved
-  document.documentElement.classList.toggle("dark", resolved === "dark")
+  const root = document.documentElement
+  root.dataset.studioTheme = resolved
+  root.classList.toggle("dark", resolved === "dark")
   const meta = document.querySelector<HTMLMetaElement>(
     'meta[name="theme-color"]'
   )
   if (meta) {
-    meta.content = resolved === "dark" ? "#232323" : "#f5f5f5"
+    const chromeBg = getComputedStyle(root)
+      .getPropertyValue("--studio-chrome-bg")
+      .trim()
+    meta.content = chromeBg || (resolved === "dark" ? "#232323" : "#f5f5f5")
   }
 }
 
@@ -41,11 +42,7 @@ export function useStudioThemePref(previewMode: Mode) {
 
   const handleStudioThemePrefChange = useCallback((next: StudioThemePref) => {
     setStudioThemePref(next)
-    try {
-      localStorage.setItem(STUDIO_THEME_STORAGE_KEY, next)
-    } catch {
-      /* Storage is optional. */
-    }
+    writeStorage(STUDIO_THEME_STORAGE_KEY, next)
   }, [])
 
   return {

@@ -1,19 +1,26 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useRef,
   useSyncExternalStore,
 } from "react"
 import { formatStudioUrl } from "../routeCodec.ts"
 import {
+  createCachedSelector,
   dispatchWorkspaceShortcut,
+  isEditableTarget,
+  shallowEqual,
   type HistoryIntent,
   type ShortcutDraftController,
   type WorkspaceNavigation,
   type WorkspaceNavigationState,
 } from "./workspaceNavigation.ts"
+
+export { isEditableTarget, shallowEqual }
 
 export type KeyDownContext = {
   readonly popupWasOpen: boolean
@@ -30,10 +37,9 @@ export type KeyDownEventSource = {
 }
 
 export type WorkspaceShortcutBindings = {
-  readonly preview?: KeyDownEventSource
+  readonly preview: KeyDownEventSource
   readonly onAnnounce?: (message: string) => void
   readonly onRestoreDrawerFocus?: () => void
-  readonly onFocusSearch?: () => void
 }
 
 export const WorkspaceNavigationContext =
@@ -49,14 +55,21 @@ export function useWorkspaceNavigation(): WorkspaceNavigation {
   return nav
 }
 
-export function useWorkspaceNavigationState(
-  navigation: WorkspaceNavigation
-): WorkspaceNavigationState {
-  return useSyncExternalStore(
-    navigation.subscribe,
-    navigation.getState,
-    navigation.getState
+export function useWorkspaceSelector<T>(
+  navigation: WorkspaceNavigation,
+  selector: (state: WorkspaceNavigationState) => T,
+  isEqual: (a: T, b: T) => boolean = Object.is
+): T {
+  const selectRef = useRef<ReturnType<typeof createCachedSelector<T>> | null>(
+    null
   )
+
+  const getSnapshot = useCallback((): T => {
+    selectRef.current ??= createCachedSelector<T>()
+    return selectRef.current(navigation.getState(), selector, isEqual)
+  }, [navigation, selector, isEqual])
+
+  return useSyncExternalStore(navigation.subscribe, getSnapshot, getSnapshot)
 }
 
 function applyHistoryIntent(intent: HistoryIntent): void {
@@ -75,7 +88,7 @@ function applyHistoryIntent(intent: HistoryIntent): void {
  * `window.history`, `popstate`, and `document.title`.
  */
 export function useBrowserHistory(navigation: WorkspaceNavigation): void {
-  const { documentTitle } = useWorkspaceNavigationState(navigation)
+  const documentTitle = useWorkspaceSelector(navigation, (s) => s.documentTitle)
 
   useLayoutEffect(() => {
     if (navigation.initialNeedsReplace) {
@@ -103,22 +116,6 @@ export function useBrowserHistory(navigation: WorkspaceNavigation): void {
   }, [navigation])
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (
-    target === null ||
-    typeof target !== "object" ||
-    !("closest" in target) ||
-    typeof target.closest !== "function"
-  ) {
-    return false
-  }
-  return Boolean(
-    target.closest(
-      'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
-    )
-  )
-}
-
 function focusStudioSearchInput(): void {
   const input = document.querySelector<HTMLInputElement>(
     '[data-studio-search="true"]'
@@ -135,9 +132,10 @@ function focusStudioSearchInput(): void {
 export function useWorkspaceShortcuts(
   navigation: WorkspaceNavigation,
   draft: ShortcutDraftController,
-  bindings: WorkspaceShortcutBindings = {}
+  bindings: WorkspaceShortcutBindings
 ): void {
-  const { preview, onAnnounce, onRestoreDrawerFocus, onFocusSearch } = bindings
+  const { preview, onAnnounce, onRestoreDrawerFocus } = bindings
+  const { subscribeKeyDown } = preview
 
   const handleKeyDown = useEffectEvent(
     (event: KeyboardEvent, context: KeyDownContext) => {
@@ -162,7 +160,7 @@ export function useWorkspaceShortcuts(
           return
         case "opened-search":
           if (outcome.alreadyOpen) {
-            ;(onFocusSearch ?? focusStudioSearchInput)()
+            focusStudioSearchInput()
           }
           return
         case "closed-drawer":
@@ -185,20 +183,8 @@ export function useWorkspaceShortcuts(
   )
 
   useEffect(() => {
-    if (preview) {
-      return preview.subscribeKeyDown((event, context) => {
-        handleKeyDown(event, context)
-      })
-    }
-    const onWindowKeyDown = (event: KeyboardEvent) => {
-      handleKeyDown(event, {
-        popupWasOpen: false,
-        hasOpenPopup: () => false,
-      })
-    }
-    window.addEventListener("keydown", onWindowKeyDown)
-    return () => {
-      window.removeEventListener("keydown", onWindowKeyDown)
-    }
-  }, [preview])
+    return subscribeKeyDown((event, context) => {
+      handleKeyDown(event, context)
+    })
+  }, [subscribeKeyDown])
 }

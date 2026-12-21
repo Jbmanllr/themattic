@@ -1,0 +1,161 @@
+.collection {
+  overflow-y: auto;
+  flex: 1;
+  background: var(--studio-canvas-bg);
+}
+
+.shelf {
+  width: min(1460px, 94%);
+  margin: auto;
+  padding: clamp(20px, 2.5vh, 36px) 0;
+}
+
+.shelf h1 {
+  font-size: clamp(20px, 2vw, 28px);
+  line-height: 1.2;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  color: var(--studio-ink-primary);
+}
+
+.shelf p {
+  margin: 6px 0 clamp(14px, 2vh, 26px);
+  color: var(--studio-ink-secondary);
+  text-wrap: pretty;
+  font-size: 13px;
+}
+
+.covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(242px, 100%), 1fr));
+  gap: clamp(12px, 1.2vw, 18px);
+}
+
+.covers .cover {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+  min-width: 0;
+  height: auto;
+  border-radius: 10px;
+  border: var(--studio-divider);
+  background: var(--studio-control-bg);
+  color: var(--studio-ink-primary);
+  text-align: left;
+  box-shadow: var(--studio-control-shadow);
+  transition:
+    background-color 150ms var(--ease-studio),
+    border-color 150ms var(--ease-studio),
+    transform 150ms var(--ease-studio);
+}
+
+.covers .cover:hover {
+  background: var(--studio-control-hover);
+  border-color: var(--studio-control-border);
+}
+
+.covers .cover[aria-current="true"],
+.covers .cover:focus-visible {
+  outline: 2px solid var(--studio-accent);
+  outline-offset: 2px;
+}
+
+.covers .cover .art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 408 / 192;
+  display: block;
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 11px;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--studio-ink-primary);
+}
+
+.caption .inks {
+  margin-left: auto;
+  display: inline-flex;
+}
+
+.inks i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--studio-control-bg);
+  margin-left: -3px;
+}
+
+.caption svg {
+  color: var(--studio-ink-muted);
+}
+
+.cover:hover .caption svg,
+.cover[aria-current="true"] .caption svg {
+  color: var(--studio-accent-ink);
+}
+
+.other-themes {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: var(--studio-divider);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.other-themes button {
+  color: var(--studio-ink-secondary);
+}
+
+.other-themes button[aria-current="true"] {
+  color: var(--studio-ink-primary);
+  background: var(--studio-control-bg);
+  box-shadow: var(--studio-control-shadow);
+}
+
+.shelf-footer {
+  margin-top: 20px;
+  padding-top: 12px;
+}
+
+.caption > span:first-child {
+  white-space: normal;
+}
+
+@media (max-width: 980px) {
+  .covers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 645px) {
+  .covers {
+    grid-template-columns: 1fr;
+  }
+  .shelf {
+    width: min(420px, 91%);
+  }
+  .shelf p {
+    max-width: 42ch;
+  }
+  .caption {
+    padding: 9px 11px;
+  }
+}
+
+@media (forced-colors: active) {
+  .inks i {
+    forced-color-adjust: none;
+  }
+}

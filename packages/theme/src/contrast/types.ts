@@ -1,4 +1,5 @@
-import type { Role, Surface, SurfacePlan } from "../chroma.ts"
+import type { SurfacePlan } from "../surfacePlan.ts"
+import type { Role, Surface } from "../surfaceSpec.ts"
 import type { Mode, Tokens } from "../types.ts"
 
 export type ContrastColorMode = "tokens" | "generated"
@@ -124,9 +125,6 @@ export type GeneratedContrastColorChange = ContrastColorChangeBase & {
   role: Role
 }
 
-export type ContrastColorChange =
-  TokensContrastColorChange | GeneratedContrastColorChange
-
 export type ContrastAffectedPair = {
   pairId: string
   label: string
@@ -180,11 +178,3 @@ export type GeneratedContrastFixResult =
   GeneratedContrastFixSuccess | ContrastFixFailure
 
 export type ContrastFixResult = ContrastFixSuccess | ContrastFixFailure
-
-export type DtcgSummary = {
-  data: string
-  tokenCount: number
-  gamutMappedCount: number
-  belowTarget: number
-  unknownCount: number
-}

@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client"
 import "./base.css"
 import "@themattic/core/themes/linear.css"
-import { Overview } from "./Overview"
+import { Overview } from "./demos/showcase/Overview"
 const dark = new URLSearchParams(location.search).has("dark")
 document.documentElement.classList.toggle("dark", dark)
 createRoot(document.getElementById("root")!).render(<Overview />)

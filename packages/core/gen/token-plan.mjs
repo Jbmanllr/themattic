@@ -1,10 +1,25 @@
 import { splitTokens } from "../src/tokens.mjs"
 
+/**
+ * @typedef {string | RegExp | ((token: string) => boolean)} TokenTarget
+ * @typedef {string | string[]} TokenReplacementValue
+ * @typedef {TokenReplacementValue | ((...args: string[]) => TokenReplacementValue)} TokenReplacement
+ */
+
+/**
+ * @param {TokenReplacementValue} value
+ * @returns {string[]}
+ */
 function toTokenArray(value) {
   if (Array.isArray(value)) return value.flatMap((v) => splitTokens(v))
   return splitTokens(value)
 }
 
+/**
+ * @param {string} token
+ * @param {TokenTarget} target
+ * @returns {boolean}
+ */
 function matchesTarget(token, target) {
   if (typeof target === "string") return token === target
   if (target instanceof RegExp) return target.test(token)
@@ -70,17 +85,25 @@ export class TokenPlan {
     return [...this.entries.flatMap((entry) => entry.tokens), ...this.added]
   }
 
+  /** @param {TokenTarget} target */
   has(target) {
     return this.currentTokens().some((token) => matchesTarget(token, target))
   }
 
+  /** @param {string} prefix */
   startsWith(prefix) {
     return this.source.startsWith(prefix)
   }
 
+  /**
+   * @param {TokenTarget} target
+   * @param {TokenReplacement} replacement
+   * @param {{ firstOnly?: boolean }} [options]
+   */
   replace(target, replacement, { firstOnly = false } = {}) {
     let replaced = 0
     for (const entry of this.entries) {
+      /** @type {string[]} */
       const next = []
       let touched = false
       for (const tok of entry.tokens) {
@@ -89,7 +112,8 @@ export class TokenPlan {
           continue
         }
         let matched = false
-        let out = null
+        /** @type {TokenReplacementValue} */
+        let out = ""
         if (target instanceof RegExp) {
           const m = target.exec(tok)
           if (m) {
@@ -97,7 +121,9 @@ export class TokenPlan {
             out =
               typeof replacement === "function"
                 ? replacement(m[0], ...m.slice(1))
-                : tok.replace(target, replacement)
+                : typeof replacement === "string"
+                  ? tok.replace(target, replacement)
+                  : replacement
           }
         } else if (matchesTarget(tok, target)) {
           matched = true
@@ -117,12 +143,20 @@ export class TokenPlan {
     return replaced > 0
   }
 
+  /**
+   * @param {TokenTarget} target
+   * @param {TokenReplacementValue} replacement
+   */
   replaceOrAdd(target, replacement) {
     if (!this.replace(target, replacement)) {
       this.add(replacement)
     }
   }
 
+  /**
+   * @param {TokenTarget} target
+   * @param {TokenReplacement} replacement
+   */
   replaceLast(target, replacement) {
     let lastEntry = null
     let lastIdx = -1
@@ -139,13 +173,14 @@ export class TokenPlan {
     const out =
       typeof replacement === "function"
         ? replacement(tok)
-        : target instanceof RegExp
+        : target instanceof RegExp && typeof replacement === "string"
           ? tok.replace(target, replacement)
           : replacement
     lastEntry.tokens.splice(lastIdx, 1, ...toTokenArray(out))
     return true
   }
 
+  /** @param {TokenTarget} target */
   remove(target) {
     let removed = 0
     for (const entry of this.entries) {
@@ -161,6 +196,7 @@ export class TokenPlan {
     return removed > 0
   }
 
+  /** @param {...TokenReplacementValue} values */
   add(...values) {
     for (const val of values) {
       for (const tok of toTokenArray(val)) {

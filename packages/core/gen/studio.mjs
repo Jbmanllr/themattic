@@ -1,11 +1,5 @@
-import { control, gx, gy, py, times } from "./spacing.mjs"
-import {
-  expandPalette,
-  fadedAction,
-  grid,
-  inset,
-  shared,
-} from "./theme-kit.mjs"
+import { control, cssSpacing, cssTimes, gx, gy, py } from "./spacing.mjs"
+import { expandPalette, fadedAction, inset, shared } from "./theme-kit.mjs"
 
 // The short, uneven grain catches the same light on every faceplate.
 const satin =
@@ -18,54 +12,58 @@ const well = "linear-gradient(180deg, rgb(23 18 10 / 12%), transparent 6px)"
 const lens =
   "linear-gradient(180deg, rgb(0 0 0 / 32%), transparent 34%, rgb(255 243 195 / 24%) 52%, transparent 66%, rgb(0 0 0 / 19%))"
 
-// Keep the peak separate from the metered part of each bar, even on
-// short bars. Both series use the same divisions and height scale.
+/**
+ * Keep the peak separate from the metered part of each bar, even on
+ * short bars. Both series use the same divisions and height scale.
+ *
+ * @param {string} peak
+ * @param {string} signal
+ */
 const meter = (peak, signal) =>
   `linear-gradient(180deg, var(--${peak}) 0 3px, var(--card) 3px 5px, transparent 5px), ` +
   `repeating-linear-gradient(0deg, var(--${signal}) 0 4px, color-mix(in srgb, var(--card) 58%, var(--${signal})) 4px 5px)`
 
-const panel = (p) =>
-  expandPalette(p, (c) => ({
-    "tm-field-hover-border": c.primary,
-    "tm-dialog-fill": c.card,
-    "tm-sidebar-hover": c["sidebar-accent"],
-    "tm-tooltip-fill": c.foreground,
-    "tm-tooltip-foreground": c.card,
-  }))
+const paletteOpts = /** @type {const} */ ({
+  tooltip: "inverted",
+  sidebarHover: "sidebar-accent",
+})
 
 const Studio = {
   style: "Skeuomorphism",
   intent: "Satin aluminium, warm meter scales and a lacquered rocker",
   light: {
     ...shared,
-    ...panel({
-      background: "#d0d1ce",
-      foreground: "#171c21",
-      card: "#e7e7e3",
-      popover: "#f3f3ef",
-      primary: "#a1220c",
-      "primary-foreground": "#fffdf7",
-      secondary: "#ededea",
-      muted: "#d6d8d7",
-      "muted-foreground": "#393f44",
-      accent: "#f6d094",
-      destructive: "#971338",
-      "destructive-foreground": "#ffffff",
-      border: "#9a9d9c",
-      input: "#51575b",
-      ring: "#005484",
-      "chart-2": "#965207",
-      "chart-3": "#15697b",
-      "chart-4": "#424955",
-      "chart-5": "#596633",
-      sidebar: "#d9dbd9",
-      "sidebar-accent": "#f0c685",
-      "tm-action-primary-hover": "#912009",
-      "tm-action-secondary-hover": "#ced4d6",
-      "tm-action-destructive-hover": "#fedde5",
-      "tm-field-fill": "#fff8e9",
-      "tm-overlay-fill": "rgb(14 18 22 / 46%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#d0d1ce",
+        foreground: "#171c21",
+        card: "#e7e7e3",
+        popover: "#f3f3ef",
+        primary: "#a1220c",
+        "primary-foreground": "#fffdf7",
+        secondary: "#ededea",
+        muted: "#d6d8d7",
+        "muted-foreground": "#393f44",
+        accent: "#f6d094",
+        destructive: "#971338",
+        "destructive-foreground": "#ffffff",
+        border: "#9a9d9c",
+        input: "#51575b",
+        ring: "#005484",
+        "chart-2": "#965207",
+        "chart-3": "#15697b",
+        "chart-4": "#424955",
+        "chart-5": "#596633",
+        sidebar: "#d9dbd9",
+        "sidebar-accent": "#f0c685",
+        "tm-action-primary-hover": "#912009",
+        "tm-action-secondary-hover": "#ced4d6",
+        "tm-action-destructive-hover": "#fedde5",
+        "tm-field-fill": "#fff8e9",
+        "tm-overlay-fill": "rgb(14 18 22 / 46%)",
+      },
+      paletteOpts
+    ),
     "font-sans": '"Archivo Variable", "Helvetica Neue", sans-serif',
     "font-mono": '"IBM Plex Mono", monospace',
     "tm-heading-font": "var(--font-sans)",
@@ -101,20 +99,19 @@ const Studio = {
     "tm-sidebar-radius": "var(--radius)",
     "tm-badge-radius": "calc(var(--radius) * 0.67)",
     "tm-checkbox-radius": "calc(var(--radius) * 0.5)",
-    "tm-control-radius": "var(--radius)",
     "tm-input-radius": "var(--radius)",
     "tm-select-base-radius": "var(--radius)",
     "tm-group-radius": "var(--radius)",
-    "tm-region-gap": times(gy, 5.5) + " " + times(gx, 5.5),
+    "tm-region-gap": cssTimes(gy, 5.5) + " " + cssTimes(gx, 5.5),
     "tm-card-steps": "5",
     "tm-card-steps-sm": "4",
-    "tm-card-footer-inset": times(py, 4),
+    "tm-card-footer-inset": cssTimes(py, 4),
     "tm-card-footer-width": "1px",
     "tm-card-footer-fill": "transparent",
-    "tm-control-height-xs": times(control, 6.5),
-    "tm-control-height-sm": times(control, 8),
-    "tm-control-base-height": times(control, 9.5),
-    "tm-control-height-lg": times(control, 11),
+    "tm-control-height-xs": cssTimes(control, 6.5),
+    "tm-control-height-sm": cssTimes(control, 8),
+    "tm-control-base-height": cssTimes(control, 9.5),
+    "tm-control-height-lg": cssTimes(control, 11),
     "tm-menu-padding": inset(1.25),
     "tm-duration": "115ms",
     "tm-control-easing": "cubic-bezier(0.2,0.7,0.3,1)",
@@ -192,8 +189,8 @@ const Studio = {
     "tm-button-secondary-border": "var(--border)",
     "tm-button-secondary-hover-border": "var(--input)",
     "tm-toggle-active-shadow": "var(--tm-pressed-shadow)",
-    "tm-segment-gap": times(gx, 0.75),
-    "tm-segment-padding": grid(1),
+    "tm-segment-gap": cssTimes(gx, 0.75),
+    "tm-segment-padding": cssSpacing(1),
     "tm-segment-radius": "var(--radius)",
     "tm-segment-fill": "#c3c6c5",
     "tm-segment-shadow": "var(--tm-field-shadow)",
@@ -212,19 +209,19 @@ const Studio = {
     "tm-tab-active-foreground": "var(--accent-foreground)",
     "tm-tab-active-border": "var(--input)",
     "tm-tabs-padding": inset(1),
-    "tm-tab-list-gap": times(gx, 0.75),
+    "tm-tab-list-gap": cssTimes(gx, 0.75),
     "tm-tab-shadow": "var(--tm-control-shadow)",
 
     // The two sizes keep a 2px channel around the molded rocker.
     "tm-switch-radius": "calc(var(--radius) * 0.67)",
-    "tm-switch-width": grid(11),
-    "tm-switch-height": grid(6),
-    "tm-switch-width-sm": grid(9),
-    "tm-switch-height-sm": grid(5),
-    "tm-thumb": grid(5),
-    "tm-thumb-width": grid(5.5),
-    "tm-thumb-sm": grid(4),
-    "tm-thumb-width-sm": grid(4.5),
+    "tm-switch-width": cssSpacing(11),
+    "tm-switch-height": cssSpacing(6),
+    "tm-switch-width-sm": cssSpacing(9),
+    "tm-switch-height-sm": cssSpacing(5),
+    "tm-thumb": cssSpacing(5),
+    "tm-thumb-width": cssSpacing(5.5),
+    "tm-thumb-sm": cssSpacing(4),
+    "tm-thumb-width-sm": cssSpacing(4.5),
     "tm-switch-on-fill": "#371a14",
     "tm-switch-off-fill": "#2b3034",
     "tm-switch-off-border": "#303538",
@@ -240,13 +237,12 @@ const Studio = {
     "tm-thumb-shadow":
       "inset 0px 1px 0px 0px rgb(255 224 186 / 61%), inset 0px -1px 0px 0px rgb(94 6 0 / 56%), 0px 0px 0px 1px rgb(49 9 2 / 84%), 0px 2px 3px 0px rgb(10 9 7 / 56%)",
     "tm-slider-radius": "calc(var(--radius) * 0.5)",
-    "tm-slider-thumb-width": grid(4),
-    "tm-slider-thumb-height": grid(5),
+    "tm-slider-thumb-width": cssSpacing(4),
+    "tm-slider-thumb-height": cssSpacing(5),
     "tm-slider-edge": "1px",
     "tm-slider-fill": "#d1d4d5",
     "tm-slider-border": "#41474a",
-    "tm-slider-track-thickness": grid(1.5),
-    "tm-slider-track-fill": "var(--input)",
+    "tm-slider-track-thickness": cssSpacing(1.5),
     "tm-slider-shadow":
       "inset 0px 1px 0px 0px rgb(255 255 255 / 97%), inset 0px -1px 0px 0px rgb(10 14 17 / 42%), 0px 1px 1px 0px rgb(15 19 22 / 63%), 1px 3px 4px 0px rgb(11 16 21 / 32%)",
     "tm-slider-thumb-image":
@@ -265,34 +261,37 @@ const Studio = {
     "tm-axis-border": "var(--input)",
   },
   dark: {
-    ...panel({
-      background: "#191b1e",
-      foreground: "#fffaf0",
-      card: "#2a2d31",
-      popover: "#303438",
-      primary: "#ff8661",
-      "primary-foreground": "#241009",
-      secondary: "#3b4046",
-      muted: "#282b30",
-      "muted-foreground": "#c3c6c6",
-      accent: "#534128",
-      destructive: "#ff8ba3",
-      "destructive-foreground": "#200612",
-      border: "#656970",
-      input: "#aeb4bb",
-      ring: "#a6daff",
-      "chart-2": "#ffbd54",
-      "chart-3": "#75ccdb",
-      "chart-4": "#bfc9cc",
-      "chart-5": "#accc86",
-      sidebar: "#202226",
-      "sidebar-accent": "#5b4324",
-      "tm-action-primary-hover": "#ffab82",
-      "tm-action-secondary-hover": "#505860",
-      "tm-action-destructive-hover": "#632133",
-      "tm-field-fill": "#17191c",
-      "tm-overlay-fill": "rgb(5 6 7 / 64%)",
-    }),
+    ...expandPalette(
+      {
+        background: "#191b1e",
+        foreground: "#fffaf0",
+        card: "#2a2d31",
+        popover: "#303438",
+        primary: "#ff8661",
+        "primary-foreground": "#241009",
+        secondary: "#3b4046",
+        muted: "#282b30",
+        "muted-foreground": "#c3c6c6",
+        accent: "#534128",
+        destructive: "#ff8ba3",
+        "destructive-foreground": "#200612",
+        border: "#656970",
+        input: "#aeb4bb",
+        ring: "#a6daff",
+        "chart-2": "#ffbd54",
+        "chart-3": "#75ccdb",
+        "chart-4": "#bfc9cc",
+        "chart-5": "#accc86",
+        sidebar: "#202226",
+        "sidebar-accent": "#5b4324",
+        "tm-action-primary-hover": "#ffab82",
+        "tm-action-secondary-hover": "#505860",
+        "tm-action-destructive-hover": "#632133",
+        "tm-field-fill": "#17191c",
+        "tm-overlay-fill": "rgb(5 6 7 / 64%)",
+      },
+      paletteOpts
+    ),
     "tm-page-image":
       "radial-gradient(circle at 2px 2px, rgb(171 180 187 / 6%) 0 0.5px, transparent 1px)",
     "tm-canvas-image":

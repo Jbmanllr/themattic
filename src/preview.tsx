@@ -4,20 +4,21 @@ import {
   type DemoPage,
   type RovePage,
 } from "./routeCodec"
-import { parseStudioToPreviewMessage, postToStudio } from "./previewProtocol"
-import { loadDisplayFonts } from "./themeFonts"
 import {
-  isEmbeddedPreview,
-  navigateDemoRoute,
-  syncDemoRoute,
-} from "./lib/navigation"
+  COLORS_READY_ATTR,
+  COLORS_READY_EVENT,
+  postToStudio,
+  subscribeStudioMessages,
+} from "./previewProtocol"
+import { loadDisplayFonts } from "./themeFonts"
+import { isEmbeddedPreview, syncDemoRoute } from "./lib/navigation"
 import { createRoot } from "react-dom/client"
 import { lazy, Suspense, type ComponentType } from "react"
 import { Toaster } from "sonner"
 import "./base.css"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { Overview } from "./Overview"
-import { Overrides } from "./Overrides"
+import { Overview } from "./demos/showcase/Overview"
+import { Overrides } from "./demos/showcase/Overrides"
 
 const Primitives = lazy(() =>
   import("./primitives/Primitives").then((m) => ({ default: m.Primitives }))
@@ -25,26 +26,13 @@ const Primitives = lazy(() =>
 const Rove = lazy(() => import("./demos/rove"))
 const Charts = lazy(() => import("./demos/charts"))
 
-function withNavigation(
-  load: () => Promise<
-    ComponentType<{
-      onNavigate: (screen: "Catalog" | "Product" | "FAQ") => void
-    }>
-  >
-) {
-  return lazy(async () => {
-    const Page = await load()
-    return {
-      default: () => <Page onNavigate={navigateDemoRoute} />,
-    }
-  })
-}
-
 type StandardPreviewPage = Exclude<DemoPage, RovePage | "Charts" | "Colors">
 
 const views: Record<StandardPreviewPage, ComponentType> = {
   Overview,
-  Motifs: lazy(() => import("./Motifs").then((m) => ({ default: m.Motifs }))),
+  Motifs: lazy(() =>
+    import("./demos/showcase/Motifs").then((m) => ({ default: m.Motifs }))
+  ),
   Overrides,
   Primitives: () => (
     <div className="px-4">
@@ -61,11 +49,15 @@ const views: Record<StandardPreviewPage, ComponentType> = {
   Agent: lazy(() => import("./demos/agent")),
   Music: lazy(() => import("./demos/music")),
   Video: lazy(() => import("./demos/video")),
-  Catalog: withNavigation(() => import("./demos/shop").then((m) => m.Catalog)),
-  Product: withNavigation(() => import("./demos/shop").then((m) => m.Product)),
+  Catalog: lazy(() =>
+    import("./demos/shop").then((m) => ({ default: m.Catalog }))
+  ),
+  Product: lazy(() =>
+    import("./demos/shop").then((m) => ({ default: m.Product }))
+  ),
   Operations: lazy(() => import("./demos/operations")),
   Reports: lazy(() => import("./demos/reports")),
-  FAQ: withNavigation(() => import("./demos/help").then((m) => m.default)),
+  FAQ: lazy(() => import("./demos/help")),
   Cards: lazy(() => import("./demos/cards")),
   Typography: lazy(() => import("./demos/typography/typography-demo")),
   Dashboard: lazy(() => import("./demos/dashboard")),
@@ -75,12 +67,7 @@ const views: Record<StandardPreviewPage, ComponentType> = {
 }
 
 if (isEmbeddedPreview()) {
-  window.addEventListener("message", (event) => {
-    if (event.origin !== location.origin || event.source !== window.parent) {
-      return
-    }
-    const message = parseStudioToPreviewMessage(event.data)
-    if (!message) return
+  subscribeStudioMessages((message) => {
     switch (message.kind) {
       case "load-fonts":
         if (message.fonts.length) void loadDisplayFonts(message.fonts)
@@ -117,14 +104,14 @@ const Page = resolvePreviewPage(page, detail)
 
 if (page === "Colors") {
   const root = document.getElementById("root")
-  void import("./color-demo.css")
+  void import("./workbench/color-demo.css")
     .catch((err: unknown) => {
       console.warn("Failed to load ColorDemo stylesheet:", err)
     })
     .finally(() => {
       if (root) {
-        root.dataset.colorsReady = "true"
-        window.dispatchEvent(new Event("themattic:colors-ready"))
+        root.setAttribute(COLORS_READY_ATTR, "true")
+        window.dispatchEvent(new Event(COLORS_READY_EVENT))
       }
     })
 } else if (Page) {

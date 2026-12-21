@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs"
+import { allDemoPages } from "../../src/routeCodec.ts"
 import { expect, test } from "../helpers/fixtures.ts"
 
 const themesDir = new URL("../../packages/core/themes/", import.meta.url)
@@ -10,28 +11,7 @@ const themeFiles = readdirSync(themesDir)
     readFileSync(new URL(file, themesDir), "utf8"),
   ])
 
-const screens = [
-  "Issues",
-  "Agent",
-  "Reports",
-  "Operations",
-  "Music",
-  "Video",
-  "Catalog",
-  "Product",
-  "FAQ",
-  "Rentals",
-  "Rental",
-  "Trips",
-  "Blog",
-  "Category",
-  "Post",
-  "Settings",
-  "Notifications",
-  "Board",
-  "Thread",
-  "Charts",
-] as const
+const screens = allDemoPages.filter((page) => page !== "Colors")
 
 const widths = [320, 390, 640, 768, 1024, 1124, 1536] as const
 
@@ -40,10 +20,11 @@ test.use({
   reducedMotion: "reduce",
 })
 
-test("All 20 screens × 23 Presets × light/dark × 7 widths have <= 1px overflow and zero overlapping Rove pins", async ({
+test("All 30 preview screens × 23 Presets × light/dark × 7 widths have <= 1px overflow and zero overlapping Rove pins", async ({
   page,
 }) => {
   test.setTimeout(360_000)
+  expect(screens).toHaveLength(30)
   expect(themeFiles).toHaveLength(23)
 
   const failures: Array<{

@@ -1,18 +1,8 @@
-import { ArrowUpRight, Monitor, Moon, Sun, type LucideIcon } from "lucide-react"
+import { Suspense, useCallback, useState } from "react"
+import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { LEGAL_LINKS } from "../LegalFooter"
-import { studioThemePrefSchema, type StudioThemePref } from "../storage"
+import { createRetryableLazy, LazyErrorBoundary } from "../lib/lazy"
+import type { StudioThemePref } from "./storage"
 
 const STUDIO_THEME_OPTIONS: readonly {
   readonly value: StudioThemePref
@@ -24,6 +14,13 @@ const STUDIO_THEME_OPTIONS: readonly {
   { value: "match", label: "Match preview", Icon: Monitor },
 ]
 
+const appearanceDropdown = createRetryableLazy(() =>
+  import("./StudioAppearanceDropdown").then((m) => ({
+    default: m.StudioAppearanceDropdown,
+  }))
+)
+const StudioAppearanceDropdown = appearanceDropdown.Component
+
 export function StudioAppearanceMenu({
   studioThemePref,
   onChange,
@@ -31,64 +28,69 @@ export function StudioAppearanceMenu({
   studioThemePref: StudioThemePref
   onChange: (next: StudioThemePref) => void
 }) {
+  const [openState, setOpenState] = useState<{
+    readonly intent: "pointer" | "first" | "last"
+    readonly attempt: number
+  } | null>(null)
   const active =
     STUDIO_THEME_OPTIONS.find((option) => option.value === studioThemePref) ??
     STUDIO_THEME_OPTIONS[0]
   const StudioThemeIcon = active.Icon
 
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="icon"
-            aria-label="Studio theme"
-            title={"Studio theme: " + active.label}
-          />
+  const requestOpen = useCallback((intent: "pointer" | "first" | "last") => {
+    setOpenState((prev) => ({
+      intent,
+      attempt: (prev?.attempt ?? 0) + 1,
+    }))
+  }, [])
+
+  const triggerButton = (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      className="icon"
+      aria-label="Studio theme"
+      aria-haspopup="menu"
+      aria-expanded={false}
+      title={"Studio theme: " + active.label}
+      onPointerEnter={appearanceDropdown.warm}
+      onFocus={appearanceDropdown.warm}
+      onClick={(event) => {
+        requestOpen(event.detail === 0 ? "first" : "pointer")
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault()
+          requestOpen(event.key === "ArrowUp" ? "last" : "first")
         }
-      >
-        <StudioThemeIcon />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Studio theme</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={studioThemePref}
-            onValueChange={(next) => {
-              const parsed = studioThemePrefSchema.safeParse(next)
-              if (parsed.success) onChange(parsed.data)
-            }}
-          >
-            {STUDIO_THEME_OPTIONS.map(({ value, label }) => (
-              <DropdownMenuRadioItem key={value} value={value} closeOnClick>
-                {label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>About</DropdownMenuLabel>
-          {LEGAL_LINKS.map(({ href, label }) => (
-            <DropdownMenuItem
-              key={href}
-              render={
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="studio-menu-link"
-                />
-              }
-            >
-              <span>{label}</span>
-              <ArrowUpRight className="ml-auto size-3.5" />
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      }}
+    >
+      <StudioThemeIcon />
+    </Button>
+  )
+
+  if (!openState) return triggerButton
+
+  const currentAttempt = openState.attempt
+  return (
+    <LazyErrorBoundary
+      key={currentAttempt}
+      fallback={triggerButton}
+      onError={() => {
+        appearanceDropdown.reset()
+        setOpenState((prev) => (prev?.attempt === currentAttempt ? null : prev))
+      }}
+    >
+      <Suspense fallback={triggerButton}>
+        <StudioAppearanceDropdown
+          studioThemePref={studioThemePref}
+          onChange={onChange}
+          activeLabel={active.label}
+          ActiveIcon={StudioThemeIcon}
+          options={STUDIO_THEME_OPTIONS}
+          initialOpenIntent={openState.intent}
+        />
+      </Suspense>
+    </LazyErrorBoundary>
   )
 }

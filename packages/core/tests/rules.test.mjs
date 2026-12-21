@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { describe, it } from "node:test"
-import { parse as parseTsx } from "@babel/parser"
 import { cn } from "cn"
 import { convertSite } from "../gen/prepare.mjs"
 import {
@@ -11,7 +10,12 @@ import {
   validateSurfaceHosts,
   zoneCss,
 } from "../gen/zones.mjs"
-import { sites } from "../src/sites.mjs"
+import {
+  parseTsxSource,
+  sites,
+  sitesFromAst,
+  walkTsxOwners,
+} from "../src/sites.mjs"
 import { applyFileRules, splitTokens } from "../src/tokens.mjs"
 
 const coreRoot = resolve(import.meta.dirname, "..")
@@ -446,47 +450,29 @@ const NON_SURFACE_BG_OWNERS = new Set([
  * Collect string literals from an AST subtree (for inspecting JSX `className`
  * values on a single opening element).
  *
- * @param {unknown} node
+ * @param {import("../src/sites.mjs").AstNode | null | undefined} node
  * @param {string[]} out
  */
 function collectLiteralStrings(node, out) {
-  if (!node || typeof node !== "object") return
-  const record = /** @type {Record<string, unknown>} */ (node)
-  if (record.type === "StringLiteral" && typeof record.value === "string") {
-    out.push(record.value)
-  } else if (
-    record.type === "TemplateLiteral" &&
-    Array.isArray(record.expressions) &&
-    record.expressions.length === 0 &&
-    Array.isArray(record.quasis) &&
-    record.quasis.length === 1
-  ) {
-    const quasi = record.quasis[0]?.value
-    const value = quasi?.cooked ?? quasi?.raw
-    if (typeof value === "string") out.push(value)
-  }
-  for (const [k, v] of Object.entries(record)) {
-    if (
-      k === "loc" ||
-      k === "start" ||
-      k === "end" ||
-      k === "extra" ||
-      k === "leadingComments" ||
-      k === "trailingComments" ||
-      k === "innerComments"
+  walkTsxOwners(node, (record) => {
+    if (record.type === "StringLiteral" && typeof record.value === "string") {
+      out.push(record.value)
+    } else if (
+      record.type === "TemplateLiteral" &&
+      Array.isArray(record.expressions) &&
+      record.expressions.length === 0 &&
+      Array.isArray(record.quasis) &&
+      record.quasis.length === 1
     ) {
-      continue
+      const quasi = record.quasis[0]?.value
+      const value = quasi?.cooked ?? quasi?.raw
+      if (typeof value === "string") out.push(value)
     }
-    if (Array.isArray(v)) {
-      for (const item of v) collectLiteralStrings(item, out)
-    } else if (v && typeof v === "object") {
-      collectLiteralStrings(v, out)
-    }
-  }
+  })
 }
 
 /**
- * Scan all 58 Stock TSX files for `(owner -> data-slot -> hasPanelBg)` and
+ * Scan all Stock TSX files for `(owner -> data-slot -> hasPanelBg)` and
  * every Stock owner whose class-list site contains bare `bg-popover` or `bg-card`.
  */
 function scanStockSurfaces() {
@@ -501,107 +487,59 @@ function scanStockSurfaces() {
 
   for (const file of stockFiles) {
     const src = readFileSync(join(stockDir, file), "utf8")
-    const ast = parseTsx(src, {
-      sourceType: "module",
-      plugins: ["typescript", "jsx"],
-      errorRecovery: false,
-    })
+    const ast = parseTsxSource(file, src)
 
-    /**
-     * @param {unknown} node
-     * @param {string} owner
-     */
-    const visit = (node, owner = "module") => {
-      if (!node || typeof node !== "object") return
-      const record = /** @type {Record<string, unknown>} */ (node)
-      let nextOwner = owner
+    walkTsxOwners(ast, (record, nextOwner) => {
       if (
-        (record.type === "FunctionDeclaration" ||
-          record.type === "VariableDeclarator") &&
-        record.id &&
-        typeof record.id === "object" &&
-        /** @type {Record<string, unknown>} */ (record.id).type ===
-          "Identifier" &&
-        typeof (/** @type {Record<string, unknown>} */ (record.id).name) ===
-          "string"
+        record.type !== "JSXOpeningElement" ||
+        !Array.isArray(record.attributes)
       ) {
-        nextOwner = /** @type {string} */ (
-          /** @type {Record<string, unknown>} */ (record.id).name
-        )
+        return
       }
-
-      if (
-        record.type === "JSXOpeningElement" &&
-        Array.isArray(record.attributes)
-      ) {
-        /** @type {string | null} */
-        let slot = null
-        let hasPanelBg = false
-        for (const attr of record.attributes) {
-          if (
-            attr?.type !== "JSXAttribute" ||
-            attr.name?.type !== "JSXIdentifier"
-          ) {
-            continue
-          }
-          if (attr.name.name === "data-slot") {
-            if (attr.value?.type === "StringLiteral") {
-              slot = attr.value.value
-            } else if (
-              attr.value?.type === "JSXExpressionContainer" &&
-              attr.value.expression?.type === "StringLiteral"
-            ) {
-              slot = attr.value.expression.value
-            }
-          } else if (attr.name.name === "className") {
-            /** @type {string[]} */
-            const literals = []
-            collectLiteralStrings(attr.value, literals)
-            if (
-              literals.some((str) => {
-                const toks = splitTokens(str)
-                return toks.includes("bg-popover") || toks.includes("bg-card")
-              })
-            ) {
-              hasPanelBg = true
-            }
-          }
-        }
-        if (slot) {
-          let ownerSlots = slotsByOwner.get(nextOwner)
-          if (!ownerSlots) {
-            ownerSlots = new Map()
-            slotsByOwner.set(nextOwner, ownerSlots)
-          }
-          ownerSlots.set(slot, (ownerSlots.get(slot) ?? false) || hasPanelBg)
-        }
-      }
-
-      for (const [k, v] of Object.entries(record)) {
+      /** @type {string | null} */
+      let slot = null
+      let hasPanelBg = false
+      for (const attr of record.attributes) {
         if (
-          k === "loc" ||
-          k === "start" ||
-          k === "end" ||
-          k === "extra" ||
-          k === "leadingComments" ||
-          k === "trailingComments" ||
-          k === "innerComments"
+          attr?.type !== "JSXAttribute" ||
+          attr.name?.type !== "JSXIdentifier"
         ) {
           continue
         }
-        if (Array.isArray(v)) {
-          for (const item of v) {
-            if (item && typeof item === "object") visit(item, nextOwner)
+        if (attr.name.name === "data-slot") {
+          if (attr.value?.type === "StringLiteral") {
+            slot = attr.value.value
+          } else if (
+            attr.value?.type === "JSXExpressionContainer" &&
+            attr.value.expression?.type === "StringLiteral"
+          ) {
+            slot = attr.value.expression.value
           }
-        } else if (v && typeof v === "object") {
-          visit(v, nextOwner)
+        } else if (attr.name.name === "className") {
+          /** @type {string[]} */
+          const literals = []
+          collectLiteralStrings(attr.value, literals)
+          if (
+            literals.some((str) => {
+              const toks = splitTokens(str)
+              return toks.includes("bg-popover") || toks.includes("bg-card")
+            })
+          ) {
+            hasPanelBg = true
+          }
         }
       }
-    }
+      if (slot) {
+        let ownerSlots = slotsByOwner.get(nextOwner)
+        if (!ownerSlots) {
+          ownerSlots = new Map()
+          slotsByOwner.set(nextOwner, ownerSlots)
+        }
+        ownerSlots.set(slot, (ownerSlots.get(slot) ?? false) || hasPanelBg)
+      }
+    })
 
-    visit(ast.program)
-
-    for (const site of sites(file, src)) {
+    for (const site of sitesFromAst(ast, src)) {
       const toks = splitTokens(site.value)
       if (toks.includes("bg-popover") || toks.includes("bg-card")) {
         bgOwners.add(site.key.split("/")[0])
@@ -619,7 +557,11 @@ describe("Bidirectional Stock-vs-SURFACE_HOSTS parity", () => {
   )
 
   it("verifies every bare data-slot in SURFACE_HOSTS exists in its declared Stock owner and panel slots own bg-popover/bg-card", () => {
-    assert.equal(stockFiles.length, 58)
+    assert.ok(stockFiles.length > 0)
+    assert.deepEqual(
+      stockFiles,
+      Object.keys(rulesDoc.upstream.components).sort()
+    )
     for (const host of SURFACE_HOSTS) {
       if (!/^[a-z]/.test(host.selector)) continue
       assert.ok(

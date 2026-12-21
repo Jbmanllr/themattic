@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import {
   cpSync,
   existsSync,
@@ -11,8 +12,8 @@ import {
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { describe, it } from "node:test"
-import { runGenKeys } from "../../scripts/gen-keys.mjs"
-import { runGen } from "../../scripts/gen.mjs"
+import { runGenKeys } from "../../scripts/gen-keys.ts"
+import { runGen } from "../../scripts/gen.ts"
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..")
 const BANNER =
@@ -47,7 +48,7 @@ function stageMinimalRepo(root: string): void {
   }
 }
 
-describe("Studio key catalog generator (scripts/gen-keys.mjs)", () => {
+describe("Studio key catalog generator (scripts/gen-keys.ts)", () => {
   it("generates keys.json, detects drift on --check without writing, and repairs on write", () => {
     withTempRepo((root) => {
       mkdirSync(join(root, "packages/core"), { recursive: true })
@@ -79,6 +80,12 @@ describe("Studio key catalog generator (scripts/gen-keys.mjs)", () => {
       assert.ok(Array.isArray(parsed))
       assert.ok(parsed.includes("tm-accent"))
       assert.ok(parsed.includes("tm-radius"))
+      assert.ok(parsed.includes("font-sans"))
+      assert.ok(parsed.includes("font-serif"))
+      assert.ok(parsed.includes("font-mono"))
+      assert.ok(parsed.includes("tm-heading-font"))
+      assert.ok(parsed.includes("tm-action-font"))
+      assert.ok(parsed.includes("tracking-normal"))
       assert.equal(parsed.includes("tm-zone-card-bg"), false)
 
       const cleanCheck = runGenKeys({ repoRoot: root, check: true })
@@ -96,7 +103,7 @@ describe("Studio key catalog generator (scripts/gen-keys.mjs)", () => {
   })
 })
 
-describe("Unified root codegen driver (scripts/gen.mjs)", () => {
+describe("Unified root codegen driver (scripts/gen.ts)", () => {
   it("runs all 4 in-process steps, fails fast on --check drift, and prunes stale Synced adapters on --sync-only", () => {
     withTempRepo((root) => {
       stageMinimalRepo(root)
@@ -170,5 +177,25 @@ describe("Unified root codegen driver (scripts/gen.mjs)", () => {
       })
       assert.equal(syncCheckAfter.ok, true, syncCheckAfter.report)
     })
+  })
+
+  it("exits with code 2 and usage text on invalid CLI flags or positional arguments", () => {
+    for (const script of ["scripts/gen.ts", "scripts/gen-keys.ts"]) {
+      const badFlag = spawnSync(process.execPath, [script, "--unknown-flag"], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+      })
+      assert.equal(badFlag.status, 2, `${script} --unknown-flag should exit 2`)
+      assert.match(badFlag.stderr, /FAIL:/)
+      assert.match(badFlag.stderr, /Usage:/)
+
+      const badPos = spawnSync(process.execPath, [script, "extra-arg"], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+      })
+      assert.equal(badPos.status, 2, `${script} extra-arg should exit 2`)
+      assert.match(badPos.stderr, /FAIL:/)
+      assert.match(badPos.stderr, /Usage:/)
+    }
   })
 })

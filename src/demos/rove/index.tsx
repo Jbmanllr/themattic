@@ -2,8 +2,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { lazy, Suspense } from "react"
 import { Bell, Compass, Newspaper, MessagesSquare, Luggage } from "lucide-react"
 import type { RovePage } from "@/routeCodec"
-import { portraits, useRove } from "./model"
-import { RoveLink } from "./RoveLink"
+import { DemoLink } from "@/components/DemoLink"
+import { portraits, roveRoute, useRove } from "./model"
 import "./rove.css"
 const Travel = lazy(() => import("./Travel"))
 const Journal = lazy(() => import("./Journal"))
@@ -57,7 +57,11 @@ export default function App({
   return (
     <div className="rove" data-page={page}>
       <header className="rove-top">
-        <RoveLink page="Rentals" className="rv-logo" aria-label="Rove home">
+        <DemoLink
+          route={roveRoute("Rentals")}
+          className="rv-logo"
+          aria-label="Rove home"
+        >
           <svg
             width="32"
             height="32"
@@ -72,32 +76,32 @@ export default function App({
             <path d="M4 28 14 7Q18 0 22 7L32 28Q35 36 24 30L10 19Q3 16 4 25Q4 35 13 30L26 19Q33 15 32 26" />
           </svg>
           rove
-        </RoveLink>
+        </DemoLink>
         <nav aria-label="Rove">
           {sections.map(({ page: id, name, group, icon: Icon }) => (
-            <RoveLink
+            <DemoLink
               key={id}
-              page={id}
+              route={roveRoute(id)}
               aria-current={group.includes(page) ? "page" : undefined}
               aria-label={name}
             >
               <Icon size={17} />
               <span>{name}</span>
-            </RoveLink>
+            </DemoLink>
           ))}
         </nav>
         <div className="rv-row">
-          <RoveLink
-            page="Notifications"
+          <DemoLink
+            route={roveRoute("Notifications")}
             className="rv-bell"
             aria-label={"Notifications, " + unread + " unread"}
           >
             <Bell size={19} />
             {unread > 0 && <i />}
-          </RoveLink>
-          <RoveLink page="Settings" aria-label="User settings">
+          </DemoLink>
+          <DemoLink route={roveRoute("Settings")} aria-label="User settings">
             <img src={portraits[s.user.portrait]} className="rv-face" alt="" />
-          </RoveLink>
+          </DemoLink>
         </div>
       </header>
       {s.warning && (

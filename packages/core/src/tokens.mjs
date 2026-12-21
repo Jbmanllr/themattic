@@ -1,5 +1,21 @@
 import { formatSiteLiteral, sites } from "./sites.mjs"
+import { compareSemver, errorMessage } from "./validate.mjs"
 
+/**
+ * @typedef {import("./sites.mjs").SiteLocation} SiteLocation
+ * @typedef {import("./validate.mjs").RuleFields} RuleFields
+ * @typedef {import("./validate.mjs").RuleAlternative} RuleAlternative
+ * @typedef {import("./validate.mjs").FileRule} FileRule
+ * @typedef {{ match: string[], remove: string[], replace: Record<string, string[]>, add: string[] }} ResolvedVariant
+ * @typedef {"parse" | "missing-site" | "ambiguous-site" | "token-mismatch" | "protected-hand-authored" | "protected-replace-required"} SyncErrorKind
+ * @typedef {{ file: string, kind: SyncErrorKind, detail: string, key?: string }} SyncError
+ * @typedef {{ file: string, key: string, ruleIndex: number, deprecatedIn: string, removeIn: string, note: string }} SyncWarning
+ */
+
+/**
+ * @param {string} value
+ * @returns {string[]}
+ */
 export function splitTokens(value) {
   const trimmed = value.trim()
   return trimmed ? trimmed.split(/\s+/) : []
@@ -18,6 +34,10 @@ const LOGICAL_PREFIX_MAP = [
   ["border-r-", "border-e-"],
 ]
 
+/**
+ * @param {string} token
+ * @returns {{ prefix: string, utility: string }}
+ */
 function splitVariantPrefix(token) {
   let bracketDepth = 0
   let parenDepth = 0
@@ -37,6 +57,10 @@ function splitVariantPrefix(token) {
   }
 }
 
+/**
+ * @param {string} token
+ * @returns {string}
+ */
 export function toLogicalToken(token) {
   const { prefix, utility } = splitVariantPrefix(token)
   for (const [physical, logical] of LOGICAL_PREFIX_MAP) {
@@ -47,54 +71,11 @@ export function toLogicalToken(token) {
   return token
 }
 
-export function isPlainObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-}
-
-export function isStringArray(value) {
-  return Array.isArray(value) && value.every((item) => typeof item === "string")
-}
-
-function isReplaceMap(value) {
-  if (!isPlainObject(value)) return false
-  return Object.entries(value).every(
-    ([k, v]) => typeof k === "string" && isStringArray(v)
-  )
-}
-
-export function validateRuleFields(obj, label, createError) {
-  if (obj.match !== undefined && !isStringArray(obj.match)) {
-    throw createError(`invalid match in ${label}`)
-  }
-  if (obj.remove !== undefined && !isStringArray(obj.remove)) {
-    throw createError(`invalid remove in ${label}`)
-  }
-  if (obj.replace !== undefined && !isReplaceMap(obj.replace)) {
-    throw createError(`invalid replace in ${label}`)
-  }
-  if (obj.add !== undefined && !isStringArray(obj.add)) {
-    throw createError(`invalid add in ${label}`)
-  }
-}
-
-export function parseSemver(version) {
-  if (typeof version !== "string") return null
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version)
-  if (!match) return null
-  return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3]),
-  }
-}
-
-export function compareSemver(a, b) {
-  const pa = parseSemver(a)
-  const pb = parseSemver(b)
-  if (!pa || !pb) throw new Error(`Invalid semver comparison: ${a} vs ${b}`)
-  return pa.major - pb.major || pa.minor - pb.minor || pa.patch - pb.patch
-}
-
+/**
+ * @param {RuleFields} rule
+ * @param {RuleAlternative | null} [alternative]
+ * @returns {ResolvedVariant}
+ */
 function resolveVariant(rule, alternative = null) {
   return {
     match: alternative?.match ?? rule.match ?? [],
@@ -104,6 +85,10 @@ function resolveVariant(rule, alternative = null) {
   }
 }
 
+/**
+ * @param {ResolvedVariant} variant
+ * @returns {string[]}
+ */
 function requiredTokens(variant) {
   return [
     ...(variant.match ?? []),
@@ -112,15 +97,27 @@ function requiredTokens(variant) {
   ]
 }
 
+/**
+ * @param {Set<string>} tokenSet
+ * @param {string} required
+ * @returns {boolean}
+ */
 function hasTokenOrLogical(tokenSet, required) {
   if (tokenSet.has(required)) return true
   const logical = toLogicalToken(required)
   return logical !== required && tokenSet.has(logical)
 }
 
+/**
+ * @param {string[]} tokens
+ * @param {ResolvedVariant} variant
+ * @returns {{ ok: boolean, missing: string[] }}
+ */
 function evaluateVariant(tokens, variant) {
   const tokenSet = new Set(tokens)
+  /** @type {string[]} */
   const missing = []
+  /** @type {Set<string>} */
   const seen = new Set()
   for (const req of requiredTokens(variant)) {
     if (seen.has(req)) continue
@@ -130,9 +127,15 @@ function evaluateVariant(tokens, variant) {
   return { ok: missing.length === 0, missing }
 }
 
+/**
+ * @param {string[]} tokens
+ * @param {ResolvedVariant} variant
+ * @returns {string}
+ */
 function applyVariant(tokens, variant) {
   const tokenSet = new Set(tokens)
   const removeExact = new Set(variant.remove ?? [])
+  /** @type {Set<string>} */
   const removeLogical = new Set()
   for (const rem of variant.remove ?? []) {
     if (!tokenSet.has(rem)) {
@@ -143,6 +146,7 @@ function applyVariant(tokens, variant) {
 
   const replaceEntries = Object.entries(variant.replace ?? {})
   const replaceExact = new Map(replaceEntries)
+  /** @type {Map<string, string[]>} */
   const replaceLogical = new Map()
   for (const [origKey, replacementList] of replaceEntries) {
     if (!tokenSet.has(origKey)) {
@@ -156,8 +160,11 @@ function applyVariant(tokens, variant) {
     }
   }
 
+  /** @type {string[]} */
   const out = []
+  /** @type {Set<string>} */
   const outSet = new Set()
+  /** @param {string} tok */
   const pushUnique = (tok) => {
     if (!outSet.has(tok)) {
       out.push(tok)
@@ -167,12 +174,14 @@ function applyVariant(tokens, variant) {
 
   for (const tok of tokens) {
     if (removeExact.has(tok) || removeLogical.has(tok)) continue
-    if (replaceExact.has(tok)) {
-      for (const nextTok of replaceExact.get(tok)) pushUnique(nextTok)
+    const exactReplacement = replaceExact.get(tok)
+    if (exactReplacement) {
+      for (const nextTok of exactReplacement) pushUnique(nextTok)
       continue
     }
-    if (replaceLogical.has(tok)) {
-      for (const nextTok of replaceLogical.get(tok)) pushUnique(nextTok)
+    const logicalReplacement = replaceLogical.get(tok)
+    if (logicalReplacement) {
+      for (const nextTok of logicalReplacement) pushUnique(nextTok)
       continue
     }
     pushUnique(tok)
@@ -182,6 +191,13 @@ function applyVariant(tokens, variant) {
   return out.join(" ")
 }
 
+/**
+ * @param {string} filename
+ * @param {string} ruleKey
+ * @param {ResolvedVariant} primary
+ * @param {SiteLocation[]} candidates
+ * @returns {string}
+ */
 function formatMismatchDiff(filename, ruleKey, primary, candidates) {
   const scored = candidates.map((loc) => {
     const tokens = splitTokens(loc.value)
@@ -190,6 +206,7 @@ function formatMismatchDiff(filename, ruleKey, primary, candidates) {
   })
   scored.sort((a, b) => a.missing.length - b.missing.length)
   const best = scored[0]
+  /** @type {Set<string>} */
   const requiredSet = new Set()
   for (const req of requiredTokens(primary)) {
     requiredSet.add(req)
@@ -205,11 +222,11 @@ function formatMismatchDiff(filename, ruleKey, primary, candidates) {
 }
 
 /**
- * @typedef {"parse" | "missing-site" | "ambiguous-site" | "token-mismatch" | "protected-hand-authored" | "protected-replace-required"} SyncErrorKind
- * @typedef {{ file: string, kind: SyncErrorKind, detail: string, key?: string }} SyncError
- * @typedef {{ file: string, key: string, ruleIndex: number, deprecatedIn: string, removeIn: string, note: string }} SyncWarning
+ * @param {string} filename
+ * @param {string} src
+ * @param {readonly FileRule[] | undefined} fileRules
+ * @returns {{ text: string, changed: number, errors: SyncError[], warnings: SyncWarning[] }}
  */
-
 export function applyFileRules(filename, src, fileRules) {
   if (!fileRules || fileRules.length === 0) {
     return {
@@ -224,7 +241,7 @@ export function applyFileRules(filename, src, fileRules) {
   try {
     locations = sites(filename, src)
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
+    const detail = errorMessage(error)
     return {
       text: src,
       changed: 0,
@@ -239,7 +256,9 @@ export function applyFileRules(filename, src, fileRules) {
     }
   }
 
+  /** @type {Set<number>} */
   const usedStarts = new Set()
+  /** @type {Array<SiteLocation & { after: string }>} */
   const edits = []
   /** @type {SyncError[]} */
   const errors = []
@@ -264,6 +283,7 @@ export function applyFileRules(filename, src, fileRules) {
       (loc) => evaluateVariant(splitTokens(loc.value), primary).ok
     )
 
+    /** @type {{ loc: SiteLocation, variant: ResolvedVariant, alternative: RuleAlternative | null } | null} */
     let selected = null
     if (primaryHits.length === 1) {
       selected = { loc: primaryHits[0], variant: primary, alternative: null }

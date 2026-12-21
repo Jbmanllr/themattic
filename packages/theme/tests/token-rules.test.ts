@@ -1,25 +1,28 @@
 import assert from "node:assert/strict"
+import { performance } from "node:perf_hooks"
 import { describe, it } from "node:test"
 import {
   NO_SHADOW,
   SCALE_BOUNDS,
   STANDARD_NON_TM_KEYS,
-  canHoldColorValue,
   colorKeys,
-  isAxis,
   isColorToken,
-  isLiteralCssColor,
   isSafeCssValue,
+  isTokenModeOwned,
   isZoneToken,
-  needsMode,
   roles,
   roleToKebab,
   validateTheme,
   validateTokenValue,
-  zoneTokenKeys,
   zones,
   type CssBrowserCheck,
 } from "../src/index.ts"
+import {
+  canHoldColorValue,
+  isAxis,
+  isLiteralCssColor,
+  zoneTokenKeys,
+} from "../src/tokenRules.ts"
 
 describe("@themattic/theme pure token classification and allowlists", () => {
   it("classifies color tokens, width-edge tokens, expanded color tokens, and mode-specific tokens accurately", () => {
@@ -35,7 +38,7 @@ describe("@themattic/theme pure token classification and allowlists", () => {
         `colorKey "${key}" must be in STANDARD_NON_TM_KEYS`
       )
       assert.equal(
-        needsMode(key),
+        isTokenModeOwned(key),
         true,
         `colorKey "${key}" must be mode-specific`
       )
@@ -49,7 +52,7 @@ describe("@themattic/theme pure token classification and allowlists", () => {
     assert.equal(isColorToken("sidebar-border"), true)
     assert.equal(isColorToken("sidebar-ring"), true)
     assert.equal(isColorToken("tm-field-focus-edge"), true)
-    assert.equal(needsMode("tm-field-focus-edge"), true)
+    assert.equal(isTokenModeOwned("tm-field-focus-edge"), true)
     assert.equal(isColorToken("tm-outline-edge"), true)
     assert.equal(isColorToken("tm-outline-base"), true)
     assert.equal(isColorToken("tm-outline-focus"), true)
@@ -74,7 +77,11 @@ describe("@themattic/theme pure token classification and allowlists", () => {
     ]) {
       assert.equal(isAxis(axis), true, `${axis} must be an axis`)
       assert.equal(canHoldColorValue(axis), false, `${axis} cannot hold color`)
-      assert.equal(needsMode(axis), false, `${axis} is shared across modes`)
+      assert.equal(
+        isTokenModeOwned(axis),
+        false,
+        `${axis} is shared across modes`
+      )
     }
     assert.equal(isAxis("tm-spacing-z"), false)
     assert.equal(isAxis("spacing"), false)
@@ -92,19 +99,19 @@ describe("@themattic/theme pure token classification and allowlists", () => {
     assert.equal(canHoldColorValue("tm-custom-unmapped"), true)
 
     // Mode-specific non-color tokens vs shared geometry
-    assert.equal(needsMode("tm-card-image"), true)
-    assert.equal(needsMode("tm-card-blur"), true)
-    assert.equal(needsMode("tm-card-opacity"), true)
-    assert.equal(needsMode("tm-finish-frame"), true)
-    assert.equal(needsMode("tm-card-rule"), true)
-    assert.equal(needsMode("tm-page-period"), true)
-    assert.equal(needsMode("shadow-md"), true)
-    assert.equal(needsMode("tm-card-shadow"), true)
-    assert.equal(needsMode("tm-surface-opacity"), true)
-    assert.equal(needsMode("tm-card-space"), false)
-    assert.equal(needsMode("radius"), false)
-    assert.equal(needsMode("tm-scale"), false)
-    assert.equal(needsMode("font-sans"), false)
+    assert.equal(isTokenModeOwned("tm-card-image"), true)
+    assert.equal(isTokenModeOwned("tm-card-blur"), true)
+    assert.equal(isTokenModeOwned("tm-card-opacity"), true)
+    assert.equal(isTokenModeOwned("tm-finish-frame"), true)
+    assert.equal(isTokenModeOwned("tm-card-rule"), true)
+    assert.equal(isTokenModeOwned("tm-page-period"), true)
+    assert.equal(isTokenModeOwned("shadow-md"), true)
+    assert.equal(isTokenModeOwned("tm-card-shadow"), true)
+    assert.equal(isTokenModeOwned("tm-surface-opacity"), true)
+    assert.equal(isTokenModeOwned("tm-card-space"), false)
+    assert.equal(isTokenModeOwned("radius"), false)
+    assert.equal(isTokenModeOwned("tm-scale"), false)
+    assert.equal(isTokenModeOwned("font-sans"), false)
 
     assert.deepEqual(SCALE_BOUNDS, {
       page: { min: 80, max: 125 },
@@ -465,6 +472,271 @@ describe("@themattic/theme validateTokenValue and CssBrowserCheck seam", () => {
       "grid-area[0]",
       "rgb(bad-probe)",
     ])
+  })
+
+  it("normalizes initial case-insensitively across frame enums and axis tokens while rejecting non-resettable keys", () => {
+    for (const key of [
+      "tm-finish-frame",
+      "tm-card-frame",
+      "tm-dialog-frame",
+      "tm-frame-shape",
+      "tm-frame-style",
+      "tm-spacing-x",
+      "tm-padding-y",
+      "tm-gap-x",
+    ]) {
+      assert.equal(
+        validateTokenValue(key, "INITIAL"),
+        "initial",
+        `expected --${key}: INITIAL to normalize to "initial"`
+      )
+      assert.equal(
+        validateTokenValue(key, "  Initial  "),
+        "initial",
+        `expected --${key}: Initial to normalize to "initial"`
+      )
+    }
+
+    for (const key of [
+      "tm-scale",
+      "tm-control-scale",
+      "tm-card-steps",
+      "tm-card-steps-sm",
+      "radius",
+      "spacing",
+    ]) {
+      assert.equal(
+        validateTokenValue(key, "INITIAL"),
+        undefined,
+        `expected --${key}: INITIAL to be rejected`
+      )
+    }
+  })
+
+  it("tightens CSS color expressions to reject malformed var() wrappers while accepting valid functional, relative, and border-color forms", () => {
+    for (const invalid of [
+      "totally-broken var(--x)",
+      "var(--x) totally-broken",
+      "var(--x) var(--y)",
+      "var(not-a-prop)",
+      "var()",
+      "var(--x foo)",
+      "VAR (--x)",
+      "totally-broken color-mix(in oklab, red, blue)",
+      "color-mix(in oklab, red, blue) extra",
+      "color-mix()",
+      "light-dark()",
+      "unknown-fn(var(--x))",
+      "rgb(from var(--a) r g b / 0.5) trailing",
+      "rgb(1px 2px 3px)",
+      "rgb(totally broken)",
+      "red blue",
+    ]) {
+      assert.equal(
+        validateTokenValue("primary", invalid),
+        undefined,
+        `expected primary to reject ${JSON.stringify(invalid)}`
+      )
+    }
+
+    for (const invalidBorder of [
+      "totally-broken var(--x)",
+      "transparent transparent totally-broken transparent",
+      "red blue green yellow purple",
+    ]) {
+      assert.equal(
+        validateTokenValue("tm-field-focus-edge", invalidBorder),
+        undefined,
+        `expected tm-field-focus-edge to reject ${JSON.stringify(invalidBorder)}`
+      )
+    }
+
+    for (const valid of [
+      "var(--x)",
+      "var(--_tm-zone-ring, var(--ring))",
+      "VAR(--primary, #fff)",
+      "color-mix(in oklab, var(--primary) 40%, transparent)",
+      "light-dark(white, black)",
+      "rgb(from var(--a) r g b / 0.5)",
+      "oklch(from var(--a) l c h)",
+      "oklch(from var(--a) calc(l + 0.1) c h / 0.8)",
+      "color(display-p3 from var(--a) r g b)",
+      "rgb(var(--r) var(--g) var(--b))",
+      "RGB(255, 0, 128)",
+      "OKLCH(0.5 0.1 240)",
+      "rgb(none 128 0)",
+    ]) {
+      assert.equal(
+        validateTokenValue("primary", valid),
+        valid,
+        `expected primary to accept ${JSON.stringify(valid)}`
+      )
+    }
+
+    assert.equal(
+      validateTokenValue(
+        "tm-field-focus-edge",
+        "transparent transparent var(--ring) transparent"
+      ),
+      "transparent transparent var(--ring) transparent"
+    )
+    assert.equal(
+      validateTokenValue(
+        "tm-field-invalid-border",
+        "transparent transparent color-mix(in oklab, var(--destructive) 50%, transparent) transparent"
+      ),
+      "transparent transparent color-mix(in oklab, var(--destructive) 50%, transparent) transparent"
+    )
+    assert.equal(
+      validateTokenValue(
+        "tm-tab-active-border",
+        "transparent transparent var(--primary)"
+      ),
+      "transparent transparent var(--primary)"
+    )
+    assert.equal(
+      validateTokenValue(
+        "tm-chart-alt-fill",
+        "linear-gradient(180deg, var(--chart-2), color-mix(in srgb, var(--chart-2) 58%, var(--primary)))"
+      ),
+      "linear-gradient(180deg, var(--chart-2), color-mix(in srgb, var(--chart-2) 58%, var(--primary)))"
+    )
+  })
+
+  it("accepts CSS Color 4/5 relative colors, calc() channels, and wide-RGB color() spaces while rejecting malformed embedded var() calls and multi-value CSS-wide border keywords", () => {
+    for (const valid of [
+      "oklch(from color-mix(in oklab, red, blue) l c h)",
+      "oklch(from light-dark(white, black) l c h)",
+      "rgb(from #ff0000 r g b / 0.5)",
+      "oklch(from red calc(l + 0.1) c h)",
+      "hsl(from currentcolor h s l / 0.5)",
+      "oklch(calc(0.5 + 0.1) 0.1 240)",
+      "rgb(calc(100 + 55), 0, 128)",
+      "hsl(var(--primary) / 0.5)",
+      "rgba(var(--rgb-triplet), 0.5)",
+      "color(rec2020 0.5 0.5 0.5)",
+      "color(a98-rgb 0.2 0.4 0.6 / 50%)",
+      "color(prophoto-rgb 0.5 none 0.5 / none)",
+      "color(from red rec2020 r g b / 0.5)",
+      "color(from var(--a) display-p3 r g b)",
+      "color(from #ff0000 xyz-d65 x y z / alpha)",
+    ]) {
+      assert.equal(
+        validateTokenValue("primary", valid),
+        valid,
+        `expected primary to accept ${JSON.stringify(valid)}`
+      )
+    }
+
+    for (const invalid of [
+      "totally-broken var(--x)",
+      "rgb(my-var(--x))",
+      "rgb(foo_var(--x))",
+      "rgb(var(--x foo))",
+      "rgb(var())",
+      "rgb(var(not-a-prop))",
+      "rgb(var(--a, var(--b foo)))",
+      "var(--a, var(--b foo))",
+      "color-mix(in oklab, var(--x foo), red)",
+      "color-mix(in oklab, my-var(--x), red)",
+      "color-mix(in oklab, initial, red)",
+      "color-mix(in oklab, totally broken, red)",
+      "light-dark(var(--x foo), black)",
+      "light-dark(my-var(--x), black)",
+      "light-dark(initial, black)",
+      "rgb(from initial r g b)",
+      "rgb(from inherit r g b)",
+      "rgb(from not-a-color r g b)",
+      "oklch(from red)",
+      "rgb(from red r g b extra)",
+      "oklch(calc() 0.1 240)",
+      "oklch(calc(1px + 2px) 0.1 240)",
+      "oklch(calc(l + 0.1) 0.1 240)",
+      "rgb(calc(my-var(--x)) 0 0)",
+      "color(unknown-space 0.5 0.5 0.5)",
+      "color(rec2020 1px 2px 3px)",
+      "rgb(255 0)",
+    ]) {
+      assert.equal(
+        validateTokenValue("primary", invalid),
+        undefined,
+        `expected primary to reject ${JSON.stringify(invalid)}`
+      )
+    }
+
+    // Sole CSS-wide keywords stay valid for border-color, but multi-value shorthands must reject them
+    assert.equal(
+      validateTokenValue("tm-field-focus-edge", "initial"),
+      "initial"
+    )
+    assert.equal(
+      validateTokenValue("tm-field-focus-edge", "inherit"),
+      "inherit"
+    )
+    for (const invalidBorder of [
+      "initial red",
+      "red initial",
+      "inherit transparent",
+      "transparent inherit",
+      "unset red",
+      "revert red",
+      "revert-layer red",
+      "transparent initial transparent transparent",
+    ]) {
+      assert.equal(
+        validateTokenValue("tm-field-focus-edge", invalidBorder),
+        undefined,
+        `expected tm-field-focus-edge to reject ${JSON.stringify(invalidBorder)}`
+      )
+    }
+  })
+
+  it("validates adversarial long numeric token inputs in linear time without ReDoS backtracking", () => {
+    // Valid fractional forms still pass
+    assert.equal(validateTokenValue("tm-control-scale", ".75"), ".75")
+    assert.equal(validateTokenValue("tm-spacing-x", ".5rem"), ".5rem")
+    assert.equal(
+      validateTokenValue("tm-spacing-x", ".5", { fromField: true }),
+      ".5px"
+    )
+    assert.equal(validateTokenValue("tm-card-steps", ".5"), ".5")
+    assert.equal(validateTokenValue("shadow-opacity", ".25"), ".25")
+    assert.equal(validateTokenValue("shadow-opacity", ".5%"), ".5%")
+    assert.equal(validateTokenValue("tm-focus-opacity", ".5%"), ".5%")
+    assert.equal(
+      validateTokenValue("shadow-x", "-.5", { fromField: true }),
+      "-.5px"
+    )
+
+    const longDigits = "1".repeat(10_000) + "a"
+    const longDotted = "1".repeat(500) + "." + "1".repeat(500) + "a"
+    const t0 = performance.now()
+    for (const bad of [longDigits, longDotted]) {
+      assert.equal(validateTokenValue("tm-scale", bad), undefined)
+      assert.equal(validateTokenValue("tm-control-scale", bad), undefined)
+      assert.equal(
+        validateTokenValue("tm-spacing-x", bad, { fromField: true }),
+        undefined
+      )
+      assert.equal(validateTokenValue("tm-spacing-x", bad + "px"), undefined)
+      assert.equal(validateTokenValue("tm-card-steps", bad), undefined)
+      assert.equal(validateTokenValue("shadow-opacity", bad), undefined)
+      assert.equal(validateTokenValue("shadow-opacity", bad + "%"), undefined)
+      assert.equal(
+        validateTokenValue("tm-focus-opacity", bad, { fromField: true }),
+        undefined
+      )
+      assert.equal(validateTokenValue("tm-focus-opacity", bad + "%"), undefined)
+      assert.equal(
+        validateTokenValue("shadow-x", "-" + bad, { fromField: true }),
+        "-" + bad
+      )
+    }
+    const elapsedMs = performance.now() - t0
+    assert.ok(
+      elapsedMs < 100,
+      `numeric validation took ${elapsedMs.toFixed(1)} ms; expected linear time (< 100 ms)`
+    )
   })
 })
 

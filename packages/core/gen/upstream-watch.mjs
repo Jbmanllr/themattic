@@ -8,15 +8,29 @@ import {
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { syncDirectory, validateRulesDoc } from "../src/sync.mjs"
-import { isPlainObject } from "../src/tokens.mjs"
+import { errorMessage, isPlainObject } from "../src/validate.mjs"
 import { sha256 } from "./hash.mjs"
 import { isDirectRun } from "./io.mjs"
 import {
   createUpstreamSession,
   githubFetchJson,
-  validateUpstreamConfig,
+  loadUpstreamConfig,
   withRetry,
 } from "./upstream-fetch.mjs"
+
+/**
+ * @typedef {{ file: string, mode: "canonical" | "rtl", detail: string }} DriftTierAEntry
+ * @typedef {{ tierA: DriftTierAEntry[], tierB: string[], tierC: string[], hasDrift: boolean }} DriftClassification
+ * @typedef {{ repo: string, style: string, commit: string, latestCommit?: string }} DriftUpstreamMeta
+ * @typedef {{ fingerprint: string, acFingerprint: string, hasDrift: boolean, hasTierAC: boolean, title: string, body: string, acComment: string }} DriftReport
+ * @typedef {{ number: number, body?: string | null, pull_request?: unknown }} GitHubIssue
+ * @typedef {object} DriftIssueClient
+ * @property {() => Promise<GitHubIssue | null>} findOpenDriftIssue
+ * @property {(input: { title: string, body: string, labels: string[] }) => Promise<GitHubIssue>} createIssue
+ * @property {(number: number, input: { body: string }) => Promise<unknown>} updateIssue
+ * @property {(number: number, body: string) => Promise<unknown>} commentIssue
+ * @property {(number: number) => Promise<unknown>} closeIssue
+ */
 
 const DRIFT_LABEL = "upstream-drift"
 const DRIFT_ISSUE_TITLE = "Upstream shadcn/ui Base Nova drift"
@@ -34,8 +48,9 @@ function normalizeDriftDetail(detail) {
 }
 
 /**
- * @param {Array<{ file: string, detail: string }>} errors
+ * @param {ReadonlyArray<{ file: string, detail: string }>} errors
  * @param {"canonical" | "rtl"} mode
+ * @returns {DriftTierAEntry[]}
  */
 function normalizeSyncErrorEntries(errors, mode) {
   return errors.map((entry) => ({
@@ -45,6 +60,17 @@ function normalizeSyncErrorEntries(errors, mode) {
   }))
 }
 
+/**
+ * @param {object} input
+ * @param {Record<string, string>} input.trackedComponents
+ * @param {Record<string, string>} [input.ignored]
+ * @param {readonly string[]} input.upstreamUiNames
+ * @param {Record<string, string>} input.canonicalDigests
+ * @param {ReadonlyArray<{ file: string, detail: string }>} [input.canonicalSyncErrors]
+ * @param {ReadonlyArray<{ file: string, detail: string }>} [input.rtlSyncErrors]
+ * @param {boolean} [input.includeIgnored]
+ * @returns {DriftClassification}
+ */
 export function classifyDrift({
   trackedComponents,
   ignored = {},
@@ -54,6 +80,7 @@ export function classifyDrift({
   rtlSyncErrors = [],
   includeIgnored = false,
 }) {
+  /** @type {DriftTierAEntry[]} */
   const missingTracked = Object.keys(trackedComponents)
     .filter(
       (file) =>
@@ -62,7 +89,7 @@ export function classifyDrift({
     )
     .map((file) => ({
       file,
-      mode: "canonical",
+      mode: /** @type {const} */ ("canonical"),
       detail: `${file}: tracked component removed upstream (missing from canonical materialization)`,
     }))
 
@@ -109,6 +136,10 @@ export function classifyDrift({
   }
 }
 
+/**
+ * @param {{ drift: DriftClassification, upstreamMeta: DriftUpstreamMeta }} input
+ * @returns {DriftReport}
+ */
 export function buildDriftReport({ drift, upstreamMeta }) {
   const fingerprint = sha256(
     JSON.stringify({
@@ -179,6 +210,11 @@ export function buildDriftReport({ drift, upstreamMeta }) {
   }
 }
 
+/**
+ * @param {string | null | undefined} body
+ * @param {string} name
+ * @returns {string | null}
+ */
 function extractMarker(body, name) {
   const match = new RegExp(`<!--\\s*${name}:\\s*([a-f0-9]{64})\\s*-->`).exec(
     body ?? ""
@@ -186,6 +222,9 @@ function extractMarker(body, name) {
   return match ? match[1] : null
 }
 
+/**
+ * @param {{ report: DriftReport, issueClient: DriftIssueClient }} input
+ */
 export async function reconcileDriftIssue({ report, issueClient }) {
   const existing = await issueClient.findOpenDriftIssue()
 
@@ -270,6 +309,7 @@ function runInProcessSyncVerification(rulesDoc, filesMap) {
  * @param {number} [options.maxAttempts]
  * @param {number} [options.baseDelayMs]
  * @param {(ms: number) => Promise<void>} [options.sleep]
+ * @returns {DriftIssueClient}
  */
 export function createGitHubIssueClient({
   repo,
@@ -281,6 +321,10 @@ export function createGitHubIssueClient({
 }) {
   const baseUrl = `https://api.github.com/repos/${repo}`
 
+  /**
+   * @param {string} path
+   * @param {{ method?: string, body?: string, headers?: Record<string, string>, signal?: AbortSignal }} [init]
+   */
   function fetchJson(path, init = {}) {
     return githubFetchJson(`${baseUrl}${path}`, {
       fetchImpl,
@@ -290,13 +334,17 @@ export function createGitHubIssueClient({
         ...init,
         headers: {
           "Content-Type": "application/json",
-          ...init.headers,
+          ...(init.headers ?? {}),
         },
       },
       errorLabel: `${init.method ?? "GET"} ${path}`,
     })
   }
 
+  /**
+   * @param {string} path
+   * @param {{ method?: string, body?: string, headers?: Record<string, string>, signal?: AbortSignal }} [init]
+   */
   async function request(path, init = {}) {
     return withRetry(() => fetchJson(path, init), {
       maxAttempts,
@@ -307,7 +355,7 @@ export function createGitHubIssueClient({
 
   return {
     async findOpenDriftIssue() {
-      const issues = /** @type {any[]} */ (
+      const issues = /** @type {GitHubIssue[]} */ (
         await request(
           `/issues?state=open&labels=${encodeURIComponent(DRIFT_LABEL)}&per_page=10`
         )
@@ -324,10 +372,12 @@ export function createGitHubIssueClient({
           description: "Automated upstream shadcn/ui Base Nova drift tracking",
         }),
       }).catch(() => {})
-      return request("/issues", {
-        method: "POST",
-        body: JSON.stringify({ title, body, labels }),
-      })
+      return /** @type {Promise<GitHubIssue>} */ (
+        request("/issues", {
+          method: "POST",
+          body: JSON.stringify({ title, body, labels }),
+        })
+      )
     },
     async updateIssue(number, { body }) {
       return request(`/issues/${number}`, {
@@ -353,8 +403,8 @@ export function createGitHubIssueClient({
 /**
  * @param {object} [options]
  * @param {string} [options.coreRoot]
- * @param {any} [options.adapter]
- * @param {any} [options.issueClient]
+ * @param {import("./upstream-fetch.mjs").ShadcnAdapter} [options.adapter]
+ * @param {DriftIssueClient | null} [options.issueClient]
  * @param {boolean} [options.includeIgnored]
  * @param {number} [options.maxAttempts]
  * @param {number} [options.baseDelayMs]
@@ -369,11 +419,7 @@ export async function runUpstreamWatch({
   baseDelayMs = 1000,
   sleep,
 } = {}) {
-  const pkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
-  const upstreamConfig = JSON.parse(
-    readFileSync(join(coreRoot, "gen/upstream.json"), "utf8")
-  )
-  validateUpstreamConfig(upstreamConfig, pkg)
+  const { upstreamConfig } = loadUpstreamConfig(coreRoot)
 
   const rulesDoc = JSON.parse(
     readFileSync(join(coreRoot, "rules.json"), "utf8")
@@ -387,6 +433,9 @@ export async function runUpstreamWatch({
       "Malformed rules.json: missing upstream.components digest map"
     )
   }
+  const trackedComponents = /** @type {Record<string, string>} */ (
+    rulesDoc.upstream.components
+  )
 
   const session = createUpstreamSession({
     adapter,
@@ -399,7 +448,7 @@ export async function runUpstreamWatch({
   // Fetch all upstream state BEFORE touching GitHub issues so transient errors
   // never mutate or close an open rolling issue.
   const upstreamUiNames = await session.getUiComponentNames()
-  const trackedNames = Object.keys(rulesDoc.upstream.components)
+  const trackedNames = Object.keys(trackedComponents)
     .map((file) => file.replace(/\.tsx$/, ""))
     .sort()
 
@@ -420,7 +469,7 @@ export async function runUpstreamWatch({
   const rtlSyncErrors = runInProcessSyncVerification(rulesDoc, rtl.files)
 
   const drift = classifyDrift({
-    trackedComponents: rulesDoc.upstream.components,
+    trackedComponents,
     ignored: upstreamConfig.ignored ?? {},
     upstreamUiNames,
     canonicalDigests: canonical.digests,
@@ -465,7 +514,7 @@ async function main() {
 
 if (isDirectRun(import.meta.url)) {
   main().catch((error) => {
-    console.error(error instanceof Error ? error.message : String(error))
+    console.error(errorMessage(error))
     process.exitCode = 1
   })
 }

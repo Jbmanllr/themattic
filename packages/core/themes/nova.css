@@ -68,9 +68,11 @@
   --tm-focus-opacity: 50%;
   --tm-control-height-xs: calc(var(--_tm-control-unit) * 6);
   --tm-action-padding-xs: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 2);
+  --tm-action-radius-xs: min(10px, max(0px, calc(var(--radius) - 2px)));
   --tm-action-size-xs: 0.75rem;
   --tm-action-leading-xs: 1rem;
   --tm-control-height-sm: calc(var(--_tm-control-unit) * 7);
+  --tm-action-radius-sm: min(12px, max(0px, calc(var(--radius) - 2px)));
   --tm-action-size-sm: 0.8rem;
   --tm-control-height: calc(var(--_tm-control-unit) * 8);
   --tm-control-height-lg: calc(var(--_tm-control-unit) * 9);
@@ -82,8 +84,6 @@
   --tm-switch-width: 32px;
   --tm-switch-height: 18.4px;
   --tm-thumb: 16px;
-  --tm-action-radius-xs: min(10px, max(0px, calc(var(--radius) - 2px)));
-  --tm-action-radius-sm: min(12px, max(0px, calc(var(--radius) - 2px)));
   --tm-slider-interaction-width: 3px;
   --tm-slider-interaction-opacity: 50%;
   --tm-menu-radius: var(--radius);

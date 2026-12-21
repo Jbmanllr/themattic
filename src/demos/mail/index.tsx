@@ -95,10 +95,15 @@ export default function Mail() {
   const [unread, setUnread] = useState(false)
   const [selected, setSelected] = useState(initial[0].id)
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) =>
-      setWide(entry.contentRect.width >= 790)
-    )
-    observer.observe(root.current!)
+    const el = root.current
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return
+      const inlineSize =
+        entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width
+      setWide(inlineSize >= 790)
+    })
+    observer.observe(el)
     return () => observer.disconnect()
   }, [])
   const box = letters.filter((letter) => letter.account === account)

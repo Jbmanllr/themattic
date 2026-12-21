@@ -1,13 +1,13 @@
 import {
   glassScope,
+  glassTokenKeys,
   paintTargetByKey,
   paintTargets,
   type PaintTarget,
 } from "@themattic/theme"
-import { glassTokenKeys } from "../editor.ts"
 import type { ComponentFamily } from "./types.ts"
 
-export type GlassScope = NonNullable<ReturnType<typeof glassScope>>
+type GlassScope = NonNullable<ReturnType<typeof glassScope>>
 
 export function requireGlassScope(target: PaintTarget): GlassScope {
   const scope = glassScope(target)

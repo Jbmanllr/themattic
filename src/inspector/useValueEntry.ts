@@ -19,7 +19,7 @@ import {
   type ValueEntryState,
 } from "./valueEntry"
 
-export type UseValueEntryOptions = {
+type UseValueEntryOptions = {
   readonly value: string
   readonly editValue?: string
   readonly resetKey?: string
@@ -33,7 +33,7 @@ export type UseValueEntryOptions = {
   readonly onStepNumber?: (value: number) => void
 }
 
-export type ValueEntryInputProps<
+type ValueEntryInputProps<
   El extends HTMLInputElement | HTMLTextAreaElement = HTMLInputElement,
 > = {
   readonly ref: RefObject<El | null>
@@ -45,7 +45,7 @@ export type ValueEntryInputProps<
   readonly onBlur: (event: FocusEvent<El>) => void
 }
 
-export type UseValueEntryResult<
+type UseValueEntryResult<
   El extends HTMLInputElement | HTMLTextAreaElement = HTMLInputElement,
 > = {
   readonly invalid: boolean
@@ -53,7 +53,7 @@ export type UseValueEntryResult<
   readonly inputProps: ValueEntryInputProps<El>
 }
 
-export type UseNumericEntryOptions = {
+type UseNumericEntryOptions = {
   readonly value: number
   readonly min: number
   readonly max: number
@@ -63,12 +63,12 @@ export type UseNumericEntryOptions = {
   readonly onChange: (value: number) => void
 }
 
-export type NumericEntryInputProps = ValueEntryInputProps<HTMLInputElement> & {
+type NumericEntryInputProps = ValueEntryInputProps<HTMLInputElement> & {
   readonly type: "text"
   readonly inputMode: "decimal"
 }
 
-export type UseNumericEntryResult = {
+type UseNumericEntryResult = {
   readonly invalid: boolean
   readonly inputProps: NumericEntryInputProps
 }

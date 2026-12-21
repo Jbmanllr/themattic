@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { toast } from "sonner"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 import {
   BuildingIcon,
   CircleCheckIcon,
@@ -93,9 +93,9 @@ export function Pricing() {
           />
 
           <ToggleGroup
-            className="mx-auto"
+            className="mx-auto max-w-full flex-wrap justify-center"
             variant="outline"
-            spacing={0}
+            spacing={1}
             value={[billingPeriod]}
             aria-label="Billing period"
             onValueChange={([next]) => {

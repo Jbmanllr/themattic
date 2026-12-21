@@ -7,7 +7,8 @@ import tailwindcss from "@tailwindcss/vite"
 import { themeCatalogSchema } from "@themattic/theme"
 import react from "@vitejs/plugin-react"
 import { defineConfig, loadEnv, type Plugin } from "vite"
-import { FONT_TOKEN_KEYS } from "./src/fontCatalog"
+import { HTML_ENTRIES } from "./scripts/lib.ts"
+import { FONT_TOKEN_KEYS } from "./src/fontCatalog.ts"
 
 function sendPlainText(res: ServerResponse, filePath: string) {
   res.statusCode = 200
@@ -88,6 +89,7 @@ function themeBootstrapPlugin(): Plugin {
   const resolvedPalettesId = "\0" + palettesId
   const rootDir = import.meta.dirname
   const themesPath = resolve(rootDir, "src/generated/themes.json")
+  const collectionPath = resolve(rootDir, "src/generated/collection.json")
   const palettesPath = fileURLToPath(
     import.meta.resolve("@themattic/theme/palettes.json")
   )
@@ -106,9 +108,23 @@ function themeBootstrapPlugin(): Plugin {
       }
       if (id !== resolvedBootstrapId) return null
       this.addWatchFile(themesPath)
+      this.addWatchFile(collectionPath)
       this.addWatchFile(palettesPath)
       const themes = parseCatalogFile(themesPath)
       const palettes = parseCatalogFile(palettesPath)
+      const rawCollection: unknown = JSON.parse(
+        readFileSync(collectionPath, "utf8")
+      )
+      if (
+        typeof rawCollection !== "object" ||
+        rawCollection === null ||
+        Array.isArray(rawCollection)
+      ) {
+        throw new Error(
+          `Expected JSON object in ${collectionPath} for featuredThemeNames`
+        )
+      }
+      const featuredThemeNames = Object.keys(rawCollection)
       const themeNames = Object.keys(themes)
       const defaultThemeName = Object.hasOwn(themes, "Linear")
         ? "Linear"
@@ -126,6 +142,7 @@ function themeBootstrapPlugin(): Plugin {
         `export const defaultThemeName = ${JSON.stringify(defaultThemeName)};`,
         `export const defaultTheme = ${JSON.stringify(defaultTheme)};`,
         `export const themeNames = ${JSON.stringify(themeNames)};`,
+        `export const featuredThemeNames = ${JSON.stringify(featuredThemeNames)};`,
         `export const paletteNames = ${JSON.stringify(paletteNames)};`,
         `export const typefaces = ${JSON.stringify(typefaces)};`,
       ].join("\n")
@@ -159,7 +176,7 @@ export default defineConfig(({ mode }) => {
         build: {
           license: { fileName: "dependencies.md" },
           rolldownOptions: {
-            input: ["index.html", "preview.html", "consumer.html"],
+            input: [...HTML_ENTRIES],
           },
         },
       },

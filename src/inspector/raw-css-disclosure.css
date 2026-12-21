@@ -1,0 +1,32 @@
+.raw-css-trigger {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--studio-ink-muted);
+}
+
+.raw-css-trigger:hover {
+  color: var(--studio-ink-primary);
+}
+
+.raw-css-trigger svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 140ms var(--ease-studio);
+}
+
+.raw-css-trigger[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.raw-css-meta {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--studio-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 118px;
+}

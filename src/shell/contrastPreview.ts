@@ -101,12 +101,6 @@ export function cancelContrastPreview(
   }
 }
 
-export function applyContrastPreview(
-  state: ContrastPreviewState
-): ContrastPreviewState {
-  return invalidateContrastPreview(state)
-}
-
 export function setContrastPanelOpen(
   state: ContrastPreviewState,
   panelId: string,

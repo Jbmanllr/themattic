@@ -224,6 +224,36 @@ function loadWorkspaceModules(): {
   return { graphModules, viteConfig }
 }
 
+function loadThemeExports(): ReadonlyMap<string, string> {
+  const pkg = JSON.parse(
+    readFileSync(join(ROOT, "packages/theme/package.json"), "utf8")
+  ) as { exports?: Record<string, unknown> }
+  const targets = new Map<string, string>()
+  for (const [subpath, rawTarget] of Object.entries(pkg.exports ?? {})) {
+    const target =
+      typeof rawTarget === "string"
+        ? rawTarget
+        : typeof rawTarget === "object" &&
+            rawTarget !== null &&
+            "default" in rawTarget &&
+            typeof rawTarget.default === "string"
+          ? rawTarget.default
+          : null
+    if (!target) continue
+    const specifier =
+      subpath === "."
+        ? "@themattic/theme"
+        : `@themattic/theme/${subpath.replace(/^\.\//, "")}`
+    targets.set(
+      specifier,
+      posix.normalize(posix.join("packages/theme", target))
+    )
+  }
+  return targets
+}
+
+const themeExportTargets = loadThemeExports()
+
 function resolveWorkspaceTarget(
   fromRelPath: string,
   specifier: string,
@@ -232,25 +262,9 @@ function resolveWorkspaceTarget(
   if (specifier.startsWith("virtual:") || ASSET_EXTENSION_RE.test(specifier)) {
     return null
   }
-  if (specifier === "@themattic/theme") {
-    return knownFiles.has("packages/theme/src/index.ts")
-      ? "packages/theme/src/index.ts"
-      : null
-  }
-  if (specifier === "@themattic/theme/export") {
-    return knownFiles.has("packages/theme/src/export.ts")
-      ? "packages/theme/src/export.ts"
-      : null
-  }
-  if (specifier === "@themattic/theme/palettes") {
-    return knownFiles.has("packages/theme/src/palettes.ts")
-      ? "packages/theme/src/palettes.ts"
-      : null
-  }
-  if (specifier === "@themattic/theme/contrast") {
-    return knownFiles.has("packages/theme/src/contrast/index.ts")
-      ? "packages/theme/src/contrast/index.ts"
-      : null
+  const themeTarget = themeExportTargets.get(specifier)
+  if (themeTarget) {
+    return knownFiles.has(themeTarget) ? themeTarget : null
   }
 
   let base: string | null = null
@@ -289,6 +303,18 @@ function resolveRawRelativePath(
     return posix.normalize(posix.join(posix.dirname(fromRelPath), specifier))
   }
   return null
+}
+
+function resolveAnyWorkspaceTarget(
+  fromRelPath: string,
+  specifier: string,
+  knownFiles: ReadonlySet<string>
+): string | null {
+  return (
+    resolveWorkspaceTarget(fromRelPath, specifier, knownFiles) ??
+    themeExportTargets.get(specifier) ??
+    resolveRawRelativePath(fromRelPath, specifier)
+  )
 }
 
 function findImportCycles(
@@ -396,6 +422,65 @@ function isCoveredBySources(
   return sources.resolvedDirs.some((dir) => relPath.startsWith(`${dir}/`))
 }
 
+function isImportMetaExpr(node: ts.Expression): boolean {
+  return (
+    ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword
+  )
+}
+
+function bindingPropertyName(node: ts.BindingElement): string | null {
+  if (!node.propertyName) {
+    return ts.isIdentifier(node.name) ? node.name.text : null
+  }
+  if (
+    ts.isIdentifier(node.propertyName) ||
+    ts.isStringLiteralLike(node.propertyName)
+  ) {
+    return node.propertyName.text
+  }
+  if (
+    ts.isComputedPropertyName(node.propertyName) &&
+    ts.isStringLiteralLike(node.propertyName.expression)
+  ) {
+    return node.propertyName.expression.text
+  }
+  return null
+}
+
+function objectPatternHasProp(
+  pattern: ts.ObjectBindingPattern,
+  name: string
+): boolean {
+  return pattern.elements.some((el) => bindingPropertyName(el) === name)
+}
+
+function objectAssignmentHasProp(
+  obj: ts.ObjectLiteralExpression,
+  name: string
+): boolean {
+  for (const prop of obj.properties) {
+    if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === name) {
+      return true
+    }
+    if (ts.isPropertyAssignment(prop)) {
+      if (
+        (ts.isIdentifier(prop.name) || ts.isStringLiteralLike(prop.name)) &&
+        prop.name.text === name
+      ) {
+        return true
+      }
+      if (
+        ts.isComputedPropertyName(prop.name) &&
+        ts.isStringLiteralLike(prop.name.expression) &&
+        prop.name.expression.text === name
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 function hasImportMetaDirname(sourceFile: ts.SourceFile): boolean {
   let found = false
 
@@ -403,8 +488,7 @@ function hasImportMetaDirname(sourceFile: ts.SourceFile): boolean {
     if (found) return
     if (
       ts.isPropertyAccessExpression(node) &&
-      ts.isMetaProperty(node.expression) &&
-      node.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+      isImportMetaExpr(node.expression) &&
       node.name.text === "dirname"
     ) {
       found = true
@@ -412,10 +496,43 @@ function hasImportMetaDirname(sourceFile: ts.SourceFile): boolean {
     }
     if (
       ts.isElementAccessExpression(node) &&
-      ts.isMetaProperty(node.expression) &&
-      node.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
-      ts.isStringLiteral(node.argumentExpression) &&
+      isImportMetaExpr(node.expression) &&
+      ts.isStringLiteralLike(node.argumentExpression) &&
       node.argumentExpression.text === "dirname"
+    ) {
+      found = true
+      return
+    }
+    if (
+      (ts.isVariableDeclaration(node) || ts.isParameter(node)) &&
+      ts.isObjectBindingPattern(node.name) &&
+      node.initializer &&
+      isImportMetaExpr(node.initializer) &&
+      objectPatternHasProp(node.name, "dirname")
+    ) {
+      found = true
+      return
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isObjectLiteralExpression(node.left) &&
+      isImportMetaExpr(node.right) &&
+      objectAssignmentHasProp(node.left, "dirname")
+    ) {
+      found = true
+      return
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "Reflect" &&
+      node.expression.name.text === "get" &&
+      node.arguments.length >= 2 &&
+      isImportMetaExpr(node.arguments[0]) &&
+      ts.isStringLiteralLike(node.arguments[1]) &&
+      node.arguments[1].text === "dirname"
     ) {
       found = true
       return
@@ -527,16 +644,19 @@ function findIframeDomAccesses(mod: ParsedModule): string[] {
       ts.isBindingElement(node) &&
       ts.isObjectBindingPattern(node.parent)
     ) {
-      const propName = node.propertyName
-        ? ts.isIdentifier(node.propertyName) ||
-          ts.isStringLiteralLike(node.propertyName)
-          ? node.propertyName.text
-          : null
-        : ts.isIdentifier(node.name)
-          ? node.name.text
-          : null
+      const propName = bindingPropertyName(node)
       if (propName && IFRAME_DOM_PROPERTIES.has(propName)) {
         report(node, `{ ${propName} } destructuring`)
+      }
+    } else if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isObjectLiteralExpression(node.left)
+    ) {
+      for (const propName of IFRAME_DOM_PROPERTIES) {
+        if (objectAssignmentHasProp(node.left, propName)) {
+          report(node, `{ ${propName} } destructuring assignment`)
+        }
       }
     } else if (
       ts.isCallExpression(node) &&
@@ -560,39 +680,201 @@ function findIframeDomAccesses(mod: ParsedModule): string[] {
   return violations
 }
 
-const STUDIO_INTERNAL_MODULES = new Set([
-  "src/StudioControls",
-  "src/StudioControls.tsx",
-  "src/Segments",
-  "src/Segments.tsx",
-  "src/index",
-  "src/index.tsx",
-  "src/storage",
-  "src/storage.ts",
-  "src/editor",
-  "src/editor.ts",
-  "src/importCss",
-  "src/importCss.ts",
-  "src/LegalFooter",
-  "src/LegalFooter.tsx",
-  "src/collectionMeta",
-  "src/collectionMeta.ts",
-  "src/Collection",
-  "src/Collection.tsx",
-  "src/collectionCovers",
-  "src/collectionCovers.tsx",
-  "src/ContrastChecks",
-  "src/ContrastChecks.tsx",
-  "src/colorWorkbench",
-  "src/colorWorkbench.ts",
-  "src/fontHints",
-  "src/fontHints.ts",
-  "src/themeFonts",
-  "src/themeFonts.ts",
-])
+function isAllowedDemoOrPrimitiveTarget(resolvedTarget: string): boolean {
+  return (
+    resolvedTarget === "src/routeCodec.ts" ||
+    resolvedTarget === "packages/theme/src/index.ts" ||
+    resolvedTarget.startsWith("src/components/") ||
+    resolvedTarget.startsWith("src/lib/") ||
+    resolvedTarget.startsWith("src/hooks/") ||
+    resolvedTarget.startsWith("src/demos/") ||
+    resolvedTarget.startsWith("src/primitives/")
+  )
+}
+
+function isDirCoveredBySources(
+  dirRel: string,
+  sources: { readonly resolvedDirs: readonly string[] }
+): boolean {
+  return sources.resolvedDirs.some(
+    (dir) => dir === dirRel || dirRel.startsWith(`${dir}/`)
+  )
+}
+
+function readNumericConst(mod: ParsedModule, name: string): number {
+  for (const stmt of mod.sourceFile.statements) {
+    if (!ts.isVariableStatement(stmt)) continue
+    for (const decl of stmt.declarationList.declarations) {
+      if (
+        ts.isIdentifier(decl.name) &&
+        decl.name.text === name &&
+        decl.initializer &&
+        ts.isNumericLiteral(decl.initializer)
+      ) {
+        return Number(decl.initializer.text)
+      }
+    }
+  }
+  throw new Error(`Expected numeric const ${name} in ${mod.relPath}`)
+}
+
+function readStringConst(mod: ParsedModule, name: string): string {
+  for (const stmt of mod.sourceFile.statements) {
+    if (!ts.isVariableStatement(stmt)) continue
+    for (const decl of stmt.declarationList.declarations) {
+      if (
+        ts.isIdentifier(decl.name) &&
+        decl.name.text === name &&
+        decl.initializer &&
+        ts.isStringLiteralLike(decl.initializer)
+      ) {
+        return decl.initializer.text
+      }
+    }
+  }
+  throw new Error(`Expected string const ${name} in ${mod.relPath}`)
+}
+
+function extractHeadersRuleDirective(
+  headersText: string,
+  route: string,
+  headerName: string
+): string | null {
+  let currentRoute: string | null = null
+  const prefix = `${headerName.toLowerCase()}:`
+  for (const rawLine of headersText.split(/\r?\n/)) {
+    const trimmed = rawLine.trim()
+    if (!trimmed || trimmed.startsWith("#")) continue
+    if (!/^\s/.test(rawLine)) {
+      currentRoute = trimmed
+      continue
+    }
+    if (currentRoute !== route || trimmed.startsWith("!")) continue
+    if (trimmed.toLowerCase().startsWith(prefix)) {
+      return trimmed.slice(prefix.length).trim()
+    }
+  }
+  return null
+}
+
+function extractTmClassChecks(mod: ParsedModule): string[] {
+  const tokens = new Set<string>()
+
+  function visit(node: ts.Node) {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "includes" &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteralLike(node.arguments[0]) &&
+      node.arguments[0].text.startsWith("tm-")
+    ) {
+      tokens.add(node.arguments[0].text)
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(mod.sourceFile)
+  return [...tokens].sort()
+}
 
 const { graphModules, viteConfig } = loadWorkspaceModules()
 const knownGraphFiles = new Set(graphModules.map((m) => m.relPath))
+const graphModulesByPath = new Map(graphModules.map((m) => [m.relPath, m]))
+
+const EAGER_BOOT_FORBIDDEN_SPECIFIERS = new Set([
+  "@themattic/theme/contrast",
+  "@themattic/theme/export",
+  "@themattic/theme/palettes",
+  "@themattic/theme/palettes.json",
+  "virtual:themattic-palettes",
+  "postcss",
+])
+const EAGER_BOOT_FORBIDDEN_SPECIFIER_PREFIXES = ["postcss/"] as const
+const EAGER_BOOT_FORBIDDEN_RAW_TARGETS = new Set([
+  "src/generated/themes.json",
+  "src/generated/collection.json",
+  "packages/theme/src/palettes.json",
+])
+const LAZY_SUBPATH_TARGETS = new Set([
+  "src/workbench/colorWorkbench.ts",
+  "src/inspector/importCss.ts",
+  "packages/theme/src/export.ts",
+  "packages/theme/src/palettes.ts",
+])
+
+interface EagerBootPolicy {
+  readonly forbiddenSpecifiers?: ReadonlySet<string>
+  readonly forbiddenSpecifierPrefixes?: readonly string[]
+  readonly forbiddenRawTargets?: ReadonlySet<string>
+  readonly forbiddenTargets?: ReadonlySet<string>
+  readonly forbiddenTargetPrefixes?: readonly string[]
+}
+
+function findEagerBootViolations(
+  entryRelPath: string,
+  policy: EagerBootPolicy
+): string[] {
+  assert.ok(
+    graphModulesByPath.has(entryRelPath),
+    `Expected eager boot entry module ${entryRelPath}`
+  )
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const violations: string[] = []
+  while (queue.length > 0) {
+    const current = queue.shift()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    const mod = graphModulesByPath.get(current)
+    if (!mod) continue
+    for (const ref of mod.references) {
+      if (ref.isTypeOnly || ref.kind === "dynamic-import") continue
+      if (
+        policy.forbiddenSpecifiers?.has(ref.specifier) ||
+        policy.forbiddenSpecifierPrefixes?.some((prefix) =>
+          ref.specifier.startsWith(prefix)
+        )
+      ) {
+        violations.push(
+          `${current}: eager Studio boot path imports forbidden specifier "${ref.specifier}"`
+        )
+        continue
+      }
+      const rawTarget = resolveRawRelativePath(current, ref.specifier)
+      if (rawTarget && policy.forbiddenRawTargets?.has(rawTarget)) {
+        violations.push(
+          `${current}: eager Studio boot path statically imports lazy catalog "${rawTarget}"`
+        )
+        continue
+      }
+      const target = resolveWorkspaceTarget(
+        current,
+        ref.specifier,
+        knownGraphFiles
+      )
+      if (!target) continue
+      if (
+        policy.forbiddenTargets?.has(target) ||
+        policy.forbiddenTargetPrefixes?.some((prefix) =>
+          target.startsWith(prefix)
+        )
+      ) {
+        violations.push(
+          `${current}: eager Studio boot path statically reaches lazy module "${target}"`
+        )
+        continue
+      }
+      if (
+        target.startsWith("src/") ||
+        target.startsWith("packages/theme/src/")
+      ) {
+        queue.push(target)
+      }
+    }
+  }
+  return violations
+}
 
 describe("architecture invariants", () => {
   it("has zero circular dependencies across theme, core, worker, and studio source modules", () => {
@@ -708,24 +990,35 @@ describe("architecture invariants", () => {
       }
     }
 
-    // 5. Demo screens (src/demos/): zero Studio shell/inspector/editor internal imports
-    for (const mod of graphModules.filter((m) =>
-      m.relPath.startsWith("src/demos/")
+    // 5. Demo screens (src/demos/) and primitives (src/primitives/): strict allowlist seam
+    for (const mod of graphModules.filter(
+      (m) =>
+        m.relPath.startsWith("src/demos/") ||
+        m.relPath.startsWith("src/primitives/")
     )) {
       for (const ref of mod.references) {
+        if (
+          ref.specifier.startsWith("@themattic/") &&
+          ref.specifier !== "@themattic/theme"
+        ) {
+          violations.push(
+            `${mod.relPath}: demo/primitive must not import workspace subpath "${ref.specifier}"`
+          )
+          continue
+        }
+        if (ref.specifier.startsWith("virtual:")) {
+          violations.push(
+            `${mod.relPath}: demo/primitive must not import virtual module "${ref.specifier}"`
+          )
+          continue
+        }
         const resolvedTarget =
           resolveWorkspaceTarget(mod.relPath, ref.specifier, knownGraphFiles) ??
           resolveRawRelativePath(mod.relPath, ref.specifier)
         if (!resolvedTarget) continue
-        if (
-          resolvedTarget === "src/shell" ||
-          resolvedTarget.startsWith("src/shell/") ||
-          resolvedTarget === "src/inspector" ||
-          resolvedTarget.startsWith("src/inspector/") ||
-          STUDIO_INTERNAL_MODULES.has(resolvedTarget)
-        ) {
+        if (!isAllowedDemoOrPrimitiveTarget(resolvedTarget)) {
           violations.push(
-            `${mod.relPath}: demo screen must not import Studio internal "${ref.specifier}" (${resolvedTarget})`
+            `${mod.relPath}: demo/primitive target "${ref.specifier}" (${resolvedTarget}) is outside the allowlist`
           )
         }
       }
@@ -740,12 +1033,13 @@ describe("architecture invariants", () => {
 
   it("isolates @themattic/theme/contrast one-way and keeps contrast runtime code off Studio initial boot", () => {
     const violations: string[] = []
-    const byPath = new Map(graphModules.map((m) => [m.relPath, m]))
 
-    // 1. Inside @themattic/theme, core modules (chroma, color, colorTheme, project,
-    //    draft, tokenRules, etc.) must never import packages/theme/src/contrast/* or
-    //    packages/theme/src/export.ts; lazy export.ts may only read DTCG contrast
-    //    counts from contrast/audit.ts (never contrast solvers).
+    // 1. Inside @themattic/theme, core modules (surfaceSpec, surfacePlan,
+    //    surfacePlanEdit, color, colorTheme, project, draft, tokenRules, etc.)
+    //    must never import packages/theme/src/contrast/*,
+    //    packages/theme/src/export.ts, or packages/theme/src/palettes*; lazy
+    //    export.ts may only read pure quantized surface pair evaluation from
+    //    contrast/evaluate.ts (never contrast/audit.ts or contrast solvers).
     for (const mod of graphModules) {
       if (
         !mod.relPath.startsWith("packages/theme/src/") ||
@@ -755,7 +1049,7 @@ describe("architecture invariants", () => {
         continue
       }
       for (const ref of mod.references) {
-        const target = resolveWorkspaceTarget(
+        const target = resolveAnyWorkspaceTarget(
           mod.relPath,
           ref.specifier,
           knownGraphFiles
@@ -765,45 +1059,59 @@ describe("architecture invariants", () => {
             `${mod.relPath}: must not import lazy export subpath ${target}`
           )
         }
+        if (
+          mod.relPath !== "packages/theme/src/palettes.ts" &&
+          target?.startsWith("packages/theme/src/palettes")
+        ) {
+          violations.push(
+            `${mod.relPath}: must not import lazy palettes module ${target}`
+          )
+        }
         if (target?.startsWith("packages/theme/src/contrast/")) {
           if (
             mod.relPath === "packages/theme/src/export.ts" &&
-            target === "packages/theme/src/contrast/audit.ts"
+            target === "packages/theme/src/contrast/evaluate.ts"
           ) {
             continue
           }
           violations.push(
-            `${mod.relPath}: non-contrast module must not import ${target} (strict one-way contrast -> chroma)`
+            `${mod.relPath}: non-contrast module must not import ${target} (strict one-way contrast -> surfacePlan)`
           )
         }
       }
     }
 
-    // 2. @themattic/theme root barrel must export zero contrast values or contrast types.
-    const themeRoot = byPath.get("packages/theme/src/index.ts")
+    // 2. @themattic/theme root barrel must export zero contrast, export, or palettes values/types.
+    const themeRoot = graphModulesByPath.get("packages/theme/src/index.ts")
     assert.ok(themeRoot, "Expected packages/theme/src/index.ts")
     for (const stmt of themeRoot.sourceFile.statements) {
       if (
-        ts.isExportDeclaration(stmt) &&
+        (ts.isExportDeclaration(stmt) || ts.isImportDeclaration(stmt)) &&
         stmt.moduleSpecifier &&
         ts.isStringLiteral(stmt.moduleSpecifier)
       ) {
-        const target = resolveWorkspaceTarget(
+        const target = resolveAnyWorkspaceTarget(
           themeRoot.relPath,
           stmt.moduleSpecifier.text,
           knownGraphFiles
         )
-        if (target?.startsWith("packages/theme/src/contrast/")) {
+        const isForbiddenSubpath =
+          Boolean(target?.startsWith("packages/theme/src/contrast/")) ||
+          target === "packages/theme/src/export.ts" ||
+          Boolean(target?.startsWith("packages/theme/src/palettes"))
+        if (isForbiddenSubpath) {
           const names: string[] = []
-          if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
+          if (
+            ts.isExportDeclaration(stmt) &&
+            stmt.exportClause &&
+            ts.isNamedExports(stmt.exportClause)
+          ) {
             for (const el of stmt.exportClause.elements) {
               names.push(el.name.text)
             }
           }
-          // Zero contrast values or types (including summarizeDtcg, now behind
-          // @themattic/theme/export) may appear on the root barrel.
           violations.push(
-            `packages/theme/src/index.ts: forbidden contrast re-export(s) from ${stmt.moduleSpecifier.text}: ${names.join(", ") || "*"}`
+            `packages/theme/src/index.ts: forbidden lazy-subpath re-export/import from ${stmt.moduleSpecifier.text}: ${names.join(", ") || "*"}`
           )
         }
       }
@@ -814,7 +1122,7 @@ describe("architecture invariants", () => {
       "src/shell/ContrastPreviewProvider.tsx",
       "src/shell/contrastPreview.ts",
     ]) {
-      const mod = byPath.get(rel)
+      const mod = graphModulesByPath.get(rel)
       if (!mod) {
         violations.push(`Missing expected contrast-free module ${rel}`)
         continue
@@ -827,7 +1135,7 @@ describe("architecture invariants", () => {
               mod.relPath,
               ref.specifier,
               knownGraphFiles
-            ) === "src/colorWorkbench.ts")
+            ) === "src/workbench/colorWorkbench.ts")
         ) {
           violations.push(
             `${rel}: must not hold runtime value import "${ref.specifier}"`
@@ -837,47 +1145,16 @@ describe("architecture invariants", () => {
     }
 
     // 4. Static runtime reachability from src/index.tsx (excluding dynamic import())
-    //    must never reach @themattic/theme/contrast or src/colorWorkbench.ts.
-    const visited = new Set<string>()
-    const queue = ["src/index.tsx"]
-    while (queue.length > 0) {
-      const current = queue.shift()!
-      if (visited.has(current)) continue
-      visited.add(current)
-      const mod = byPath.get(current)
-      if (!mod) continue
-      for (const ref of mod.references) {
-        if (ref.isTypeOnly || ref.kind === "dynamic-import") continue
-        if (
-          ref.specifier === "@themattic/theme/contrast" ||
-          ref.specifier === "@themattic/theme/export"
-        ) {
-          violations.push(
-            `${current}: eager Studio boot path imports runtime values from "${ref.specifier}"`
-          )
-          continue
-        }
-        const target = resolveWorkspaceTarget(
-          current,
-          ref.specifier,
-          knownGraphFiles
-        )
-        if (!target) continue
-        if (
-          target === "src/colorWorkbench.ts" ||
-          target === "packages/theme/src/export.ts" ||
-          target.startsWith("packages/theme/src/contrast/")
-        ) {
-          violations.push(
-            `${current}: eager Studio boot path reaches lazy subpath module "${target}"`
-          )
-          continue
-        }
-        if (target.startsWith("src/")) {
-          queue.push(target)
-        }
-      }
-    }
+    //    must never reach lazy subpaths, palettes, postcss, importCss, or themes.json.
+    violations.push(
+      ...findEagerBootViolations("src/index.tsx", {
+        forbiddenSpecifiers: EAGER_BOOT_FORBIDDEN_SPECIFIERS,
+        forbiddenSpecifierPrefixes: EAGER_BOOT_FORBIDDEN_SPECIFIER_PREFIXES,
+        forbiddenRawTargets: EAGER_BOOT_FORBIDDEN_RAW_TARGETS,
+        forbiddenTargets: LAZY_SUBPATH_TARGETS,
+        forbiddenTargetPrefixes: ["packages/theme/src/contrast/"],
+      })
+    )
 
     assert.deepEqual(
       violations,
@@ -904,17 +1181,28 @@ describe("architecture invariants", () => {
       `Broken @source targets:\n  - ${[...studioSources.missing, ...baseSources.missing].join("\n  - ")}`
     )
 
-    assert.ok(
-      studioSources.resolvedDirs.includes("src/components/ui"),
-      'Expected @source "./components/ui" in src/studio.css'
-    )
+    for (const requiredStudioDir of [
+      "src/components/ui",
+      "src/components",
+      "src/inspector",
+      "src/shell",
+      "src/collection",
+      "src/workbench",
+    ]) {
+      assert.ok(
+        isDirCoveredBySources(requiredStudioDir, studioSources),
+        `Expected directory @source covering ${requiredStudioDir} in src/studio.css`
+      )
+    }
     for (const requiredBaseDir of [
       "src/components/ui",
+      "src/components",
+      "src/workbench",
       "src/demos",
       "src/primitives",
     ]) {
       assert.ok(
-        baseSources.resolvedDirs.includes(requiredBaseDir),
+        isDirCoveredBySources(requiredBaseDir, baseSources),
         `Expected directory @source covering ${requiredBaseDir} in src/base.css`
       )
     }
@@ -922,12 +1210,13 @@ describe("architecture invariants", () => {
     // Preview/consumer-only .tsx files rendered outside studio.css (ColorDemo portals into preview.html/base.css).
     const previewOnlyFiles = new Set([
       "src/preview.tsx",
-      "src/Overview.tsx",
-      "src/Motifs.tsx",
-      "src/Overrides.tsx",
-      "src/ColorDemo.tsx",
+      "src/workbench/ColorDemo.tsx",
     ])
-    const sharedPreviewFiles = ["src/ContrastChecks.tsx", "src/Picker.tsx"]
+    const sharedPreviewFiles = [
+      "src/workbench/ContrastChecks.tsx",
+      "src/components/Picker.tsx",
+      "src/components/DemoLink.tsx",
+    ]
     const consumerOnlyFiles = new Set(["src/consumer.tsx"])
 
     const allStudioCandidateTsx = walkFiles(join(ROOT, "src"), {
@@ -1029,14 +1318,19 @@ describe("architecture invariants", () => {
       `Raw "/screens/" literals must route through mediaUrl() from "@/lib/media":\n  - ${screenViolations.join("\n  - ")}`
     )
 
-    // 2. Every file in tests/unit/ must match the `node --test tests/unit/*.test.ts` runner glob
-    const unmatchedUnitTests = readdirSync(join(ROOT, "tests/unit"))
-      .filter((name) => !name.endsWith(".test.ts"))
-      .map((name) => `tests/unit/${name}`)
+    // 2. Every file in tests/unit/ and packages/theme/tests/ must match their `*.test.ts` runner globs
+    const unmatchedUnitTests: string[] = []
+    for (const unitDir of ["tests/unit", "packages/theme/tests"]) {
+      for (const name of readdirSync(join(ROOT, unitDir))) {
+        if (!name.endsWith(".test.ts")) {
+          unmatchedUnitTests.push(`${unitDir}/${name}`)
+        }
+      }
+    }
     assert.deepEqual(
       unmatchedUnitTests,
       [],
-      `All tests/unit/ files must end with .test.ts so test:unit runs them: ${unmatchedUnitTests.join(", ")}`
+      `All unit test files in tests/unit/ and packages/theme/tests/ must end with .test.ts so test:unit runs them: ${unmatchedUnitTests.join(", ")}`
     )
   })
 
@@ -1120,6 +1414,297 @@ describe("architecture invariants", () => {
       violations,
       [],
       `Direct .contentDocument / .contentWindow access is restricted to PreviewSession and previewProtocol (ADR 0004):\n  - ${violations.join("\n  - ")}`
+    )
+  })
+
+  it("keeps lazy-feature CSS class prefixes out of eager src/studio.css and keeps lazy Studio features off initial boot", () => {
+    const studioCss = readFileSync(
+      join(ROOT, "src/studio.css"),
+      "utf8"
+    ).replace(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ")
+    const forbiddenPrefixes = [
+      ".cp-",
+      ".grad-",
+      ".tw-",
+      ".cc-",
+      ".shadow-",
+      ".paint-",
+      ".export-",
+      ".import-",
+      ".inks",
+      ".studio-section",
+      ".color-pill",
+      ".component-pill",
+      ".raw-css-",
+      ".axis-pair",
+      ".cd-",
+      ".contrast-checks",
+    ] as const
+    const cssViolations: string[] = []
+    for (const prefix of forbiddenPrefixes) {
+      const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      const pattern = prefix.endsWith("-")
+        ? new RegExp(`${escaped}[\\w-]+`, "g")
+        : new RegExp(`${escaped}(?![\\w-])`, "g")
+      for (const match of studioCss.matchAll(pattern)) {
+        cssViolations.push(
+          `src/studio.css: forbidden lazy selector "${match[0].trim()}"`
+        )
+      }
+    }
+    assert.deepEqual(
+      cssViolations,
+      [],
+      `Lazy-feature CSS selectors must live in owning lazy stylesheets, not src/studio.css:\n  - ${cssViolations.join("\n  - ")}`
+    )
+
+    const lazyOnlyTargets = new Set([
+      ...LAZY_SUBPATH_TARGETS,
+      "src/collection/Collection.tsx",
+      "src/shell/StudioAppearanceDropdown.tsx",
+      "src/shell/ScreenSettingsPopover.tsx",
+      "src/inspector/FoundationsTab.tsx",
+      "src/inspector/ComponentsTab.tsx",
+      "src/inspector/SearchPanel.tsx",
+      "src/inspector/StudioField.tsx",
+      "src/inspector/ColorPanel.tsx",
+      "src/workbench/ColorDemo.tsx",
+      "src/workbench/ContrastChecks.tsx",
+      "src/inspector/ExportDialog.tsx",
+      "src/inspector/ImportDialog.tsx",
+      "src/inspector/TailwindColorPickerPopover.tsx",
+      "src/inspector/StockClassesTab.tsx",
+      "packages/theme/src/contrast/index.ts",
+    ])
+    const bootViolations = findEagerBootViolations("src/index.tsx", {
+      forbiddenSpecifiers: EAGER_BOOT_FORBIDDEN_SPECIFIERS,
+      forbiddenSpecifierPrefixes: EAGER_BOOT_FORBIDDEN_SPECIFIER_PREFIXES,
+      forbiddenRawTargets: EAGER_BOOT_FORBIDDEN_RAW_TARGETS,
+      forbiddenTargets: lazyOnlyTargets,
+      forbiddenTargetPrefixes: ["packages/theme/src/contrast/"],
+    })
+    assert.deepEqual(
+      bootViolations,
+      [],
+      `Lazy-boot isolation violations from src/index.tsx:\n  - ${bootViolations.join("\n  - ")}`
+    )
+  })
+
+  it("enforces cross-layer parity for breakpoints, Range Worker Cache-Control, and button inspect classes", () => {
+    // 1. Studio JS breakpoints match src/studio.css @media (max-width: ...px)
+    const navMod = graphModulesByPath.get("src/shell/workspaceNavigation.ts")
+    const colorDemoMod = graphModulesByPath.get("src/workbench/ColorDemo.tsx")
+    assert.ok(navMod, "Expected src/shell/workspaceNavigation.ts")
+    assert.ok(colorDemoMod, "Expected src/workbench/ColorDemo.tsx")
+
+    const drawerBreakpoint = readNumericConst(navMod, "BREAKPOINT_DRAWER")
+    const colorsSplitBreakpoint = readNumericConst(
+      colorDemoMod,
+      "BREAKPOINT_COLORS_SPLIT"
+    )
+    assert.equal(drawerBreakpoint, 820)
+    assert.equal(colorsSplitBreakpoint, 600)
+
+    const studioCss = readFileSync(
+      join(ROOT, "src/studio.css"),
+      "utf8"
+    ).replace(/\/\*[\s\S]*?\*\//g, "")
+    assert.match(
+      studioCss,
+      new RegExp(`@media\\s*\\(\\s*max-width:\\s*${drawerBreakpoint}px\\s*\\)`),
+      `src/studio.css must declare @media (max-width: ${drawerBreakpoint}px) matching BREAKPOINT_DRAWER`
+    )
+    assert.match(
+      studioCss,
+      new RegExp(
+        `@media\\s*\\(\\s*max-width:\\s*${colorsSplitBreakpoint}px\\s*\\)`
+      ),
+      `src/studio.css must declare @media (max-width: ${colorsSplitBreakpoint}px) matching BREAKPOINT_COLORS_SPLIT`
+    )
+
+    // 2. worker/index.ts MEDIA_CACHE_CONTROL matches /screens/* Cache-Control in public/_headers
+    const workerMod = graphModulesByPath.get("worker/index.ts")
+    assert.ok(workerMod, "Expected worker/index.ts")
+    const workerCacheControl = readStringConst(workerMod, "MEDIA_CACHE_CONTROL")
+    const headersText = readFileSync(join(ROOT, "public/_headers"), "utf8")
+    const headersCacheControl = extractHeadersRuleDirective(
+      headersText,
+      "/screens/*",
+      "Cache-Control"
+    )
+    assert.ok(
+      headersCacheControl,
+      "Expected Cache-Control directive under /screens/* in public/_headers"
+    )
+    assert.equal(
+      workerCacheControl,
+      headersCacheControl,
+      "worker/index.ts MEDIA_CACHE_CONTROL must match public/_headers /screens/* Cache-Control"
+    )
+
+    // 3. matchElement.ts button size/action class checks exist in generated src/components/ui/button.tsx
+    const matchMod = graphModulesByPath.get("src/shell/matchElement.ts")
+    assert.ok(matchMod, "Expected src/shell/matchElement.ts")
+    const checkedButtonTokens = extractTmClassChecks(matchMod)
+    for (const required of [
+      "tm-button-height-xs",
+      "tm-button-height-sm",
+      "tm-button-height-lg",
+      "tm-action",
+    ]) {
+      assert.ok(
+        checkedButtonTokens.includes(required),
+        `Expected src/shell/matchElement.ts to check "${required}"`
+      )
+    }
+    const buttonAdapter = readFileSync(
+      join(ROOT, "src/components/ui/button.tsx"),
+      "utf8"
+    )
+    for (const token of checkedButtonTokens) {
+      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      const tokenRe = token.startsWith("tm-button-height-")
+        ? new RegExp(`(?<![\\w-])--${escaped}(?![\\w-])`)
+        : new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`)
+      assert.match(
+        buttonAdapter,
+        tokenRe,
+        `Generated src/components/ui/button.tsx is missing "${token}" expected by src/shell/matchElement.ts`
+      )
+    }
+  })
+
+  it("bans internal --_tm-* Core CSS custom properties across non-generated Studio source files", () => {
+    const internalTmVarRe = /(?<![\w-])--_tm-[\w-]*/g
+
+    const blankPreservingNewlines = (slice: string): string =>
+      slice.replace(/[^\r\n]/g, " ")
+
+    const stripCommentsKeepingStrings = (
+      relPath: string,
+      text: string
+    ): string => {
+      if (relPath.endsWith(".css")) {
+        let out = ""
+        let quote = ""
+        for (let i = 0; i < text.length; i += 1) {
+          const ch = text[i]
+          const next = text[i + 1]
+          if (quote) {
+            out += ch
+            if (ch === "\\" && next !== undefined) {
+              out += next
+              i += 1
+            } else if (ch === quote) {
+              quote = ""
+            }
+            continue
+          }
+          if (ch === '"' || ch === "'") {
+            quote = ch
+            out += ch
+            continue
+          }
+          if (ch === "/" && next === "*") {
+            const end = text.indexOf("*/", i + 2)
+            if (end === -1) {
+              out += blankPreservingNewlines(text.slice(i))
+              break
+            }
+            out += blankPreservingNewlines(text.slice(i, end + 2))
+            i = end + 1
+            continue
+          }
+          out += ch
+        }
+        return out
+      }
+
+      const scanner = ts.createScanner(
+        ts.ScriptTarget.Latest,
+        false,
+        relPath.endsWith(".tsx")
+          ? ts.LanguageVariant.JSX
+          : ts.LanguageVariant.Standard,
+        text
+      )
+      let out = ""
+      let cursor = 0
+      while (true) {
+        const token = scanner.scan()
+        if (token === ts.SyntaxKind.EndOfFileToken) break
+        if (
+          token === ts.SyntaxKind.SingleLineCommentTrivia ||
+          token === ts.SyntaxKind.MultiLineCommentTrivia
+        ) {
+          const start = scanner.getTokenPos()
+          const end = scanner.getTextPos()
+          out += text.slice(cursor, start)
+          out += blankPreservingNewlines(text.slice(start, end))
+          cursor = end
+        }
+      }
+      out += text.slice(cursor)
+      return out
+    }
+
+    const findInternalTmVars = (relPath: string, text: string): string[] => {
+      const stripped = stripCommentsKeepingStrings(relPath, text)
+      const hits: string[] = []
+      for (const [index, line] of stripped.split(/\r?\n/).entries()) {
+        for (const match of line.matchAll(internalTmVarRe)) {
+          hits.push(`${relPath}:${index + 1}: ${match[0]}`)
+        }
+      }
+      return hits
+    }
+
+    assert.deepEqual(
+      findInternalTmVars(
+        "sample.tsx",
+        [
+          "// Never use --_tm-zone-primary here",
+          "/* Also avoid --_tm-glass in comments */",
+          'const ok = "public --tm-primary"',
+          'const bad = <div className="[--_tm-zone-primary:initial]" />',
+        ].join("\n")
+      ),
+      ["sample.tsx:4: --_tm-zone-primary"]
+    )
+    assert.deepEqual(
+      findInternalTmVars(
+        "sample.css",
+        [
+          "/* --_tm-zone-primary is private */",
+          ".a { color: var(--_tm-zone-primary); }",
+        ].join("\n")
+      ),
+      ["sample.css:2: --_tm-zone-primary"]
+    )
+
+    const studioSourceFiles = walkFiles(join(ROOT, "src"), {
+      extensions: new Set([".ts", ".tsx", ".css"]),
+      excludePrefixes: ["src/components/ui", "src/generated"],
+    })
+    assert.ok(
+      studioSourceFiles.length > 0,
+      "Expected non-generated Studio source files under src/"
+    )
+
+    const violations: string[] = []
+    for (const relPath of studioSourceFiles) {
+      violations.push(
+        ...findInternalTmVars(
+          relPath,
+          readFileSync(join(ROOT, relPath), "utf8")
+        )
+      )
+    }
+
+    assert.deepEqual(
+      violations,
+      [],
+      `Internal Core --_tm-* custom properties must not appear in Studio, demos, or primitives (use public Core tokens or data-tm-surface="custom"):\n  - ${violations.join("\n  - ")}`
     )
   })
 })

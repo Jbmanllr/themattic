@@ -19,8 +19,10 @@ import { auditContrast } from "../src/contrast/index.ts"
 import {
   EXPORT_COLOR_FORMATS,
   consumerTheme,
+  exportDtcgFiles,
   exportProjectFile,
-  exportThemeFiles,
+  exportShadcnCss,
+  exportThemeCss,
   formatExportColor,
   serializeConsumerThemeCss,
   studioOnlyTokens,
@@ -77,7 +79,9 @@ describe("@themattic/theme/export subpath seam and root barrel isolation", () =>
   it("keeps export-only symbols off @themattic/theme root while keeping serializeThemeCss and draft/project parsers on root", () => {
     for (const exportOnly of [
       "exportProjectFile",
-      "exportThemeFiles",
+      "exportThemeCss",
+      "exportShadcnCss",
+      "exportDtcgFiles",
       "formatExportColor",
       "EXPORT_COLOR_FORMATS",
       "serializeConsumerThemeCss",
@@ -191,7 +195,7 @@ describe("@themattic/theme/export subpath seam and root barrel isolation", () =>
   })
 })
 
-describe("@themattic/theme/export exportThemeFiles — theme.css formatting & filtering", () => {
+describe("@themattic/theme/export exportThemeCss — theme.css formatting & filtering", () => {
   it("strips studioOnlyTokens, internal keys, and unsafe values before converting standalone colors and counting gamut-mapped entries", () => {
     const theme: Theme = {
       light: {
@@ -217,12 +221,10 @@ describe("@themattic/theme/export exportThemeFiles — theme.css formatting & fi
       },
     }
 
-    const hexExport = exportThemeFiles({
+    const hexExport = exportThemeCss({
       theme,
-      plans: null,
       format: "hex",
-      surface: "page",
-    }).themeCss
+    })
     assert.equal(hexExport.file, "theme.css")
     assert.equal(hexExport.gamutMappedCount, 1)
 
@@ -255,30 +257,24 @@ describe("@themattic/theme/export exportThemeFiles — theme.css formatting & fi
     assert.equal(parsed.light.accent, undefined)
 
     // Wide-gamut OKLCH never gamut-maps in oklch target, gamut-maps once in hex/hsl/rgb
-    const oklchExport = exportThemeFiles({
+    const oklchExport = exportThemeCss({
       theme,
-      plans: null,
       format: "oklch",
-      surface: "page",
-    }).themeCss
+    })
     assert.equal(oklchExport.gamutMappedCount, 0)
     assert.match(parseCssBlocks(oklchExport.content).light.primary, /^oklch\(/)
 
-    const hslExport = exportThemeFiles({
+    const hslExport = exportThemeCss({
       theme,
-      plans: null,
       format: "hsl",
-      surface: "page",
-    }).themeCss
+    })
     assert.equal(hslExport.gamutMappedCount, 1)
     assert.match(parseCssBlocks(hslExport.content).light.primary, /^hsl\(/)
 
-    const rgbExport = exportThemeFiles({
+    const rgbExport = exportThemeCss({
       theme,
-      plans: null,
       format: "rgb",
-      surface: "page",
-    }).themeCss
+    })
     assert.equal(rgbExport.gamutMappedCount, 1)
     assert.match(parseCssBlocks(rgbExport.content).light.primary, /^rgb\(/)
   })
@@ -298,11 +294,9 @@ describe("@themattic/theme/export exportThemeFiles — theme.css formatting & fi
       dark: {},
     }
     for (const fmt of EXPORT_COLOR_FORMATS) {
-      const { themeCss } = exportThemeFiles({
+      const themeCss = exportThemeCss({
         theme,
-        plans: null,
         format: fmt,
-        surface: "page",
       })
       const parsed = parseCssBlocks(themeCss.content)
       assert.equal(parsed.light["tm-title-weight"], "500")
@@ -315,12 +309,10 @@ describe("@themattic/theme/export exportThemeFiles — theme.css formatting & fi
       assert.notEqual(parsed.light.primary, "#510")
     }
     const hexParsed = parseCssBlocks(
-      exportThemeFiles({
+      exportThemeCss({
         theme,
-        plans: null,
         format: "hex",
-        surface: "page",
-      }).themeCss.content
+      }).content
     )
     assert.equal(hexParsed.light.primary, "#551100")
   })
@@ -357,12 +349,10 @@ describe("@themattic/theme/export exportThemeFiles — theme.css formatting & fi
 
     for (const fmt of EXPORT_COLOR_FORMATS) {
       const parsed = parseCssBlocks(
-        exportThemeFiles({
+        exportThemeCss({
           theme,
-          plans: null,
           format: fmt,
-          surface: "page",
-        }).themeCss.content
+        }).content
       )
       assert.equal(parsed.light["font-serif"], "Crimson")
       assert.equal(parsed.light["font-sans"], "Coral")
@@ -386,12 +376,10 @@ describe("@themattic/theme/export exportThemeFiles — theme.css formatting & fi
       assert.notEqual(parsed.light.brand, "Crimson")
     }
 
-    const hexCss = exportThemeFiles({
+    const hexCss = exportThemeCss({
       theme,
-      plans: null,
       format: "hex",
-      surface: "page",
-    }).themeCss.content
+    }).content
     assert.ok(hexCss.includes("--font-serif: Crimson;"))
     assert.ok(hexCss.includes("--tm-heading-font: Snow;"))
     assert.ok(hexCss.includes("--my-brand: #ff0000;"))
@@ -399,16 +387,72 @@ describe("@themattic/theme/export exportThemeFiles — theme.css formatting & fi
     assert.ok(hexCss.includes("--my-brand: #00ff00;"))
 
     const oklchParsed = parseCssBlocks(
-      exportThemeFiles({
+      exportThemeCss({
         theme,
-        plans: null,
         format: "oklch",
-        surface: "page",
-      }).themeCss.content
+      }).content
     )
     assert.match(oklchParsed.light["my-brand"], /^oklch\(/)
     assert.match(oklchParsed.light.brand, /^oklch\(/)
     assert.match(oklchParsed.dark["my-brand"], /^oklch\(/)
+  })
+
+  it("formatExportColor omits near-opaque hex/OKLCH alpha suffixes and handles uppercase and CSS Color 4 none channels", () => {
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.999)", "hex").value,
+      "#ff0000"
+    )
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.996)", "hex").value,
+      "#ff0000fe"
+    )
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.99999)", "oklch").value,
+      "oklch(0.628 0.2577 29.23)"
+    )
+    assert.equal(formatExportColor("RGB(255, 0, 0)", "hex").value, "#ff0000")
+    assert.equal(formatExportColor("rgb(none 128 0)", "hex").value, "#008000")
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / none)", "hex").value,
+      "#ff000000"
+    )
+  })
+
+  it("formatExportColor omits near-opaque rgb/hsl alpha that rounds to 1 at 2 decimals while preserving translucent 0.99", () => {
+    for (const nearOpaque of [
+      "rgb(255 0 0 / 0.995)",
+      "rgb(255 0 0 / 0.996)",
+      "rgb(255 0 0 / 0.999)",
+      "rgb(255 0 0 / 0.99999)",
+    ]) {
+      assert.equal(
+        formatExportColor(nearOpaque, "rgb").value,
+        "rgb(255, 0, 0)",
+        `expected rgb() without alpha for ${nearOpaque}`
+      )
+      assert.equal(
+        formatExportColor(nearOpaque, "hsl").value,
+        "hsl(0, 100%, 50%)",
+        `expected hsl() without alpha for ${nearOpaque}`
+      )
+    }
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.994)", "rgb").value,
+      "rgba(255, 0, 0, 0.99)"
+    )
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.994)", "hsl").value,
+      "hsla(0, 100%, 50%, 0.99)"
+    )
+    // 8-bit hex keeps distinguishing 0.996 (#fe) from 0.999 (opaque)
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.996)", "hex").value,
+      "#ff0000fe"
+    )
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.999)", "hex").value,
+      "#ff0000"
+    )
   })
 })
 
@@ -477,7 +521,7 @@ const sampleGeneratedBase: Theme = {
   },
 }
 
-describe("@themattic/theme/export exportThemeFiles — shadcn.css flattening & single-pass DTCG", () => {
+describe("@themattic/theme/export exportShadcnCss & exportDtcgFiles — shadcn.css flattening & single-pass DTCG", () => {
   it("flattens contextual Surfaces per selected Surface into standard shadcn variables and formats across all 4 color formats", () => {
     const basePlans = seedPlans(sampleGeneratedBase)
     const vividCard = updatePlanRule(basePlans.light, "card", "primary", {
@@ -493,12 +537,12 @@ describe("@themattic/theme/export exportThemeFiles — shadcn.css flattening & s
     )
 
     for (const surface of ["page", "card", "dialog", "sidebar"] as Surface[]) {
-      const oklchOut = exportThemeFiles({
+      const oklchOut = exportShadcnCss({
         theme: resolved,
         plans,
         format: "oklch",
         surface,
-      }).shadcnCss
+      })
       assert.equal(oklchOut.file, "shadcn.css")
       assert.equal(oklchOut.gamutMappedCount, 0)
 
@@ -528,12 +572,12 @@ describe("@themattic/theme/export exportThemeFiles — shadcn.css flattening & s
 
     // Selected "card" carries the vivid primary -> gamut-maps in hex/hsl/rgb
     for (const fmt of ["hex", "hsl", "rgb"] as const) {
-      const out = exportThemeFiles({
+      const out = exportShadcnCss({
         theme: resolved,
         plans,
         format: fmt,
         surface: "card",
-      }).shadcnCss
+      })
       assert.ok(out.gamutMappedCount >= 1, `expected gamut mapping in ${fmt}`)
       const parsed = parseCssBlocks(out.content)
       assert.equal(
@@ -543,19 +587,19 @@ describe("@themattic/theme/export exportThemeFiles — shadcn.css flattening & s
     }
 
     // Tokens mode (plans: null) strips --tm-* keys and var(--tm-*) refs and returns dtcg: null
-    const tokensOnly = exportThemeFiles({
+    const tokensOnlyShadcn = exportShadcnCss({
       theme: sampleGeneratedBase,
       plans: null,
       format: "hex",
       surface: "card",
     })
-    assert.equal(tokensOnly.dtcg, null)
-    const tokensParsed = parseCssBlocks(tokensOnly.shadcnCss.content)
+    assert.equal(exportDtcgFiles(null), null)
+    const tokensParsed = parseCssBlocks(tokensOnlyShadcn.content)
     assert.equal(tokensParsed.light.radius, "0.5rem")
     assert.equal(tokensParsed.light["tm-card-radius"], undefined)
     assert.equal(tokensParsed.light["tm-button-border"], undefined)
     assert.equal(tokensParsed.light["tm-figure-color"], undefined)
-    assert.equal(tokensOnly.shadcnCss.gamutMappedCount, 0)
+    assert.equal(tokensOnlyShadcn.gamutMappedCount, 0)
   })
 
   it("emits 105-token Light.tokens.json and Dark.tokens.json in a single toExportedSrgb pass with exact contrast counts", () => {
@@ -566,18 +610,7 @@ describe("@themattic/theme/export exportThemeFiles — shadcn.css flattening & s
     })
     assert.equal(vividDark.ok, true)
     const plans = { light: basePlans.light, dark: vividDark.plan }
-    const resolved = resolveTheme(
-      sampleGeneratedBase,
-      { light: {}, dark: {} },
-      plans
-    )
-
-    const { dtcg } = exportThemeFiles({
-      theme: resolved,
-      plans,
-      format: "oklch",
-      surface: "page",
-    })
+    const dtcg = exportDtcgFiles(plans)
     assert.ok(dtcg)
     assert.equal(dtcg.light.mode, "light")
     assert.equal(dtcg.light.file, "Light.tokens.json")

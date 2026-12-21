@@ -47,9 +47,10 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Slider } from "@/components/ui/slider"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Picker, choices } from "../../Picker"
-import { Modal, Nothing, TextField, type ScreenProps } from "./controls"
-import { RoveLink } from "./RoveLink"
+import { DemoLink } from "@/components/DemoLink"
+import { Picker, choices } from "@/components/Picker"
+import { TextField } from "../fields"
+import { Modal, Nothing, type ScreenProps } from "./controls"
 import {
   type Rove,
   type Home,
@@ -58,6 +59,7 @@ import {
   homes,
   homeById,
   photo,
+  roveRoute,
   portraits,
   day,
   money,
@@ -203,9 +205,9 @@ function Photo({ h }: { h: Home }) {
   const [i, set] = useState(0)
   return (
     <div className="rv-preview">
-      <RoveLink page="Rental" slug={h.id} aria-label={"View " + h.name}>
+      <DemoLink route={roveRoute("Rental", h.id)} aria-label={"View " + h.name}>
         <img src={photo(h.photos[i])} alt={h.name} className="rv-photo" />
-      </RoveLink>
+      </DemoLink>
       {[ChevronLeft, ChevronRight].map((Icon, j) => (
         <Button
           key={j}
@@ -337,13 +339,12 @@ function Rentals({ s }: { s: Rove }) {
               >
                 <Photo h={h} />
                 <div className="rv-row mt-2">
-                  <RoveLink
-                    page="Rental"
-                    slug={h.id}
+                  <DemoLink
+                    route={roveRoute("Rental", h.id)}
                     className="min-w-0 flex-1"
                   >
                     <strong>{h.name}</strong>
-                  </RoveLink>
+                  </DemoLink>
                   <span className="inline-flex items-center gap-1">
                     <Star size={12} fill="currentColor" />
                     {h.score}
@@ -513,7 +514,7 @@ function Booking({ h, s }: { h: Home; s: Rove }) {
               onChange={choose}
             />
             <TextField
-              multi
+              type="textarea"
               control={form.control}
               name="message"
               label="Note to host (optional)"
@@ -561,9 +562,9 @@ function Booking({ h, s }: { h: Home; s: Rove }) {
           }
           close={() => set(null)}
         >
-          <RoveLink className={buttonVariants()} page="Trips">
+          <DemoLink className={buttonVariants()} route={roveRoute("Trips")}>
             View my trips
-          </RoveLink>
+          </DemoLink>
         </Modal>
       )}
     </Card>
@@ -575,10 +576,10 @@ function Rental({ s, h }: { s: Rove; h: Home }) {
   return (
     <main className="rove-content rv-stack">
       <div className="rv-between">
-        <RoveLink page="Rentals" className="rv-row">
+        <DemoLink route={roveRoute("Rentals")} className="rv-row">
           <ArrowLeft size={16} />
           All stays
-        </RoveLink>
+        </DemoLink>
         <Save s={s} h={h} />
       </div>
       <div className="rv-title">
@@ -713,12 +714,12 @@ function Trips({ s }: { s: Rove }) {
     <main className="rove-content rv-stack">
       <div className="rv-between">
         <h1>My trips</h1>
-        <RoveLink
+        <DemoLink
           className={buttonVariants({ variant: "outline" })}
-          page="Rentals"
+          route={roveRoute("Rentals")}
         >
           Find a stay
-        </RoveLink>
+        </DemoLink>
       </div>
       <ToggleGroup
         size="sm"
@@ -738,9 +739,9 @@ function Trips({ s }: { s: Rove }) {
         const h = homeById(t.home)
         return (
           <article className="rv-trip" key={t.id}>
-            <RoveLink page="Rental" slug={h.id}>
+            <DemoLink route={roveRoute("Rental", h.id)}>
               <img className="rv-photo" src={photo(h.photos[0])} alt={h.name} />
-            </RoveLink>
+            </DemoLink>
             <div className="rv-stack">
               <span className="rv-muted">{h.area}, Porto Sol</span>
               <h2>{h.name}</h2>
@@ -758,9 +759,9 @@ function Trips({ s }: { s: Rove }) {
                 >
                   Reservation details
                 </Button>
-                <RoveLink page="Rental" slug={h.id} className="rv-link">
+                <DemoLink route={roveRoute("Rental", h.id)} className="rv-link">
                   View home
-                </RoveLink>
+                </DemoLink>
               </div>
             </div>
           </article>

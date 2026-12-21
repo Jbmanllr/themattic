@@ -24,17 +24,19 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Picker, choices } from "../../Picker"
+import { DemoLink } from "@/components/DemoLink"
+import { Picker, choices } from "@/components/Picker"
+import { TextField } from "../fields"
 import {
   navigateRove,
   photo,
   portraits,
+  roveRoute,
   toggle,
   type Rove,
   type Thread,
 } from "./model"
-import { RoveLink } from "./RoveLink"
-import { TextField, Modal, Nothing, type ScreenProps } from "./controls"
+import { Modal, Nothing, type ScreenProps } from "./controls"
 import "./community.css"
 
 const groups = ["Local tips", "Questions", "Itineraries", "Food"]
@@ -117,7 +119,7 @@ function NewThread({
           placeholder="What would you like to discuss?"
         />
         <TextField
-          multi
+          type="textarea"
           control={form.control}
           name="text"
           label="Details"
@@ -182,10 +184,10 @@ function Conversation({ s, t }: { s: Rove; t: Thread }) {
   return (
     <main className="rove-content rv-conversation rv-stack">
       <div className="rv-between">
-        <RoveLink page="Board" className="rv-row">
+        <DemoLink route={roveRoute("Board")} className="rv-row">
           <ArrowLeft size={16} />
           All discussions
-        </RoveLink>
+        </DemoLink>
         <Badge variant="secondary">{t.topic}</Badge>
       </div>
       <h1>{t.title}</h1>
@@ -215,7 +217,7 @@ function Conversation({ s, t }: { s: Rove; t: Thread }) {
         })}
       >
         <TextField
-          multi
+          type="textarea"
           control={form.control}
           label="Your reply"
           name="text"
@@ -281,14 +283,14 @@ function Board({ s }: { s: Rove }) {
             <CardContent>
               <div className="rv-stack">
                 <strong>From the journal</strong>
-                <RoveLink page="Post" slug="west">
+                <DemoLink route={roveRoute("Post", "west")}>
                   <img
                     src={photo(36)}
                     className="mb-2 aspect-video w-full rounded-lg object-cover"
                     alt=""
                   />
                   A tide line to follow west
-                </RoveLink>
+                </DemoLink>
               </div>
             </CardContent>
           </Card>
@@ -322,7 +324,7 @@ function Board({ s }: { s: Rove }) {
                 alt=""
                 className="rv-face"
               />
-              <RoveLink page="Thread" slug={t.id} className="min-w-0">
+              <DemoLink route={roveRoute("Thread", t.id)} className="min-w-0">
                 <h3>{t.title}</h3>
                 <div className="rv-wrap mt-2">
                   <Badge variant="secondary">{t.topic}</Badge>
@@ -331,17 +333,16 @@ function Board({ s }: { s: Rove }) {
                     {t.replies.at(-1)?.mine ? "Just now" : t.time}
                   </small>
                 </div>
-              </RoveLink>
+              </DemoLink>
               <div className="rv-wrap">
-                <RoveLink
+                <DemoLink
                   className="rv-row rv-muted"
                   aria-label={t.replies.length + " replies to " + t.title}
-                  page="Thread"
-                  slug={t.id}
+                  route={roveRoute("Thread", t.id)}
                 >
                   <MessageCircle size={15} />
                   {t.replies.length}
-                </RoveLink>
+                </DemoLink>
                 <Vote t={t} s={s} />
               </div>
             </article>
@@ -362,9 +363,9 @@ export default function Community({ s, page, detail }: ScreenProps) {
     <main className="rove-content">
       <Nothing>
         This discussion is no longer available.{" "}
-        <RoveLink page="Board" className="rv-link">
+        <DemoLink route={roveRoute("Board")} className="rv-link">
           All discussions
-        </RoveLink>
+        </DemoLink>
       </Nothing>
     </main>
   )

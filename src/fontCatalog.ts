@@ -6,136 +6,65 @@ export const FONT_TOKEN_KEYS = [
   "tm-action-font",
 ] as const
 
-type FontCatalogEntry = {
-  readonly id: string
+type FontCatalogEntry<Id extends string = string> = {
+  readonly id: Id
   readonly label: string
   readonly match: RegExp
   readonly pkg: string
   readonly imports: readonly string[]
 }
 
-const baseFontCatalog = [
-  {
-    id: "inter",
-    label: "Inter",
-    match: /^inter(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/inter",
-    imports: ['@import "@fontsource-variable/inter";'],
-  },
-  {
-    id: "geist",
-    label: "Geist",
-    match: /^geist(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/geist",
-    imports: ['@import "@fontsource-variable/geist";'],
-  },
-  {
-    id: "jetbrains-mono",
-    label: "JetBrains Mono",
-    match: /^jetbrains\s+mono(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/jetbrains-mono",
-    imports: ['@import "@fontsource-variable/jetbrains-mono";'],
-  },
-  {
-    id: "source-serif-4",
-    label: "Source Serif 4",
-    match: /^source\s+serif\s+4(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/source-serif-4",
-    imports: ['@import "@fontsource-variable/source-serif-4";'],
-  },
-] as const satisfies readonly FontCatalogEntry[]
+function variableFont<Id extends string>(
+  id: Id,
+  label: string
+): FontCatalogEntry<Id> {
+  const pkg = `@fontsource-variable/${id}`
+  return {
+    id,
+    label,
+    match: new RegExp(
+      `^${label.replace(/\s+/g, "\\s+")}(?:\\s+variable)?$`,
+      "i"
+    ),
+    pkg,
+    imports: [`@import "${pkg}";`],
+  }
+}
+
+function staticFont<Id extends string>(
+  id: Id,
+  label: string,
+  weights: readonly number[] = [400, 500, 600, 700]
+): FontCatalogEntry<Id> {
+  const pkg = `@fontsource/${id}`
+  return {
+    id,
+    label,
+    match: new RegExp(`^${label.replace(/\s+/g, "\\s+")}$`, "i"),
+    pkg,
+    imports: weights.map((w) => `@import "${pkg}/${w}.css";`),
+  }
+}
+
+export const baseFontCatalog = [
+  variableFont("inter", "Inter"),
+  variableFont("geist", "Geist"),
+  variableFont("jetbrains-mono", "JetBrains Mono"),
+  variableFont("source-serif-4", "Source Serif 4"),
+] as const
 
 const displayFontCatalog = [
-  {
-    id: "space-grotesk",
-    label: "Space Grotesk",
-    match: /^space\s+grotesk(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/space-grotesk",
-    imports: ['@import "@fontsource-variable/space-grotesk";'],
-  },
-  {
-    id: "newsreader",
-    label: "Newsreader",
-    match: /^newsreader(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/newsreader",
-    imports: ['@import "@fontsource-variable/newsreader";'],
-  },
-  {
-    id: "source-sans-3",
-    label: "Source Sans 3",
-    match: /^source\s+sans\s+3(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/source-sans-3",
-    imports: ['@import "@fontsource-variable/source-sans-3";'],
-  },
-  {
-    id: "archivo",
-    label: "Archivo",
-    match: /^archivo(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/archivo",
-    imports: ['@import "@fontsource-variable/archivo";'],
-  },
-  {
-    id: "nunito",
-    label: "Nunito",
-    match: /^nunito(?:\s+variable)?$/i,
-    pkg: "@fontsource-variable/nunito",
-    imports: ['@import "@fontsource-variable/nunito";'],
-  },
-  {
-    id: "barlow-condensed",
-    label: "Barlow Condensed",
-    match: /^barlow\s+condensed$/i,
-    pkg: "@fontsource/barlow-condensed",
-    imports: [
-      '@import "@fontsource/barlow-condensed/600.css";',
-      '@import "@fontsource/barlow-condensed/700.css";',
-      '@import "@fontsource/barlow-condensed/800.css";',
-    ],
-  },
-  {
-    id: "barlow",
-    label: "Barlow",
-    match: /^barlow$/i,
-    pkg: "@fontsource/barlow",
-    imports: [
-      '@import "@fontsource/barlow/400.css";',
-      '@import "@fontsource/barlow/500.css";',
-      '@import "@fontsource/barlow/600.css";',
-      '@import "@fontsource/barlow/700.css";',
-    ],
-  },
-  {
-    id: "ibm-plex-mono",
-    label: "IBM Plex Mono",
-    match: /^ibm\s+plex\s+mono$/i,
-    pkg: "@fontsource/ibm-plex-mono",
-    imports: [
-      '@import "@fontsource/ibm-plex-mono/400.css";',
-      '@import "@fontsource/ibm-plex-mono/500.css";',
-      '@import "@fontsource/ibm-plex-mono/600.css";',
-      '@import "@fontsource/ibm-plex-mono/700.css";',
-    ],
-  },
-  {
-    id: "josefin-sans",
-    label: "Josefin Sans",
-    match: /^josefin\s+sans$/i,
-    pkg: "@fontsource/josefin-sans",
-    imports: [
-      '@import "@fontsource/josefin-sans/400.css";',
-      '@import "@fontsource/josefin-sans/500.css";',
-      '@import "@fontsource/josefin-sans/600.css";',
-      '@import "@fontsource/josefin-sans/700.css";',
-    ],
-  },
-  {
-    id: "jersey-10",
-    label: "Jersey 10",
-    match: /^jersey\s+10$/i,
-    pkg: "@fontsource/jersey-10",
-    imports: ['@import "@fontsource/jersey-10/400.css";'],
-  },
-] as const satisfies readonly [FontCatalogEntry, ...FontCatalogEntry[]]
+  variableFont("space-grotesk", "Space Grotesk"),
+  variableFont("newsreader", "Newsreader"),
+  variableFont("source-sans-3", "Source Sans 3"),
+  variableFont("archivo", "Archivo"),
+  variableFont("nunito", "Nunito"),
+  staticFont("barlow-condensed", "Barlow Condensed", [600, 700, 800]),
+  staticFont("barlow", "Barlow"),
+  staticFont("ibm-plex-mono", "IBM Plex Mono"),
+  staticFont("josefin-sans", "Josefin Sans"),
+  staticFont("jersey-10", "Jersey 10", [400]),
+] as const
 
 export type DisplayFontId = (typeof displayFontCatalog)[number]["id"]
 
@@ -146,7 +75,7 @@ export const displayFontIds: readonly [DisplayFontId, ...DisplayFontId[]] = [
   ...restDisplayFonts.map((entry) => entry.id),
 ]
 
-const fontCatalog: readonly FontCatalogEntry[] = [
+export const fontCatalog: readonly FontCatalogEntry[] = [
   ...baseFontCatalog,
   ...displayFontCatalog,
 ]

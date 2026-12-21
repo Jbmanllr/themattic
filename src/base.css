@@ -3,13 +3,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@themattic/core";
-@source "./components/ui";
-@source "./Overview.tsx";
-@source "./Motifs.tsx";
-@source "./ColorDemo.tsx";
-@source "./ContrastChecks.tsx";
-@source "./Picker.tsx";
+@source "./components";
+@source "./workbench";
 @source "./demos";
 @source "./primitives";
-@source "./Overrides.tsx";
 @source "./preview.tsx";

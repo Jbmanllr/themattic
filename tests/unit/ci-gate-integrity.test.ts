@@ -13,13 +13,26 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { describe, it } from "node:test"
 import {
+  GATE_SENSITIVE_PATHS,
   gitEnvForCwd,
   inspectGateDiff,
   scanDiffSecrets,
-} from "../../scripts/ci-gate-integrity.mjs"
+} from "../../scripts/ci-gate-integrity.ts"
 
 const ROOT = resolve(import.meta.dirname, "../..")
-const SCRIPT_PATH = join(ROOT, "scripts/ci-gate-integrity.mjs")
+const SCRIPT_PATH = join(ROOT, "scripts/ci-gate-integrity.ts")
+const LIB_PATH = join(ROOT, "scripts/lib.ts")
+const CORE_IO_PATH = join(ROOT, "packages/core/gen/io.mjs")
+
+function stageGateScript(dir: string): string {
+  mkdirSync(join(dir, "scripts"), { recursive: true })
+  mkdirSync(join(dir, "packages/core/gen"), { recursive: true })
+  const dest = join(dir, "scripts/ci-gate-integrity.ts")
+  copyFileSync(SCRIPT_PATH, dest)
+  copyFileSync(LIB_PATH, join(dir, "scripts/lib.ts"))
+  copyFileSync(CORE_IO_PATH, join(dir, "packages/core/gen/io.mjs"))
+  return dest
+}
 
 function git(cwd: string, args: string[]) {
   return execFileSync("git", args, {
@@ -74,8 +87,7 @@ function runCheckDiff(
   env: Record<string, string> = {},
   scriptsDir = join(dir, "scripts")
 ) {
-  mkdirSync(join(dir, "scripts"), { recursive: true })
-  copyFileSync(SCRIPT_PATH, join(dir, "scripts/ci-gate-integrity.mjs"))
+  stageGateScript(dir)
   const childEnv = gitEnvForCwd()
   delete childEnv.PR_BODY
   delete childEnv.GITHUB_ACTIONS
@@ -83,7 +95,7 @@ function runCheckDiff(
   return spawnSync(
     process.execPath,
     [
-      join(scriptsDir, "ci-gate-integrity.mjs"),
+      join(scriptsDir, "ci-gate-integrity.ts"),
       "--check-diff",
       "--base",
       "main",
@@ -208,26 +220,31 @@ describe("ci-gate-integrity seam", () => {
     }
   })
 
-  it("flags expanded gate, lint, tsconfig, package, and release workflow files as gate-sensitive", () => {
+  it("flags expanded gate, lint, tsconfig, package, helper, script, and release workflow files as gate-sensitive", () => {
     const repo = createTempRepo()
     try {
-      const sensitivePaths = [
+      for (const required of [
         "package.json",
         "eslint.config.js",
-        "tsconfig.json",
-        "tsconfig.app.json",
         "tsconfig.node.json",
-        "tsconfig.playwright.json",
-        "tsconfig.ui.json",
-        "tsconfig.worker.json",
-        "packages/theme/tsconfig.json",
-        "packages/core/tsconfig.json",
-        "packages/core/package.json",
-        "packages/theme/package.json",
+        "scripts/check-budgets.ts",
+        "scripts/ci-gate-integrity.ts",
+        "scripts/gen.ts",
+        "scripts/gen-keys.ts",
+        "scripts/lib.ts",
+        "scripts/test-pack.ts",
+        "tests/helpers/fixtures.ts",
+        "tests/helpers/studio.ts",
+        "packages/core/tests/helpers.mjs",
         ".github/workflows/publish-core.yml",
-      ]
+      ]) {
+        assert.ok(
+          GATE_SENSITIVE_PATHS.includes(required),
+          `Expected ${required} in GATE_SENSITIVE_PATHS`
+        )
+      }
       git(repo.dir, ["checkout", "-b", "gate-edits"])
-      for (const relPath of sensitivePaths) {
+      for (const relPath of GATE_SENSITIVE_PATHS) {
         const fullPath = join(repo.dir, relPath)
         mkdirSync(join(fullPath, ".."), { recursive: true })
         writeFileSync(fullPath, "// changed\n")
@@ -240,7 +257,7 @@ describe("ci-gate-integrity seam", () => {
       assert.equal(info.hasQualityTrailer, false)
       assert.deepEqual(
         [...info.sensitiveFiles].sort(),
-        [...sensitivePaths].sort(),
+        [...GATE_SENSITIVE_PATHS].sort(),
         `Expected all expanded gate-sensitive files to be flagged, got: ${JSON.stringify(info.sensitiveFiles)}`
       )
     } finally {
@@ -283,10 +300,8 @@ describe("ci-gate-integrity seam", () => {
   it("CLI --check-only passes on clean specs and fails with exit 1 when a spec contains .only()", () => {
     const dir = mkdtempSync(join(tmpdir(), "themattic-only-"))
     try {
-      mkdirSync(join(dir, "scripts"), { recursive: true })
       mkdirSync(join(dir, "tests/e2e"), { recursive: true })
-      const localScript = join(dir, "scripts/ci-gate-integrity.mjs")
-      copyFileSync(SCRIPT_PATH, localScript)
+      const localScript = stageGateScript(dir)
       writeFileSync(
         join(dir, "tests/e2e/clean.spec.ts"),
         'test("clean spec", () => {})\n'

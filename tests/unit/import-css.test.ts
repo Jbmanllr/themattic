@@ -4,7 +4,10 @@ import {
   serializeConsumerThemeCss,
   studioOnlyTokens,
 } from "@themattic/theme/export"
-import { buildImportedBaseTheme, parseCssImport } from "../../src/importCss.ts"
+import {
+  buildImportedBaseTheme,
+  parseCssImport,
+} from "../../src/inspector/importCss.ts"
 
 describe("postcss + culori CSS import parser", () => {
   it("parses Studio/Core CSS with --tm-* tokens, --tm-zone-* tokens, and standard shadcn variables", () => {
@@ -507,5 +510,190 @@ describe("postcss + culori CSS import parser", () => {
     assert.ok(partialWithDarkBg.light.border)
     assert.equal(partialWithDarkBg.dark.background, "#09090b")
     assert.ok(partialWithDarkBg.dark.primary)
+  })
+
+  it("skips and reports nested CSS rules and unsupported conditional at-rules without corrupting global tokens", () => {
+    const css = `
+      :root {
+        --background: oklch(1 0 0);
+        --primary: oklch(0.55 0.22 262);
+      }
+      .dark {
+        --background: #09090b;
+      }
+      .card {
+        .dark {
+          --background: #ff0000;
+        }
+        :root {
+          --background: #00ff00;
+          --primary: #00ff00;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root {
+            --primary: #ff00ff;
+          }
+        }
+      }
+      @supports not (color: oklch(0 0 0)) {
+        :root {
+          --background: #cccccc;
+        }
+      }
+      @container (min-width: 400px) {
+        :root {
+          --primary: #112233;
+        }
+      }
+      @scope (.card) {
+        :root {
+          --foreground: #445566;
+        }
+      }
+      @starting-style {
+        :root {
+          --radius: 2rem;
+        }
+      }
+    `
+    const result = parseCssImport(css)
+    assert.equal(result.ok, true)
+    if (result.ok) {
+      assert.equal(result.theme.light.background, "oklch(1 0 0)")
+      assert.equal(result.theme.light.primary, "oklch(0.55 0.22 262)")
+      assert.equal(result.theme.light.foreground, undefined)
+      assert.equal(result.theme.light.radius, undefined)
+      assert.equal(result.theme.dark.background, "#09090b")
+      assert.equal(result.theme.dark.primary, undefined)
+      assert.equal(result.skippedCount, 8)
+      assert.ok(
+        result.skippedGroups.some((g) => /nested/i.test(g.reason)),
+        `Expected skipped nested rule reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@supports/i.test(g.reason)),
+        `Expected skipped @supports reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@container/i.test(g.reason)),
+        `Expected skipped @container reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@scope/i.test(g.reason)),
+        `Expected skipped @scope reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@starting-style/i.test(g.reason)),
+        `Expected skipped @starting-style reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+    }
+  })
+
+  it("recognizes html[data-theme], unquoted [data-theme=...], .light:root, and html.light selectors", () => {
+    const css = `
+      html[data-theme="dark"] { --background: #111111; }
+      [data-theme=dark] { --foreground: #eeeeee; }
+      :root[data-theme=dark] { --primary: #60a5fa; }
+      HTML[DATA-THEME='dark'] { --border: #27272a; }
+      .light:root { --background: #ffffff; }
+      html.light { --foreground: #18181b; }
+      [data-theme=light] { --primary: #2563eb; }
+      html[data-theme="light"] { --border: #e4e4e7; }
+    `
+    const result = parseCssImport(css)
+    assert.equal(result.ok, true)
+    if (result.ok) {
+      assert.equal(result.skippedCount, 0)
+      assert.equal(result.theme.dark.background, "#111111")
+      assert.equal(result.theme.dark.foreground, "#eeeeee")
+      assert.equal(result.theme.dark.primary, "#60a5fa")
+      assert.equal(result.theme.dark.border, "#27272a")
+      assert.equal(result.theme.light.background, "#ffffff")
+      assert.equal(result.theme.light.foreground, "#18181b")
+      assert.equal(result.theme.light.primary, "#2563eb")
+      assert.equal(result.theme.light.border, "#e4e4e7")
+    }
+  })
+
+  it("avoids catastrophic backtracking in bare HSL matching on long adversarial inputs", () => {
+    const cases = [
+      `:root { --primary: ${"1".repeat(500)}a; }`,
+      `:root { --primary: ${"1".repeat(60)}%${"1".repeat(60)}a; }`,
+    ]
+    for (const css of cases) {
+      const start = performance.now()
+      const result = parseCssImport(css)
+      const elapsedMs = performance.now() - start
+      assert.ok(
+        elapsedMs < 200,
+        `Expected adversarial input to parse in < 200ms, took ${elapsedMs.toFixed(1)}ms`
+      )
+      assert.equal(result.ok, false)
+      if (!result.ok) {
+        assert.equal(result.kind, "empty")
+        assert.equal(result.skippedCount, 1)
+      }
+    }
+  })
+
+  it("allowlists only @layer and @media wrapper at-rules and reports skipped declarations inside nested at-rules", () => {
+    const css = `
+      @layer base {
+        :root {
+          --background: #ffffff;
+          @media (prefers-color-scheme: dark) {
+            --background: #000000;
+            --primary: #3b82f6;
+          }
+          @supports (color: oklch(0 0 0)) {
+            @media (prefers-color-scheme: dark) {
+              --foreground: #eeeeee;
+            }
+          }
+        }
+      }
+      @document url-prefix(https://example.com) {
+        :root {
+          --background: #ff0000;
+        }
+      }
+      @when media(width >= 400px) {
+        :root {
+          --primary: #00ff00;
+        }
+      }
+      @custom-conditional foo {
+        :root {
+          --radius: 2rem;
+        }
+      }
+    `
+    const result = parseCssImport(css)
+    assert.equal(result.ok, true)
+    if (result.ok) {
+      assert.equal(result.theme.light.background, "#ffffff")
+      assert.equal(result.theme.light.primary, undefined)
+      assert.equal(result.theme.light.radius, undefined)
+      assert.equal(result.theme.dark.background, undefined)
+      assert.equal(result.theme.dark.primary, undefined)
+      assert.equal(result.theme.dark.foreground, undefined)
+      assert.equal(result.skippedCount, 6)
+      assert.ok(
+        result.skippedGroups.some((g) => /nested @media/i.test(g.reason)),
+        `Expected skipped nested @media reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@document/i.test(g.reason)),
+        `Expected skipped @document reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@when/i.test(g.reason)),
+        `Expected skipped @when reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@custom-conditional/i.test(g.reason)),
+        `Expected skipped @custom-conditional reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+    }
   })
 })

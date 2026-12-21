@@ -1,20 +1,46 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
-import { Crosshair, Maximize2, Minimize2 } from "lucide-react"
+import {
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import {
+  ChevronDown,
+  Crosshair,
+  Laptop,
+  Maximize2,
+  Minimize2,
+  Monitor,
+  Smartphone,
+  Tablet,
+  type LucideIcon,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Toggle } from "@/components/ui/toggle"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { createRetryableLazy, LazyErrorBoundary } from "../lib/lazy"
 import {
-  ScreenSettingsPopover,
-  VIEWPORT_PRESETS,
+  QUICK_VIEWPORT_PRESETS,
   applyViewportPreset,
   matchViewportPreset,
+  type QuickViewportIconName,
   type StageSize,
-} from "./ScreenSettingsPopover"
+} from "./viewportPresets"
 
-const quickPresets = VIEWPORT_PRESETS.filter(
-  (preset): preset is typeof preset & { readonly quickLabel: string } =>
-    Boolean(preset.quickLabel)
+const QUICK_ICONS: Record<QuickViewportIconName, LucideIcon> = {
+  monitor: Monitor,
+  smartphone: Smartphone,
+  tablet: Tablet,
+  laptop: Laptop,
+}
+
+const screenSettingsPopover = createRetryableLazy(() =>
+  import("./ScreenSettingsPopover").then((m) => ({
+    default: m.ScreenSettingsPopover,
+  }))
 )
+const ScreenSettingsPopover = screenSettingsPopover.Component
 
 function ScreenPicker({
   size,
@@ -31,8 +57,33 @@ function ScreenPicker({
   height: number
   scale: number
 }) {
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [open, setOpen] = useState(false)
-  const quickPreset = matchViewportPreset(size, quickPresets)
+  const quickPreset = matchViewportPreset(size, QUICK_VIEWPORT_PRESETS)
+
+  const triggerButton = (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="screen-dim-trigger"
+      aria-label="Preview size"
+      aria-haspopup="dialog"
+      aria-expanded={false}
+      title={width + " × " + height + " px · Edit preview size"}
+      onPointerEnter={screenSettingsPopover.warm}
+      onFocus={screenSettingsPopover.warm}
+      onClick={() => {
+        setLoadAttempt((n) => n + 1)
+        setOpen(true)
+      }}
+    >
+      <span>{width} px</span>
+      {scale < 1 && (
+        <span className="screen-zoom">{Math.round(scale * 100)}%</span>
+      )}
+      <ChevronDown aria-hidden="true" />
+    </Button>
+  )
 
   return (
     <div className="screen-picker">
@@ -41,15 +92,17 @@ function ScreenPicker({
           aria-label="Quick viewport presets"
           className="screen-quick"
           size="sm"
-          value={quickPreset?.quickLabel ? [quickPreset.quickLabel] : []}
+          value={quickPreset ? [quickPreset.quickLabel] : []}
           onValueChange={([next]) => {
-            const choice = quickPresets.find((p) => p.quickLabel === next)
+            const choice = QUICK_VIEWPORT_PRESETS.find(
+              (p) => p.quickLabel === next
+            )
             if (choice) change(applyViewportPreset(choice, size))
           }}
         >
-          {quickPresets.map(
-            ({ quickLabel, width: presetW, Icon, QuickIcon }) => {
-              const Glyph = QuickIcon ?? Icon
+          {QUICK_VIEWPORT_PRESETS.map(
+            ({ quickLabel, width: presetW, icon, quickIcon }) => {
+              const Glyph = QUICK_ICONS[quickIcon ?? icon]
               return (
                 <ToggleGroupItem
                   key={quickLabel}
@@ -68,15 +121,31 @@ function ScreenPicker({
           )}
         </ToggleGroup>
       )}
-      <ScreenSettingsPopover
-        open={open}
-        onOpenChange={setOpen}
-        size={size}
-        change={change}
-        width={width}
-        height={height}
-        scale={scale}
-      />
+      {loadAttempt > 0 ? (
+        <LazyErrorBoundary
+          key={loadAttempt}
+          fallback={triggerButton}
+          onError={() => {
+            screenSettingsPopover.reset()
+            setLoadAttempt((cur) => (cur === loadAttempt ? 0 : cur))
+            setOpen(false)
+          }}
+        >
+          <Suspense fallback={triggerButton}>
+            <ScreenSettingsPopover
+              open={open}
+              onOpenChange={setOpen}
+              size={size}
+              change={change}
+              width={width}
+              height={height}
+              scale={scale}
+            />
+          </Suspense>
+        </LazyErrorBoundary>
+      ) : (
+        triggerButton
+      )}
     </div>
   )
 }
@@ -108,9 +177,14 @@ export function PreviewStage({
     const el = area.current
     if (!el) return
     const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      if (width && height)
-        measure({ width: Math.floor(width), height: Math.floor(height) })
+      if (!entry) return
+      const w = Math.floor(entry.contentRect.width)
+      const h = Math.floor(entry.contentRect.height)
+      if (w && h) {
+        measure((prev) =>
+          prev.width === w && prev.height === h ? prev : { width: w, height: h }
+        )
+      }
     })
     observer.observe(el)
     return () => observer.disconnect()

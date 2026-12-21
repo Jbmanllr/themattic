@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react"
 import {
   TreePalm,
   House,
@@ -108,9 +109,87 @@ export function DemoNavigation({
   const index = examples.findIndex((x) => x.value === page)
   const selected = examples[index]
   const Glyph = selected?.icon ?? Boxes
+  const navPagesRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const container = navPagesRef.current
+    if (!container) return
+    let userScrolled = false
+    let rafId = 0
+    const markUserScrolled = () => {
+      userScrolled = true
+    }
+    const updateOverflow = () => {
+      const left = container.scrollLeft > 1
+      const right =
+        container.scrollLeft + container.clientWidth < container.scrollWidth - 1
+      if (container.hasAttribute("data-overflow-left") !== left) {
+        container.toggleAttribute("data-overflow-left", left)
+      }
+      if (container.hasAttribute("data-overflow-right") !== right) {
+        container.toggleAttribute("data-overflow-right", right)
+      }
+    }
+    const scrollActiveIntoView = () => {
+      const active = container.querySelector<HTMLElement>(
+        '[aria-current="page"], .choose.active'
+      )
+      if (active) {
+        const containerRect = container.getBoundingClientRect()
+        const activeRect = active.getBoundingClientRect()
+        if (containerRect.width > 0) {
+          if (activeRect.left < containerRect.left) {
+            container.scrollLeft += activeRect.left - containerRect.left
+          } else if (activeRect.right > containerRect.right) {
+            container.scrollLeft += Math.min(
+              activeRect.right - containerRect.right,
+              activeRect.left - containerRect.left
+            )
+          }
+        }
+      }
+      updateOverflow()
+    }
+    const scheduleSync = () => {
+      if (rafId !== 0) return
+      rafId = requestAnimationFrame(() => {
+        rafId = 0
+        if (!userScrolled) {
+          scrollActiveIntoView()
+        } else {
+          updateOverflow()
+        }
+      })
+    }
+    scrollActiveIntoView()
+    scheduleSync()
+    container.addEventListener("pointerdown", markUserScrolled, {
+      passive: true,
+    })
+    container.addEventListener("wheel", markUserScrolled, { passive: true })
+    container.addEventListener("touchstart", markUserScrolled, {
+      passive: true,
+    })
+    container.addEventListener("scroll", updateOverflow, { passive: true })
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            scheduleSync()
+          })
+        : null
+    observer?.observe(container)
+    return () => {
+      if (rafId !== 0) cancelAnimationFrame(rafId)
+      container.removeEventListener("pointerdown", markUserScrolled)
+      container.removeEventListener("wheel", markUserScrolled)
+      container.removeEventListener("touchstart", markUserScrolled)
+      container.removeEventListener("scroll", updateOverflow)
+      observer?.disconnect()
+    }
+  }, [page])
 
   return (
-    <div className="nav-pages">
+    <div ref={navPagesRef} className="nav-pages">
       <div className="nav-tabs">
         {primaryPages.map((p) => (
           <Button

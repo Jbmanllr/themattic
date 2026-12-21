@@ -1,30 +1,39 @@
 import { useId, type HTMLInputTypeAttribute } from "react"
-import { Controller } from "react-hook-form"
+import {
+  Controller,
+  type Control,
+  type FieldValues,
+  type Path,
+} from "react-hook-form"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { cn } from "@/lib/utils"
+import { cn } from "cn"
 
-type TextFieldProps = {
-  name: string
+type TextFieldProps<T extends FieldValues = FieldValues> = {
+  control?: Control<T>
+  name: Path<T>
   label: string
   placeholder?: string
-  type?: HTMLInputTypeAttribute
+  type?: HTMLInputTypeAttribute | "textarea"
   className?: string
   hiddenLabel?: boolean
 }
 
-export function TextField({
+export function TextField<T extends FieldValues = FieldValues>({
+  control,
   name,
   label,
   placeholder,
   type = "text",
   className,
   hiddenLabel,
-}: TextFieldProps) {
+}: TextFieldProps<T>) {
   const id = useId()
+  const errorId = `${id}-error`
   return (
     <Controller
+      control={control}
       name={name}
       render={({ field, fieldState }) => {
         const props = {
@@ -32,6 +41,7 @@ export function TextField({
           id,
           placeholder,
           "aria-invalid": fieldState.invalid,
+          "aria-describedby": fieldState.invalid ? errorId : undefined,
           autoComplete: "off",
         }
         return (
@@ -48,9 +58,11 @@ export function TextField({
             {type === "textarea" ? (
               <Textarea {...props} />
             ) : (
-              <Input {...props} type={type} className="shadow-xs" />
+              <Input {...props} type={type} />
             )}
-            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            {fieldState.invalid && (
+              <FieldError id={errorId} errors={[fieldState.error]} />
+            )}
           </Field>
         )
       }}

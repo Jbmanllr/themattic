@@ -6,11 +6,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { Scale } from "../StudioControls"
-import { Picker } from "../Picker"
-import { browserCssCheck } from "../editor"
-import { ColorSwatchInput } from "./ColorSwatchInput"
-import { TailwindColorPicker } from "./TailwindColorPicker"
+import { Scale } from "./ScaleControl"
+import { Picker } from "@/components/Picker"
+import { browserCssCheck } from "../lib/browserCssCheck"
+import { ColorPill } from "./ColorPill"
 import { useValueEntry } from "./useValueEntry"
 import {
   angleDegrees,
@@ -51,12 +50,14 @@ function Value({
   value,
   unit = "",
   placeholder,
+  className,
   change,
 }: {
   label: string
   value: string
   unit?: string
   placeholder?: string
+  className?: string
   change: (css: string) => void
 }) {
   const { inputProps } = useValueEntry<HTMLInputElement>({
@@ -69,6 +70,7 @@ function Value({
     <Input
       aria-label={label}
       title={label}
+      className={className}
       spellCheck={false}
       placeholder={placeholder}
       {...inputProps}
@@ -322,35 +324,36 @@ function Stops({
         </small>
       )}
       <div className="grad-row grad-color">
-        <ColorSwatchInput
-          ariaLabel="Stop color picker"
-          value={formatPaintedHex(pickerColor, {
+        <ColorPill
+          className="grad-color-pill"
+          swatchAriaLabel="Stop color picker"
+          swatchValue={formatPaintedHex(pickerColor, {
             alpha: false,
             fallback: "#ffffff",
           })}
           transparent={Boolean(pickerColor && (pickerColor.alpha ?? 1) === 0)}
-          onChange={(hex) => tint(hex, opacity || 100)}
-        />
-        <TailwindColorPicker
-          label="Stop color"
-          value={
+          onSwatchChange={(hex) => tint(hex, opacity || 100)}
+          pickerLabel="Stop color"
+          pickerValue={
             pickerColor && (pickerColor.alpha ?? 1) >= 0.999
               ? formatPaintedHex(pickerColor, { alpha: false, fallback: "" })
               : undefined
           }
-          onSelect={(swatch) => tint(swatch.hex, opacity || 100)}
-        />
-        <Value
-          label="Stop color"
-          value={s.color}
-          change={(color) => {
-            if (
-              isSafeCssValue(color, browserCssCheck) &&
-              browserCssCheck.supportsProperty("color", color)
-            )
-              patch({ color })
-          }}
-        />
+          onPickTailwind={(swatch) => tint(swatch.hex, opacity || 100)}
+        >
+          <Value
+            label="Stop color"
+            className="color-text-input"
+            value={s.color}
+            change={(color) => {
+              if (
+                isSafeCssValue(color, browserCssCheck) &&
+                browserCssCheck.supportsProperty("color", color)
+              )
+                patch({ color })
+            }}
+          />
+        </ColorPill>
         <Value
           label="Stop position"
           value={s.position}
@@ -407,13 +410,17 @@ export function GradientEditor({
   baseColor,
 }: Preview & { value: string; commit: (value: string) => void }) {
   const [selected, select] = useState(0)
-  const [invalid, setInvalid] = useState(false)
+  const [invalidValue, setInvalidValue] = useState<string | null>(null)
+  if (invalidValue !== null && invalidValue !== value) {
+    setInvalidValue(null)
+  }
+  const invalid = invalidValue === value
   const list = parseLayers(value)
   const index = Math.min(selected, list.length - 1)
   const layer = list[index]
   const preview = { colors, baseColor }
   function save(next: typeof list, target = index) {
-    setInvalid(false)
+    setInvalidValue(null)
     const css = encodeLayers(next)
     if (css !== value) commit(css)
     select(Math.max(target, 0))
@@ -423,7 +430,7 @@ export function GradientEditor({
     // Check the geometry independently so a typo never blanks a tokenized layer.
     const geometry = stripVarForValidation(next)
     if (!browserCssCheck.supportsProperty("background-image", geometry)) {
-      setInvalid(true)
+      setInvalidValue(value)
       return
     }
     save(list.with(index, next))
@@ -502,7 +509,7 @@ export function GradientEditor({
             value={[String(index)]}
             onValueChange={([next]) => {
               if (next) {
-                setInvalid(false)
+                setInvalidValue(null)
                 select(Number(next))
               }
             }}

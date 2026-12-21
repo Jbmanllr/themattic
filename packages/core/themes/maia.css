@@ -91,10 +91,10 @@
   --tm-native-select-padding-y-sm: var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)));
   --tm-field-disabled-fill: var(--tm-field-fill);
   --tm-action-leading-sm: var(--tm-action-leading);
-  --tm-toggle-svg-sm: calc(var(--spacing)*4);
-  --tm-button-svg-sm: calc(var(--spacing)*4);
-  --tm-action-inset-lg: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*1);
-  --tm-toggle-group-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*3);
+  --tm-toggle-svg-sm: calc(var(--spacing) * 4);
+  --tm-button-svg-sm: calc(var(--spacing) * 4);
+  --tm-action-inset-lg: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 1);
+  --tm-toggle-group-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 3);
   --tm-toggle-group-rest-radius: 0px;
   --tm-toggle-group-radius: calc(var(--radius) * 2.2);
   --tm-outline-tint: 30%;
@@ -105,8 +105,8 @@
   --tm-menu-radius: calc(var(--radius) * 1.8);
   --tm-dialog-radius: calc(var(--radius) * 2.6);
   --tm-attachment-focus-width: 1px;
-  --tm-dialog-padding: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*6) calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*6);
-  --tm-popover-padding: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*4) calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*4);
+  --tm-dialog-padding: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * 6) calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 6);
+  --tm-popover-padding: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * 4) calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 4);
   --tm-menu-border: color-mix(in oklab, var(--foreground) 5%, transparent);
   --tm-dialog-border: color-mix(in oklab, var(--foreground) 5%, transparent);
   --tm-navigation-shadow: 0px 1px 3px 0px rgb(0 0 0 / 10%), 0px 1px 2px -1px rgb(0 0 0 / 10%);
@@ -120,22 +120,22 @@
   --tm-card-title-size-sm: var(--text-base);
   --tm-alert-title-size: var(--text-lg);
   --tm-alert-title-leading: var(--text-lg--line-height);
-  --tm-slider-thumb-height: calc(var(--spacing)*4);
-  --tm-slider-thumb-width: calc(var(--spacing)*4);
+  --tm-slider-thumb-height: calc(var(--spacing) * 4);
+  --tm-slider-thumb-width: calc(var(--spacing) * 4);
   --tm-slider-shadow: 0px 1px 3px 0px rgb(0 0 0 / 10%), 0px 1px 2px -1px rgb(0 0 0 / 10%);
   --tm-slider-border: var(--primary);
-  --tm-card-header-gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing)))*2);
-  --tm-slider-track-thickness: calc(var(--spacing)*3);
+  --tm-card-header-gap: calc(var(--tm-gap-y,var(--tm-spacing-y,var(--spacing))) * 2);
+  --tm-slider-track-thickness: calc(var(--spacing) * 3);
   --tm-slider-radius: calc(var(--radius) * 2.6);
   --tm-tab-radius: calc(var(--radius) * 2.6);
   --tm-tab-trigger-radius: var(--radius-xl);
-  --tm-tab-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*2);
+  --tm-tab-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 2);
   --tm-tab-inset: var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)));
-  --tm-tab-icon-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*1.5);
+  --tm-tab-icon-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 1.5);
   --tm-tab-shadow: 0 0 #0000;
-  --tm-tab-vertical-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*2.5);
+  --tm-tab-vertical-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 2.5);
   --tm-tabs-vertical-radius: calc(var(--radius) * 1.8);
-  --tm-tab-vertical-inset: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*1.5);
+  --tm-tab-vertical-inset: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * 1.5);
 }
 .dark {
   --background: oklch(0.1450 0 0);

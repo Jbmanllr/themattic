@@ -15,12 +15,14 @@ import {
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { parse } from "@babel/parser"
 import {
+  EXTRA_ZONE_ROLES,
+  foundation,
   isZoneToken,
   resolvePreset,
-  roleToKebab,
-  roles as chromaRoles,
-  zoneRoles,
+  zoneRoleNames,
+  zones,
 } from "@themattic/theme"
 import {
   serializeConsumerThemeCss,
@@ -29,6 +31,8 @@ import {
 import { palettes } from "@themattic/theme/palettes"
 import { atomicWriteFile, writeOrCheckOutputs } from "../gen/io.mjs"
 import { runPrepare } from "../gen/prepare.mjs"
+import { cssSpacing, cssTimes, twSpacing, twTimes } from "../gen/spacing.mjs"
+import { expandPalette } from "../gen/theme-kit.mjs"
 import { runThemes, validateEmittedThemes } from "../gen/themes.mjs"
 
 const coreRoot = resolve(import.meta.dirname, "..")
@@ -36,6 +40,9 @@ const realPkg = JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8"))
 const realUpstream = JSON.parse(
   readFileSync(join(coreRoot, "gen/upstream.json"), "utf8")
 )
+const generatedThemeFiles = readdirSync(join(coreRoot, "themes"))
+  .filter((file) => file.endsWith(".css"))
+  .sort()
 
 /**
  * @template T
@@ -240,7 +247,10 @@ describe("Codegen I/O harness (io.mjs)", () => {
         encoding: "utf8",
       })
       assert.equal(themesRes.status, 0, themesRes.stderr)
-      assert.match(themesRes.stdout, /23 themes \(check passed\)/)
+      assert.match(
+        themesRes.stdout,
+        new RegExp(`\\b${generatedThemeFiles.length} themes \\(check passed\\)`)
+      )
     })
   })
 })
@@ -315,6 +325,29 @@ describe("Core prepare contracts (prepare.mjs)", () => {
       assert.equal(drifted.drifted.length, 1)
     })
   })
+
+  it("rejects gen/upstream.json ignored components that also exist in stock/", () => {
+    withTempDir((dir) => {
+      mkdirSync(join(dir, "gen"), { recursive: true })
+      mkdirSync(join(dir, "stock"), { recursive: true })
+      writeFileSync(join(dir, "package.json"), JSON.stringify(realPkg))
+      writeFileSync(
+        join(dir, "gen/upstream.json"),
+        JSON.stringify({
+          ...realUpstream,
+          ignored: {
+            ...realUpstream.ignored,
+            button: "Conflicting ignored rationale",
+          },
+        })
+      )
+      cpSync(join(coreRoot, "stock/button.tsx"), join(dir, "stock/button.tsx"))
+      assert.throws(
+        () => runPrepare({ coreRoot: dir, check: true }),
+        /ignored components also exist in stock\/: button/
+      )
+    })
+  })
 })
 
 describe("Theme generation contracts (themes.mjs)", () => {
@@ -375,6 +408,114 @@ describe("Theme generation contracts (themes.mjs)", () => {
           },
         }),
       /Sample\.card\[1\].*14-string tuple/
+    )
+  })
+
+  it("fails closed on malformed measures.json, invalid .dark blocks, and non-finite card-steps divisions", () => {
+    const validTokenCss = [
+      ":root {",
+      "  --spacing: 0.25rem;",
+      "  --background: #ffffff;",
+      "}",
+      ".dark {",
+      "  --background: #09090b;",
+      "}",
+      "",
+    ].join("\n")
+
+    /**
+     * @param {object} opts
+     * @param {unknown} [opts.matrix]
+     * @param {unknown} [opts.measures]
+     * @param {string} [opts.tokenCss]
+     */
+    const runIsolatedThemes = ({
+      matrix = { Sample: validEntry },
+      measures = { Sample: { focus: 3, alpha: 50 } },
+      tokenCss = validTokenCss,
+    }) =>
+      withTempDir((dir) => {
+        mkdirSync(join(dir, "reference/editor/src/theme"), { recursive: true })
+        mkdirSync(join(dir, "reference/tokens-css/tokens"), { recursive: true })
+        writeFileSync(
+          join(dir, "reference/chromium-theme-matrix.json"),
+          JSON.stringify(matrix)
+        )
+        writeFileSync(
+          join(dir, "reference/editor/src/theme/measures.json"),
+          JSON.stringify(measures)
+        )
+        writeFileSync(
+          join(dir, "reference/tokens-css/tokens/sample.css"),
+          tokenCss
+        )
+        runThemes({ coreRoot: dir, check: true })
+      })
+
+    // Non-object measures.json
+    assert.throws(
+      () => runIsolatedThemes({ measures: [] }),
+      /Invalid measures\.json: expected an object/
+    )
+
+    // Missing named measure and missing Nova fallback
+    assert.throws(
+      () => runIsolatedThemes({ measures: {} }),
+      /Invalid measures\.json entry for "Sample \(fallback Nova\)": expected an object/
+    )
+
+    // Non-finite focus or alpha
+    assert.throws(
+      () =>
+        runIsolatedThemes({ measures: { Sample: { focus: "3", alpha: 50 } } }),
+      /Invalid measures\.json entry for "Sample\.focus": expected a finite number/
+    )
+    assert.throws(
+      () =>
+        runIsolatedThemes({ measures: { Sample: { focus: 3, alpha: null } } }),
+      /Invalid measures\.json entry for "Sample\.alpha": expected a finite number/
+    )
+
+    // Missing or duplicate .dark { blocks
+    assert.throws(
+      () =>
+        runIsolatedThemes({ tokenCss: ":root {\n  --spacing: 0.25rem;\n}\n" }),
+      /expected exactly one "\.dark \{" block \(found 0\)/
+    )
+    assert.throws(
+      () =>
+        runIsolatedThemes({
+          tokenCss: `${validTokenCss}.dark {\n  --foreground: #fff;\n}\n`,
+        }),
+      /expected exactly one "\.dark \{" block \(found 2\)/
+    )
+
+    // Non-finite card-steps / card-steps-sm division
+    const badCardTuple = [...validTuple]
+    badCardTuple[10] = "auto"
+    assert.throws(
+      () =>
+        runIsolatedThemes({
+          matrix: {
+            Sample: {
+              ...validEntry,
+              card: [validTuple, badCardTuple],
+            },
+          },
+        }),
+      /Invalid card-steps measurement for "Sample"/
+    )
+    assert.throws(
+      () =>
+        runIsolatedThemes({
+          matrix: {
+            Sample: {
+              ...validEntry,
+              card: [badCardTuple, validTuple],
+            },
+          },
+        }),
+      /Invalid card-steps-sm measurement for "Sample"/
     )
   })
 
@@ -520,7 +661,8 @@ describe("Theme generation contracts (themes.mjs)", () => {
   it("rejects duplicate theme names and prunes stale theme sheets on write", () => {
     const checkResult = runThemes({ coreRoot, check: true })
     assert.equal(checkResult.ok, true)
-    assert.equal(checkResult.themeCount, 23)
+    assert.ok(generatedThemeFiles.length > 0)
+    assert.equal(checkResult.themeCount, generatedThemeFiles.length)
 
     // Duplicate theme name against measured matrix theme ("Nova") fails closed
     assert.throws(
@@ -577,7 +719,7 @@ describe("Theme generation contracts (themes.mjs)", () => {
         check: false,
       })
       assert.equal(writeResult.ok, true)
-      assert.equal(writeResult.themeCount, 23)
+      assert.equal(writeResult.themeCount, checkResult.themeCount)
       assert.deepEqual(writeResult.pruned, [stalePath])
       assert.equal(existsSync(stalePath), false)
       assert.equal(existsSync(keepNote), true)
@@ -593,27 +735,327 @@ describe("Theme generation contracts (themes.mjs)", () => {
       assert.equal(verifyResult.ok, true)
     })
   })
+
+  it("applies expandPalette defaults without clobbering caller keys and honors declarative tm-* options", () => {
+    const base = {
+      background: "#ffffff",
+      foreground: "#111111",
+      card: "#f9f9f9",
+      popover: "#fafafa",
+      primary: "#0055ff",
+      secondary: "#eeeeee",
+      "secondary-foreground": "#222222",
+      accent: "#ddeeff",
+      border: "#cccccc",
+      ring: "#0033cc",
+    }
+
+    const withDefaults = expandPalette(base)
+    assert.equal(withDefaults["secondary-foreground"], "#222222")
+    assert.equal(withDefaults["card-foreground"], "#111111")
+    assert.equal(withDefaults["primary-foreground"], "#f9f9f9")
+    assert.equal(withDefaults["chart-1"], "#0055ff")
+    assert.equal(withDefaults["tm-dialog-fill"], "#f9f9f9")
+    assert.equal(withDefaults["tm-field-hover-border"], "#0055ff")
+    assert.equal(withDefaults["tm-sidebar-hover"], undefined)
+    assert.equal(withDefaults["tm-tooltip-fill"], undefined)
+    assert.equal(withDefaults["tm-tooltip-foreground"], undefined)
+
+    const withPopoverTooltip = expandPalette(
+      { ...base, "tm-dialog-fill": "#f0f0f0" },
+      {
+        tooltip: "popover",
+        sidebarHover: "secondary",
+        fieldHoverBorder: "ring",
+      }
+    )
+    assert.equal(withPopoverTooltip["tm-dialog-fill"], "#f0f0f0")
+    assert.equal(withPopoverTooltip["tm-sidebar-hover"], "#eeeeee")
+    assert.equal(withPopoverTooltip["tm-field-hover-border"], "#0033cc")
+    assert.equal(withPopoverTooltip["tm-tooltip-fill"], "#fafafa")
+    assert.equal(withPopoverTooltip["tm-tooltip-foreground"], "#111111")
+
+    const withInvertedTooltip = expandPalette(base, { tooltip: "inverted" })
+    assert.equal(withInvertedTooltip["tm-tooltip-fill"], "#111111")
+    assert.equal(withInvertedTooltip["tm-tooltip-foreground"], "#f9f9f9")
+  })
+
+  it("documents every generated packages/core/themes/*.css file in packages/core/README.md", () => {
+    const readme = readFileSync(join(coreRoot, "README.md"), "utf8")
+    assert.ok(generatedThemeFiles.length > 0, "Expected generated theme sheets")
+
+    const missingFromReadme = generatedThemeFiles.filter(
+      (file) => !readme.includes(`@themattic/core/themes/${file}`)
+    )
+    assert.deepEqual(
+      missingFromReadme,
+      [],
+      `Generated theme sheets missing from packages/core/README.md: ${missingFromReadme.join(", ")}`
+    )
+
+    const documented = [
+      ...new Set(
+        [
+          ...readme.matchAll(/@themattic\/core\/themes\/([a-z0-9-]+\.css)/g),
+        ].map((match) => match[1])
+      ),
+    ].sort()
+    assert.deepEqual(documented, generatedThemeFiles)
+  })
+
+  it("emits spaced calc() multiplication across every generated packages/core/themes/*.css sheet", () => {
+    assert.equal(cssSpacing(4), "calc(var(--spacing) * 4)")
+    assert.equal(
+      cssTimes("var(--tm-padding-x)", 1.5),
+      "calc(var(--tm-padding-x) * 1.5)"
+    )
+    assert.equal(twSpacing(4), "calc(var(--spacing)*4)")
+    assert.equal(
+      twTimes("var(--tm-padding-x)", 1.5),
+      "calc(var(--tm-padding-x)*1.5)"
+    )
+
+    /** @param {string} css */
+    const stripCssCommentsPreservingStrings = (css) => {
+      let out = ""
+      let quote = ""
+      for (let i = 0; i < css.length; i += 1) {
+        const ch = css[i]
+        const next = css[i + 1]
+        if (quote) {
+          out += ch
+          if (ch === "\\" && next !== undefined) {
+            out += next
+            i += 1
+          } else if (ch === quote) {
+            quote = ""
+          }
+          continue
+        }
+        if (ch === '"' || ch === "'") {
+          quote = ch
+          out += ch
+          continue
+        }
+        if (ch === "/" && next === "*") {
+          const end = css.indexOf("*/", i + 2)
+          if (end === -1) break
+          out += " "
+          i = end + 1
+          continue
+        }
+        out += ch
+      }
+      return out
+    }
+
+    /** @param {string} css */
+    const findCompactCalcMultiplications = (css) => {
+      const stripped = stripCssCommentsPreservingStrings(css)
+      const calcRe = /\bcalc\(/gi
+      /** @type {string[]} */
+      const matches = []
+      let match
+      while ((match = calcRe.exec(stripped)) !== null) {
+        let depth = 1
+        let idx = match.index + match[0].length
+        while (idx < stripped.length && depth > 0) {
+          const ch = stripped[idx]
+          if (ch === "(") depth += 1
+          else if (ch === ")") depth -= 1
+          idx += 1
+        }
+        const expr = stripped.slice(match.index, idx)
+        const body = expr.slice(match[0].length, -1)
+        if (/(?<!\s)\*|\*(?!\s)/.test(body)) {
+          matches.push(expr.replace(/\s+/g, " ").trim())
+        }
+        calcRe.lastIndex = idx
+      }
+      return matches
+    }
+
+    assert.deepEqual(
+      findCompactCalcMultiplications(
+        [
+          ":root {",
+          "  /* calc(var(--spacing)*99) in comment is ignored */",
+          "  --tm-compact: calc(var(--spacing)*4);",
+          "  --tm-spaced: calc(var(--spacing) * 4);",
+          "  --tm-multiline: CALC(",
+          "    var(--spacing)*2",
+          "  );",
+          "  --tm-nested: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*1.5);",
+          "}",
+          "* { --tm-safe: calc(var(--spacing) * 3); content: '*'; }",
+        ].join("\n")
+      ),
+      [
+        "calc(var(--spacing)*4)",
+        "CALC( var(--spacing)*2 )",
+        "calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing)))*1.5)",
+      ]
+    )
+
+    assert.ok(generatedThemeFiles.length > 0, "Expected generated theme sheets")
+    /** @type {string[]} */
+    const violations = []
+    for (const file of generatedThemeFiles) {
+      const css = readFileSync(join(coreRoot, "themes", file), "utf8")
+      for (const line of findCompactCalcMultiplications(css)) {
+        violations.push(`${file}: ${line}`)
+      }
+    }
+    assert.deepEqual(
+      violations,
+      [],
+      `Found compact calc() multiplication in generated themes:\n${violations.slice(0, 10).join("\n")}`
+    )
+  })
+
+  it("keeps validation helpers decoupled from @babel/parser and src/tokens.mjs", () => {
+    /**
+     * Collect every static or dynamic module specifier and detect
+     * `import.meta.dirname` via AST so multiline imports cannot slip past and
+     * comments are ignored.
+     *
+     * @param {string} source
+     * @returns {{ specifiers: string[], hasImportMetaDirname: boolean }}
+     */
+    const analyzeModule = (source) => {
+      const ast = parse(source, { sourceType: "module" })
+      /** @type {string[]} */
+      const specifiers = []
+      let hasImportMetaDirname = false
+      /** @param {unknown} node */
+      const walk = (node) => {
+        if (!node || typeof node !== "object") return
+        if (Array.isArray(node)) {
+          for (const item of node) walk(item)
+          return
+        }
+        const record = /** @type {Record<string, unknown>} */ (node)
+        if (
+          record.type === "ImportDeclaration" ||
+          record.type === "ExportNamedDeclaration" ||
+          record.type === "ExportAllDeclaration"
+        ) {
+          const src =
+            /** @type {Record<string, unknown> | null | undefined} */ (
+              record.source
+            )
+          if (src && typeof src.value === "string") {
+            specifiers.push(src.value)
+          }
+        } else if (record.type === "ImportExpression") {
+          const src = /** @type {Record<string, unknown> | undefined} */ (
+            record.source
+          )
+          specifiers.push(
+            src && typeof src.value === "string" ? src.value : "<dynamic>"
+          )
+        } else if (
+          record.type === "CallExpression" &&
+          record.callee &&
+          typeof record.callee === "object" &&
+          /** @type {Record<string, unknown>} */ (record.callee).type ===
+            "Import"
+        ) {
+          const args = /** @type {unknown[]} */ (record.arguments ?? [])
+          const first = /** @type {Record<string, unknown> | undefined} */ (
+            args[0]
+          )
+          specifiers.push(
+            first && typeof first.value === "string" ? first.value : "<dynamic>"
+          )
+        } else if (
+          record.type === "MemberExpression" &&
+          record.object &&
+          typeof record.object === "object" &&
+          /** @type {Record<string, unknown>} */ (record.object).type ===
+            "MetaProperty"
+        ) {
+          const obj = /** @type {Record<string, unknown>} */ (record.object)
+          const meta = /** @type {Record<string, unknown> | undefined} */ (
+            obj.meta
+          )
+          const objProp = /** @type {Record<string, unknown> | undefined} */ (
+            obj.property
+          )
+          const prop = /** @type {Record<string, unknown> | undefined} */ (
+            record.property
+          )
+          if (
+            meta?.name === "import" &&
+            objProp?.name === "meta" &&
+            ((record.computed === false && prop?.name === "dirname") ||
+              (record.computed === true && prop?.value === "dirname"))
+          ) {
+            hasImportMetaDirname = true
+          }
+        }
+        for (const [key, val] of Object.entries(record)) {
+          if (key === "loc" || key === "start" || key === "end") continue
+          walk(val)
+        }
+      }
+      walk(ast.program)
+      return { specifiers, hasImportMetaDirname }
+    }
+
+    assert.deepEqual(
+      analyzeModule(
+        `import {\n  a,\n  b,\n} from "../src/tokens.mjs"\nexport {\n  c,\n} from "./sites.mjs"\nconst p = import("@babel/parser")\nconst d = import.meta.dirname\n`
+      ),
+      {
+        specifiers: ["../src/tokens.mjs", "./sites.mjs", "@babel/parser"],
+        hasImportMetaDirname: true,
+      }
+    )
+
+    const validateSrc = readFileSync(join(coreRoot, "src/validate.mjs"), "utf8")
+    const validateInfo = analyzeModule(validateSrc)
+    assert.deepEqual(
+      validateInfo.specifiers,
+      [],
+      "src/validate.mjs must have zero import or export ... from statements"
+    )
+    assert.equal(
+      validateInfo.hasImportMetaDirname,
+      false,
+      "src/validate.mjs must not use import.meta.dirname"
+    )
+
+    /** @param {string} spec */
+    const isForbidden = (spec) =>
+      spec === "@babel/parser" ||
+      spec.startsWith("@babel/parser/") ||
+      /(?:^|\/)(?:tokens|sites)\.mjs$/.test(spec)
+
+    for (const rel of [
+      "gen/themes.mjs",
+      "gen/upstream-fetch.mjs",
+      "gen/transitions.mjs",
+    ]) {
+      const content = readFileSync(join(coreRoot, rel), "utf8")
+      assert.deepEqual(
+        analyzeModule(content).specifiers.filter(isForbidden),
+        [],
+        `${rel} must not import @babel/parser, tokens.mjs, or sites.mjs`
+      )
+    }
+  })
 })
 
 describe("Zones parity with @themattic/theme in emitted core.css", () => {
   it("emits [data-tm-surface] selectors and private role bindings for every surface and role in core.css", () => {
-    const expectedZones = [
-      "page",
-      "dialog",
-      "menu",
-      "card",
-      "sidebar",
-      "selected",
-      "tooltip",
-      "custom",
-    ]
-    const expectedRoles = [
-      ...new Set([
-        ...Object.values(zoneRoles),
-        ...chromaRoles.map(roleToKebab),
-        "outline-edge",
-      ]),
-    ]
+    const expectedZones = [...zones, "custom"]
+    for (const extraRole of EXTRA_ZONE_ROLES) {
+      assert.ok(
+        zoneRoleNames.includes(extraRole),
+        `Expected EXTRA_ZONE_ROLES entry "${extraRole}" in zoneRoleNames`
+      )
+    }
 
     const css = readFileSync(join(coreRoot, "core.css"), "utf8")
     for (const surface of expectedZones) {
@@ -621,7 +1063,7 @@ describe("Zones parity with @themattic/theme in emitted core.css", () => {
         css.includes(`[data-tm-surface="${surface}"]`),
         `Expected core.css to define [data-tm-surface="${surface}"]`
       )
-      for (const role of expectedRoles) {
+      for (const role of zoneRoleNames) {
         assert.equal(
           isZoneToken(`tm-zone-${surface}-${role}`),
           true,
@@ -635,6 +1077,62 @@ describe("Zones parity with @themattic/theme in emitted core.css", () => {
         )
       }
     }
+  })
+
+  it("keeps gen/base.css :root --tm-* defaults aligned with @themattic/theme foundation", () => {
+    const baseCss = readFileSync(join(coreRoot, "gen/base.css"), "utf8")
+    /** @param {string} val */
+    const normalizeCssValue = (val) =>
+      val
+        .replace(/\s+/g, " ")
+        .replace(/\(\s+/g, "(")
+        .replace(/\s+\)/g, ")")
+        .replace(/,\s+/g, ",")
+        .trim()
+
+    /** @type {Map<string, string>} */
+    const baseRootDefaults = new Map()
+    for (const block of baseCss.matchAll(/:root\s*\{([^}]*)\}/g)) {
+      for (const decl of block[1].matchAll(/--(tm-[\w-]+)\s*:\s*([^;]+);/g)) {
+        baseRootDefaults.set(decl[1], normalizeCssValue(decl[2]))
+      }
+    }
+
+    assert.ok(
+      baseRootDefaults.size > 0,
+      "Expected :root --tm-* defaults in gen/base.css"
+    )
+
+    // `tm-control-base-height` and `tm-slider-thumb-{width,height}` are
+    // base.css-only fallback defaults; every other :root --tm-* default must
+    // stay in parity with `@themattic/theme` foundation.json.
+    const BASE_ONLY_ROOT_DEFAULTS = new Set([
+      "tm-control-base-height",
+      "tm-slider-thumb-width",
+      "tm-slider-thumb-height",
+    ])
+    const surfacesCss = readFileSync(join(coreRoot, "gen/surfaces.css"), "utf8")
+    assert.equal(
+      /:root\s*\{/.test(surfacesCss),
+      false,
+      "gen/surfaces.css must not declare :root defaults; keep all :root --tm-* defaults in gen/base.css"
+    )
+    const foundationMap = /** @type {Record<string, string>} */ (foundation)
+    let matched = 0
+    for (const [key, cssVal] of baseRootDefaults) {
+      if (BASE_ONLY_ROOT_DEFAULTS.has(key)) continue
+      assert.ok(
+        Object.hasOwn(foundationMap, key),
+        `gen/base.css :root default --${key} is missing from @themattic/theme foundation.json`
+      )
+      assert.equal(
+        cssVal,
+        normalizeCssValue(foundationMap[key]),
+        `gen/base.css :root default --${key} drifted from @themattic/theme foundation.json`
+      )
+      matched++
+    }
+    assert.ok(matched >= 14, `Expected >= 14 shared defaults, got ${matched}`)
   })
 })
 
@@ -746,7 +1244,9 @@ describe("Core custom property namespaces (ADR 0003)", () => {
 
     const sheets = readCoreFiles("themes", ".css")
     const core = readCore("core.css") + readCore("rules.json")
-    assert.equal(sheets.length, 23)
+    const { themeCount } = runThemes({ coreRoot, check: true })
+    assert.ok(sheets.length > 0)
+    assert.equal(sheets.length, themeCount)
     assert.deepEqual(unread(sheets.join("\n"), core), [])
 
     // The census still sees a token that Core only declares, or nothing reads.

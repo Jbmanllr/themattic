@@ -8,12 +8,13 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs"
+import { applyFileRules } from "./tokens.mjs"
 import {
-  applyFileRules,
+  errorMessage,
   isPlainObject,
   parseSemver,
   validateRuleFields,
-} from "./tokens.mjs"
+} from "./validate.mjs"
 
 /**
  * @typedef {import("./tokens.mjs").SyncErrorKind} SyncErrorKind
@@ -46,14 +47,43 @@ export const BANNER =
 
 export class SyncUsageError extends Error {}
 
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
+/**
+ * @param {SyncWarning} warning
+ * @returns {string}
+ */
+export function formatSyncWarning(warning) {
+  return `Warning (deprecated): ${warning.file} (${warning.key}) matched fallback deprecated in ${warning.deprecatedIn} (removed in ${warning.removeIn}): ${warning.note}`
+}
+
+/**
+ * @param {string} file
+ * @returns {string}
+ */
+export function formatSyncOrphan(file) {
+  return `Stale generated orphan ${file} (re-run with --prune to remove)`
+}
+
+/**
+ * @param {Pick<SyncDirectoryResult, "adapted" | "changed" | "pending" | "written" | "orphans" | "pruned">} result
+ * @param {{ check?: boolean }} [options]
+ * @returns {string}
+ */
+export function formatSyncSummary(result, { check = false } = {}) {
+  if (check) {
+    const orphanSummary =
+      result.orphans.length > 0 ? `, ${result.orphans.length} orphans` : ""
+    return `${result.adapted} adapters, ${result.changed} class lists, ${result.pending.length} pending${orphanSummary}`
+  }
+  const pruneSummary =
+    result.pruned.length > 0 ? `, ${result.pruned.length} pruned` : ""
+  return `${result.adapted} adapters, ${result.changed} class lists, ${result.written.length} written${pruneSummary}`
 }
 
 /**
  * @param {unknown} parsed
  */
 export function validateRulesDoc(parsed) {
+  /** @param {string} detail */
   const ruleError = (detail) =>
     new SyncUsageError(`Malformed rules.json: ${detail}`)
   if (!isPlainObject(parsed)) {
@@ -112,10 +142,9 @@ export function validateRulesDoc(parsed) {
 
 /**
  * @param {string | URL} [rulesPath]
+ * @returns {{ schemaVersion: 1, files: Record<string, import("./validate.mjs").FileRule[]> }}
  */
-export function loadRulesDoc(
-  rulesPath = new URL("../rules.json", import.meta.url)
-) {
+function loadRulesDoc(rulesPath = new URL("../rules.json", import.meta.url)) {
   let parsed
   try {
     parsed = JSON.parse(readFileSync(rulesPath, "utf8"))
@@ -131,6 +160,10 @@ export function loadRulesDoc(
   return parsed
 }
 
+/**
+ * @param {string} targetPath
+ * @param {string} label
+ */
 function safeLstat(targetPath, label) {
   try {
     return lstatSync(targetPath, { throwIfNoEntry: false })
@@ -167,6 +200,16 @@ export function syncDirectory({
   rules,
   rulesPath,
 } = {}) {
+  if (check && (replace || prune)) {
+    const conflicting = [
+      ...(replace ? ["--replace"] : []),
+      ...(prune ? ["--prune"] : []),
+    ]
+    throw new SyncUsageError(
+      `Cannot combine --check with ${conflicting.join(" and ")} (use --check alone to verify drift and stale orphans)`
+    )
+  }
+
   const fromPath = resolve(from)
   const sourceStat = safeLstat(fromPath, "source")
   if (!sourceStat) {
@@ -206,11 +249,14 @@ export function syncDirectory({
     }
   }
 
+  /** @type {{ schemaVersion: 1, files: Record<string, import("./validate.mjs").FileRule[]> }} */
   let rulesDoc
   if (rules !== undefined) {
     validateRulesDoc(rules)
     rulesDoc =
-      /** @type {{ schemaVersion: 1, files: Record<string, any[]> }} */ (rules)
+      /** @type {{ schemaVersion: 1, files: Record<string, import("./validate.mjs").FileRule[]> }} */ (
+        rules
+      )
   } else {
     rulesDoc = loadRulesDoc(rulesPath)
   }

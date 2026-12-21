@@ -1,9 +1,9 @@
 import { useState } from "react"
 import { glassScope } from "@themattic/theme"
-import { suffix } from "../../editor"
-import { Segments } from "../../Segments"
+import { Segments } from "../../shell/Segments"
 import { COMPONENT_FAMILIES } from "../componentFamilies"
-import { LocalGlassControls, StudioSection, TokenField } from "../StudioField"
+import { LocalGlassControls } from "../GlassControls"
+import { StudioSection, TokenField } from "../StudioField"
 import type { InspectorHelpers } from "../types"
 import { FamilyMaterialSections } from "./shared"
 
@@ -28,7 +28,8 @@ export function InputsFamily({
   const [activeToken, setActiveToken] = useState("")
 
   const fieldPart = inputKind === "Select" ? "select" : "input"
-  const fieldUnit = inputKind === "Select" ? suffix(selectSize) : ""
+  const fieldUnit =
+    inputKind === "Select" && selectSize !== "default" ? "-" + selectSize : ""
   const fieldHeight = "tm-" + fieldPart + "-height" + fieldUnit
   const fieldCorner = "tm-" + fieldPart + "-radius" + fieldUnit
   const fieldPadding = "tm-" + fieldPart + "-padding" + fieldUnit
@@ -129,6 +130,7 @@ export function InputsFamily({
             fallback="calc(var(--tm-gap-x,var(--tm-spacing-x,var(--spacing))) * 1.5)"
             kind="length"
             limit={24}
+            step={0.25}
           />
         )}
         <small className="hint">

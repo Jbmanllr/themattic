@@ -2,8 +2,11 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   BREAKPOINT_DRAWER,
+  createCachedSelector,
   createWorkspaceNavigation,
   dispatchWorkspaceShortcut,
+  isEditableTarget,
+  shallowEqual,
   type HistoryIntent,
   type ShortcutDraftController,
   type ShortcutKeyEvent,
@@ -52,6 +55,8 @@ describe("WorkspaceNavigation — boot defaults, routing, and previewEpoch sync"
       key: "control",
     })
     assert.equal(desktopColors.initialNeedsReplace, false)
+    assert.equal(desktopColors.initialOpenMaterials, false)
+    assert.equal(desktopColors.homeHref, "/")
 
     // Mobile (<= 820px) /colors boots with inspector closed
     const mobileColors = createWorkspaceNavigation({
@@ -69,8 +74,9 @@ describe("WorkspaceNavigation — boot defaults, routing, and previewEpoch sync"
     })
     assert.equal(mobileSurfaces.initialNeedsReplace, true)
     assert.equal(mobileSurfaces.initialCanonicalUrl, "/?panel=surfaces")
+    assert.equal(mobileSurfaces.homeHref, "/?panel=surfaces")
+    assert.equal(mobileSurfaces.initialOpenMaterials, false)
     assert.equal(mobileSurfaces.getState().hidden, false)
-    assert.equal(mobileSurfaces.getState().openSurfaces, true)
     assert.equal(mobileSurfaces.getState().inspectorTab, "components")
     assert.equal(mobileSurfaces.getState().componentFamily, "cards")
     assert.equal(mobileSurfaces.getState().cardsShadowOpen, true)
@@ -80,7 +86,8 @@ describe("WorkspaceNavigation — boot defaults, routing, and previewEpoch sync"
       getViewportWidth: () => 390,
     })
     assert.equal(mobileMaterials.getState().hidden, false)
-    assert.equal(mobileMaterials.getState().openMaterials, true)
+    assert.equal(mobileMaterials.initialOpenMaterials, true)
+    assert.equal(mobileMaterials.homeHref, "/?panel=materials")
     assert.equal(mobileMaterials.getState().inspectorTab, "foundations")
     assert.equal(mobileMaterials.getState().foundationSection, "materials")
 
@@ -440,7 +447,16 @@ describe("WorkspaceNavigation — Invariant 3 (orthogonal toggles, 5-level Escap
     assert.equal(nav.getState().hidden, false)
     assert.equal(nav.getState().expanded, true)
 
-    // Level 3: closes token search only
+    // Level 5 (when fullscreen hides the inspector): exits fullscreen before touching hidden search/drawer
+    assert.deepEqual(nav.handleEscape(), {
+      kind: "exited-fullscreen",
+      announcement: "Exited full screen preview.",
+    })
+    assert.equal(nav.getState().expanded, false)
+    assert.equal(nav.getState().searchOpen, true)
+    assert.equal(nav.getState().hidden, false)
+
+    // Level 3: closes now-visible token search only
     assert.deepEqual(nav.handleEscape(), {
       kind: "closed-search",
       announcement: "Closed token search.",
@@ -448,23 +464,14 @@ describe("WorkspaceNavigation — Invariant 3 (orthogonal toggles, 5-level Escap
     assert.equal(nav.getState().searchOpen, false)
     assert.equal(nav.getState().searchTerm, "")
     assert.equal(nav.getState().hidden, false)
-    assert.equal(nav.getState().expanded, true)
 
-    // Level 4: closes mobile drawer (<= 820px) with restoreFocus: true
+    // Level 4: closes now-visible mobile drawer (<= 820px) with restoreFocus: true
     assert.deepEqual(nav.handleEscape(), {
       kind: "closed-drawer",
       announcement: "Closed inspector.",
       restoreFocus: true,
     })
     assert.equal(nav.getState().hidden, true)
-    assert.equal(nav.getState().expanded, true)
-
-    // Level 5: exits fullscreen preview
-    assert.deepEqual(nav.handleEscape(), {
-      kind: "exited-fullscreen",
-      announcement: "Exited full screen preview.",
-    })
-    assert.equal(nav.getState().expanded, false)
 
     // Subsequent Escape is ignored
     assert.deepEqual(nav.handleEscape(), { kind: "ignored" })
@@ -607,9 +614,227 @@ describe("WorkspaceNavigation — Invariant 3 (orthogonal toggles, 5-level Escap
     )
     assert.equal(escInSearch.wasPrevented(), true)
   })
+
+  it("ignores invisible search or mobile drawer states in handleEscape when hidden, browsing, or fullscreen", () => {
+    // 1. Search open while inspector is hidden must NOT consume Escape
+    const navHidden = createWorkspaceNavigation({
+      initialLocation: { pathname: "/", search: "" },
+      getViewportWidth: () => 1440,
+    })
+    navHidden.setSearchOpen(true)
+    navHidden.setSearchTerm("accent")
+    navHidden.setInspectorHidden(true)
+    assert.deepEqual(navHidden.handleEscape(), { kind: "ignored" })
+    assert.equal(navHidden.getState().searchOpen, true)
+    assert.equal(navHidden.getState().searchTerm, "accent")
+
+    // 2. Search open while browsing /themes must NOT consume Escape
+    const navBrowsing = createWorkspaceNavigation({
+      initialLocation: { pathname: "/", search: "" },
+      getViewportWidth: () => 1440,
+    })
+    navBrowsing.setSearchOpen(true)
+    navBrowsing.navigate("Themes")
+    assert.deepEqual(navBrowsing.handleEscape(), { kind: "ignored" })
+    assert.equal(navBrowsing.getState().searchOpen, true)
+
+    // 3. Fullscreen with search + open mobile drawer exits fullscreen first without closing invisible states
+    const navFull = createWorkspaceNavigation({
+      initialLocation: { pathname: "/", search: "" },
+      getViewportWidth: () => 768,
+    })
+    navFull.toggleInspector(true)
+    navFull.setSearchOpen(true)
+    navFull.setExpanded(true)
+    assert.deepEqual(navFull.handleEscape(), {
+      kind: "exited-fullscreen",
+      announcement: "Exited full screen preview.",
+    })
+    assert.equal(navFull.getState().expanded, false)
+    assert.equal(navFull.getState().searchOpen, true)
+    assert.equal(navFull.getState().hidden, false)
+  })
+
+  it("blocks global Cmd/Ctrl shortcuts behind open dialogs or popups and ignores Shift+Cmd/Ctrl+K", () => {
+    const nav = createWorkspaceNavigation({
+      initialLocation: { pathname: "/", search: "" },
+      getViewportWidth: () => 1440,
+    })
+    let undoCalls = 0
+    let redoCalls = 0
+    const draftSession: ShortcutDraftController = {
+      getSnapshot: () => ({ canUndo: true, canRedo: true }),
+      undo: () => {
+        undoCalls += 1
+        return true
+      },
+      redo: () => {
+        redoCalls += 1
+        return true
+      },
+    }
+
+    // Shift+Cmd+K and Ctrl+Shift+K must not open search or preventDefault (DevTools console)
+    for (const shiftK of [
+      keyEvent({ key: "K", metaKey: true, shiftKey: true }),
+      keyEvent({ key: "k", ctrlKey: true, shiftKey: true }),
+    ]) {
+      assert.deepEqual(
+        dispatchWorkspaceShortcut(shiftK.event, nav, draftSession),
+        { kind: "ignored" }
+      )
+      assert.equal(shiftK.wasPrevented(), false)
+    }
+    assert.equal(nav.getState().searchOpen, false)
+
+    // Open dialog suppresses Cmd+K, Cmd+Z, Shift+Cmd+Z, and Ctrl+Y without preventDefault
+    nav.setExportOpen(true)
+    for (const ev of [
+      keyEvent({ key: "k", metaKey: true }),
+      keyEvent({ key: "z", metaKey: true }),
+      keyEvent({ key: "Z", metaKey: true, shiftKey: true }),
+      keyEvent({ key: "y", ctrlKey: true }),
+    ]) {
+      assert.deepEqual(dispatchWorkspaceShortcut(ev.event, nav, draftSession), {
+        kind: "ignored",
+      })
+      assert.equal(ev.wasPrevented(), false)
+    }
+    nav.setExportOpen(false)
+
+    // Open popup suppresses Cmd+K, Cmd+Z, Shift+Cmd+Z, and Ctrl+Y without preventDefault
+    for (const ev of [
+      keyEvent({ key: "k", ctrlKey: true, popupOpen: true }),
+      keyEvent({ key: "z", ctrlKey: true, popupOpen: true }),
+      keyEvent({ key: "z", metaKey: true, shiftKey: true, popupOpen: true }),
+      keyEvent({ key: "y", ctrlKey: true, popupOpen: true }),
+    ]) {
+      assert.deepEqual(dispatchWorkspaceShortcut(ev.event, nav, draftSession), {
+        kind: "ignored",
+      })
+      assert.equal(ev.wasPrevented(), false)
+    }
+    assert.equal(nav.getState().searchOpen, false)
+    assert.equal(undoCalls, 0)
+    assert.equal(redoCalls, 0)
+  })
+
+  it("classifies non-text inputs and nested contenteditable=false accurately in isEditableTarget", () => {
+    type FakeEl = {
+      readonly tag: string
+      readonly attrs: Record<string, string>
+      readonly parent: FakeEl | null
+      readonly isContentEditable?: boolean
+      readonly type?: string
+      getAttribute(name: string): string | null
+      closest(selector: string): FakeEl | null
+    }
+
+    const makeEl = (
+      tag: string,
+      attrs: Record<string, string> = {},
+      parent: FakeEl | null = null,
+      extra: { isContentEditable?: boolean; type?: string } = {}
+    ): FakeEl => {
+      const el: FakeEl = {
+        tag: tag.toLowerCase(),
+        attrs,
+        parent,
+        ...extra,
+        getAttribute(name: string) {
+          return Object.hasOwn(attrs, name) ? attrs[name] : null
+        },
+        closest(selector: string) {
+          const parts = selector.split(",").map((s) => s.trim())
+          let cur: FakeEl | null = el
+          while (cur) {
+            for (const part of parts) {
+              if (part === "[contenteditable]") {
+                if (Object.hasOwn(cur.attrs, "contenteditable")) return cur
+              } else if (cur.tag === part) {
+                return cur
+              }
+            }
+            cur = cur.parent
+          }
+          return null
+        },
+      }
+      return el
+    }
+
+    // Non-text inputs allow global shortcuts
+    for (const nonTextType of [
+      "color",
+      "COLOR",
+      "checkbox",
+      "radio",
+      "range",
+      "button",
+      "submit",
+      "reset",
+      "file",
+      "hidden",
+      "image",
+    ]) {
+      assert.equal(
+        isEditableTarget(
+          makeEl("input", { type: nonTextType }, null, {
+            isContentEditable: false,
+          })
+        ),
+        false,
+        `expected <input type="${nonTextType}"> not to block shortcuts`
+      )
+    }
+
+    // Text inputs, default input (no type), textarea, and select remain editable
+    for (const textEl of [
+      makeEl("input", {}),
+      makeEl("input", { type: "text" }),
+      makeEl("input", { type: "search" }),
+      makeEl("input", { type: "number" }),
+      makeEl("textarea", {}),
+      makeEl("select", {}),
+    ]) {
+      assert.equal(isEditableTarget(textEl), true)
+    }
+
+    // Nested contenteditable="false" (and uppercase "FALSE") inside contenteditable="true" is NOT editable
+    const outerEditable = makeEl("div", { contenteditable: "true" })
+    const innerFalse = makeEl(
+      "div",
+      { contenteditable: "FALSE" },
+      outerEditable
+    )
+    const nestedBtn = makeEl("button", {}, innerFalse)
+    assert.equal(isEditableTarget(nestedBtn), false)
+
+    // Direct child of contenteditable="true" (and plaintext-only / empty attribute) IS editable
+    const innerSpan = makeEl("span", {}, outerEditable)
+    assert.equal(isEditableTarget(innerSpan), true)
+    const plainHost = makeEl("div", { contenteditable: "plaintext-only" })
+    assert.equal(isEditableTarget(plainHost), true)
+    const emptyHost = makeEl("div", { contenteditable: "" })
+    assert.equal(isEditableTarget(emptyHost), true)
+
+    // Explicit isContentEditable boolean takes precedence when present
+    const nonEditableWithProp = makeEl("span", {}, outerEditable, {
+      isContentEditable: false,
+    })
+    assert.equal(isEditableTarget(nonEditableWithProp), false)
+    const editableWithProp = makeEl("div", {}, null, {
+      isContentEditable: true,
+    })
+    assert.equal(isEditableTarget(editableWithProp), true)
+
+    // Text-node-like target with parentElement unwraps cleanly
+    assert.equal(isEditableTarget({ parentElement: innerSpan }), true)
+    assert.equal(isEditableTarget(null), false)
+  })
 })
 
-describe("WorkspaceNavigation — Invariant 4 (pendingJump lifecycle, selection survival, and measureSignature)", () => {
+describe("WorkspaceNavigation — Invariant 4 (pendingJump lifecycle, selection survival, and scaleVisible)", () => {
   it("supersedes rapid jumps with monotonic IDs, ignores stale completions, preserves selection across tab switches, and auto-cancels on conflicts", () => {
     const nav = createWorkspaceNavigation({
       initialLocation: { pathname: "/colors", search: "" },
@@ -699,7 +924,7 @@ describe("WorkspaceNavigation — Invariant 4 (pendingJump lifecycle, selection 
     assert.equal(nav.getState().pendingJump, null)
   })
 
-  it("derives measureSignature and scaleVisible internally and skips notifications on no-op transitions", () => {
+  it("derives scaleVisible internally, skips notifications on no-op transitions, and compares slices with shallowEqual", () => {
     const nav = createWorkspaceNavigation({
       initialLocation: { pathname: "/", search: "" },
       getViewportWidth: () => 1440,
@@ -711,56 +936,81 @@ describe("WorkspaceNavigation — Invariant 4 (pendingJump lifecycle, selection 
     })
 
     const initialSnapshot = nav.getState()
-    const initialSig = initialSnapshot.measureSignature
     assert.equal(initialSnapshot.scaleVisible, false)
 
     // No-op transition does not replace snapshot or notify listeners
     nav.setButtonSize("default")
     nav.selectColor("page", "control")
+    nav.setExpanded(false)
     assert.equal(notifications, 0)
     assert.equal(nav.getState(), initialSnapshot)
 
-    // Non-layout shell modes do not change measureSignature
-    nav.setExpanded(true)
-    nav.setInspecting(true)
-    nav.selectSurface("card")
-    assert.equal(nav.getState().measureSignature, initialSig)
-
-    // Each of the 9 inspector layout fields changes measureSignature
-    const seen = new Set<string>([initialSig])
-    const assertSigChanges = (label: string, fn: () => void) => {
-      const before = nav.getState().measureSignature
-      fn()
-      const after = nav.getState().measureSignature
-      assert.notEqual(
-        after,
-        before,
-        `expected measureSignature to change on ${label}`
-      )
-      seen.add(after)
-    }
-
-    assertSigChanges("foundationSection -> scale", () =>
-      nav.setFoundationSection("scale")
-    )
+    // scaleVisible tracks Foundations -> Scale & Radius with Search closed
+    nav.setFoundationSection("scale")
     assert.equal(nav.getState().scaleVisible, true)
+    assert.equal(notifications, 1)
 
-    assertSigChanges("searchOpen -> true", () => nav.setSearchOpen(true))
+    nav.setSearchOpen(true)
     assert.equal(nav.getState().scaleVisible, false)
 
-    assertSigChanges("searchTerm -> radius", () => nav.setSearchTerm("radius"))
-    assertSigChanges("modifiedOnly -> true", () => nav.setModifiedOnly(true))
-    assertSigChanges("inspectorTab -> components", () =>
-      nav.setInspectorTab("components")
-    )
-    assertSigChanges("componentFamily -> inputs", () =>
-      nav.setComponentFamily("inputs")
-    )
-    assertSigChanges("inputKind -> Select", () => nav.setInputKind("Select"))
-    assertSigChanges("selectSize -> sm", () => nav.setSelectSize("sm"))
-    assertSigChanges("buttonSize -> lg", () => nav.setButtonSize("lg"))
+    nav.closeSearch()
+    assert.equal(nav.getState().scaleVisible, true)
 
-    assert.ok(seen.size >= 10)
+    nav.setInspectorTab("components")
+    assert.equal(nav.getState().scaleVisible, false)
+
+    // shallowEqual handles primitives, matching objects, mismatched keys, arrays vs objects, and NaN
+    assert.equal(shallowEqual({ a: 1, b: "x" }, { a: 1, b: "x" }), true)
+    assert.equal(shallowEqual({ a: 1, b: "x" }, { a: 1, b: "y" }), false)
+    assert.equal(shallowEqual({ a: 1 }, { a: 1, b: undefined }), false)
+    assert.equal(shallowEqual(NaN, NaN), true)
+    assert.equal(shallowEqual(null, {}), false)
+    assert.equal(shallowEqual<unknown>([], {}), false)
+    assert.equal(shallowEqual<unknown>([1], { 0: 1 }), false)
+    assert.equal(shallowEqual([1, 2], [1, 2]), true)
+
+    // createCachedSelector preserves referential identity on memo hits, inline selector recreation, and unrelated updates
+    const readSlice = createCachedSelector<{
+      readonly page: string
+      readonly expanded: boolean
+    }>()
+    let selectorCalls = 0
+    const stableSelector = (s: ReturnType<typeof nav.getState>) => {
+      selectorCalls += 1
+      return { page: s.page, expanded: s.expanded }
+    }
+    const first = readSlice(nav.getState(), stableSelector, shallowEqual)
+    const second = readSlice(nav.getState(), stableSelector, shallowEqual)
+    assert.equal(second, first)
+    assert.equal(selectorCalls, 1)
+
+    // Fresh inline selector returning equal fields keeps cached reference
+    const third = readSlice(
+      nav.getState(),
+      (s) => ({ page: s.page, expanded: s.expanded }),
+      shallowEqual
+    )
+    assert.equal(third, first)
+
+    // Unrelated navigation update changes state identity but keeps cached slice reference
+    nav.setSearchTerm("border")
+    const afterUnrelated = readSlice(
+      nav.getState(),
+      (s) => ({ page: s.page, expanded: s.expanded }),
+      shallowEqual
+    )
+    assert.equal(afterUnrelated, first)
+
+    // Relevant navigation update produces a new slice reference
+    nav.setExpanded(true)
+    const afterRelevant = readSlice(
+      nav.getState(),
+      (s) => ({ page: s.page, expanded: s.expanded }),
+      shallowEqual
+    )
+    assert.notEqual(afterRelevant, first)
+    assert.deepEqual(afterRelevant, { page: "Overview", expanded: true })
+
     unsubscribe()
   })
 })

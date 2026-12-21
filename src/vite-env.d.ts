@@ -10,9 +10,11 @@ interface ImportMeta {
 
 declare module "virtual:themattic-bootstrap" {
   import type { Theme } from "@themattic/theme"
+  import type { CollectionThemeName } from "./collection/collectionMeta"
   export const defaultThemeName: string
   export const defaultTheme: Theme
   export const themeNames: readonly string[]
+  export const featuredThemeNames: readonly CollectionThemeName[]
   export const paletteNames: readonly string[]
   export const typefaces: readonly string[]
 }

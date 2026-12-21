@@ -6,7 +6,28 @@ export const primaryPages = [
 ] as const
 type PrimaryDemoPage = (typeof primaryPages)[number]
 
-const coreCheckPages = ["Motifs", "Overrides"] as const
+export const demoNavGroups = [
+  { title: "Workspaces", pages: ["Issues", "Agent", "Mail"] },
+  { title: "Dashboards", pages: ["Dashboard", "Operations", "Reports"] },
+  { title: "Media", pages: ["Music", "Video"] },
+  { title: "Commerce", pages: ["Catalog", "Product"] },
+  { title: "Travel", pages: ["Rentals", "Rental", "Trips"] },
+  { title: "Journal", pages: ["Blog", "Category", "Post"] },
+  { title: "Account", pages: ["Settings", "Notifications"] },
+  { title: "Community", pages: ["Board", "Thread"] },
+  { title: "Web & support", pages: ["Marketing", "FAQ"] },
+  { title: "Building blocks", pages: ["Cards", "Typography", "Application"] },
+  { title: "Core checks", pages: ["Motifs", "Overrides"] },
+] as const
+
+export type SecondaryDemoPage = (typeof demoNavGroups)[number]["pages"][number]
+
+export const allDemoPages: readonly DemoPage[] = [
+  ...primaryPages,
+  ...demoNavGroups.flatMap((group) => group.pages),
+]
+
+export type DemoPage = PrimaryDemoPage | SecondaryDemoPage
 
 const rovePages = [
   "Rentals",
@@ -19,54 +40,8 @@ const rovePages = [
   "Notifications",
   "Board",
   "Thread",
-] as const
+] as const satisfies readonly SecondaryDemoPage[]
 export type RovePage = (typeof rovePages)[number]
-
-const examplePages = [
-  "Issues",
-  "Agent",
-  "Mail",
-  "Dashboard",
-  "Operations",
-  "Reports",
-  "Music",
-  "Video",
-  "Catalog",
-  "Product",
-  ...rovePages,
-  "Marketing",
-  "FAQ",
-  "Cards",
-  "Typography",
-  "Application",
-] as const
-
-export const allDemoPages = [
-  ...primaryPages,
-  ...coreCheckPages,
-  ...examplePages,
-] as const
-export type DemoPage = (typeof allDemoPages)[number]
-export type SecondaryDemoPage = Exclude<DemoPage, PrimaryDemoPage>
-
-export type DemoNavGroup = {
-  readonly title: string
-  readonly pages: readonly SecondaryDemoPage[]
-}
-
-export const demoNavGroups: readonly DemoNavGroup[] = [
-  { title: "Workspaces", pages: ["Issues", "Agent", "Mail"] },
-  { title: "Dashboards", pages: ["Dashboard", "Operations", "Reports"] },
-  { title: "Media", pages: ["Music", "Video"] },
-  { title: "Commerce", pages: ["Catalog", "Product"] },
-  { title: "Travel", pages: ["Rentals", "Rental", "Trips"] },
-  { title: "Journal", pages: ["Blog", "Category", "Post"] },
-  { title: "Account", pages: ["Settings", "Notifications"] },
-  { title: "Community", pages: ["Board", "Thread"] },
-  { title: "Web & support", pages: ["Marketing", "FAQ"] },
-  { title: "Building blocks", pages: ["Cards", "Typography", "Application"] },
-  { title: "Core checks", pages: ["Motifs", "Overrides"] },
-]
 
 export const chartCategories = [
   "area",
@@ -143,7 +118,7 @@ export const pageTitles: Record<DemoPage, string> = {
   Application: "Application",
 }
 
-const overviewTarget: StudioTarget = {
+export const OVERVIEW_TARGET: StudioTarget = {
   kind: "demo",
   page: "Overview",
   route: "Overview",
@@ -186,7 +161,7 @@ function parseDetail(page: DemoPage, rawDetail: string): string | undefined {
  */
 export function parseStudioTarget(raw: string): StudioTarget | null {
   const trimmed = raw.replace(/^\/+|\/+$/g, "")
-  if (!trimmed) return overviewTarget
+  if (!trimmed) return OVERVIEW_TARGET
   const segments = trimmed.split("/")
   const first = segments[0]?.toLowerCase() ?? ""
   if (first === "themes") {
@@ -212,7 +187,7 @@ export function parseStudioTarget(raw: string): StudioTarget | null {
 function formatStudioPath(targetOrRoute: StudioTarget | string): string {
   const target =
     typeof targetOrRoute === "string"
-      ? (parseStudioTarget(targetOrRoute) ?? overviewTarget)
+      ? (parseStudioTarget(targetOrRoute) ?? OVERVIEW_TARGET)
       : targetOrRoute
   if (target.kind === "themes") return "/themes"
   if (target.page === "Overview") return "/"
@@ -252,7 +227,7 @@ export function parseStudioLocation({
 
   const normalizedPathname = pathname === "/index.html" ? "/" : pathname || "/"
   const parsed = parseStudioTarget(normalizedPathname)
-  const target = parsed ?? overviewTarget
+  const target = parsed ?? OVERVIEW_TARGET
   const canonicalPath = formatStudioPath(target)
   const canonicalUrl = canonicalPath + query
   const needsReplace =
@@ -291,7 +266,7 @@ export function studioDocumentTitle(
 ): string {
   const target =
     typeof targetOrRoute === "string"
-      ? (parseStudioTarget(targetOrRoute) ?? overviewTarget)
+      ? (parseStudioTarget(targetOrRoute) ?? OVERVIEW_TARGET)
       : targetOrRoute
   if (target.kind === "themes") return "Themes · Themattic"
   if (target.page === "Overview") {

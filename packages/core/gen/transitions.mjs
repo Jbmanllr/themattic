@@ -4,7 +4,14 @@ import {
   isStringArray,
   parseSemver,
   validateRuleFields,
-} from "../src/tokens.mjs"
+} from "../src/validate.mjs"
+
+/**
+ * @typedef {import("../src/validate.mjs").FileRule} FileRule
+ * @typedef {import("../src/validate.mjs").RuleAlternative} RuleAlternative
+ * @typedef {RuleAlternative & { targetMatch?: string[] }} TransitionEntry
+ * @typedef {Record<string, Record<string, TransitionEntry[]>>} TransitionRegistry
+ */
 
 const MAX_ALTERNATIVES_PER_SITE = 2
 
@@ -47,9 +54,15 @@ const ALLOWED_ALTERNATIVE_KEYS = new Set([
  *     ]
  *   }
  * }
+ *
+ * @type {TransitionRegistry}
  */
 export const transitions = {}
 
+/**
+ * @param {unknown} value
+ * @returns {value is string[]}
+ */
 function isNonEmptyStringArray(value) {
   return (
     isStringArray(value) &&
@@ -58,6 +71,10 @@ function isNonEmptyStringArray(value) {
   )
 }
 
+/**
+ * @param {TransitionRegistry} registry
+ * @param {string} packageVersion
+ */
 function validateTransitions(registry, packageVersion) {
   const pkgSemver = parseSemver(packageVersion)
   if (!pkgSemver) {
@@ -72,6 +89,7 @@ function validateTransitions(registry, packageVersion) {
       if (!Array.isArray(list)) {
         throw new Error(`Transitions for ${file} (${key}) must be an array`)
       }
+      /** @type {Map<string, number>} */
       const countsByTarget = new Map()
       for (const alt of list) {
         if (!isPlainObject(alt)) {
@@ -106,14 +124,14 @@ function validateTransitions(registry, packageVersion) {
         countsByTarget.set(targetSig, nextCount)
         const dep = parseSemver(alt.deprecatedIn)
         const rem = parseSemver(alt.removeIn)
-        if (!dep) {
+        if (!dep || typeof alt.deprecatedIn !== "string") {
           throw new Error(
-            `Invalid deprecatedIn "${alt.deprecatedIn}" in ${file} (${key})`
+            `Invalid deprecatedIn "${String(alt.deprecatedIn)}" in ${file} (${key})`
           )
         }
-        if (!rem) {
+        if (!rem || typeof alt.removeIn !== "string") {
           throw new Error(
-            `Invalid removeIn "${alt.removeIn}" in ${file} (${key})`
+            `Invalid removeIn "${String(alt.removeIn)}" in ${file} (${key})`
           )
         }
         if (typeof alt.note !== "string" || alt.note.trim().length === 0) {
@@ -156,6 +174,11 @@ function validateTransitions(registry, packageVersion) {
   }
 }
 
+/**
+ * @param {Record<string, FileRule[]>} filesRules
+ * @param {TransitionRegistry} registry
+ * @param {string} packageVersion
+ */
 export function attachTransitions(filesRules, registry, packageVersion) {
   validateTransitions(registry, packageVersion)
   for (const [file, siteMap] of Object.entries(registry)) {
@@ -166,12 +189,15 @@ export function attachTransitions(filesRules, registry, packageVersion) {
     for (const [key, list] of Object.entries(siteMap)) {
       if (list.length === 0) continue
       const keyMatches = rules.filter((rule) => rule.key === key)
+      /** @type {Map<FileRule, RuleAlternative[]>} */
       const byRule = new Map()
       for (const alt of list) {
         const matches = alt.targetMatch
           ? keyMatches.filter((rule) => {
               const ruleMatchSet = new Set(rule.match ?? [])
-              return alt.targetMatch.every((token) => ruleMatchSet.has(token))
+              return (alt.targetMatch ?? []).every((token) =>
+                ruleMatchSet.has(token)
+              )
             })
           : keyMatches
         if (matches.length !== 1) {

@@ -1,13 +1,5 @@
-import {
-  colorMix,
-  md,
-  spacedStep,
-  TW_SHADOW_XS,
-  x2,
-  x3,
-  x4,
-  xl,
-} from "../css-helpers.mjs"
+import { colorMix, md, TW_SHADOW_XS, x2, x3, x4, xl } from "../css-helpers.mjs"
+import { cssSpacing } from "../spacing.mjs"
 
 /** @param {number} percent */
 const inputMix = (percent) => colorMix("var(--input)", percent)
@@ -19,31 +11,19 @@ const inputMix = (percent) => colorMix("var(--input)", percent)
  * @param {string} name
  * @param {Record<string, string>} light
  * @param {Record<string, string>} dark
+ * @param {import("./index.mjs").MeasuredContext} ctx
  */
-export function fieldTheme(name, light, dark) {
-  /**
-   * @param {string} key
-   * @param {string} value
-   * @param {Record<string, string>} [target]
-   */
-  function set(key, value, target = light) {
-    target["tm-" + key] = value
-  }
-  const compact = name === "Mira" || name === "Lyra"
-  const soft = name === "Rhea" || name === "Luma"
+export function fieldTheme(name, light, dark, { set, traits }) {
+  const { compact, soft, sharp, broad } = traits
   // Keep the relationship to the root radius, including the stock caps.
   if (name === "Nova") {
     set("control-radius", "var(--radius)")
-    set("button-radius-xs", "min(10px, " + md + ")")
-    set("button-radius-sm", "min(12px, " + md + ")")
+    set("action-radius-xs", "min(10px, " + md + ")")
+    set("action-radius-sm", "min(12px, " + md + ")")
     set("select-base-radius-sm", "min(10px, " + md + ")")
   }
   if (name === "Mira" || name === "Vega") set("control-radius", md)
   if (["Nova", "Vega"].includes(name)) set("card-radius", xl)
-  if (name === "Linear") {
-    set("select-base-radius", "var(--radius)")
-    set("toggle-radius", "var(--radius)")
-  }
   if (compact) {
     const type = name === "Mira" ? "sm" : "xs"
     set("field-mobile-size", "var(--text-" + type + ")")
@@ -51,34 +31,34 @@ export function fieldTheme(name, light, dark) {
   }
   if (name === "Mira") {
     set("card-radius", "var(--radius)")
-    set("button-radius-xs", "max(0px, calc(var(--radius) - 4px))")
+    set("action-radius-xs", "max(0px, calc(var(--radius) - 4px))")
     set("field-fill", inputMix(20))
     set("field-fill", inputMix(30), dark)
-    set("input-padding-y", spacedStep(0.5))
-    set("select-padding-y", spacedStep(1.5))
-    set("native-select-padding-y", spacedStep(0.5))
-    set("native-select-inset", spacedStep(6))
+    set("input-padding-y", cssSpacing(0.5))
+    set("select-padding-y", cssSpacing(1.5))
+    set("native-select-padding-y", cssSpacing(0.5))
+    set("native-select-inset", cssSpacing(6))
     set("native-select-size-sm", "0.625rem")
     set("badge-radius", "9999px")
     set("badge-size", "0.625rem")
   }
   if (compact) set("field-invalid-width", name === "Mira" ? "2px" : "1px")
   if (["Sera", "Mira"].includes(name)) {
-    set("select-icon-size", spacedStep(3.5))
+    set("select-icon-size", cssSpacing(3.5))
     set("badge-leading", name === "Mira" ? "1.625" : "1.4285714286")
   }
   if (name === "Mira") {
-    set("addon-gap", spacedStep(1))
+    set("addon-gap", cssSpacing(1))
     set("badge-outline-fill", inputMix(20))
     set("badge-outline-fill", inputMix(30), dark)
   }
   if (name === "Maia") set("badge-outline-fill", inputMix(30))
   if (["Mira", "Luma", "Maia", "Sera"].includes(name))
-    set("addon-inset", spacedStep(2))
+    set("addon-inset", cssSpacing(2))
   if (["Luma", "Maia", "Sera"].includes(name))
-    set("addon-padding-y", spacedStep(3))
+    set("addon-padding-y", cssSpacing(3))
   if (["Luma", "Sera"].includes(name))
-    set("group-textarea-inset", spacedStep(2.5))
+    set("group-textarea-inset", cssSpacing(2.5))
   if (name === "Vega") {
     set("field-shadow", TW_SHADOW_XS)
     set("field-disabled-fill", inputMix(30), dark)
@@ -91,7 +71,7 @@ export function fieldTheme(name, light, dark) {
   if (name === "Rhea") {
     set("control-radius", x2)
     set("card-radius", "min(24px, " + x4 + ")")
-    set("native-select-padding", spacedStep(2.5))
+    set("native-select-padding", cssSpacing(2.5))
   }
   if (name === "Luma") {
     set("control-radius", x4)
@@ -108,20 +88,20 @@ export function fieldTheme(name, light, dark) {
     set("textarea-radius", xl)
     set("field-fill", inputMix(30))
   }
-  if (soft || name === "Maia") set("select-base-padding-end", spacedStep(3))
+  if (broad) set("select-base-padding-end", cssSpacing(3))
   if (["Luma", "Maia", "Sera"].includes(name))
-    set("textarea-padding-y", spacedStep(3))
-  if (["Vega", "Rhea", "Luma", "Maia"].includes(name))
+    set("textarea-padding-y", cssSpacing(3))
+  if (name === "Vega" || broad)
     set("native-select-padding-y-sm", "var(--spacing)")
-  if (name === "Lyra" || name === "Sera") set("badge-radius", "0px")
+  if (sharp) set("badge-radius", "0px")
   if (name === "Sera") {
     set("field-border", "transparent")
     set("field-bottom-border", "var(--input)")
     set("field-fill", "transparent")
     set("select-dark-hover", "transparent")
     set("select-base-padding-end", "0px")
-    set("native-select-padding-y", spacedStep(2))
-    set("native-select-padding-y-sm", spacedStep(2))
+    set("native-select-padding-y", cssSpacing(2))
+    set("native-select-padding-y-sm", cssSpacing(2))
     set("field-invalid-width", "0px")
     set("field-focus-edge", "transparent transparent var(--ring) transparent")
     set(
@@ -142,7 +122,7 @@ export function fieldTheme(name, light, dark) {
     for (const k of ["secondary", "ghost"])
       set("badge-" + k + "-foreground", "var(--muted-foreground)")
     set("badge-height", "auto")
-    set("badge-gap", spacedStep(1.5))
+    set("badge-gap", cssSpacing(1.5))
     for (const k of ["padding", "inset", "edge"]) set("badge-" + k, "0px")
     set("badge-size", "0.625rem")
     set("badge-weight", "600")
@@ -150,7 +130,7 @@ export function fieldTheme(name, light, dark) {
     set("badge-tracking", "0.1em")
   }
 
-  if (!["Linear", "Nova", "Lyra"].includes(name)) {
+  if (!["Nova", "Lyra"].includes(name)) {
     set(
       "field-disabled-fill",
       light["tm-field-fill"] ? "var(--tm-field-fill)" : "transparent"

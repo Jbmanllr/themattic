@@ -85,7 +85,7 @@
   --tm-action-leading-sm: var(--tm-action-leading);
   --tm-action-leading-xs: var(--tm-action-leading);
   --tm-action-invalid-width: 1px;
-  --tm-toggle-svg-sm: calc(var(--spacing)*4);
+  --tm-toggle-svg-sm: calc(var(--spacing) * 4);
   --tm-slider-interaction-width: 1px;
   --tm-slider-interaction-opacity: 50%;
   --tm-menu-radius: 0px;
@@ -105,7 +105,7 @@
   --tm-tab-size: var(--text-xs);
   --tm-tab-leading: var(--text-xs--line-height);
   --tm-tab-shadow: 0 0 #0000;
-  --tm-tab-vertical-inset: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing)))*1.25);
+  --tm-tab-vertical-inset: calc(var(--tm-padding-y,var(--tm-spacing-y,var(--spacing))) * 1.25);
   --tm-menu-padding: 0px;
   --tm-compact-focus-width: 3px;
   --tm-toggle-focus-width: 3px;

@@ -1,29 +1,33 @@
 import { profilesSchema } from "@themattic/theme"
 import profileData from "../generated/profiles.json" with { type: "json" }
-import { collectionNames, type CollectionThemeName } from "../collectionMeta.ts"
 
-export type CatalogProfiles = ReturnType<typeof profilesSchema.parse>
-export type CatalogProfile = CatalogProfiles[string]
+type CatalogProfiles = ReturnType<typeof profilesSchema.parse>
 
 export const catalogProfiles: Readonly<CatalogProfiles> =
   profilesSchema.parse(profileData)
 
-export type PartitionedPresetNames = {
+type PartitionedPresetNames<TFeatured extends string = string> = {
   readonly themeNameSet: ReadonlySet<string>
-  readonly featured: readonly CollectionThemeName[]
+  readonly featured: readonly TFeatured[]
   readonly originals: readonly string[]
 }
 
-export function partitionPresetNames(
-  themeNames: readonly string[]
-): PartitionedPresetNames {
+export function partitionPresetNames<TFeatured extends string = string>(
+  themeNames: readonly string[],
+  defaultThemeName: string,
+  featuredNames: readonly TFeatured[]
+): PartitionedPresetNames<TFeatured> {
   const themeNameSet = new Set<string>(themeNames)
-  const featured = collectionNames.filter((name) => themeNameSet.has(name))
+  const featured = featuredNames.filter((name) => themeNameSet.has(name))
   const featuredSet = new Set<string>(featured)
   const originals = themeNames
     .filter((name) => !featuredSet.has(name))
     .sort((a, b) =>
-      a === "Linear" ? -1 : b === "Linear" ? 1 : a.localeCompare(b)
+      a === defaultThemeName
+        ? -1
+        : b === defaultThemeName
+          ? 1
+          : a.localeCompare(b)
     )
   return { themeNameSet, featured, originals }
 }

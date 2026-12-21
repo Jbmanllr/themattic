@@ -141,6 +141,10 @@
   width: 13px;
 }
 
+.shadow-actions .spacer {
+  flex: 1;
+}
+
 .shadow-axes {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -169,14 +173,12 @@
   gap: 6px;
 }
 
-.shadow-color-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.color-pill.shadow-color-pill {
+  width: auto;
+  margin-left: 0;
   height: 24px;
   padding: 0 3px 0 4px;
   border-radius: 5px;
-  border: 1px solid var(--studio-control-border);
   background: var(--studio-chrome-bg);
 }
 

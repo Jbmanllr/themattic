@@ -54,29 +54,29 @@ Adjust the relative `@source not` path to match where your global CSS file lives
 - **Token-level resilience:** Reordered classes (e.g. Prettier sorting), unrelated consumer utilities, arbitrary `cn` import paths, no-substitution template literals, and `rtl: true` logical utilities (`ps-*`, `pe-*`, `ms-*`, `me-*`, `rounded-s-*`, `rounded-e-*`, `border-s-*`, `border-e-*`) are preserved cleanly.
 - **Fail-closed safety:** If any required target token is missing or a class-list site is ambiguous, the entire batch aborts before writing any files and prints a concise per-`(file, site key)` token diff to stderr.
 - **Unknown `.tsx` files:** Non-adapted `.tsx` files in `--from` are copied verbatim with the generated banner.
-- **Orphan cleanup:** `--check` fails if `--out` contains stale banner-marked `.tsx` files whose Stock component was removed from `--from`. Pass `--prune` to remove only banner-marked orphans without touching hand-authored files.
+- **Orphan cleanup:** `--check` fails if `--out` contains stale banner-marked `.tsx` files whose Stock component was removed from `--from`. Pass `--prune` (without `--check`) to remove only banner-marked orphans without touching hand-authored files.
 
 ### CLI options and exit codes
 
 ```text
-themattic sync [--from stock] [--out src/components/ui] [--check] [--replace] [--prune]
+themattic sync [--from stock] [--out src/components/ui] [--check | [--replace] [--prune]]
 themattic --help | -h
 themattic --version | -v
 ```
 
-| Flag           | Behavior                                                                                                       |
-| -------------- | -------------------------------------------------------------------------------------------------------------- |
-| `--from <dir>` | Source directory of unmodified Base Nova Stock components (default: `stock`).                                  |
-| `--out <dir>`  | Destination directory for Synced adapters (default: `src/components/ui`).                                      |
-| `--check`      | Dry-run drift check; fails on pending writes, protected conflicts, mismatches, or stale banner-marked orphans. |
-| `--replace`    | Allow overwriting previously generated (banner-marked) files in `--out`.                                       |
-| `--prune`      | Delete stale banner-marked orphan files in `--out` whose source file was removed from `--from`.                |
+| Flag           | Behavior                                                                                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--from <dir>` | Source directory of unmodified Base Nova Stock components (default: `stock`).                                                                                                   |
+| `--out <dir>`  | Destination directory for Synced adapters (default: `src/components/ui`).                                                                                                       |
+| `--check`      | Read-only drift check; fails on pending writes, protected conflicts, mismatches, or stale banner-marked orphans. Mutually exclusive with `--replace` and `--prune` (exits `2`). |
+| `--replace`    | Allow overwriting previously generated (banner-marked) files in `--out`.                                                                                                        |
+| `--prune`      | Delete stale banner-marked orphan files in `--out` whose source file was removed from `--from`.                                                                                 |
 
-| Exit code | Meaning                                                                                                            |
-| --------- | ------------------------------------------------------------------------------------------------------------------ |
-| `0`       | Clean or written successfully (warnings from deprecated transition alternatives still exit `0`).                   |
-| `1`       | Drift (`--check`), missing/ambiguous token mismatch, protected hand-authored output, or stale orphans (`--check`). |
-| `2`       | Invalid arguments, missing source directory, `--out` equal to `--from`, or unsafe symlink/hardlink output.         |
+| Exit code | Meaning                                                                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`       | Clean or written successfully (warnings from deprecated transition alternatives still exit `0`).                                                                         |
+| `1`       | Drift (`--check`), missing/ambiguous token mismatch, protected hand-authored output, or stale orphans (`--check`).                                                       |
+| `2`       | Invalid arguments (including combining `--check` with `--replace` or `--prune`), missing source directory, `--out` equal to `--from`, or unsafe symlink/hardlink output. |
 
 ## Built-in presets & consumer-owned fonts
 

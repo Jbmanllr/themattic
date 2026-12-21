@@ -2,8 +2,8 @@ import {
   useEffect,
   useId,
   useMemo,
+  useReducer,
   useRef,
-  useState,
   type DragEvent,
 } from "react"
 import {
@@ -27,21 +27,29 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
 import {
   countDraftEdits,
   parseProjectFile,
   type Draft,
   type Theme,
 } from "@themattic/theme"
-import { browserCssCheck, draftThemeLabel } from "../editor"
 import {
   buildImportedBaseTheme,
   parseCssImport,
-  type CssImportResult,
   type SkippedGroup,
-} from "../importCss"
+} from "./importCss"
+import { browserCssCheck } from "../lib/browserCssCheck"
+import { draftThemeLabel } from "../shell/draftSession"
+import {
+  INITIAL_IMPORT_SESSION_STATE,
+  classifyImportFile,
+  deriveCssDryRunState,
+  importSessionReducer,
+  nextImportReadSeq,
+} from "./importSession"
 import { StudioSubsection } from "./StudioField"
-import "./inspector-dialogs.css"
+import "./import-dialog.css"
 
 const MAX_SKIPPED_ROWS = 50
 const DRY_RUN_DEBOUNCE_MS = 150
@@ -132,25 +140,15 @@ export function ImportDialog({
   const textareaId = useId()
   const mergeId = useId()
 
-  const [dragging, setDragging] = useState(false)
-  const [cssText, setCssText] = useState("")
-  const [cssFilename, setCssFilename] = useState("")
-  const [merge, setMerge] = useState(false)
+  const [state, dispatch] = useReducer(
+    importSessionReducer,
+    INITIAL_IMPORT_SESSION_STATE
+  )
 
-  const [projectInput, setProjectInput] = useState<{
-    filename: string
-    text: string
-  } | null>(null)
-  const [fileError, setFileError] = useState("")
-  const [readingFile, setReadingFile] = useState(false)
-
-  const [dryRunState, setDryRunState] = useState<{
-    source: string
-    result: CssImportResult | null
-  }>({ source: "", result: null })
-  const dryRunTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isOpenRef = useRef(open)
-  const readSeqRef = useRef(0)
+  const cssText = state.input.kind === "css" ? state.input.text : ""
+  const cssFilename = state.input.kind === "css" ? state.input.filename : ""
+  const projectInput = state.input.kind === "project" ? state.input : null
+  const readingFile = state.activeReadSeq !== null
 
   const projectValidation = useMemo(
     () =>
@@ -164,108 +162,48 @@ export function ImportDialog({
     [projectInput, knownThemes, knownPalettes]
   )
 
-  function cancelDryRun() {
-    if (dryRunTimerRef.current !== null) {
-      clearTimeout(dryRunTimerRef.current)
-      dryRunTimerRef.current = null
-    }
-  }
-
-  function scheduleDryRun(snapshot: string) {
-    cancelDryRun()
-    if (!snapshot.trim()) {
-      setDryRunState({ source: "", result: null })
-      return
-    }
-    dryRunTimerRef.current = setTimeout(() => {
-      dryRunTimerRef.current = null
-      if (!isOpenRef.current) return
-      setDryRunState({
-        source: snapshot,
-        result: parseCssImport(snapshot, { browserCheck: browserCssCheck }),
-      })
-    }, DRY_RUN_DEBOUNCE_MS)
-  }
+  const isProjectMode = projectInput !== null
+  const { activeDryRun, isDryRunPending } = deriveCssDryRunState(state)
 
   useEffect(() => {
-    isOpenRef.current = open
-    if (!open) {
-      readSeqRef.current += 1
-      cancelDryRun()
-    }
-    return () => {
-      isOpenRef.current = false
-      readSeqRef.current += 1
-      cancelDryRun()
-    }
-  }, [open])
-
-  function resetAll() {
-    readSeqRef.current += 1
-    setReadingFile(false)
-    cancelDryRun()
-    setDragging(false)
-    setCssText("")
-    setCssFilename("")
-    setMerge(false)
-    setProjectInput(null)
-    setFileError("")
-    setDryRunState({ source: "", result: null })
-  }
+    if (!open || !isDryRunPending) return
+    const timer = setTimeout(() => {
+      dispatch({
+        type: "finishDryRun",
+        source: cssText,
+        result: parseCssImport(cssText, { browserCheck: browserCssCheck }),
+      })
+    }, DRY_RUN_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [open, isDryRunPending, cssText])
 
   function handleOpenChange(next: boolean) {
-    if (!next) resetAll()
+    if (!next) dispatch({ type: "reset" })
     onOpenChange(next)
   }
 
   async function ingestFile(f: File) {
-    const seq = ++readSeqRef.current
-    setFileError("")
-    const lower = f.name.toLowerCase()
-    if (!lower.endsWith(".css") && !lower.endsWith(".json")) {
-      setReadingFile(false)
-      setFileError(
-        `Unsupported file “${f.name}”. Choose a .css stylesheet or themattic.json Project file.`
-      )
+    const kind = classifyImportFile(f.name)
+    if (!kind) {
+      dispatch({ type: "rejectFile", filename: f.name })
       return
     }
-    setReadingFile(true)
+    const seq = nextImportReadSeq()
+    dispatch({ type: "startFileRead", seq })
     try {
       const text = await f.text()
-      if (!isOpenRef.current || seq !== readSeqRef.current) return
-      setReadingFile(false)
-      setFileError("")
-      if (lower.endsWith(".json")) {
-        cancelDryRun()
-        setDryRunState({ source: "", result: null })
-        setProjectInput({ filename: f.name, text })
-        setCssText("")
-        setCssFilename("")
-      } else {
-        setProjectInput(null)
-        setCssFilename(f.name)
-        setCssText(text)
-        scheduleDryRun(text)
-      }
+      dispatch({ type: "finishFileRead", seq, filename: f.name, kind, text })
     } catch {
-      if (!isOpenRef.current || seq !== readSeqRef.current) return
-      setReadingFile(false)
-      setFileError(`Could not read “${f.name}”.`)
+      dispatch({ type: "failFileRead", seq, filename: f.name })
     }
   }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault()
-    setDragging(false)
+    dispatch({ type: "setDragging", dragging: false })
     const dropped = e.dataTransfer.files?.[0]
     if (dropped) void ingestFile(dropped)
   }
-
-  const isProjectMode = projectInput !== null
-  const hasCss = !isProjectMode && cssText.trim().length > 0
-  const isDryRunFresh = hasCss && dryRunState.source === cssText
-  const activeDryRun = isDryRunFresh ? dryRunState.result : null
-  const isDryRunPending = hasCss && !isDryRunFresh
 
   const canSubmitProject = Boolean(
     !readingFile && isProjectMode && projectValidation && projectValidation.ok
@@ -280,7 +218,7 @@ export function ImportDialog({
       if (!projectValidation || !projectValidation.ok) return
       const draft = projectValidation.draft
       const filename = projectInput.filename
-      resetAll()
+      dispatch({ type: "reset" })
       onOpenChange(false)
       onImportProject(draft, filename)
       return
@@ -289,13 +227,13 @@ export function ImportDialog({
     const payload: CssImportCommit = {
       theme: activeDryRun.theme,
       importedBase: buildImportedBaseTheme(activeDryRun.theme),
-      merge,
+      merge: state.merge,
       lightCount: activeDryRun.lightCount,
       darkCount: activeDryRun.darkCount,
       totalCount: activeDryRun.totalCount,
       sourceLabel: cssFilename || "pasted CSS",
     }
-    resetAll()
+    dispatch({ type: "reset" })
     onOpenChange(false)
     onImportCss(payload)
   }
@@ -313,13 +251,19 @@ export function ImportDialog({
         </DialogHeader>
 
         <div
-          className={cn("import-drop-zone", dragging && "is-dragging")}
+          className={cn("import-drop-zone", state.dragging && "is-dragging")}
           onDragOver={(e) => {
             e.preventDefault()
-            if (!dragging) setDragging(true)
+            dispatch({ type: "setDragging", dragging: true })
           }}
           onDragLeave={(e) => {
-            if (e.currentTarget === e.target) setDragging(false)
+            if (
+              !e.currentTarget.contains(
+                e.relatedTarget instanceof Node ? e.relatedTarget : null
+              )
+            ) {
+              dispatch({ type: "setDragging", dragging: false })
+            }
           }}
           onDrop={handleDrop}
         >
@@ -352,10 +296,10 @@ export function ImportDialog({
           </div>
         </div>
 
-        {fileError && (
+        {state.fileError && (
           <div role="alert" className="import-alert">
             <AlertCircle aria-hidden="true" />
-            <span>{fileError}</span>
+            <span>{state.fileError}</span>
           </div>
         )}
 
@@ -369,12 +313,7 @@ export function ImportDialog({
                 variant="ghost"
                 type="button"
                 aria-label="Clear selected project file"
-                onClick={() => {
-                  readSeqRef.current += 1
-                  setReadingFile(false)
-                  setProjectInput(null)
-                  setFileError("")
-                }}
+                onClick={() => dispatch({ type: "clearProject" })}
               >
                 <X />
               </Button>
@@ -413,21 +352,13 @@ export function ImportDialog({
                     size="xs"
                     variant="ghost"
                     type="button"
-                    onClick={() => {
-                      readSeqRef.current += 1
-                      setReadingFile(false)
-                      cancelDryRun()
-                      setCssText("")
-                      setCssFilename("")
-                      setFileError("")
-                      setDryRunState({ source: "", result: null })
-                    }}
+                    onClick={() => dispatch({ type: "clearCss" })}
                   >
                     Clear
                   </Button>
                 )}
               </div>
-              <textarea
+              <Textarea
                 id={textareaId}
                 className="import-textarea"
                 spellCheck={false}
@@ -435,14 +366,9 @@ export function ImportDialog({
                   ":root {\n  --background: oklch(1 0 0);\n  --primary: oklch(0.55 0.22 262);\n}\n.dark {\n  --background: oklch(0.145 0 0);\n}"
                 }
                 value={cssText}
-                onChange={(e) => {
-                  const next = e.target.value
-                  readSeqRef.current += 1
-                  setReadingFile(false)
-                  setFileError("")
-                  setCssText(next)
-                  scheduleDryRun(next)
-                }}
+                onChange={(e) =>
+                  dispatch({ type: "editCss", text: e.target.value })
+                }
               />
             </div>
 
@@ -488,13 +414,15 @@ export function ImportDialog({
                 <Switch
                   id={mergeId}
                   size="sm"
-                  checked={merge}
-                  onCheckedChange={setMerge}
+                  checked={state.merge}
+                  onCheckedChange={(merge) =>
+                    dispatch({ type: "setMerge", merge })
+                  }
                 />
                 <span>Merge into current theme</span>
               </Label>
               <p className="import-option-hint">
-                {merge
+                {state.merge
                   ? generatedMode
                     ? "Overlays imported tokens onto your active edits as direct CSS overrides in Generated mode, keeping current typography, scale, radii, and materials."
                     : "Overlays imported tokens onto your active edits, keeping current Preset typography, scale, radii, and materials."
@@ -516,7 +444,7 @@ export function ImportDialog({
           >
             {isProjectMode
               ? "Import project"
-              : merge
+              : state.merge
                 ? "Merge CSS"
                 : "Import CSS"}
           </Button>

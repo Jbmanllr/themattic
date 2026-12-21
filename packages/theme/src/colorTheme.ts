@@ -1,20 +1,31 @@
 import { z } from "zod"
-import defaults from "./zone-defaults.json" with { type: "json" }
+import { colorKeys } from "./model.ts"
+import { rejectOwnProto } from "./protoGuard.ts"
 import {
-  zones,
-  toneCurve,
   compile,
-  seed,
-  withPalette,
   custom,
   fromCss,
+  seed,
+  toneCurve,
+  withPalette,
   type SurfacePlan,
-} from "./chroma.ts"
+} from "./surfacePlan.ts"
+import {
+  DIRECT_ZONE_TOKENS,
+  surfaceBorderZones,
+  zoneDefaults,
+  zoneOverrides,
+  zoneRoles,
+  zones,
+} from "./surfaceSpec.ts"
+import {
+  isLiteralCssColor,
+  isSafeCssValue,
+  isTokenModeOwned,
+  isValidTokenKey,
+} from "./tokenRules.ts"
 import { modes, type Mode, type Theme, type Tokens } from "./types.ts"
-import { colorKeys } from "./model.ts"
-import { isTokenModeOwned } from "./tokenRules.ts"
 
-const { zoneDefaults, zoneRoles } = defaults
 const zoneDefaultSet = new Set<string>(zoneDefaults)
 export type SurfacePlans = Record<Mode, SurfacePlan>
 
@@ -39,11 +50,12 @@ function shouldStripZoneDefault(key: string, tokens: Tokens): boolean {
   }
   return true
 }
-export const profilesSchema = z.record(
-  z.string(),
-  z.union([z.literal("palette"), toneCurve])
+
+export const profilesSchema = rejectOwnProto(
+  z.record(z.string(), z.union([z.literal("palette"), toneCurve]))
 )
 export type ThemeProfile = z.infer<typeof profilesSchema>[string]
+
 export function seedPlans(theme: Theme, profile?: ThemeProfile): SurfacePlans {
   const dark = { ...theme.light, ...theme.dark }
   const make = (values: Tokens, mode: Mode) => {
@@ -57,19 +69,21 @@ export function seedPlans(theme: Theme, profile?: ThemeProfile): SurfacePlans {
     dark: make(dark, "dark"),
   }
 }
+
 // Use the same projection for the inspector and the exported stylesheet.
-export function directTokens(edits: Tokens) {
+export function directTokens(edits: Tokens): Tokens {
   const tokens: Tokens = {}
   for (const [key, role] of Object.entries(zoneRoles)) {
     if (edits[key])
       for (const zone of zones)
         tokens["tm-zone-" + zone + "-" + role] = edits[key]
   }
-  for (const [key, target] of Object.entries(defaults.zoneOverrides)) {
+  for (const [key, target] of Object.entries(zoneOverrides)) {
     if (edits[key]) tokens[target] = edits[key]
   }
   return { ...tokens, ...edits }
 }
+
 const neutralHoverTargets = [
   "tm-button-outline-hover",
   "tm-button-ghost-hover",
@@ -103,19 +117,8 @@ const tokenOverrideTargets: Record<
   popover: [{ key: "tm-menu-fill" }, { key: "tm-dialog-fill" }],
 }
 
-const isolatedDirectOverrides = [
-  "tm-zone-accent-foreground",
-  "tm-zone-sidebar-accent-foreground",
-] as const
-
-function isLiteralOverride(value: string | undefined): boolean {
-  return (
-    !!value &&
-    !value.includes("transparent") &&
-    !value.includes("initial") &&
-    !value.includes("color-mix(") &&
-    !value.includes("var(")
-  )
+function isLiteralColorOverride(value: string | undefined): boolean {
+  return value !== undefined && isLiteralCssColor(value)
 }
 
 function clearPresetToken(result: Theme, base: Theme, mode: Mode, key: string) {
@@ -135,13 +138,11 @@ function clearPresetToken(result: Theme, base: Theme, mode: Mode, key: string) {
   }
 }
 
-const surfaceBorderZones = ["card", "dialog", "menu"] as const
-
 export function resolveTheme(
   base: Theme,
   edits: Theme,
   plans: SurfacePlans | null
-) {
+): Theme {
   const result: Theme = { light: { ...base.light }, dark: { ...base.dark } }
   const synthesizedLight = new Set<string>()
   for (const m of modes) {
@@ -199,7 +200,7 @@ export function resolveTheme(
       }
 
       if (
-        isLiteralOverride(modeBase["tm-switch-on-fill"]) &&
+        isLiteralColorOverride(modeBase["tm-switch-on-fill"]) &&
         !edits[m]["tm-switch-on-fill"] &&
         (overrides["all/primary"] ||
           (edits[m].primary && edits[m].primary !== "initial"))
@@ -214,7 +215,7 @@ export function resolveTheme(
           if (mode && mode !== m) continue
           const matches = any
             ? modeBase[key] !== undefined
-            : isLiteralOverride(modeBase[key])
+            : isLiteralColorOverride(modeBase[key])
           if (!edits[m][key] && matches) {
             clearPresetToken(result, base, m, key)
           }
@@ -236,7 +237,7 @@ export function resolveTheme(
         : edits[m]
     )
   }
-  for (const key of isolatedDirectOverrides) {
+  for (const key of DIRECT_ZONE_TOKENS) {
     if (Object.hasOwn(result.light, key) && !Object.hasOwn(result.dark, key)) {
       result.dark[key] = base.light[key] || "initial"
     }
@@ -260,9 +261,26 @@ export function resolveTheme(
   return result
 }
 
+/** Every valid token of a **Theme**, as **Studio** applies it to its own pages. */
+export function serializeThemeCss(theme: Theme): string {
+  const block = (selector: string, vars: Tokens) =>
+    selector +
+    " {\n" +
+    Object.entries(vars)
+      .filter(([k, v]) => isValidTokenKey(k) && isSafeCssValue(v))
+      .map(([k, v]) => "  --" + k + ": " + v + ";")
+      .join("\n") +
+    "\n}\n"
+  return block(":root", theme.light) + block(".dark", theme.dark)
+}
+
 // Custom backdrops in Primitives are named theme tokens. Resolve each distinct
 // color once, even when the catalog contains hundreds of examples.
-export function backdropRules(plan: SurfacePlan, mode: Mode, values: Tokens) {
+export function backdropRules(
+  plan: SurfacePlan,
+  mode: Mode,
+  values: Tokens
+): string {
   return colorKeys
     .map((key) => {
       const color = fromCss(values[key] || "")

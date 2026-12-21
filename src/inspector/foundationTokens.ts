@@ -20,13 +20,13 @@ export const CHART_DOT_KEYS = [
   "chart-5",
 ] as const
 
-export type ColorTokenSpec = {
+type ColorTokenSpec = {
   readonly label: string
   readonly token: string
   readonly fallback?: (actual: Tokens) => string
 }
 
-export type ColorTokenGroup = {
+type ColorTokenGroup = {
   readonly title: string
   readonly showChartDots?: boolean
   readonly items: readonly ColorTokenSpec[]
@@ -210,10 +210,38 @@ export const directOverrideTokens: readonly ColorTokenSpec[] = pickTokenSpecs([
   "foreground",
 ])
 
+export const DEFAULT_SANS_STACK = "system-ui"
 export const DEFAULT_SERIF_STACK =
   'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif'
 export const DEFAULT_MONO_STACK =
   'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace'
+
+export const PRESET_SANS_STACKS: readonly string[] = [
+  '"Inter Variable", sans-serif',
+  '"Geist Variable", sans-serif',
+  '"Source Serif 4 Variable", serif',
+  '"JetBrains Mono Variable", monospace',
+  DEFAULT_SANS_STACK,
+]
+
+export const PRESET_SERIF_STACKS: readonly string[] = [
+  '"Source Serif 4 Variable", serif',
+  '"Newsreader Variable", Georgia, serif',
+  DEFAULT_SERIF_STACK,
+  "Georgia, serif",
+]
+
+export const PRESET_MONO_STACKS: readonly string[] = [
+  '"JetBrains Mono Variable", monospace',
+  '"IBM Plex Mono", monospace',
+  DEFAULT_MONO_STACK,
+]
+
+export const PRESET_HEADING_STACKS = [
+  "var(--font-sans)",
+  "var(--font-serif)",
+  "var(--font-mono)",
+] as const
 
 export function fontChoices(stacks: readonly string[]) {
   const seen = new Set<string>()

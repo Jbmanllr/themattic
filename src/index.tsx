@@ -1,10 +1,8 @@
 import {
-  lazy,
   Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -12,17 +10,13 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import { createRoot } from "react-dom/client"
-import { RotateCcw, Search, X } from "lucide-react"
+import { RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Toggle } from "@/components/ui/toggle"
 import {
-  DEFAULT_SURFACE_PLAN_KEY,
   activeEditedKeys,
   backdropRules,
   countDraftEdits,
-  isColorToken,
   isTokenResettable,
-  modes,
   resolveDraft,
   resolveTheme,
   serializeThemeCss,
@@ -38,79 +32,69 @@ import type {
 import {
   defaultTheme,
   defaultThemeName,
+  featuredThemeNames as bootFeaturedThemeNames,
   paletteNames as bootPaletteNames,
   themeNames as bootThemeNames,
   typefaces as bootTypefaces,
 } from "virtual:themattic-bootstrap"
-import {
-  IMPORTED_THEME_LABEL,
-  browserCssCheck,
-  draftThemeLabel,
-  empty,
-} from "./editor"
-import type { CssImportCommit } from "./inspector/ImportDialog"
 import type { InspectorHelpers } from "./inspector/types"
-import { LegalFooter } from "./LegalFooter"
-import { choices } from "./Picker"
-import { formatPreviewUrl, formatStudioUrl } from "./routeCodec"
-import { Segments } from "./Segments"
-import {
-  createBrowserDraftStorage,
-  createBrowserGestureAdapter,
-} from "./shell/browserGestureAdapter"
+import { browserCssCheck } from "./lib/browserCssCheck"
+import { createRetryableLazy, LazyErrorBoundary } from "./lib/lazy"
+import { choices } from "@/components/Picker"
+import { formatPreviewUrl } from "./routeCodec"
+import { createBrowserGestureAdapter } from "./shell/browserGestureAdapter"
 import {
   ColorWorkspaceProvider,
   type ColorWorkspaceInput,
 } from "./shell/ColorWorkspaceProvider"
 import { DemoNavigation } from "./shell/DemoNavigation"
-import { createDraftSession } from "./shell/draftSession"
+import {
+  IMPORTED_THEME_LABEL,
+  REDO_ANNOUNCEMENT,
+  UNDO_ANNOUNCEMENT,
+  createDraftSession,
+  draftThemeLabel,
+} from "./shell/draftSession"
+import { LazyChunkFallback } from "./shell/LazyChunkFallback"
 import { usePreviewSession } from "./shell/previewSession"
 import { PreviewStage } from "./shell/PreviewStage"
-import { createStudioCatalogs } from "./shell/studioCatalogs"
+import {
+  CATALOG_ERROR_MESSAGES,
+  createStudioCatalogs,
+  deriveCatalogReadiness,
+} from "./shell/studioCatalogs"
+import { StudioDialogs } from "./shell/StudioDialogs"
 import { StudioHeader } from "./shell/StudioHeader"
+import { StudioInspector } from "./shell/StudioInspector"
 import { StudioNotices } from "./shell/StudioNotices"
 import { catalogProfiles, partitionPresetNames } from "./shell/themeResolution"
 import { useStudioThemePref } from "./shell/useStudioThemePref"
 import {
+  shallowEqual,
   WorkspaceNavigationContext,
   useBrowserHistory,
-  useWorkspaceNavigationState,
+  useWorkspaceSelector,
   useWorkspaceShortcuts,
 } from "./shell/workspaceAdapters"
-import {
-  BREAKPOINT_DRAWER,
-  createWorkspaceNavigation,
-} from "./shell/workspaceNavigation"
+import { createWorkspaceNavigation } from "./shell/workspaceNavigation"
+import { createBrowserDraftStorage } from "./shell/storage"
 import "./studio.css"
 
-const FoundationsTab = lazy(() =>
-  import("./inspector/FoundationsTab").then((m) => ({
-    default: m.FoundationsTab,
-  }))
+const collectionLazy = createRetryableLazy(() =>
+  import("./collection/Collection").then((m) => ({ default: m.Collection }))
 )
-const Collection = lazy(() =>
-  import("./Collection").then((m) => ({ default: m.Collection }))
-)
-const ColorDemo = lazy(() =>
-  import("./ColorDemo").then((m) => ({ default: m.ColorDemo }))
-)
-const ComponentsTab = lazy(() =>
-  import("./inspector/ComponentsTab").then((m) => ({
-    default: m.ComponentsTab,
-  }))
-)
-const SearchPanel = lazy(() =>
-  import("./inspector/SearchPanel").then((m) => ({ default: m.SearchPanel }))
-)
-const ExportDialog = lazy(() =>
-  import("./inspector/ExportDialog").then((m) => ({ default: m.ExportDialog }))
-)
-const ImportDialog = lazy(() =>
-  import("./inspector/ImportDialog").then((m) => ({ default: m.ImportDialog }))
-)
+const Collection = collectionLazy.Component
 
-const { themeNameSet, featured, originals } =
-  partitionPresetNames(bootThemeNames)
+const colorDemoLazy = createRetryableLazy(() =>
+  import("./workbench/ColorDemo").then((m) => ({ default: m.ColorDemo }))
+)
+const ColorDemo = colorDemoLazy.Component
+
+const { themeNameSet, featured, originals } = partitionPresetNames(
+  bootThemeNames,
+  defaultThemeName,
+  bootFeaturedThemeNames
+)
 const paletteNames = [...bootPaletteNames]
 const paletteNameSet = new Set<string>(paletteNames)
 const defaultName = defaultThemeName
@@ -135,9 +119,15 @@ export function Studio() {
   useEffect(() => gesture.attach(), [gesture])
 
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot)
-  const { draft, statusNotice, switchNotice, compareOriginal } = snapshot
-  const undo = snapshot.canUndo ? session.undo : undefined
-  const redo = snapshot.canRedo ? session.redo : undefined
+  const {
+    draft,
+    canUndo,
+    canRedo,
+    statusNotice,
+    switchNotice,
+    validationError,
+    compareOriginal,
+  } = snapshot
   const { source: draftSource, edits, mode } = draft
   const imported = draftSource.kind === "imported"
   const presetName = draftSource.kind === "preset" ? draftSource.name : null
@@ -146,7 +136,6 @@ export function Studio() {
   const { studioThemePref, resolvedStudioTheme, handleStudioThemePrefChange } =
     useStudioThemePref(mode)
 
-  const [error, warn] = useState("")
   const [statusMessage, announce] = useState("")
 
   const [navigation] = useState(() =>
@@ -155,34 +144,21 @@ export function Studio() {
       getViewportWidth: () => window.innerWidth,
     })
   )
-  const nav = useWorkspaceNavigationState(navigation)
+  const { route, previewKey, page, browsing, hidden, expanded, inspecting } =
+    useWorkspaceSelector(
+      navigation,
+      (s) => ({
+        route: s.route,
+        previewKey: s.previewKey,
+        page: s.page,
+        browsing: s.browsing,
+        hidden: s.hidden,
+        expanded: s.expanded,
+        inspecting: s.inspecting,
+      }),
+      shallowEqual
+    )
   useBrowserHistory(navigation)
-
-  const {
-    route,
-    previewKey,
-    page,
-    browsing,
-    openMaterials,
-    hidden,
-    expanded,
-    inspecting,
-    searchOpen,
-    searchTerm,
-    modifiedOnly,
-    activeDialog,
-    inspectorTab,
-    foundationSection,
-    componentFamily,
-    buttonSize,
-    inputKind,
-    selectSize,
-    cardsShadowOpen,
-    selection,
-  } = nav
-  const exportOpen = activeDialog === "export"
-  const importOpen = activeDialog === "import"
-  const homeHref = formatStudioUrl("Overview", location.search)
 
   const [catalogs] = useState(() =>
     createStudioCatalogs({
@@ -197,34 +173,21 @@ export function Studio() {
     })
   )
   const catalog = useSyncExternalStore(catalogs.subscribe, catalogs.getSnapshot)
-
-  useLayoutEffect(() => {
-    catalogs.setDemand({
+  const catalogDemand = useMemo(
+    () => ({
       activePresetName: presetName,
       activePaletteName: draft.palette,
       needFullThemes: browsing,
-    })
-  }, [catalogs, presetName, draft.palette, browsing])
-
-  const exportCatalogReadiness = useMemo(
-    () => ({
-      presetsStatus: catalog.presetsStatus,
-      palettesStatus: catalog.palettesStatus,
-      activePresetReady: catalog.activePresetReady,
-      activePaletteReady: catalog.activePaletteReady,
-      isResolvedReady: catalog.isResolvedReady,
-      onRetryPresets: catalogs.retryPresets,
-      onRetryPalettes: catalogs.retryPalettes,
-      onRetryAll: catalogs.retryAll,
     }),
-    [
-      catalog.presetsStatus,
-      catalog.palettesStatus,
-      catalog.activePresetReady,
-      catalog.activePaletteReady,
-      catalog.isResolvedReady,
-      catalogs,
-    ]
+    [presetName, draft.palette, browsing]
+  )
+  useEffect(() => {
+    catalogs.ensureDemand(catalogDemand)
+  }, [catalogs, catalogDemand])
+
+  const catalogReadiness = useMemo(
+    () => deriveCatalogReadiness(catalog, catalogDemand, catalogs),
+    [catalog, catalogDemand, catalogs]
   )
 
   const themeLoaded =
@@ -234,8 +197,6 @@ export function Studio() {
       ? draftSource.theme
       : catalog.themes[draftSource.name] || defaultTheme
   const colors = draft.palette ? catalog.palettes[draft.palette] : undefined
-  const surfacePlanKey = draft.palette || DEFAULT_SURFACE_PLAN_KEY
-  const surfacePlan = draft.surfacePlans?.[surfacePlanKey]
   const profile =
     draft.palette || presetName === null
       ? undefined
@@ -257,6 +218,7 @@ export function Studio() {
     plans,
     contextual,
     enabled,
+    surfacePlanEdited: activeSurfacePlanEdited,
     theme: t,
     actual,
     otherMode,
@@ -266,7 +228,11 @@ export function Studio() {
   const previewSheet = useMemo(() => {
     if (page === "Colors" && (compareOriginal || !enabled)) {
       return serializeThemeCss(
-        resolveTheme(base, empty(), compareOriginal ? seeds : plans)
+        resolveTheme(
+          base,
+          { light: {}, dark: {} },
+          compareOriginal ? seeds : plans
+        )
       )
     }
     if (page === "Primitives" && enabled) {
@@ -275,14 +241,7 @@ export function Studio() {
     return sheet
   }, [page, compareOriginal, enabled, base, seeds, plans, sheet, mode, actual])
 
-  const {
-    attachFrame,
-    attachInspector,
-    colorsPortalHost,
-    pixels,
-    onFrameLoad,
-    subscribeKeyDown,
-  } = usePreviewSession({
+  const previewSession = usePreviewSession({
     navigation,
     previewSheet,
     actual,
@@ -291,18 +250,20 @@ export function Studio() {
     studioTheme: resolvedStudioTheme,
     onAnnounce: announce,
   })
+  const {
+    attachFrame,
+    attachInspector,
+    colorsPortalHost,
+    pixels,
+    onFrameLoad,
+  } = previewSession
 
   const restoreDrawerFocus = useCallback(() => {
     requestAnimationFrame(() => toggleInspectorRef.current?.focus())
   }, [])
 
-  const keyDownSource = useMemo(
-    () => ({ subscribeKeyDown }),
-    [subscribeKeyDown]
-  )
-
   useWorkspaceShortcuts(navigation, session, {
-    preview: keyDownSource,
+    preview: previewSession,
     onAnnounce: announce,
     onRestoreDrawerFocus: restoreDrawerFocus,
   })
@@ -321,22 +282,15 @@ export function Studio() {
     for (const k of other) if (!modifiedKeys.has(k)) extra++
     return extra
   }, [edits, otherMode, source.dark, modifiedKeys])
-  const activeSurfacePlanEdited = Boolean(
-    surfacePlan &&
-    (surfacePlan.enabled !== contextual ||
-      surfacePlan.light ||
-      surfacePlan.dark)
-  )
   const count = countDraftEdits(draft)
 
   const write = useCallback(
     (changes: Record<string, string>, options?: { silent?: boolean }) => {
       const result = session.editTokens(changes, { source, base, actual })
       if (!result.ok) {
-        if (!options?.silent) warn(result.error)
+        if (!options?.silent) session.setValidationError(result.error)
         return false
       }
-      warn("")
       return true
     },
     [session, source, base, actual]
@@ -365,7 +319,6 @@ export function Studio() {
           className="revert"
           onClick={() => {
             session.resetToken(k, { source, base, actual })
-            warn("")
           }}
         >
           <RotateCcw />
@@ -404,10 +357,9 @@ export function Studio() {
           actual,
         })
         if (!result.ok) {
-          warn(result.error)
+          session.setValidationError(result.error)
           return
         }
-        warn("")
       } else {
         session.applyContrastFix({
           kind: "surfacePlan",
@@ -565,7 +517,7 @@ export function Studio() {
         </div>
 
         <StudioHeader
-          homeHref={homeHref}
+          homeHref={navigation.homeHref}
           onNavigateHome={() => navigation.navigate("Overview")}
           themeLabel={themeLabel}
           themeChoices={themeChoices}
@@ -583,16 +535,16 @@ export function Studio() {
           }}
           mode={mode}
           onModeChange={handleSetMode}
-          undo={undo}
-          redo={redo}
+          canUndo={canUndo}
+          canRedo={canRedo}
           onUndo={() => {
             if (session.undo()) {
-              announce("Undid change.")
+              announce(UNDO_ANNOUNCEMENT)
             }
           }}
           onRedo={() => {
             if (session.redo()) {
-              announce("Redid change.")
+              announce(REDO_ANNOUNCEMENT)
             }
           }}
           onReset={() => {
@@ -633,35 +585,57 @@ export function Studio() {
                   }
                 }}
                 onDismissSwitchNotice={session.dismissSwitchNotice}
-                catalogAlert={catalog.catalogAlert}
-                onDismissCatalogAlert={catalogs.dismissCatalogAlert}
-                error={error}
-                onDismissError={() => warn("")}
+                catalogAlert={catalogReadiness.catalogAlert}
+                onDismissCatalogAlert={() => {
+                  if (catalogReadiness.catalogAlert) {
+                    catalogs.dismissCatalogAlert(
+                      catalogReadiness.catalogAlert.kind
+                    )
+                  }
+                }}
+                error={validationError}
+                onDismissError={session.clearValidationError}
                 returnFocusRef={themeTriggerRef}
               />
             }
             collection={
               browsing &&
               (catalog.presetsStatus === "ready" ? (
-                <Suspense
-                  fallback={
-                    <div className="collection-loading">Loading themes…</div>
-                  }
+                <LazyErrorBoundary
+                  onError={() => {
+                    collectionLazy.reset()
+                  }}
+                  onRetry={() => {
+                    collectionLazy.reset()
+                  }}
+                  fallback={({ retry }) => (
+                    <LazyChunkFallback
+                      className="collection-loading"
+                      label="themes gallery"
+                      onRetry={retry}
+                    />
+                  )}
                 >
-                  <Collection
-                    mode={mode}
-                    current={themeLabel}
-                    onPick={changeTheme}
-                    themes={catalog.themes}
-                    featured={featured}
-                    originals={originals}
-                    page={page}
-                  />
-                </Suspense>
+                  <Suspense
+                    fallback={
+                      <div className="collection-loading">Loading themes…</div>
+                    }
+                  >
+                    <Collection
+                      mode={mode}
+                      current={themeLabel}
+                      onPick={changeTheme}
+                      themes={catalog.themes}
+                      featured={featured}
+                      originals={originals}
+                      page={page}
+                    />
+                  </Suspense>
+                </LazyErrorBoundary>
               ) : catalog.presetsStatus === "error" ? (
                 <div className="collection-loading" role="alert">
                   <div className="flex flex-col items-center gap-2">
-                    <span>Failed to load the Preset catalog.</span>
+                    <span>{CATALOG_ERROR_MESSAGES.presets}</span>
                     <Button
                       variant="outline"
                       size="sm"
@@ -687,9 +661,37 @@ export function Studio() {
             {page === "Colors" &&
               colorsPortalHost &&
               createPortal(
-                <Suspense fallback={<div className="p-4">Loading colors…</div>}>
-                  <ColorDemo />
-                </Suspense>,
+                <LazyErrorBoundary
+                  resetKey={previewKey}
+                  onError={() => {
+                    colorDemoLazy.reset()
+                  }}
+                  onRetry={() => {
+                    colorDemoLazy.reset()
+                  }}
+                  fallback={({ retry }) => (
+                    <div
+                      className="flex flex-col items-start gap-2 p-4"
+                      role="alert"
+                    >
+                      <p className="text-sm">Failed to load color workbench.</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        type="button"
+                        onClick={retry}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  )}
+                >
+                  <Suspense
+                    fallback={<div className="p-4">Loading colors…</div>}
+                  >
+                    <ColorDemo />
+                  </Suspense>
+                </LazyErrorBoundary>,
                 colorsPortalHost
               )}
           </PreviewStage>
@@ -702,183 +704,30 @@ export function Studio() {
             />
           )}
 
-          <aside
-            id="studio-inspector"
-            ref={attachInspector}
-            tabIndex={-1}
-            aria-label="Theme inspector"
-          >
-            <div className="inspector">
-              <Segments
-                label="Inspector tabs"
-                items={["Foundations", "Components"] as const}
-                value={
-                  inspectorTab === "foundations" ? "Foundations" : "Components"
-                }
-                onChange={(next) =>
-                  navigation.setInspectorTab(
-                    next === "Foundations" ? "foundations" : "components"
-                  )
-                }
-              />
-              <Toggle
-                size="sm"
-                className="icon search-toggle"
-                aria-label="Find a token"
-                title="Find a token (⌘K)"
-                pressed={searchOpen}
-                onPressedChange={navigation.setSearchOpen}
-              >
-                <Search />
-              </Toggle>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close inspector"
-                className="mobileClose"
-                onClick={() =>
-                  closeDrawer(window.innerWidth <= BREAKPOINT_DRAWER)
-                }
-                title="Close inspector"
-              >
-                <X />
-              </Button>
-            </div>
-
-            <div className="scroll">
-              {searchOpen ? (
-                <Suspense
-                  fallback={
-                    <div className="fields">
-                      <small className="hint">Loading token search…</small>
-                    </div>
-                  }
-                >
-                  <SearchPanel
-                    helpers={helpers}
-                    themeKeys={themeKeys}
-                    modifiedKeys={modifiedKeys}
-                    otherModeModifiedCount={otherModeModifiedCount}
-                    hasColorSystemEdits={Boolean(
-                      colors || activeSurfacePlanEdited
-                    )}
-                    term={searchTerm}
-                    onTermChange={navigation.setSearchTerm}
-                    modifiedOnly={modifiedOnly}
-                    onModifiedOnlyChange={navigation.setModifiedOnly}
-                    onClose={navigation.closeSearch}
-                  />
-                </Suspense>
-              ) : inspectorTab === "foundations" ? (
-                <Suspense
-                  fallback={
-                    <div className="fields">
-                      <small className="hint">Loading inspector…</small>
-                    </div>
-                  }
-                >
-                  <FoundationsTab
-                    helpers={helpers}
-                    section={foundationSection}
-                    setSection={navigation.setFoundationSection}
-                    themeName={themeLabel}
-                    links={draft.links ?? {}}
-                    onLinkChange={session.setLink}
-                    typefaces={typefaces}
-                    autoScrollMaterials={openMaterials}
-                  />
-                </Suspense>
-              ) : (
-                <Suspense
-                  fallback={
-                    <div className="fields">
-                      <small className="hint">Loading components…</small>
-                    </div>
-                  }
-                >
-                  <ComponentsTab
-                    helpers={helpers}
-                    themeName={themeLabel}
-                    family={componentFamily}
-                    setFamily={navigation.setComponentFamily}
-                    buttonSize={buttonSize}
-                    setButtonSize={navigation.setButtonSize}
-                    inputKind={inputKind}
-                    setInputKind={navigation.setInputKind}
-                    selectSize={selectSize}
-                    setSelectSize={navigation.setSelectSize}
-                    cardsShadowOpen={cardsShadowOpen}
-                    setCardsShadowOpen={navigation.setCardsShadowOpen}
-                  />
-                </Suspense>
-              )}
-
-              <LegalFooter className="inspector-footer" />
-            </div>
-          </aside>
+          <StudioInspector
+            attachInspector={attachInspector}
+            helpers={helpers}
+            themeName={themeLabel}
+            themeKeys={themeKeys}
+            modifiedKeys={modifiedKeys}
+            otherModeModifiedCount={otherModeModifiedCount}
+            hasColorSystemEdits={Boolean(colors || activeSurfacePlanEdited)}
+            links={draft.links ?? {}}
+            onLinkChange={session.setLink}
+            typefaces={typefaces}
+            onCloseDrawer={closeDrawer}
+          />
         </ColorWorkspaceProvider>
 
-        {exportOpen && (
-          <Suspense fallback={null}>
-            <ExportDialog
-              open={exportOpen}
-              onOpenChange={navigation.setExportOpen}
-              draft={draft}
-              theme={t}
-              activeTokens={actual}
-              plans={enabled ? plans : null}
-              selectedZone={selection.zone}
-              hasColorOverrides={modes.some((m) =>
-                Object.keys(edits[m]).some(isColorToken)
-              )}
-              mode={mode}
-              catalogReadiness={exportCatalogReadiness}
-              onWarn={warn}
-            />
-          </Suspense>
-        )}
-
-        {importOpen && (
-          <Suspense fallback={null}>
-            <ImportDialog
-              open={importOpen}
-              onOpenChange={navigation.setImportOpen}
-              knownThemes={themeNameSet}
-              knownPalettes={paletteNameSet}
-              generatedMode={enabled}
-              onImportProject={(incoming, filename) => {
-                session.importProject(incoming)
-                warn("")
-                announce(`Imported project ${filename}.`)
-                navigation.returnToDemo()
-              }}
-              onImportCss={(payload: CssImportCommit) => {
-                if (payload.merge) {
-                  session.importCss({
-                    merge: true,
-                    theme: payload.theme,
-                    sourceDark: source.dark,
-                  })
-                  announce(
-                    `Merged ${payload.totalCount} tokens from ${payload.sourceLabel}.`
-                  )
-                } else {
-                  session.importCss({
-                    merge: false,
-                    importedBase: payload.importedBase,
-                    lightCount: payload.lightCount,
-                    darkCount: payload.darkCount,
-                  })
-                  announce(
-                    `Imported ${payload.totalCount} tokens from ${payload.sourceLabel}.`
-                  )
-                }
-                warn("")
-                navigation.returnToDemo()
-              }}
-            />
-          </Suspense>
-        )}
+        <StudioDialogs
+          session={session}
+          resolved={resolved}
+          sourceDark={source.dark}
+          catalogReadiness={catalogReadiness}
+          knownThemes={themeNameSet}
+          knownPalettes={paletteNameSet}
+          onAnnounce={announce}
+        />
       </div>
     </WorkspaceNavigationContext>
   )

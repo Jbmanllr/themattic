@@ -20,16 +20,20 @@ import {
 } from "@themattic/theme"
 import {
   exportProjectFile,
-  exportThemeFiles,
+  exportThemeCss,
   formatExportColor,
 } from "@themattic/theme/export"
 import { palettes } from "@themattic/theme/palettes"
 import themeCatalogRaw from "../../src/generated/themes.json" with { type: "json" }
-import { buildImportedBaseTheme, parseCssImport } from "../../src/importCss.ts"
+import {
+  buildImportedBaseTheme,
+  parseCssImport,
+} from "../../src/inspector/importCss.ts"
 import {
   catalogProfiles,
   partitionPresetNames,
 } from "../../src/shell/themeResolution.ts"
+import { collectionNames } from "../../src/collection/collectionMeta.ts"
 
 const themeCatalog = themeCatalogSchema.parse(themeCatalogRaw)
 
@@ -132,17 +136,22 @@ const samplePalette: Theme = {
 
 describe("themeResolution", () => {
   it("partitionPresetNames preserves collection order and pins Linear first in originals", () => {
-    const result = partitionPresetNames([
-      "Nova",
-      "Glass",
+    const result = partitionPresetNames(
+      ["Nova", "Glass", "Linear", "Clay", "Atlas"],
       "Linear",
-      "Clay",
-      "Atlas",
-    ])
+      collectionNames
+    )
     assert.deepEqual(result.featured, ["Clay", "Glass"])
     assert.deepEqual(result.originals, ["Linear", "Atlas", "Nova"])
     assert.equal(result.themeNameSet.has("Linear"), true)
     assert.equal(result.themeNameSet.has("Unknown"), false)
+
+    const customDefault = partitionPresetNames(
+      ["Nova", "Glass", "Linear", "Clay", "Atlas"],
+      "Nova",
+      collectionNames
+    )
+    assert.deepEqual(customDefault.originals, ["Nova", "Atlas", "Linear"])
   })
 
   it("resolveDraft links literal preset radii when --radius is edited, except custom themes, var() chains, and tm-frame-radius", () => {
@@ -576,12 +585,10 @@ describe("themeResolution", () => {
         resolvePreset(themeCatalog[name], catalogProfiles[name]),
         `${name}: resolvePreset must match pristine resolveDraft`
       )
-      const exportedSheet = exportThemeFiles({
+      const exportedSheet = exportThemeCss({
         theme: resolved.theme,
-        plans: null,
         format: "oklch",
-        surface: "page",
-      }).themeCss.content
+      }).content
       const exportedTokens = parseDeclarations(
         exportedSheet,
         `${name} exported`
@@ -625,12 +632,10 @@ describe("themeResolution", () => {
         source: reimportedBase,
       })
       const reexported = parseDeclarations(
-        exportThemeFiles({
+        exportThemeCss({
           theme: reimportedResolved.theme,
-          plans: null,
           format: "oklch",
-          surface: "page",
-        }).themeCss.content,
+        }).content,
         `${name} reimported`
       )
       assert.deepEqual(

@@ -2,9 +2,9 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   isSafeCssValue,
-  isValidTokenKey,
   parseProjectFile,
   parseStoredDraft,
+  profilesSchema,
   seedPlans,
   serializeStoredDraft,
   serializeThemeCss,
@@ -14,6 +14,7 @@ import {
   type CssBrowserCheck,
   type Draft,
 } from "../src/index.ts"
+import { isValidTokenKey } from "../src/tokenRules.ts"
 import {
   consumerTheme,
   exportProjectFile,
@@ -86,6 +87,25 @@ describe("@themattic/theme CSS serialization, catalog schema & safe CSS validati
     for (const [label, catalog] of Object.entries(malformed)) {
       assert.equal(themeCatalogSchema.safeParse(catalog).success, false, label)
     }
+
+    // Zod 4 own "__proto__" rejection on themeCatalogSchema and profilesSchema
+    const protoCatalogRoot = JSON.parse(
+      '{"__proto__":{"light":{},"dark":{}},"Linear":{"light":{},"dark":{}}}'
+    )
+    const protoCatalogNested = JSON.parse(
+      '{"Linear":{"light":{"__proto__":"#fff"},"dark":{}}}'
+    )
+    assert.equal(themeCatalogSchema.safeParse(protoCatalogRoot).success, false)
+    assert.equal(
+      themeCatalogSchema.safeParse(protoCatalogNested).success,
+      false
+    )
+
+    const protoProfilesRoot = JSON.parse(
+      '{"__proto__":"palette","Linear":"palette"}'
+    )
+    assert.equal(profilesSchema.safeParse(protoProfilesRoot).success, false)
+    assert.equal(profilesSchema.safeParse({ Linear: "palette" }).success, true)
   })
 
   it("serializes light and dark theme tokens to CSS while stripping invalid/internal keys", () => {

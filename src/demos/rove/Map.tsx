@@ -2,8 +2,8 @@ import { useRef, useState } from "react"
 import { Crosshair, Minus, Plus, X, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { type Home, money, photo } from "./model"
-import { RoveLink } from "./RoveLink"
+import { DemoLink } from "@/components/DemoLink"
+import { type Home, money, photo, roveRoute } from "./model"
 
 function Coast() {
   return (
@@ -196,7 +196,11 @@ export function RentalMap({
         }}
         onPointerMove={(e) => {
           const d = drag.current
-          if (d)
+          if (
+            d &&
+            e.currentTarget.clientWidth > 0 &&
+            e.currentTarget.clientHeight > 0
+          )
             move({
               x: limit(
                 d.left + ((d.x - e.clientX) / e.currentTarget.clientWidth) * 100
@@ -206,7 +210,15 @@ export function RentalMap({
               ),
             })
         }}
-        onLostPointerCapture={() => (drag.current = null)}
+        onPointerUp={() => {
+          drag.current = null
+        }}
+        onPointerCancel={() => {
+          drag.current = null
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null
+        }}
       >
         <Coast />
         {homes.map((h) => (
@@ -259,10 +271,9 @@ export function RentalMap({
         <Card size="sm" className="rv-map-pop">
           <CardContent>
             <div className="rv-row">
-              <RoveLink
+              <DemoLink
                 className="rv-row min-w-0 flex-1"
-                page="Rental"
-                slug={chosen.id}
+                route={roveRoute("Rental", chosen.id)}
               >
                 <img
                   className="size-16 rounded-lg object-cover"
@@ -279,7 +290,7 @@ export function RentalMap({
                     {money(chosen.rate)} / night
                   </div>
                 </div>
-              </RoveLink>
+              </DemoLink>
               <Button
                 size="icon-sm"
                 variant="ghost"

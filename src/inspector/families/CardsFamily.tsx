@@ -1,13 +1,9 @@
 import { useMemo } from "react"
 import { arc, requirePaintTarget } from "@themattic/theme"
 import { COMPONENT_FAMILIES, requireGlassScope } from "../componentFamilies"
-import {
-  ChoiceField,
-  LocalGlassControls,
-  StudioSection,
-  TokenField,
-} from "../StudioField"
-import { ornamentsSummary } from "../summary"
+import { LocalGlassControls } from "../GlassControls"
+import { ChoiceField, StudioSection, TokenField } from "../StudioField"
+import { isFrameEnabled, ornamentsSummary } from "../summary"
 import type { InspectorHelpers } from "../types"
 import {
   FamilyMaterialSections,
@@ -34,8 +30,7 @@ export function CardsFamily({
   const { actual } = helpers
   const ornaments = useMemo(() => ornamentsSummary(actual, "card"), [actual])
 
-  const cardFrameEnabled =
-    (actual["tm-card-frame"] ?? actual["tm-finish-frame"]) === "block"
+  const cardFrameEnabled = isFrameEnabled(actual, "card")
 
   return (
     <>
@@ -181,7 +176,8 @@ export function CardsFamily({
             labelOverride="Header art"
           />
           {actual["tm-action-image"] &&
-            actual["tm-action-image"] !== "none" && (
+            actual["tm-action-image"] !== "none" &&
+            actual["tm-action-image"] !== "initial" && (
               <>
                 <TokenField
                   helpers={helpers}

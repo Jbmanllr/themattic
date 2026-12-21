@@ -14,7 +14,7 @@ import { utilities } from "./spacing.mjs"
 import { focusClasses, surfaceClasses } from "./surfaces.mjs"
 import { TokenPlan, parseSite } from "./token-plan.mjs"
 import { attachTransitions, transitions } from "./transitions.mjs"
-import { validateUpstreamConfig } from "./upstream-fetch.mjs"
+import { loadUpstreamConfig } from "./upstream-fetch.mjs"
 import { hoverColor, zoneCss } from "./zones.mjs"
 
 const defaultGenDir = import.meta.dirname
@@ -185,21 +185,29 @@ function paintCss() {
  * @param {boolean} [options.check]
  */
 export function runPrepare({ coreRoot = defaultCoreRoot, check = false } = {}) {
-  const resolvedPkg = JSON.parse(read(join(coreRoot, "package.json"), "utf8"))
-  const resolvedUpstream = JSON.parse(
-    read(join(coreRoot, "gen/upstream.json"), "utf8")
-  )
-
-  validateUpstreamConfig(resolvedUpstream, resolvedPkg)
+  const { pkg: resolvedPkg, upstreamConfig: resolvedUpstream } =
+    loadUpstreamConfig(coreRoot)
 
   const stockDir = join(coreRoot, "stock")
   const stockFiles = readdirSync(stockDir)
     .filter((f) => f.endsWith(".tsx"))
     .sort()
 
+  if (resolvedUpstream.ignored) {
+    const stockNames = new Set(stockFiles.map((f) => f.replace(/\.tsx$/, "")))
+    const overlap = Object.keys(resolvedUpstream.ignored)
+      .filter((name) => stockNames.has(name))
+      .sort()
+    if (overlap.length > 0) {
+      throw new Error(
+        `gen/upstream.json ignored components also exist in stock/: ${overlap.join(", ")}`
+      )
+    }
+  }
+
   /** @type {Record<string, string>} */
   const components = {}
-  /** @type {Record<string, Array<Record<string, unknown>>>} */
+  /** @type {Record<string, import("../src/validate.mjs").FileRule[]>} */
   const files = {}
 
   for (const file of stockFiles) {
@@ -234,11 +242,7 @@ export function runPrepare({ coreRoot = defaultCoreRoot, check = false } = {}) {
     if (fileRules.length > 0) files[file] = fileRules
   }
 
-  attachTransitions(
-    files,
-    /** @type {Record<string, Record<string, unknown[]>>} */ (transitions),
-    String(resolvedPkg.version)
-  )
+  attachTransitions(files, transitions, String(resolvedPkg.version))
 
   // Verify every generated rule round-trips cleanly and unambiguously on stock.
   for (const file of stockFiles) {

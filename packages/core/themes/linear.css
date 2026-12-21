@@ -108,7 +108,6 @@
   --tm-action-inset-lg: 2px;
   --tm-slider-interaction-width: 3px;
   --tm-slider-interaction-opacity: 50%;
-  --tm-tab-leading: normal;
   --tm-control-base-height: calc(var(--_tm-control-unit) * 28 / 3.5);
   --tm-input-base-height: calc(var(--_tm-control-unit) * 32 / 3.5);
   --tm-select-base-height: calc(var(--_tm-control-unit) * 30 / 3.5);
@@ -180,6 +179,7 @@
   --tm-tabs-padding: 0px;
   --tm-tab-height: 100%;
   --tm-tab-padding: calc(var(--tm-padding-x,var(--tm-spacing-x,var(--spacing))) * 10 / 3.5);
+  --tm-tab-leading: normal;
   --tm-tab-shadow: 0 0 #0000;
   --tm-table-hover: lch(94.44 .5 282);
   --tm-tab-rest-fill: lch(99.997 .5 282);
@@ -348,7 +348,6 @@
   --tm-dialog-fill: lch(9.232% 0.85 272);
   --tm-dialog-shadow: 0px 4px 40px 0px rgb(0 0 0 / 10%), 0px 3px 20px 0px rgb(0 0 0 / 12.5%), 0px 3px 12px 0px rgb(0 0 0 / 12.5%), 0px 2px 8px 0px rgb(0 0 0 / 12.5%), 0px 1px 1px 0px rgb(0 0 0 / 12.5%);
   --tm-sidebar-hover: lch(8.445 1.3 272);
-  --tm-outline-focus: transparent;
   --primary-foreground: lch(100% 5 288.421);
   --tm-table-hover: lch(9.345 .85 272);
   --tm-tab-rest-fill: lch(10.149 .593 272);
@@ -360,6 +359,7 @@
   --tm-button-secondary-border: rgb(255 255 255 / 0.137);
   --tm-button-secondary-hover-border: rgb(255 255 255 / 0.229);
   --tm-outline-edge: rgb(255 255 255 / 0.137);
+  --tm-outline-focus: transparent;
   --tm-button-outline-hover-border: rgb(255 255 255 / 0.229);
   --tm-button-ghost-hover: lch(14.006 .593 272);
   --tm-button-focus-border: transparent;

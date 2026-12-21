@@ -9,9 +9,9 @@ import { palettes } from "@themattic/theme/palettes"
 import { existsSync, readFileSync as read } from "node:fs"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
-import { isPlainObject } from "../src/tokens.mjs"
+import { isPlainObject } from "../src/validate.mjs"
 import clay from "./clay.mjs"
-import { spacedStep, x2 } from "./css-helpers.mjs"
+import { x2 } from "./css-helpers.mjs"
 import directions from "./directions.mjs"
 import editorial from "./editorial.mjs"
 import glass from "./glass.mjs"
@@ -20,6 +20,7 @@ import liquid from "./liquid.mjs"
 import { applyMeasuredPasses } from "./measured/index.mjs"
 import printSport from "./print-sport.mjs"
 import relief from "./relief.mjs"
+import { cssSpacing } from "./spacing.mjs"
 import studio from "./studio.mjs"
 import tactile from "./tactile.mjs"
 
@@ -56,11 +57,23 @@ function isMeasuredTuple(value) {
 }
 
 /**
+ * @typedef {object} MeasuredMatrixEntry
+ * @property {string[]} input
+ * @property {string[][]} button
+ * @property {string[][]} select
+ * @property {string[][]} toggle
+ * @property {string[][]} card
+ * @property {string[][]} switch
+ * @property {string[][]} thumb
+ */
+
+/**
  * Assert that a `chromium-theme-matrix.json` entry satisfies the expected
  * tuple counts and 14-column string shapes before positional indexing.
  *
  * @param {string} name
  * @param {unknown} entry
+ * @returns {MeasuredMatrixEntry}
  */
 function validateMatrixEntry(name, entry) {
   if (!isPlainObject(entry)) {
@@ -98,6 +111,44 @@ function validateMatrixEntry(name, entry) {
       }
     }
   }
+  return /** @type {MeasuredMatrixEntry} */ (entry)
+}
+
+/**
+ * Validate a `measures.json` entry before emitting `--tm-focus-width` and
+ * `--tm-focus-opacity`.
+ *
+ * @param {string} name
+ * @param {unknown} rawMeasure
+ * @returns {{ focus: number, alpha: number }}
+ */
+function validateMeasure(name, rawMeasure) {
+  if (!isPlainObject(rawMeasure)) {
+    throw new Error(
+      `Invalid measures.json entry for "${name}": expected an object`
+    )
+  }
+  const record = /** @type {Record<string, unknown>} */ (rawMeasure)
+  if (
+    typeof record.focus !== "number" ||
+    !Number.isFinite(record.focus) ||
+    record.focus < 0
+  ) {
+    throw new Error(
+      `Invalid measures.json entry for "${name}.focus": expected a finite number >= 0`
+    )
+  }
+  if (
+    typeof record.alpha !== "number" ||
+    !Number.isFinite(record.alpha) ||
+    record.alpha < 0 ||
+    record.alpha > 100
+  ) {
+    throw new Error(
+      `Invalid measures.json entry for "${name}.alpha": expected a finite number in [0, 100]`
+    )
+  }
+  return { focus: record.focus, alpha: record.alpha }
 }
 
 /**
@@ -212,6 +263,9 @@ export function runThemes({
   if (!isPlainObject(matrix)) {
     throw new Error("Invalid chromium-theme-matrix.json: expected an object")
   }
+  if (!isPlainObject(measures)) {
+    throw new Error("Invalid measures.json: expected an object")
+  }
 
   const neutral = palettes.Neutral
   /** @type {Record<string, { light: Record<string, string>, dark: Record<string, string> }>} */
@@ -219,26 +273,38 @@ export function runThemes({
   /** @type {Record<string, unknown>} */
   const profiles = {}
 
-  for (const [name, m] of Object.entries(matrix)) {
-    validateMatrixEntry(name, m)
+  for (const [name, rawEntry] of Object.entries(matrix)) {
+    const m = validateMatrixEntry(name, rawEntry)
     const src = read(
       join(refRoot, "tokens-css/tokens", name.toLowerCase() + ".css"),
       "utf8"
     )
-    const [light, dark] = src
-      .split(".dark {")
-      .map((block) =>
-        Object.fromEntries(
-          [...block.matchAll(/^ {2}--([\w-]+): (.*?);$/gm)].map(([, k, v]) => [
-            k,
-            v,
-          ])
-        )
+    const blocks = src.split(".dark {")
+    if (blocks.length !== 2) {
+      throw new Error(
+        `Invalid reference token sheet for "${name}": expected exactly one ".dark {" block (found ${blocks.length - 1})`
       )
+    }
+    const [light, dark] = blocks.map((block) =>
+      Object.fromEntries(
+        [...block.matchAll(/^ {2}--([\w-]+): (.*?);$/gm)].map(([, k, v]) => [
+          k,
+          v,
+        ])
+      )
+    )
     const a = m.button[2],
       f = m.input,
       sel = m.select[1],
-      measure = Object.hasOwn(measures, name) ? measures[name] : measures.Nova
+      hasOwnMeasure = Object.hasOwn(measures, name),
+      measure = validateMeasure(
+        hasOwnMeasure ? name : `${name} (fallback Nova)`,
+        hasOwnMeasure
+          ? measures[name]
+          : Object.hasOwn(measures, "Nova")
+            ? measures.Nova
+            : undefined
+      )
     /** @type {Record<string, string>} */
     const shared = {}
     const spacing = parseFloat(light.spacing) * 16
@@ -261,7 +327,7 @@ export function runThemes({
         ) &&
         parseFloat(value) > 0
       ) {
-        value = spacedStep(parseFloat(value) / spacing)
+        value = cssSpacing(parseFloat(value) / spacing)
       }
       shared["tm-" + key] = value
     }
@@ -274,7 +340,7 @@ export function runThemes({
     add("action-padding", a[1])
     add("control-radius", a[2])
     add("field-padding", f[1])
-    add("input-gap", spacedStep(1.5))
+    add("input-gap", cssSpacing(1.5))
     add("field-size", f[3])
     add("field-leading", f[5])
     add("input-weight", f[4], "400")
@@ -288,8 +354,20 @@ export function runThemes({
     add("toggle-radius", m.toggle[1][2], a[2])
     add("tab-radius", light["radius-tab"], "initial")
     add("card-radius", m.card[1][2])
-    add("card-steps", String(parseFloat(m.card[1][10]) / spacing))
-    add("card-steps-sm", String(parseFloat(m.card[0][10]) / spacing))
+    const cardSteps = parseFloat(m.card[1][10]) / spacing
+    if (!Number.isFinite(cardSteps)) {
+      throw new Error(
+        `Invalid card-steps measurement for "${name}": ${JSON.stringify(m.card[1][10])}`
+      )
+    }
+    const cardStepsSm = parseFloat(m.card[0][10]) / spacing
+    if (!Number.isFinite(cardStepsSm)) {
+      throw new Error(
+        `Invalid card-steps-sm measurement for "${name}": ${JSON.stringify(m.card[0][10])}`
+      )
+    }
+    add("card-steps", String(cardSteps))
+    add("card-steps-sm", String(cardStepsSm))
     add("focus-width", measure.focus + "px")
     add("focus-opacity", measure.alpha + "%")
     for (const [i, suffix] of ["-xs", "-sm", "", "-lg"].entries()) {
@@ -297,7 +375,7 @@ export function runThemes({
       add("control-height" + suffix, b[0])
       if (!suffix) continue
       add("action-padding" + suffix, b[1], a[1])
-      add("button-radius" + suffix, b[2], a[2])
+      if (suffix !== "-lg") add("action-radius" + suffix, b[2], a[2])
       add("action-size" + suffix, b[3], a[3])
       add("action-leading" + suffix, b[5], a[5])
     }
@@ -312,7 +390,7 @@ export function runThemes({
     if (name === "Rhea") shared["tm-switch-radius"] = x2
     for (const [i, suffix] of ["-sm", ""].entries()) {
       /** @param {string} px */
-      const length = (px) => spacedStep(parseFloat(px) / spacing)
+      const length = (px) => cssSpacing(parseFloat(px) / spacing)
       const width = m.switch[i][11],
         height = m.switch[i][0]
       add("switch-width" + suffix, scaledTrack ? length(width) : width)

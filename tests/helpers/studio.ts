@@ -5,8 +5,8 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test"
-import { rgb } from "culori"
-import { STUDIO_DRAFT_STORAGE_KEY } from "../../src/storage.ts"
+import { toPaintedSrgb } from "@themattic/theme"
+import { STUDIO_DRAFT_STORAGE_KEY } from "../../src/shell/storage.ts"
 
 export interface ErrorCollector {
   readonly errors: string[]
@@ -49,8 +49,8 @@ export function expectColorWithinRgb(
   label: string,
   maxChannelDelta = 1
 ) {
-  const parsedActual = rgb(actual)
-  const parsedExpected = rgb(expected)
+  const parsedActual = toPaintedSrgb(actual)
+  const parsedExpected = toPaintedSrgb(expected)
   expect(
     parsedActual,
     `${label}: could not parse actual color "${actual}"`

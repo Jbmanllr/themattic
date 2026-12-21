@@ -1,5 +1,5 @@
 import { NO_SHADOW_UTILITY, typed, v } from "./css-helpers.mjs"
-import { gx, px, py } from "./spacing.mjs"
+import { gx, px, py, twSpacing, twTimes } from "./spacing.mjs"
 
 /** @param {string} field */
 const fieldInset = (field) => v(field + "-padding", v("field-padding"))
@@ -20,20 +20,14 @@ export function fieldClasses(site, plan) {
   const { role, owner, group, kind } = site
 
   if (owner === "SelectTrigger" && group === "className") {
-    plan.replace(
-      "size-4",
-      "size-[var(--tm-select-icon-size,calc(var(--spacing)*4))]"
-    )
+    plan.replace("size-4", "size-[" + v("select-icon-size", twSpacing(4)) + "]")
   }
   if (
     owner === "NativeSelect" &&
     group === "className" &&
     plan.startsWith("pointer-events-none")
   ) {
-    plan.replace(
-      "size-4",
-      "size-[var(--tm-select-icon-size,calc(var(--spacing)*4))]"
-    )
+    plan.replace("size-4", "size-[" + v("select-icon-size", twSpacing(4)) + "]")
   }
   if (FIELD_OWNERS.includes(owner) && plan.has("border-input")) {
     const select = owner.includes("Select")
@@ -46,7 +40,7 @@ export function fieldClasses(site, plan) {
     plan.add("tm-field")
     if (select) plan.add("tm-select")
     if (plan.has("border")) {
-      plan.replace("border", "border-[length:var(--tm-control-edge,1px)]")
+      plan.replace("border", "border-[length:" + v("control-edge", "1px") + "]")
       plan.replace(
         "border-input",
         isSelectTrigger
@@ -78,7 +72,7 @@ export function fieldClasses(site, plan) {
     plan.remove("dark:aria-invalid:border-destructive/50")
     plan.replace(
       "aria-invalid:ring-3",
-      "aria-invalid:ring-[length:var(--tm-field-invalid-width,3px)]"
+      "aria-invalid:ring-[length:" + v("field-invalid-width", "3px") + "]"
     )
     if (select) {
       const native = owner === "NativeSelect"
@@ -93,31 +87,47 @@ export function fieldClasses(site, plan) {
       plan.replace(
         /^pr-(?:2|8)$/,
         native
-          ? "pr-[var(--tm-native-select-inset,calc(" + px + "*8))]"
+          ? "pr-[" + v("native-select-inset", twTimes(px, 8)) + "]"
           : "pr-[var(--_tm-select-end)]"
       )
       plan.replace(/^py-(?:1|2)$/, "py-[var(--_tm-select-y)]")
       plan.remove("data-[size=sm]:py-0.5")
       plan.replace(
         "dark:hover:bg-input/50",
-        "hover:bg-[color:var(--tm-" +
-          role +
-          "-hover,var(--tm-action-neutral-hover,var(--_tm-zone-hover,var(--_tm-select-hover))))]"
+        "hover:bg-[color:" +
+          v(
+            role + "-hover",
+            v(
+              "action-neutral-hover",
+              "var(--_tm-zone-hover,var(--_tm-select-hover))"
+            )
+          ) +
+          "]"
       )
       plan.add(
-        "font-[number:var(--tm-select-weight,400)]",
-        "text-[color:var(--tm-select-foreground,var(--_tm-zone-ink,inherit))]"
+        "font-[number:" + v("select-weight", "400") + "]",
+        "text-[color:" +
+          v("select-foreground", "var(--_tm-zone-ink,inherit)") +
+          "]"
       )
     } else {
       plan.replace(
         "h-8",
-        "h-[var(--tm-input-height,var(--tm-control-height,var(--tm-input-base-height,var(--tm-control-base-height))))]"
+        "h-[" +
+          v(
+            "input-height",
+            v(
+              "control-height",
+              v("input-base-height", v("control-base-height"))
+            )
+          ) +
+          "]"
       )
       plan.replace("px-2.5", "px-[" + fieldInset("input") + "]")
-      plan.replace("py-1", "py-[var(--tm-input-padding-y," + py + ")]")
+      plan.replace("py-1", "py-[" + v("input-padding-y", py) + "]")
       plan.replace(
         "py-2",
-        "py-[var(--tm-textarea-padding-y,calc(" + py + "*2))]"
+        "py-[" + v("textarea-padding-y", twTimes(py, 2)) + "]"
       )
       plan.replace(
         "text-base",
@@ -129,13 +139,13 @@ export function fieldClasses(site, plan) {
       if (owner === "InputGroup") {
         plan.replace(
           /^(.*)(pl|pr)-1\.5$/,
-          "$1$2-[" + v("input-gap", "calc(" + gx + "*1.5)") + "]"
+          "$1$2-[" + v("input-gap", twTimes(gx, 1.5)) + "]"
         )
         plan.add("bg-[color:var(--_tm-fill)]")
       } else {
         plan.add(
-          "font-[number:var(--tm-input-weight,400)]",
-          "tracking-[var(--tm-input-tracking,normal)]"
+          "font-[number:" + v("input-weight", "400") + "]",
+          "tracking-[" + v("input-tracking", "normal") + "]"
         )
       }
     }
@@ -153,19 +163,19 @@ export function fieldClasses(site, plan) {
       "text-sm",
       typed(v("field-size", "var(--text-sm)"), v("field-leading", "20px"))
     )
-    plan.replace("gap-2", "gap-[var(--tm-addon-gap,calc(" + gx + "*2))]")
-    plan.replace("py-1.5", "py-[var(--tm-addon-inset,calc(" + py + "*1.5))]")
+    plan.replace("gap-2", "gap-[" + v("addon-gap", twTimes(gx, 2)) + "]")
+    plan.replace("py-1.5", "py-[" + v("addon-inset", twTimes(py, 1.5)) + "]")
   }
   if (owner === "InputGroupTextarea") {
     plan.replace(
       "py-2",
-      "py-[var(--tm-group-textarea-inset,calc(" + py + "*2))]"
+      "py-[" + v("group-textarea-inset", twTimes(py, 2)) + "]"
     )
   }
   if (owner === "inputGroupAddonVariants" && group === "align") {
     plan.replace(
       /^(.*)(pt|pb)-2$/,
-      "$1$2-[var(--tm-addon-padding-y,calc(" + py + "*2))]"
+      "$1$2-[" + v("addon-padding-y", twTimes(py, 2)) + "]"
     )
     plan.replace(/^(pl|pr|px)-2(?:\.5)?$/, "$1-[" + fieldInset("input") + "]", {
       firstOnly: true,
@@ -187,33 +197,44 @@ export function fieldClasses(site, plan) {
     plan.replace(/^(h|size)-\d+$/, "$1-" + h)
     plan.replace(
       "rounded-[calc(var(--radius)-3px)]",
-      "rounded-[max(0px,calc(var(--tm-input-radius,var(--tm-control-radius))_-_3px))]"
+      "rounded-[max(0px,calc(" +
+        v("input-radius", v("control-radius")) +
+        "_-_3px))]"
     )
     if (kind === "sm") plan.add("h-" + h)
   }
   if (owner === "Label") {
     plan.replace(
       "text-sm",
-      "text-[length:var(--tm-label-size,var(--text-sm))]/[var(--text-sm--line-height,1.42857)]"
+      typed(
+        v("label-size", "var(--text-sm)"),
+        "var(--text-sm--line-height,1.42857)"
+      )
     )
-    plan.replace("font-medium", "font-[number:var(--tm-label-weight,500)]")
+    plan.replace(
+      "font-medium",
+      "font-[number:" + v("label-weight", "500") + "]"
+    )
   }
   if (owner === "Checkbox") {
-    plan.replace(
-      "size-4",
-      "size-[var(--tm-checkbox-size,calc(var(--spacing)*4))]"
-    )
+    plan.replace("size-4", "size-[" + v("checkbox-size", twSpacing(4)) + "]")
     plan.replace(
       /^(.*)border-input$/,
-      "$1border-[color:var(--tm-checkbox-border,var(--_tm-zone-field-edge,var(--input)))]"
+      "$1border-[color:" +
+        v("checkbox-border", "var(--_tm-zone-field-edge,var(--input))") +
+        "]"
     )
     plan.replace(
       "dark:bg-input/30",
-      "dark:bg-[color:var(--tm-checkbox-fill,color-mix(in_oklab,var(--input)_30%,transparent))]"
+      "dark:bg-[color:" +
+        v("checkbox-fill", "color-mix(in_oklab,var(--input)_30%,transparent)") +
+        "]"
     )
     plan.replace(
       "rounded-[4px]",
-      "rounded-[var(--tm-checkbox-radius,min(4px,calc(var(--radius)*0.5)))]"
+      "rounded-[" +
+        v("checkbox-radius", "min(4px,calc(var(--radius)*0.5))") +
+        "]"
     )
   }
 }

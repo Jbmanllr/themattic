@@ -6,10 +6,10 @@ import {
   sizes,
   type ControlSize,
 } from "@themattic/theme"
-import { suffix } from "../../editor"
-import { Segments } from "../../Segments"
+import { Segments } from "../../shell/Segments"
 import { COMPONENT_FAMILIES, requireGlassScope } from "../componentFamilies"
-import { LocalGlassControls, StudioSection, TokenField } from "../StudioField"
+import { LocalGlassControls } from "../GlassControls"
+import { StudioSection, TokenField } from "../StudioField"
 import type { InspectorHelpers } from "../types"
 import { FamilyMaterialSections } from "./shared"
 
@@ -35,7 +35,7 @@ export function ButtonsFamily({
   const { actual } = helpers
   const [activeToken, setActiveToken] = useState("")
 
-  const btnUnit = suffix(buttonSize)
+  const btnUnit = buttonSize === "default" ? "" : "-" + buttonSize
   const btnHeight = "tm-button-height" + btnUnit
   const btnCorner = "tm-button-radius" + btnUnit
   const btnPadding = "tm-button-padding" + btnUnit

@@ -4,6 +4,7 @@ import type { Theme } from "@themattic/theme"
 import { COMPONENT_FAMILIES } from "../../src/inspector/componentFamilies.ts"
 import {
   familyOverrideMap,
+  isFrameEnabled,
   ornamentsSummary,
   paintSummary,
   shadowSummary,
@@ -156,5 +157,87 @@ describe("inspector summary", () => {
     const sourceDark = { "tm-button-radius-sm": "10px" }
     assert.equal(familyOverrideMap(edits, "dark", sourceDark).buttons, false)
     assert.equal(familyOverrideMap(edits, "light", sourceDark).buttons, true)
+  })
+
+  it('treats "initial" frame, rule, and art tokens as inherited or inactive in isFrameEnabled and ornamentsSummary', () => {
+    assert.equal(
+      isFrameEnabled(
+        { "tm-card-frame": "initial", "tm-finish-frame": "block" },
+        "card"
+      ),
+      true
+    )
+    assert.equal(
+      isFrameEnabled(
+        { "tm-dialog-frame": "initial", "tm-finish-frame": "block" },
+        "dialog"
+      ),
+      true
+    )
+    assert.equal(
+      isFrameEnabled(
+        { "tm-card-frame": "none", "tm-finish-frame": "block" },
+        "card"
+      ),
+      false
+    )
+    assert.deepEqual(
+      ornamentsSummary(
+        {
+          "tm-card-frame": "initial",
+          "tm-finish-frame": "block",
+          "tm-card-rule": "initial",
+          "tm-action-image": "initial",
+        },
+        "card"
+      ),
+      { label: "Frame", active: true }
+    )
+    assert.deepEqual(
+      ornamentsSummary(
+        {
+          "tm-dialog-frame": "initial",
+          "tm-finish-frame": "block",
+          "tm-dialog-rule": "initial",
+        },
+        "dialog"
+      ),
+      { label: "Frame", active: true }
+    )
+    assert.deepEqual(
+      ornamentsSummary(
+        {
+          "tm-card-frame": "initial",
+          "tm-finish-frame": "none",
+          "tm-card-rule": "initial",
+          "tm-action-image": "initial",
+        },
+        "card"
+      ),
+      { label: "Off", active: false }
+    )
+  })
+
+  it("treats zero border-width units as inactive while keeping multi-side non-zero edge rules active", () => {
+    for (const zero of ["0", "0px", "0rem", "0em", "0 0 0 0", "0px 0rem"]) {
+      assert.deepEqual(
+        ornamentsSummary({ "tm-card-rule": zero }, "card"),
+        { label: "Off", active: false },
+        `expected "${zero}" card rule to be inactive`
+      )
+      assert.deepEqual(
+        ornamentsSummary({ "tm-dialog-rule": zero }, "dialog"),
+        { label: "Off", active: false },
+        `expected "${zero}" dialog rule to be inactive`
+      )
+    }
+
+    for (const active of ["3px 0 0", "0 0 0 3px", "0 0 3px", "0.125rem"]) {
+      assert.deepEqual(
+        ornamentsSummary({ "tm-card-rule": active }, "card"),
+        { label: "Edge", active: true },
+        `expected "${active}" card rule to be active`
+      )
+    }
   })
 })

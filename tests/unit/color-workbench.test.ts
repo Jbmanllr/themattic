@@ -15,7 +15,6 @@ import {
 } from "@themattic/theme/contrast"
 import {
   INITIAL_CONTRAST_PREVIEW_STATE,
-  applyContrastPreview,
   cancelContrastPreview,
   invalidateContrastPreview,
   openContrastPreview,
@@ -31,7 +30,7 @@ import {
   createContrastAuditCache,
   createSurfaceMatrixCache,
   summarizeTransferContrast,
-} from "../../src/colorWorkbench.ts"
+} from "../../src/workbench/colorWorkbench.ts"
 
 const lightTokens: Tokens = {
   background: "#ffffff",
@@ -242,7 +241,7 @@ describe("ContrastPreview pure state machine", () => {
       "Locked by direct override."
     )
     assert.equal(resolveActiveUnsolvable(errState, snapAfterIndirect), "")
-    errState = applyContrastPreview(errState)
+    errState = invalidateContrastPreview(errState)
     assert.equal(resolveActiveUnsolvable(errState, snapBefore), "")
 
     // Cancel clears preview while keeping open panels intact
