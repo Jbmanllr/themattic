@@ -456,4 +456,16 @@ describe("@themattic/theme seams, subpaths, and pure helpers", () => {
       true
     )
   })
+
+  it("hasActiveMaterial trims and case-folds whitespace, NONE, and Initial image values", () => {
+    assert.equal(hasActiveMaterial({ "tm-card-image": "   " }), false)
+    assert.equal(hasActiveMaterial({ "tm-card-image": "NONE" }), false)
+    assert.equal(hasActiveMaterial({ "tm-card-image": "  None  " }), false)
+    assert.equal(hasActiveMaterial({ "tm-card-image": "Initial" }), false)
+    assert.equal(hasActiveMaterial({ "tm-card-image": "  INITIAL  " }), false)
+    assert.equal(
+      hasActiveMaterial({ "tm-card-image": "  linear-gradient(red, blue)  " }),
+      true
+    )
+  })
 })

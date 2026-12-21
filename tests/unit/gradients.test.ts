@@ -189,6 +189,66 @@ describe("gradients parser and encoder", () => {
       )
     }
   })
+
+  it("rejects invalid single-length ellipse and percentage circle radial geometry to raw and resolves multi-space linear directions", () => {
+    for (const invalid of [
+      "radial-gradient(ellipse 50px, red, blue)",
+      "radial-gradient(ellipse 50%, red, blue)",
+      "radial-gradient(circle 50%, red, blue)",
+      "radial-gradient(50%, red, blue)",
+    ]) {
+      assert.deepEqual(
+        parseLayers(invalid),
+        [{ kind: "raw", css: invalid }],
+        `expected invalid radial geometry to fall back to raw: ${invalid}`
+      )
+    }
+
+    const circleLen = parseGradient("radial-gradient(circle 50px, red, blue)")
+    assert.equal(circleLen.kind, "radial")
+    assert.equal(circleLen.shape, "circle")
+    assert.equal(circleLen.size, "50px")
+
+    const implicitCircle = parseGradient("radial-gradient(50px, red, blue)")
+    assert.equal(implicitCircle.kind, "radial")
+    assert.equal(implicitCircle.shape, "")
+    assert.equal(implicitCircle.size, "50px")
+
+    const ellipseTwo = parseGradient(
+      "radial-gradient(ellipse 50px 80px, red, blue)"
+    )
+    assert.equal(ellipseTwo.kind, "radial")
+    assert.equal(ellipseTwo.shape, "ellipse")
+    assert.equal(ellipseTwo.size, "50px 80px")
+
+    const ellipseExtent = parseGradient(
+      "radial-gradient(ellipse closest-side, red, blue)"
+    )
+    assert.equal(ellipseExtent.kind, "radial")
+    assert.equal(ellipseExtent.shape, "ellipse")
+    assert.equal(ellipseExtent.size, "closest-side")
+
+    assert.equal(
+      angleDegrees(parseGradient("linear-gradient(to  top, red, blue)")),
+      0
+    )
+    assert.equal(
+      angleDegrees(parseGradient("linear-gradient(to   right, red, blue)")),
+      90
+    )
+    assert.equal(
+      angleDegrees(parseGradient("linear-gradient(TO\tBOTTOM, red, blue)")),
+      180
+    )
+    assert.equal(
+      angleDegrees(parseGradient("linear-gradient(to  left, red, blue)")),
+      270
+    )
+    assert.equal(
+      angleDegrees(parseGradient("linear-gradient(to  top  right, red, blue)")),
+      undefined
+    )
+  })
 })
 
 describe("changeGradientKind", () => {

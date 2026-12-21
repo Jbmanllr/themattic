@@ -162,12 +162,7 @@ function isInsideAtRule(node: Rule | Declaration, name: string): boolean {
 const colorSchemeMediaPattern =
   /^(?:(?:all|screen)\s+and\s+)?\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)$/
 
-const UNSUPPORTED_CONDITIONAL_AT_RULES = new Set([
-  "supports",
-  "container",
-  "scope",
-  "starting-style",
-])
+const SUPPORTED_WRAPPER_AT_RULES = new Set(["layer", "media"])
 
 type AtRuleContext =
   | { kind: "ok"; mediaMode: Mode | null }
@@ -179,7 +174,7 @@ function inspectAtRuleContext(node: Rule): AtRuleContext {
   while (parent) {
     if (isAtRuleNode(parent)) {
       const name = parent.name.toLowerCase()
-      if (UNSUPPORTED_CONDITIONAL_AT_RULES.has(name)) {
+      if (!SUPPORTED_WRAPPER_AT_RULES.has(name)) {
         return {
           kind: "unsupported",
           atRule: name,
@@ -335,22 +330,52 @@ export function parseCssImport(
     }
   }
 
+  function skipNestedAtRuleDecls(atRule: AtRule) {
+    if (!atRule.nodes) return
+    const name = atRule.name.toLowerCase()
+    const params = atRule.params.trim()
+    const reason = params
+      ? `Unsupported nested @${name} rule (@${name} ${params})`
+      : `Unsupported nested @${name} rule`
+    atRule.each((child) => {
+      if (child.type === "decl" && child.prop.startsWith("--")) {
+        skipped.push({
+          property: child.prop,
+          value: child.value,
+          mode: "other",
+          reason,
+        })
+      } else if (child.type === "atrule") {
+        skipNestedAtRuleDecls(child)
+      }
+    })
+  }
+
+  function skipRuleDeclarations(rule: Rule, reason: string) {
+    rule.each((node) => {
+      if (node.type === "decl" && node.prop.startsWith("--")) {
+        skipped.push({
+          property: node.prop,
+          value: node.value,
+          mode: "other",
+          reason,
+        })
+      } else if (node.type === "atrule") {
+        skipNestedAtRuleDecls(node)
+      }
+    })
+  }
+
   root.walkRules((rule) => {
     // Skip Tailwind v4 @theme / @theme inline bridge blocks cleanly so
     // self-referencing aliases (e.g. --font-sans: var(--font-sans)) never leak.
     if (isInsideAtRule(rule, "theme")) return
 
     if (isInsideRule(rule)) {
-      rule.each((node) => {
-        if (node.type === "decl" && node.prop.startsWith("--")) {
-          skipped.push({
-            property: node.prop,
-            value: node.value,
-            mode: "other",
-            reason: `Unsupported nested rule (${rule.selector.trim()})`,
-          })
-        }
-      })
+      skipRuleDeclarations(
+        rule,
+        `Unsupported nested rule (${rule.selector.trim()})`
+      )
       return
     }
 
@@ -359,16 +384,7 @@ export function parseCssImport(
       const reason = atRule.params
         ? `Unsupported @${atRule.atRule} rule (@${atRule.atRule} ${atRule.params})`
         : `Unsupported @${atRule.atRule} rule`
-      rule.each((node) => {
-        if (node.type === "decl" && node.prop.startsWith("--")) {
-          skipped.push({
-            property: node.prop,
-            value: node.value,
-            mode: "other",
-            reason,
-          })
-        }
-      })
+      skipRuleDeclarations(rule, reason)
       return
     }
 
@@ -376,22 +392,18 @@ export function parseCssImport(
     if (targets.length === 0) {
       // Only flag skipped custom properties on unsupported selectors; ignore
       // standard element reset rules like `* { @apply ... }` or `body { ... }`.
-      rule.each((node) => {
-        if (node.type === "decl" && node.prop.startsWith("--")) {
-          skipped.push({
-            property: node.prop,
-            value: node.value,
-            mode: "other",
-            reason: `Unsupported selector (${rule.selector.trim()})`,
-          })
-        }
-      })
+      skipRuleDeclarations(
+        rule,
+        `Unsupported selector (${rule.selector.trim()})`
+      )
       return
     }
 
     rule.each((node) => {
       if (node.type === "decl") {
         processDeclaration(node, targets)
+      } else if (node.type === "atrule") {
+        skipNestedAtRuleDecls(node)
       }
     })
   })

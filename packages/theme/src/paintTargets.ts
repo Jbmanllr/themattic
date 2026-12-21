@@ -216,6 +216,13 @@ function isGlassTint(k: string): boolean {
   )
 }
 
+function isActiveCssValue(value: string | undefined): boolean {
+  const normalized = value?.trim().toLowerCase()
+  return (
+    Boolean(normalized) && normalized !== "none" && normalized !== "initial"
+  )
+}
+
 export function hasActiveGlass(
   tokens: Readonly<Tokens>,
   prefixes: readonly string[]
@@ -224,7 +231,7 @@ export function hasActiveGlass(
     const filter = tokens[prefix + "filter"]
     const opacity = tokens[prefix + "opacity"]
     return (
-      (Boolean(filter) && filter !== "none" && filter !== "initial") ||
+      isActiveCssValue(filter) ||
       (Boolean(opacity) && parseFloat(opacity) < 100)
     )
   })
@@ -233,7 +240,7 @@ export function hasActiveGlass(
 export function hasActiveMaterial(tokens: Readonly<Tokens>): boolean {
   return Object.entries(tokens).some(
     ([k, v]) =>
-      (k.endsWith("-image") && Boolean(v) && v !== "none" && v !== "initial") ||
+      (k.endsWith("-image") && isActiveCssValue(v)) ||
       (isGlassTint(k) && parseFloat(v) < 100)
   )
 }

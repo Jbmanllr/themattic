@@ -115,6 +115,9 @@ function geometry(kind: Kind, parts: string[]): Geometry | undefined {
     (words.length && !sized) ||
     (isExtent && words.length > 1) ||
     (shape === "circle" && words.length > 1) ||
+    (words.length === 1 &&
+      !isExtent &&
+      (shape === "ellipse" || words[0].endsWith("%"))) ||
     (words.length === 2 && !length(words[1]))
   )
     return
@@ -201,7 +204,8 @@ function positionExtent(unit: string): number | undefined {
 // be displayed as a fixed angle without changing the authored direction.
 export function angleDegrees(g: Gradient): number | undefined {
   if (g.kind === "radial") return
-  switch (g.angle.toLowerCase()) {
+  const normalized = g.angle.trim().toLowerCase().replace(/\s+/g, " ")
+  switch (normalized) {
     case "":
       return g.kind === "linear" ? 180 : 0
     case "0":
@@ -214,11 +218,11 @@ export function angleDegrees(g: Gradient): number | undefined {
     case "to left":
       return 270
   }
-  const unit = measure.exec(g.angle)?.[1]
+  const unit = measure.exec(normalized)?.[1]
   if (!unit) return
-  const turn = positionExtent(unit.toLowerCase())
+  const turn = positionExtent(unit)
   if (!turn) return
-  const degrees = (parseFloat(g.angle) * 360) / turn
+  const degrees = (parseFloat(normalized) * 360) / turn
   if (!Number.isFinite(degrees)) return
   return degrees >= 0 && degrees <= 360
     ? degrees

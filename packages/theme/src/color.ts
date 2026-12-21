@@ -66,6 +66,15 @@ const mapToSrgb = toGamut("rgb", "oklch")
 
 export const OPAQUE_ALPHA = 1 - 1e-6
 
+/**
+ * `culori`'s `formatRgb`/`formatHsl` serialize alpha with `Math.round(a * 100) / 100`.
+ * Omit alpha when it rounds to `1` at 2 decimals so opaque `rgb(...)`/`hsl(...)`
+ * is emitted instead of `rgba(..., 1)`/`hsla(..., 1)`.
+ */
+export function hasTwoDecimalAlpha(alpha: number): boolean {
+  return Math.round(clamp(alpha) * 100) < 100
+}
+
 export const clamp = (x: number, lo = 0, hi = 1): number =>
   Math.min(hi, Math.max(lo, x))
 
@@ -283,7 +292,7 @@ export function mixPaintedColors(
           r: clamp((ca.r * aa * (1 - ratio) + cb.r * ab * ratio) / alpha),
           g: clamp((ca.g * aa * (1 - ratio) + cb.g * ab * ratio) / alpha),
           b: clamp((ca.b * aa * (1 - ratio) + cb.b * ab * ratio) / alpha),
-          ...(alpha < OPAQUE_ALPHA ? { alpha } : {}),
+          ...(hasTwoDecimalAlpha(alpha) ? { alpha } : {}),
         }
   return formatRgb(mixed)
 }

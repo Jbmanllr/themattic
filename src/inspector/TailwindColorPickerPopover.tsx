@@ -23,6 +23,10 @@ type PaletteView = "list" | "grid"
 let cachedView: PaletteView | null = null
 const viewListeners = new Set<() => void>()
 
+function getServerPaletteView(): PaletteView {
+  return "list"
+}
+
 function getPaletteView(): PaletteView {
   if (cachedView !== null) return cachedView
   cachedView =
@@ -76,7 +80,7 @@ export function TailwindColorPickerPopover({
   const view = useSyncExternalStore(
     subscribePaletteView,
     getPaletteView,
-    getPaletteView
+    getServerPaletteView
   )
   const [hovered, setHovered] = useState<TailwindSwatch | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)

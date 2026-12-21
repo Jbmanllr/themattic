@@ -365,7 +365,152 @@ const CSS_COLOR_FUNCTIONS = new Set([
   "color",
 ])
 
-const CSS_VAR_CALL_RE = /\bvar\(\s*--[a-z0-9_-]+/i
+const CSS_LEGACY_COMMA_COLOR_FUNCTIONS = new Set(["rgb", "rgba", "hsl", "hsla"])
+const CSS_HUE_ANGLE_COLOR_FUNCTIONS = new Set([
+  "hsl",
+  "hsla",
+  "hwb",
+  "lch",
+  "oklch",
+])
+
+const CSS_PREDEFINED_RGB_SPACES = new Set([
+  "srgb",
+  "srgb-linear",
+  "display-p3",
+  "display-p3-linear",
+  "a98-rgb",
+  "prophoto-rgb",
+  "rec2020",
+])
+
+const CSS_PREDEFINED_XYZ_SPACES = new Set(["xyz", "xyz-d50", "xyz-d65"])
+
+const CSS_MATH_FUNCTIONS = new Set([
+  "calc",
+  "min",
+  "max",
+  "clamp",
+  "round",
+  "mod",
+  "rem",
+  "abs",
+  "sign",
+  "sin",
+  "cos",
+  "tan",
+  "asin",
+  "acos",
+  "atan",
+  "atan2",
+  "pow",
+  "sqrt",
+  "hypot",
+  "log",
+  "exp",
+])
+
+const CSS_MATH_KEYWORDS = new Set([
+  "pi",
+  "e",
+  "infinity",
+  "-infinity",
+  "nan",
+  "nearest",
+  "up",
+  "down",
+  "to-zero",
+])
+
+const CSS_COLOR_MIX_METHOD_RE =
+  /^in\s+[a-z0-9-]+(?:\s+(?:shorter|longer|increasing|decreasing)\s+hue)?$/i
+
+const RGB_CHANNELS = new Set(["r", "g", "b", "alpha"])
+const XYZ_CHANNELS = new Set(["x", "y", "z", "alpha"])
+const ALL_COLOR_SPACE_CHANNELS = new Set([
+  "r",
+  "g",
+  "b",
+  "x",
+  "y",
+  "z",
+  "alpha",
+])
+
+const RELATIVE_CHANNELS_BY_FN: Readonly<Record<string, ReadonlySet<string>>> = {
+  rgb: RGB_CHANNELS,
+  rgba: RGB_CHANNELS,
+  hsl: new Set(["h", "s", "l", "alpha"]),
+  hsla: new Set(["h", "s", "l", "alpha"]),
+  hwb: new Set(["h", "w", "b", "alpha"]),
+  lab: new Set(["l", "a", "b", "alpha"]),
+  lch: new Set(["l", "c", "h", "alpha"]),
+  oklab: new Set(["l", "a", "b", "alpha"]),
+  oklch: new Set(["l", "c", "h", "alpha"]),
+}
+
+const CSS_NUMBER_OR_PERCENT_RE =
+  /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?%?$/i
+const CSS_ANGLE_RE =
+  /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:deg|rad|grad|turn)$/i
+const CSS_MATH_NUMERIC_RE =
+  /^(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:%|deg|rad|grad|turn)?$/i
+
+const MAX_COLOR_EXPR_DEPTH = 16
+
+function mapClosingParens(expr: string): Map<number, number> | undefined {
+  const closeOf = new Map<number, number>()
+  const stack: number[] = []
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i]
+    if (quote) {
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === "(") {
+      stack.push(i)
+    } else if (ch === ")") {
+      const open = stack.pop()
+      if (open === undefined) return undefined
+      closeOf.set(open, i)
+    }
+  }
+  if (quote !== null || stack.length !== 0) return undefined
+  return closeOf
+}
+
+function hasValidVarCalls(expr: string): boolean {
+  const closeOf = mapClosingParens(expr)
+  if (!closeOf) return false
+
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i]
+    if (quote) {
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      continue
+    }
+    if (ch !== "(") continue
+    let nameStart = i
+    while (nameStart > 0 && /[a-z0-9_-]/i.test(expr[nameStart - 1])) {
+      nameStart--
+    }
+    if (expr.slice(nameStart, i).toLowerCase() !== "var") continue
+    const closeIdx = closeOf.get(i)
+    if (closeIdx === undefined) return false
+    if (splitVarCall(expr.slice(nameStart, closeIdx + 1)) === undefined) {
+      return false
+    }
+  }
+  return true
+}
 
 function extractSingleFunctionCall(
   value: string
@@ -389,24 +534,380 @@ function extractSingleFunctionCall(
   return { name, inner: value.slice(openIdx + 1, -1).trim() }
 }
 
+function splitTopLevelCommas(value: string): string[] | undefined {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]
+    if (ch === "(") {
+      depth++
+    } else if (ch === ")") {
+      depth--
+      if (depth < 0) return undefined
+    } else if (ch === "," && depth === 0) {
+      parts.push(value.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  if (depth !== 0) return undefined
+  parts.push(value.slice(start).trim())
+  return parts
+}
+
+function tokenizeColorArgs(inner: string): string[] | undefined {
+  const tokens: string[] = []
+  let depth = 0
+  let start = -1
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i]
+    if (ch === "(") {
+      if (start === -1) start = i
+      depth++
+    } else if (ch === ")") {
+      depth--
+      if (depth < 0) return undefined
+    } else if (depth === 0 && (ch === "," || ch === "/")) {
+      if (start !== -1) {
+        tokens.push(inner.slice(start, i))
+        start = -1
+      }
+      tokens.push(ch)
+    } else if (depth === 0 && /\s/.test(ch)) {
+      if (start !== -1) {
+        tokens.push(inner.slice(start, i))
+        start = -1
+      }
+    } else if (start === -1) {
+      start = i
+    }
+  }
+  if (depth !== 0) return undefined
+  if (start !== -1) tokens.push(inner.slice(start))
+  return tokens
+}
+
+function isValidMathExpr(
+  inner: string,
+  allowedKeywords: ReadonlySet<string> | undefined,
+  depth: number
+): boolean {
+  if (!inner || depth > MAX_COLOR_EXPR_DEPTH) return false
+  const closeOf = mapClosingParens(inner)
+  if (!closeOf) return false
+
+  let i = 0
+  while (i < inner.length) {
+    const ch = inner[i]
+    if (
+      ch === " " ||
+      ch === "\t" ||
+      ch === "\n" ||
+      ch === "\r" ||
+      ch === "+" ||
+      ch === "*" ||
+      ch === "/" ||
+      ch === "," ||
+      ch === "(" ||
+      ch === ")"
+    ) {
+      i++
+      continue
+    }
+    if (ch === "-") {
+      const next = inner[i + 1]
+      if (next !== undefined && /[a-z_-]/i.test(next)) {
+        const start = i
+        i++
+        while (i < inner.length && /[a-z0-9_-]/i.test(inner[i])) i++
+        if (inner[i] === "(") return false
+        if (inner.slice(start, i).toLowerCase() !== "-infinity") return false
+        continue
+      }
+      i++
+      continue
+    }
+    if ((ch >= "0" && ch <= "9") || ch === ".") {
+      const start = i
+      while (
+        i < inner.length &&
+        ((inner[i] >= "0" && inner[i] <= "9") || inner[i] === ".")
+      ) {
+        i++
+      }
+      if (inner[i] === "e" || inner[i] === "E") {
+        let expEnd = i + 1
+        if (inner[expEnd] === "+" || inner[expEnd] === "-") expEnd++
+        const digitStart = expEnd
+        while (
+          expEnd < inner.length &&
+          inner[expEnd] >= "0" &&
+          inner[expEnd] <= "9"
+        ) {
+          expEnd++
+        }
+        if (expEnd > digitStart) i = expEnd
+      }
+      if (inner[i] === "%") {
+        i++
+      } else if (i < inner.length && /[a-z_-]/i.test(inner[i])) {
+        while (i < inner.length && /[a-z0-9_-]/i.test(inner[i])) i++
+      }
+      if (!CSS_MATH_NUMERIC_RE.test(inner.slice(start, i))) return false
+      continue
+    }
+    if (/[a-z_]/i.test(ch)) {
+      const start = i
+      while (i < inner.length && /[a-z0-9_-]/i.test(inner[i])) i++
+      const identLower = inner.slice(start, i).toLowerCase()
+      if (inner[i] === "(") {
+        const closeIdx = closeOf.get(i)
+        if (closeIdx === undefined) return false
+        if (identLower === "var") {
+          if (splitVarCall(inner.slice(start, closeIdx + 1)) === undefined) {
+            return false
+          }
+          i = closeIdx + 1
+          continue
+        }
+        if (!CSS_MATH_FUNCTIONS.has(identLower)) return false
+        const subInner = inner.slice(i + 1, closeIdx).trim()
+        if (!isValidMathExpr(subInner, allowedKeywords, depth + 1)) return false
+        i = closeIdx + 1
+        continue
+      }
+      if (
+        !CSS_MATH_KEYWORDS.has(identLower) &&
+        !allowedKeywords?.has(identLower)
+      ) {
+        return false
+      }
+      continue
+    }
+    return false
+  }
+  return true
+}
+
+function isColorChannelToken(
+  token: string,
+  options: {
+    readonly allowAngle: boolean
+    readonly allowedKeywords?: ReadonlySet<string>
+    readonly depth: number
+  }
+): boolean {
+  const lower = token.toLowerCase()
+  if (lower === "none") return true
+  if (options.allowedKeywords?.has(lower)) return true
+  if (CSS_NUMBER_OR_PERCENT_RE.test(token)) return true
+  if (options.allowAngle && CSS_ANGLE_RE.test(token)) return true
+  if (splitVarCall(token) !== undefined) return true
+  const call = extractSingleFunctionCall(token)
+  if (!call || !call.inner || !CSS_MATH_FUNCTIONS.has(call.name)) return false
+  return isValidMathExpr(call.inner, options.allowedKeywords, options.depth + 1)
+}
+
+function resolveColorSpaceChannels(
+  token: string
+): ReadonlySet<string> | undefined {
+  const lower = token.toLowerCase()
+  if (CSS_PREDEFINED_RGB_SPACES.has(lower)) return RGB_CHANNELS
+  if (CSS_PREDEFINED_XYZ_SPACES.has(lower)) return XYZ_CHANNELS
+  if (splitVarCall(token) !== undefined) return ALL_COLOR_SPACE_CHANNELS
+  return undefined
+}
+
+function isColorMixPercent(token: string, depth: number): boolean {
+  if (token.endsWith("%") && CSS_NUMBER_OR_PERCENT_RE.test(token)) return true
+  if (splitVarCall(token) !== undefined) return true
+  const call = extractSingleFunctionCall(token)
+  if (!call || !call.inner || !CSS_MATH_FUNCTIONS.has(call.name)) return false
+  return isValidMathExpr(call.inner, undefined, depth + 1)
+}
+
+function isColorMixStop(stop: string, depth: number): boolean {
+  const parts = splitTopLevelWhitespace(stop)
+  if (!parts || parts.length === 0 || parts.length > 2) return false
+  if (parts.length === 1) return isCssColorComponent(parts[0], depth + 1)
+  return (
+    (isCssColorComponent(parts[0], depth + 1) &&
+      isColorMixPercent(parts[1], depth + 1)) ||
+    (isColorMixPercent(parts[0], depth + 1) &&
+      isCssColorComponent(parts[1], depth + 1))
+  )
+}
+
+function isColorMixExpression(inner: string, depth: number): boolean {
+  const parts = splitTopLevelCommas(inner)
+  if (!parts || parts.length === 0 || parts.some((part) => !part)) return false
+  if (parts.length === 1) return splitVarCall(parts[0]) !== undefined
+  if (parts.length > 3) return false
+  const method = parts[0]
+  const validMethod =
+    CSS_COLOR_MIX_METHOD_RE.test(method) || splitVarCall(method) !== undefined
+  if (!validMethod) return false
+  if (parts.length === 2) return splitVarCall(parts[1]) !== undefined
+  return (
+    isColorMixStop(parts[1], depth + 1) && isColorMixStop(parts[2], depth + 1)
+  )
+}
+
+function isFunctionalColorCall(
+  name: string,
+  inner: string,
+  depth: number
+): boolean {
+  const tokens = tokenizeColorArgs(inner)
+  if (!tokens || tokens.length === 0) return false
+  const allowAngle = CSS_HUE_ANGLE_COLOR_FUNCTIONS.has(name)
+
+  if (tokens.includes(",")) {
+    if (!CSS_LEGACY_COMMA_COLOR_FUNCTIONS.has(name)) return false
+    if (tokens.includes("/")) return false
+    const args: string[] = []
+    for (let i = 0; i < tokens.length; i++) {
+      if (i % 2 === 1) {
+        if (tokens[i] !== ",") return false
+      } else {
+        if (tokens[i] === ",") return false
+        args.push(tokens[i])
+      }
+    }
+    if (tokens.length % 2 === 0) return false
+    const hasVar = args.some((arg) => splitVarCall(arg) !== undefined)
+    if (
+      hasVar
+        ? args.length < 1 || args.length > 4
+        : args.length < 3 || args.length > 4
+    ) {
+      return false
+    }
+    return args.every((arg) =>
+      isColorChannelToken(arg, { allowAngle, depth: depth + 1 })
+    )
+  }
+
+  let slashIdx = -1
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] === "/") {
+      if (slashIdx !== -1) return false
+      slashIdx = i
+    }
+  }
+  const mainTokens = slashIdx === -1 ? tokens : tokens.slice(0, slashIdx)
+  const alphaTokens = slashIdx === -1 ? [] : tokens.slice(slashIdx + 1)
+  if (mainTokens.length === 0) return false
+  if (slashIdx !== -1 && alphaTokens.length !== 1) return false
+
+  let pos = 0
+  let isRelative = false
+  let channelKeywords: ReadonlySet<string> | undefined
+
+  if (name === "color") {
+    if (mainTokens[0]?.toLowerCase() === "from") {
+      if (mainTokens.length < 3) return false
+      if (!isCssColorComponent(mainTokens[1], depth + 1)) return false
+      channelKeywords = resolveColorSpaceChannels(mainTokens[2])
+      if (!channelKeywords) return false
+      isRelative = true
+      pos = 3
+    } else if (
+      mainTokens.length >= 3 &&
+      mainTokens[1]?.toLowerCase() === "from"
+    ) {
+      channelKeywords = resolveColorSpaceChannels(mainTokens[0])
+      if (!channelKeywords) return false
+      if (!isCssColorComponent(mainTokens[2], depth + 1)) return false
+      isRelative = true
+      pos = 3
+    } else if (
+      mainTokens.length === 1 &&
+      splitVarCall(mainTokens[0]) !== undefined
+    ) {
+      return (
+        alphaTokens.length === 0 ||
+        isColorChannelToken(alphaTokens[0], {
+          allowAngle: false,
+          depth: depth + 1,
+        })
+      )
+    } else {
+      channelKeywords = resolveColorSpaceChannels(mainTokens[0])
+      if (!channelKeywords) return false
+      pos = 1
+    }
+  } else if (mainTokens[0]?.toLowerCase() === "from") {
+    if (mainTokens.length < 2) return false
+    if (!isCssColorComponent(mainTokens[1], depth + 1)) return false
+    isRelative = true
+    channelKeywords = RELATIVE_CHANNELS_BY_FN[name]
+    pos = 2
+  }
+
+  const channels = mainTokens.slice(pos)
+  if (channels.length === 0) return false
+  const hasVarChannel = channels.some((tok) => splitVarCall(tok) !== undefined)
+  if (hasVarChannel ? channels.length > 3 : channels.length !== 3) return false
+
+  const allowedKeywords = isRelative ? channelKeywords : undefined
+  if (
+    !channels.every((tok) =>
+      isColorChannelToken(tok, {
+        allowAngle,
+        allowedKeywords,
+        depth: depth + 1,
+      })
+    )
+  ) {
+    return false
+  }
+  if (
+    alphaTokens.length === 1 &&
+    !isColorChannelToken(alphaTokens[0], {
+      allowAngle: false,
+      allowedKeywords,
+      depth: depth + 1,
+    })
+  ) {
+    return false
+  }
+  return true
+}
+
+function isCssColorComponent(value: string, depth = 0): boolean {
+  if (depth > MAX_COLOR_EXPR_DEPTH) return false
+  const trimmed = value.trim()
+  if (!trimmed) return false
+  const lower = trimmed.toLowerCase()
+  if (lower === "transparent" || lower === "currentcolor") return true
+  if (parseCssColor(trimmed) !== undefined) return true
+  if (depth === 0 && !hasValidVarCalls(trimmed)) return false
+  if (splitVarCall(trimmed) !== undefined) return true
+  const call = extractSingleFunctionCall(trimmed)
+  if (!call || !call.inner) return false
+  if (call.name === "color-mix") return isColorMixExpression(call.inner, depth)
+  if (call.name === "light-dark") {
+    const parts = splitTopLevelCommas(call.inner)
+    if (!parts) return false
+    if (parts.length === 1) return splitVarCall(parts[0]) !== undefined
+    return (
+      parts.length === 2 &&
+      parts.every((part) => isCssColorComponent(part, depth + 1))
+    )
+  }
+  return (
+    CSS_COLOR_FUNCTIONS.has(call.name) &&
+    isFunctionalColorCall(call.name, call.inner, depth)
+  )
+}
+
 function isCssColorExpression(value: string): boolean {
   const trimmed = value.trim()
   if (!trimmed) return false
   const lower = trimmed.toLowerCase()
-  if (
-    lower === "transparent" ||
-    lower === "currentcolor" ||
-    lower === "initial" ||
-    lower === "inherit"
-  ) {
-    return true
-  }
-  if (parseCssColor(trimmed) !== undefined) return true
-  if (splitVarCall(trimmed) !== undefined) return true
-  const call = extractSingleFunctionCall(trimmed)
-  if (!call || !call.inner) return false
-  if (call.name === "color-mix" || call.name === "light-dark") return true
-  return CSS_COLOR_FUNCTIONS.has(call.name) && CSS_VAR_CALL_RE.test(call.inner)
+  if (lower === "initial" || lower === "inherit") return true
+  return isCssColorComponent(trimmed)
 }
 
 function splitTopLevelWhitespace(value: string): string[] | undefined {
@@ -442,7 +943,7 @@ function isBorderColorExpression(value: string): boolean {
     parts !== undefined &&
     parts.length >= 2 &&
     parts.length <= 4 &&
-    parts.every(isCssColorExpression)
+    parts.every((part) => isCssColorComponent(part))
   )
 }
 

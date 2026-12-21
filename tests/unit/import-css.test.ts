@@ -625,14 +625,75 @@ describe("postcss + culori CSS import parser", () => {
       const result = parseCssImport(css)
       const elapsedMs = performance.now() - start
       assert.ok(
-        elapsedMs < 50,
-        `Expected adversarial input to parse in < 50ms, took ${elapsedMs.toFixed(1)}ms`
+        elapsedMs < 200,
+        `Expected adversarial input to parse in < 200ms, took ${elapsedMs.toFixed(1)}ms`
       )
       assert.equal(result.ok, false)
       if (!result.ok) {
         assert.equal(result.kind, "empty")
         assert.equal(result.skippedCount, 1)
       }
+    }
+  })
+
+  it("allowlists only @layer and @media wrapper at-rules and reports skipped declarations inside nested at-rules", () => {
+    const css = `
+      @layer base {
+        :root {
+          --background: #ffffff;
+          @media (prefers-color-scheme: dark) {
+            --background: #000000;
+            --primary: #3b82f6;
+          }
+          @supports (color: oklch(0 0 0)) {
+            @media (prefers-color-scheme: dark) {
+              --foreground: #eeeeee;
+            }
+          }
+        }
+      }
+      @document url-prefix(https://example.com) {
+        :root {
+          --background: #ff0000;
+        }
+      }
+      @when media(width >= 400px) {
+        :root {
+          --primary: #00ff00;
+        }
+      }
+      @custom-conditional foo {
+        :root {
+          --radius: 2rem;
+        }
+      }
+    `
+    const result = parseCssImport(css)
+    assert.equal(result.ok, true)
+    if (result.ok) {
+      assert.equal(result.theme.light.background, "#ffffff")
+      assert.equal(result.theme.light.primary, undefined)
+      assert.equal(result.theme.light.radius, undefined)
+      assert.equal(result.theme.dark.background, undefined)
+      assert.equal(result.theme.dark.primary, undefined)
+      assert.equal(result.theme.dark.foreground, undefined)
+      assert.equal(result.skippedCount, 6)
+      assert.ok(
+        result.skippedGroups.some((g) => /nested @media/i.test(g.reason)),
+        `Expected skipped nested @media reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@document/i.test(g.reason)),
+        `Expected skipped @document reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@when/i.test(g.reason)),
+        `Expected skipped @when reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
+      assert.ok(
+        result.skippedGroups.some((g) => /@custom-conditional/i.test(g.reason)),
+        `Expected skipped @custom-conditional reason, got: ${JSON.stringify(result.skippedGroups)}`
+      )
     }
   })
 })

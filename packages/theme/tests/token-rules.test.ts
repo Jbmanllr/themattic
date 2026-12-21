@@ -603,6 +603,94 @@ describe("@themattic/theme validateTokenValue and CssBrowserCheck seam", () => {
     )
   })
 
+  it("accepts CSS Color 4/5 relative colors, calc() channels, and wide-RGB color() spaces while rejecting malformed embedded var() calls and multi-value CSS-wide border keywords", () => {
+    for (const valid of [
+      "oklch(from color-mix(in oklab, red, blue) l c h)",
+      "oklch(from light-dark(white, black) l c h)",
+      "rgb(from #ff0000 r g b / 0.5)",
+      "oklch(from red calc(l + 0.1) c h)",
+      "hsl(from currentcolor h s l / 0.5)",
+      "oklch(calc(0.5 + 0.1) 0.1 240)",
+      "rgb(calc(100 + 55), 0, 128)",
+      "hsl(var(--primary) / 0.5)",
+      "rgba(var(--rgb-triplet), 0.5)",
+      "color(rec2020 0.5 0.5 0.5)",
+      "color(a98-rgb 0.2 0.4 0.6 / 50%)",
+      "color(prophoto-rgb 0.5 none 0.5 / none)",
+      "color(from red rec2020 r g b / 0.5)",
+      "color(from var(--a) display-p3 r g b)",
+      "color(from #ff0000 xyz-d65 x y z / alpha)",
+    ]) {
+      assert.equal(
+        validateTokenValue("primary", valid),
+        valid,
+        `expected primary to accept ${JSON.stringify(valid)}`
+      )
+    }
+
+    for (const invalid of [
+      "totally-broken var(--x)",
+      "rgb(my-var(--x))",
+      "rgb(foo_var(--x))",
+      "rgb(var(--x foo))",
+      "rgb(var())",
+      "rgb(var(not-a-prop))",
+      "rgb(var(--a, var(--b foo)))",
+      "var(--a, var(--b foo))",
+      "color-mix(in oklab, var(--x foo), red)",
+      "color-mix(in oklab, my-var(--x), red)",
+      "color-mix(in oklab, initial, red)",
+      "color-mix(in oklab, totally broken, red)",
+      "light-dark(var(--x foo), black)",
+      "light-dark(my-var(--x), black)",
+      "light-dark(initial, black)",
+      "rgb(from initial r g b)",
+      "rgb(from inherit r g b)",
+      "rgb(from not-a-color r g b)",
+      "oklch(from red)",
+      "rgb(from red r g b extra)",
+      "oklch(calc() 0.1 240)",
+      "oklch(calc(1px + 2px) 0.1 240)",
+      "oklch(calc(l + 0.1) 0.1 240)",
+      "rgb(calc(my-var(--x)) 0 0)",
+      "color(unknown-space 0.5 0.5 0.5)",
+      "color(rec2020 1px 2px 3px)",
+      "rgb(255 0)",
+    ]) {
+      assert.equal(
+        validateTokenValue("primary", invalid),
+        undefined,
+        `expected primary to reject ${JSON.stringify(invalid)}`
+      )
+    }
+
+    // Sole CSS-wide keywords stay valid for border-color, but multi-value shorthands must reject them
+    assert.equal(
+      validateTokenValue("tm-field-focus-edge", "initial"),
+      "initial"
+    )
+    assert.equal(
+      validateTokenValue("tm-field-focus-edge", "inherit"),
+      "inherit"
+    )
+    for (const invalidBorder of [
+      "initial red",
+      "red initial",
+      "inherit transparent",
+      "transparent inherit",
+      "unset red",
+      "revert red",
+      "revert-layer red",
+      "transparent initial transparent transparent",
+    ]) {
+      assert.equal(
+        validateTokenValue("tm-field-focus-edge", invalidBorder),
+        undefined,
+        `expected tm-field-focus-edge to reject ${JSON.stringify(invalidBorder)}`
+      )
+    }
+  })
+
   it("validates adversarial long numeric token inputs in linear time without ReDoS backtracking", () => {
     // Valid fractional forms still pass
     assert.equal(validateTokenValue("tm-control-scale", ".75"), ".75")

@@ -8,7 +8,7 @@ import {
 import {
   formatOklch,
   formatPaintedHex,
-  OPAQUE_ALPHA,
+  hasTwoDecimalAlpha,
   parseCssColor,
   toExportedSrgb,
 } from "./color.ts"
@@ -82,22 +82,27 @@ export function formatExportColor(
 
   const { rgb, gamutMapped } = exported
   const alpha = rgb.alpha ?? 1
-  const safeRgb: Rgb =
-    alpha < OPAQUE_ALPHA ? rgb : { mode: "rgb", r: rgb.r, g: rgb.g, b: rgb.b }
+  const opaqueRgb: Rgb = { mode: "rgb", r: rgb.r, g: rgb.g, b: rgb.b }
 
   switch (format) {
     case "hex":
       return {
         value:
           Math.round(alpha * 255) < 255
-            ? formatHex8(safeRgb)
-            : formatHex(safeRgb),
+            ? formatHex8(rgb)
+            : formatHex(opaqueRgb),
         gamutMapped,
       }
     case "hsl":
-      return { value: formatHsl(safeRgb), gamutMapped }
+      return {
+        value: formatHsl(hasTwoDecimalAlpha(alpha) ? rgb : opaqueRgb),
+        gamutMapped,
+      }
     case "rgb":
-      return { value: formatRgb(safeRgb), gamutMapped }
+      return {
+        value: formatRgb(hasTwoDecimalAlpha(alpha) ? rgb : opaqueRgb),
+        gamutMapped,
+      }
     default: {
       const _exhaustive: never = format
       return _exhaustive

@@ -417,6 +417,43 @@ describe("@themattic/theme/export exportThemeCss — theme.css formatting & filt
       "#ff000000"
     )
   })
+
+  it("formatExportColor omits near-opaque rgb/hsl alpha that rounds to 1 at 2 decimals while preserving translucent 0.99", () => {
+    for (const nearOpaque of [
+      "rgb(255 0 0 / 0.995)",
+      "rgb(255 0 0 / 0.996)",
+      "rgb(255 0 0 / 0.999)",
+      "rgb(255 0 0 / 0.99999)",
+    ]) {
+      assert.equal(
+        formatExportColor(nearOpaque, "rgb").value,
+        "rgb(255, 0, 0)",
+        `expected rgb() without alpha for ${nearOpaque}`
+      )
+      assert.equal(
+        formatExportColor(nearOpaque, "hsl").value,
+        "hsl(0, 100%, 50%)",
+        `expected hsl() without alpha for ${nearOpaque}`
+      )
+    }
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.994)", "rgb").value,
+      "rgba(255, 0, 0, 0.99)"
+    )
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.994)", "hsl").value,
+      "hsla(0, 100%, 50%, 0.99)"
+    )
+    // 8-bit hex keeps distinguishing 0.996 (#fe) from 0.999 (opaque)
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.996)", "hex").value,
+      "#ff0000fe"
+    )
+    assert.equal(
+      formatExportColor("rgb(255 0 0 / 0.999)", "hex").value,
+      "#ff0000"
+    )
+  })
 })
 
 const sampleGeneratedBase: Theme = {

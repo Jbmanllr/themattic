@@ -478,6 +478,21 @@ describe("@themattic/theme canonical color primitives", () => {
       undefined
     )
   })
+
+  it("mixPaintedColors omits near-opaque alpha that rounds to 1 at 2 decimals instead of emitting rgba(..., 1)", () => {
+    assert.equal(
+      mixPaintedColors("rgb(255 0 0 / 0.99)", "rgb(255 0 0 / 1)", 0.5),
+      "rgb(255, 0, 0)"
+    )
+    assert.equal(
+      mixPaintedColors("rgb(255 0 0 / 0.999)", "rgb(255 0 0 / 0.999)", 0.5),
+      "rgb(255, 0, 0)"
+    )
+    assert.equal(
+      mixPaintedColors("rgb(255 0 0 / 0.994)", "rgb(255 0 0 / 0.994)", 0.5),
+      "rgba(255, 0, 0, 0.99)"
+    )
+  })
 })
 
 describe("@themattic/theme canonical var() expression resolver", () => {
